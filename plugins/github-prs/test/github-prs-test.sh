@@ -365,9 +365,11 @@ new_case view-dump
 echo "the body" >"$CASE/body"
 run pr-view '#7'
 check "$RC" "0" "pr-view: exit 0"
-check_contains "$(call_line 1)" \
+check "$(call_line 1)" "$REPO_VIEW" "pr-view: #N resolves origin's repository first"
+check_contains "$(call_line 2)" \
   "pr view 7 --json number,title,state,isDraft,author,headRefName,baseRefName,url,body --jq" \
   "pr-view: the default dump asks gh for the fixed field list, with the leading # stripped"
+check_contains "$(calls)" "        .body --repo github.com/o/r" "pr-view: the dump names origin's repository"
 check "$(printf '%s\n' "$OUT" | head -n 1)" "github.com/o/r#7 A title (OPEN, draft)" \
   "pr-view: the dump opens with the canonical reference, title, state and draft"
 check "$(printf '%s\n' "$OUT" | tail -n 1)" "the body" "pr-view: the dump ends with the body"
@@ -375,7 +377,8 @@ check "$(printf '%s\n' "$OUT" | tail -n 1)" "the body" "pr-view: the dump ends w
 new_case view-ref
 run pr-view 7 --ref
 check "$RC" "0" "pr-view --ref: exit 0"
-check "$(calls)" "pr view 7 --json number,url --jq ((.url | ltrimstr(\"https://\") | sub(\"/pull/[0-9]+/?\$\"; \"\")) + \"#\\(.number)\")" \
+check "$(calls)" "$REPO_VIEW
+pr view 7 --json number,url --jq ((.url | ltrimstr(\"https://\") | sub(\"/pull/[0-9]+/?\$\"; \"\")) + \"#\\(.number)\") --repo github.com/o/r" \
   "pr-view --ref: reads the number and URL alone"
 check "$OUT" "github.com/o/r#7" "pr-view --ref: prints <host>/<owner>/<repo>#<N>"
 
@@ -397,7 +400,38 @@ check "$(calls)" "" "pr-view: --ref with --json calls no gh"
 
 new_case ref-hash
 run pr-diff '#7'
-check "$(calls)" "pr diff 7" "reference #N: the current repository's PR, with no --repo"
+check "$(calls)" "$REPO_VIEW
+pr diff 7 --repo github.com/o/r" "reference #N: the current repository's PR, named by --repo"
+
+# A checkout whose gh default repository is not origin's: a verb given a
+# bare number, or no reference, acts on origin's.
+new_case ref-hash-origin-not-default
+echo up/stream >"$CASE/cur-repo"
+touch "$CASE/resolve-url"
+run pr-diff '#7'
+check "$(calls)" "$REPO_VIEW
+pr diff 7 --repo github.com/o/r" "reference #N: origin's PR when gh's default repository is another"
+new_case list-origin-not-default
+echo up/stream >"$CASE/cur-repo"
+touch "$CASE/resolve-url"
+run pr-list --head b
+check "$(calls)" "$REPO_VIEW
+pr list --head b --state open --repo github.com/o/r --json number,title,state,headRefName,baseRefName,mergedAt,closedAt,url" \
+  "pr-list: lists origin's PRs when gh's default repository is another"
+
+# An owner spelled as the one a context placeholder once used is the
+# owner the reference names.
+new_case ref-placeholder-owner
+echo ghe.example.com >"$CASE/host"
+run pr-diff 'github-ref-context/r2#7'
+check "$(calls)" "$REPO_VIEW
+pr diff 7 --repo ghe.example.com/github-ref-context/r2" "reference owner/repo#N: an owner named github-ref-context is the one named"
+for owner in github-ref-context-a github-ref-context-b; do
+  new_case "ref-context-$owner"
+  run pr-diff "$owner/$owner#7"
+  check "$(calls)" "$REPO_VIEW
+pr diff 7 --repo github.com/$owner/$owner" "reference owner/repo#N: $owner/$owner names that repository"
+done
 
 new_case ref-repo
 echo acme/r >"$CASE/cur-repo"
@@ -462,11 +496,13 @@ done
 
 new_case view-json
 run pr-view 7 --json reviews --jq '.reviews | length'
-check "$(calls)" "pr view 7 --json reviews --jq .reviews | length" "pr-view: --json and --jq pass through to gh"
+check "$(calls)" "$REPO_VIEW
+pr view 7 --json reviews --jq .reviews | length --repo github.com/o/r" "pr-view: --json and --jq pass through to gh"
 
 new_case view-json-only
 run pr-view 7 --json headRefName
-check "$(calls)" "pr view 7 --json headRefName" "pr-view: --json alone passes through with no --jq"
+check "$(calls)" "$REPO_VIEW
+pr view 7 --json headRefName --repo github.com/o/r" "pr-view: --json alone passes through with no --jq"
 
 new_case view-jq-alone
 run pr-view 7 --jq .body
@@ -489,13 +525,15 @@ check_contains "$ERR" "pr-view: gh pr view failed (exit 1)" "pr-view: the catalo
 new_case list
 run pr-list --head issue-9-x --state merged
 check "$RC" "0" "pr-list: exit 0"
-check "$(calls)" "pr list --head issue-9-x --state merged --json number,title,state,headRefName,baseRefName,mergedAt,closedAt,url" \
-  "pr-list: lists by head and state with the fixed field list"
+check "$(calls)" "$REPO_VIEW
+pr list --head issue-9-x --state merged --repo github.com/o/r --json number,title,state,headRefName,baseRefName,mergedAt,closedAt,url" \
+  "pr-list: lists by head and state with the fixed field list, in origin's repository"
 check "$OUT" "[]" "pr-list: prints gh's JSON array"
 
 new_case list-default
 run pr-list --head b
-check "$(calls)" "pr list --head b --state open --json number,title,state,headRefName,baseRefName,mergedAt,closedAt,url" \
+check "$(calls)" "$REPO_VIEW
+pr list --head b --state open --repo github.com/o/r --json number,title,state,headRefName,baseRefName,mergedAt,closedAt,url" \
   "pr-list: the state defaults to open"
 
 new_case list-bad-state
@@ -509,7 +547,8 @@ check "$RC" "2" "pr-list: a missing --head is a usage error"
 # --- pr-diff -------------------------------------------------------------
 new_case diff
 run pr-diff 7
-check "$(calls)" "pr diff 7" "pr-diff: calls gh pr diff"
+check "$(calls)" "$REPO_VIEW
+pr diff 7 --repo github.com/o/r" "pr-diff: calls gh pr diff"
 check "$OUT" "diff --git a/x b/x" "pr-diff: prints the diff verbatim"
 
 new_case diff-fails
@@ -582,8 +621,9 @@ new_case closing
 printf 'Summary\n\nCloses #3\n' >"$CASE/body"
 run pr-closing-issues 7
 check "$RC" "0" "pr-closing-issues: exit 0"
-check "$(calls)" "pr view 7 --json body --jq .body" \
-  "pr-closing-issues: reads the body, and needs no repository lookup for #N"
+check "$(calls)" "$REPO_VIEW
+pr view 7 --json body --jq .body --repo github.com/o/r" \
+  "pr-closing-issues: reads the body of origin's PR, looking the repository up once"
 check "$OUT" "PR #7 closes issues 3" "pr-closing-issues: reports the set"
 
 # closing_case <name> <body> <expected stdout> -- run pr-closing-issues
@@ -651,8 +691,8 @@ new_case ready
 echo true >"$CASE/draft"
 run pr-ready 7
 check "$RC" "0" "pr-ready: exit 0 when the flip lands"
-check "$(call_line 1)" "pr ready 7" "pr-ready: calls gh pr ready"
-check "$(call_line 2)" "pr view 7 --json isDraft --jq .isDraft" "pr-ready: re-reads isDraft"
+check "$(call_line 2)" "pr ready 7 --repo github.com/o/r" "pr-ready: calls gh pr ready"
+check "$(call_line 3)" "pr view 7 --json isDraft --jq .isDraft --repo github.com/o/r" "pr-ready: re-reads isDraft"
 check "$OUT" "PR #7 is ready for review" "pr-ready: reports the flip"
 
 new_case ready-noop
@@ -675,8 +715,8 @@ new_case draft
 echo false >"$CASE/draft"
 run pr-draft 7
 check "$RC" "0" "pr-draft: exit 0 when the flip lands"
-check "$(call_line 1)" "pr ready 7 --undo" "pr-draft: calls gh pr ready --undo"
-check "$(call_line 2)" "pr view 7 --json isDraft --jq .isDraft" "pr-draft: re-reads isDraft"
+check "$(call_line 2)" "pr ready 7 --undo --repo github.com/o/r" "pr-draft: calls gh pr ready --undo"
+check "$(call_line 3)" "pr view 7 --json isDraft --jq .isDraft --repo github.com/o/r" "pr-draft: re-reads isDraft"
 
 new_case draft-noop
 echo false >"$CASE/draft"
@@ -692,7 +732,7 @@ new_case update
 echo "old" >"$CASE/body"
 run pr-update 7 --body-file "$SANDBOX/new-body.md"
 check "$RC" "0" "pr-update: exit 0 when the body lands"
-check "$(call_line 2)" "pr edit 7 --body-file $SANDBOX/new-body.md" "pr-update: edits the body by path"
+check "$(call_line 2)" "pr edit 7 --body-file $SANDBOX/new-body.md --repo github.com/o/r" "pr-update: edits the body by path"
 check "$(call_line 3)" "auth token --hostname github.com" "pr-update: takes the token for the repository's host"
 check "$(call_line 4)" "curl https://api.github.com/repos/o/r/pulls/7" \
   "pr-update: re-reads the body through curl, from the repository's REST API"
@@ -752,7 +792,7 @@ new_case comment
 run pr-comment 7 --body-file "$SANDBOX/new-body.md"
 check "$RC" "0" "pr-comment: exit 0 when the comment lands"
 check "$(call_line 1)" "$REPO_VIEW" "pr-comment: resolves the repository's host first"
-check "$(call_line 2)" "pr comment 7 --body-file $SANDBOX/new-body.md" "pr-comment: posts by path"
+check "$(call_line 2)" "pr comment 7 --body-file $SANDBOX/new-body.md --repo github.com/o/r" "pr-comment: posts by path"
 check "$(call_line 3)" "auth token --hostname github.com" "pr-comment: takes the token for the repository's host"
 check "$(call_line 4)" "curl https://api.github.com/repos/o/r/issues/comments/555" \
   "pr-comment: re-reads the comment by the id gh reported, through curl, on the repository's host"
@@ -809,7 +849,7 @@ run pr-link-issue 7 '#4' 5
 check "$RC" "0" "pr-link-issue: exit 0 when the lines land"
 check "$(call_line 3)" "curl https://api.github.com/repos/o/r/pulls/7" \
   "pr-link-issue: reads the existing body through curl"
-check "$(call_line 4)" "pr edit 7 --body-file -" "pr-link-issue: writes the body through stdin"
+check "$(call_line 4)" "pr edit 7 --body-file - --repo github.com/o/r" "pr-link-issue: writes the body through stdin"
 check "$(cat "$CASE/stdin")" "$(printf 'Summary\n\nCloses #3\n\nCloses #4\nCloses #5')" \
   "pr-link-issue: keeps the body and appends one line per issue after a blank line"
 check "$(call_line 6)" "curl https://api.github.com/repos/o/r/pulls/7" "pr-link-issue: re-reads the body through curl"
@@ -865,11 +905,12 @@ printf 'Summary of the change\n' >"$SANDBOX/summary.md"
 new_case create
 run pr-create --head issue-3-4-x --title "Add a thing" --body-file "$SANDBOX/summary.md" 3 '#4'
 check "$RC" "0" "pr-create: exit 0 when the draft lands"
-check "$(call_line 1)" "pr create --draft --base integ --head issue-3-4-x --title Add a thing --body-file -" \
-  "pr-create: opens a draft against the configured base"
+check "$(call_line 1)" "$REPO_VIEW" "pr-create: resolves origin's repository first"
+check "$(call_line 2)" "pr create --draft --base integ --head issue-3-4-x --title Add a thing --body-file - --repo github.com/o/r" \
+  "pr-create: opens a draft against the configured base, in origin's repository"
 check "$(cat "$CASE/stdin")" "$(printf 'Summary of the change\n\nCloses #3\nCloses #4')" \
   "pr-create: the body ends with one closing line per issue, using the configured prefix"
-check "$(call_line 2)" "pr view 7 --json isDraft,baseRefName,headRefName --jq \"\\(.isDraft) \\(.baseRefName) \\(.headRefName)\"" \
+check "$(call_line 3)" "pr view 7 --json isDraft,baseRefName,headRefName --jq \"\\(.isDraft) \\(.baseRefName) \\(.headRefName)\" --repo github.com/o/r" \
   "pr-create: re-reads draft, base and head"
 check "$(call_line 5)" "curl https://api.github.com/repos/o/r/pulls/7" "pr-create: re-reads the body through curl"
 check "$(calls | grep -c '^pr view 7 --json body')" "0" "pr-create: no body read goes through gh"
@@ -947,7 +988,7 @@ mv "$REPO/.issues/repo-config.md" "$SANDBOX/repo-config.md"
 run pr-create --head b --title T --body-file "$SANDBOX/summary.md" 3
 mv "$SANDBOX/repo-config.md" "$REPO/.issues/repo-config.md"
 check "$RC" "0" "pr-create: blank lines before the opening --- still open the front matter"
-check "$(call_line 1)" "pr create --draft --base integ --head b --title T --body-file -" \
+check "$(call_line 2)" "pr create --draft --base integ --head b --title T --body-file - --repo github.com/o/r" \
   "pr-create: reads the base from front matter behind blank lines"
 
 new_case create-no-front-matter
@@ -965,7 +1006,7 @@ check "$(calls)" "" "pr-create: a repo-config with no front matter opens no PR"
 new_case review-approve
 run pr-review-submit 7 --verdict approve "Looks good"
 check "$RC" "0" "pr-review-submit: exit 0 when the review lands"
-check "$(call_line 3)" "pr review 7 --approve --body-file -" "pr-review-submit: approve posts with --approve"
+check "$(call_line 3)" "pr review 7 --approve --body-file - --repo github.com/o/r" "pr-review-submit: approve posts with --approve"
 check "$(grep -c '^pr review' "$CASE/calls")" "1" "pr-review-submit: a review GitHub accepts posts once"
 check "$(cat "$CASE/stdin")" "$(printf 'APPROVED\n\nLooks good')" "pr-review-submit: the body opens with the verdict word"
 check "$OUT" "PR #7: verdict approve, review state approved, body inline" \
@@ -998,8 +1039,8 @@ echo me >"$CASE/author"
 printf '%s\n' "Finding with \`ticks\` and \$HOME" >"$SANDBOX/review.md"
 run pr-review-submit 7 --verdict request_changes --body-file "$SANDBOX/review.md"
 check "$RC" "0" "pr-review-submit: a self-review exits 0"
-check "$(call_line 3)" "pr review 7 --request-changes --body-file -" "pr-review-submit: a self-review first posts its verdict"
-check "$(call_line 4)" "pr review 7 --comment --body-file -" "pr-review-submit: GitHub's refusal reposts with --comment"
+check "$(call_line 3)" "pr review 7 --request-changes --body-file - --repo github.com/o/r" "pr-review-submit: a self-review first posts its verdict"
+check "$(call_line 4)" "pr review 7 --comment --body-file - --repo github.com/o/r" "pr-review-submit: GitHub's refusal reposts with --comment"
 check "$ERR" "" "pr-review-submit: the refusal it handled is not reported"
 check "$(cat "$CASE/stdin")" "$(printf 'CHANGES_REQUESTED\n\n%s' "Finding with \`ticks\` and \$HOME")" \
   "pr-review-submit: a downgraded review keeps its verdict line, and the file's bytes reach gh"
@@ -1011,7 +1052,7 @@ new_case review-self-approve
 echo me >"$CASE/author"
 run pr-review-submit 7 --verdict approve "Looks good"
 check "$RC" "0" "pr-review-submit: a self-approval exits 0"
-check "$(call_line 4)" "pr review 7 --comment --body-file -" "pr-review-submit: a refused approval reposts with --comment"
+check "$(call_line 4)" "pr review 7 --comment --body-file - --repo github.com/o/r" "pr-review-submit: a refused approval reposts with --comment"
 check "$OUT" "PR #7: verdict approve, review state commented, body inline" \
   "pr-review-submit: a refused approval reports commented"
 
@@ -1103,7 +1144,7 @@ cat >"$CASE/rollup" <<'JSON'
 JSON
 run pr-ready-to-merge 7
 check "$RC" "0" "pr-ready-to-merge: exit 0 on a resolved state"
-check_contains "$(call_line 1)" "pr view 7 --json number,state,mergeable,mergeStateStatus,reviewDecision,statusCheckRollup --jq" \
+check_contains "$(call_line 2)" "pr view 7 --json number,state,mergeable,mergeStateStatus,reviewDecision,statusCheckRollup --jq" \
   "pr-ready-to-merge: reads state, merge fields, review decision and checks"
 check "$OUT" "PR #7: mergeable MERGEABLE, mergeStateStatus CLEAN — mergeable
 reviewDecision: APPROVED
@@ -1194,7 +1235,8 @@ echo feature >"$CASE/head"
 before=$(git -C "$CLONE" status --porcelain)
 run_conflicts 7
 check "$RC" "0" "pr-merge-conflicts: exit 0 when conflicts are reported"
-check "$(calls)" "pr view 7 --json headRefName,baseRefName --jq \"\\(.headRefName) \\(.baseRefName)\"" \
+check "$(calls)" "repo view $SANDBOX/origin.git --json url --jq .url
+pr view 7 --json headRefName,baseRefName --jq \"\\(.headRefName) \\(.baseRefName)\" --repo github.com/o/r" \
   "pr-merge-conflicts: reads head and base from the PR"
 check_contains "$OUT" "PR #7: head feature, base main" "pr-merge-conflicts: names head and base"
 check_contains "$OUT" "Conflicting files:

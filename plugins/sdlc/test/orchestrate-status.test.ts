@@ -21,6 +21,25 @@ const PLUGINS = pluginList(
   { id: "github-tools@thevoskamps", enabled: true, installPath: GITHUB_TOOLS_ROOT },
 );
 
+/** Whether `argv` is the run that hands a brief, its last argument, to `github-ref find`. */
+function isFind(argv: readonly string[]): boolean {
+  return argv.some((arg) => arg.includes("| github-ref find --type pr"));
+}
+
+/**
+ * What `github-ref find --type pr` answers for the brief `argv` hands it, among the references
+ * these tests brief with: the one that comes first in it, or exit 2 for a brief naming neither.
+ */
+function found(argv: readonly string[]) {
+  const brief = argv.at(-1) ?? "";
+  const first = [PR, OTHER_PR]
+    .filter((ref) => brief.includes(ref))
+    .sort((a, b) => brief.indexOf(a) - brief.indexOf(b))[0];
+  if (first === undefined) return { exitCode: 2, stdout: "", stderr: "" };
+  const [repo, n] = first.split("#");
+  return { exitCode: 0, stdout: `${repo.split("/").join("|")}|${n}|pr\n`, stderr: "" };
+}
+
 type Agent = { id: string; status: string; type: string; parentId?: string };
 
 /** What the stubs below answer with, and what they saw the module do. */
@@ -28,8 +47,10 @@ type Host = {
   /** The text of every `$.ui.status` call, `undefined` for a clear. */
   lines: (string | undefined)[];
   logs: string[];
-  /** The `argv` of every `$.process.run` call but those of `claude plugin list`. */
+  /** The `argv` of every `$.process.run` call but those of `claude plugin list` and `find`. */
   runs: string[][];
+  /** The `argv` of every `$.process.run` call that ran `github-ref find`. */
+  finds: string[][];
   /** How many times `$.process.run` ran `claude plugin list --json`. */
   pluginLists: number;
   /** What `$.process.run` resolves to for `claude plugin list --json`. */
@@ -58,6 +79,7 @@ function host(on, env: Record<string, string> = {}): Host {
     lines: [],
     logs: [],
     runs: [],
+    finds: [],
     pluginLists: 0,
     plugins: PLUGINS,
     registered: [],
@@ -83,6 +105,10 @@ function host(on, env: Record<string, string> = {}): Host {
     if (e.argv.join(" ") === "claude plugin list --json") {
       state.pluginLists++;
       return { value: state.plugins };
+    }
+    if (isFind(e.argv)) {
+      state.finds.push(e.argv);
+      return { value: found(e.argv) };
     }
     state.runs.push(e.argv);
     return state.refuseRun !== undefined ? { deny: state.refuseRun } : { value: state.progress };
@@ -892,6 +918,28 @@ test("the progress read runs with the enabled github-tools bin/ ahead of PATH, l
   expect(state.pluginLists).toBe(1);
 });
 
+test("a brief's PR is the one github-ref find prints for it on stdin, run with the github-tools bin/ ahead of PATH", async ($, on) => {
+  const state = host(on, { PATH: "/usr/bin:/bin" });
+  await $.session.start({ surface: "terminal", isInteractive: true, cwd: "/work" });
+  await orchestrate($);
+  const brief = `Fix ${OTHER_PR}, then ${PR}`;
+  state.agents = [running("a1", "sdlc:issue-fixer")];
+  await spawn($, "sdlc:issue-fixer", brief);
+  expect(shown(state)).toBe("PR #813 · code loop r1 · issue-fixer");
+  expect(state.finds).toEqual([
+    [
+      "/usr/bin/env",
+      `PATH=${GITHUB_TOOLS_ROOT}/bin:/usr/bin:/bin`,
+      "/bin/sh",
+      "-c",
+      'printf "%s" "$1" | github-ref find --type pr',
+      "sh",
+      brief,
+    ],
+  ]);
+  expect(state.pluginLists).toBe(1);
+});
+
 for (const [label, plugins] of [
   ["not installed", pluginList({ id: "other@thevoskamps", enabled: true, installPath: "/x" })],
   [
@@ -901,7 +949,7 @@ for (const [label, plugins] of [
   ["a plugin list that fails", { exitCode: 1, stdout: "", stderr: "boom" }],
   ["a plugin list that is no JSON", { exitCode: 0, stdout: "nope", stderr: "" }],
 ] as const) {
-  test(`github-tools ${label}: the progress read fails, is logged, and runs nothing`, async ($, on) => {
+  test(`github-tools ${label}: the brief's PR read fails, is logged, records no spawn, and runs nothing`, async ($, on) => {
     const state = host(on);
     await $.session.start({ surface: "terminal", isInteractive: true, cwd: "/work" });
     state.plugins = plugins;
@@ -910,8 +958,9 @@ for (const [label, plugins] of [
     state.agents = [running("a1", "sdlc:theorem-based-pr-reviewer")];
     await spawn($, "sdlc:theorem-based-pr-reviewer", `Review ${PR}`);
     await turnEnd($, "a1");
-    expect(shown(state)).toBe("PR #812 · code loop · theorem-based-pr-reviewer");
+    expect(shown(state)).toBe("readiness · theorem-based-pr-reviewer");
     expect(state.runs).toEqual([]);
+    expect(state.finds).toEqual([]);
     expect(state.logs.filter((line) => line.includes("claude plugin list --json"))).toHaveLength(1);
   });
 }
@@ -937,6 +986,8 @@ type Direct = {
   register: () => Promise<void>;
   list: () => Promise<Agent[]>;
   run: () => Promise<Run>;
+  /** What a `github-ref find` run answers, or `undefined` for `found`'s answer. */
+  findAnswer?: Run;
   status: (text: string | undefined) => void;
   /** The callback of the redraw timer the module started, while one runs. */
   tick?: () => void;
@@ -976,7 +1027,11 @@ function direct(): Direct {
     agent: { list: () => state.list() },
     process: {
       run: async (argv: readonly string[]) =>
-        argv.join(" ") === "claude plugin list --json" ? PLUGINS : state.run(),
+        argv.join(" ") === "claude plugin list --json"
+          ? PLUGINS
+          : isFind(argv)
+            ? (state.findAnswer ?? found(argv))
+            : state.run(),
     },
     env: { get: async () => undefined },
     command: { register: () => state.register() },
@@ -1016,6 +1071,35 @@ function directReview(state: Direct, id: string) {
 
 function failedRead(text: string): () => Promise<Run> {
   return async () => ({ exitCode: 2, stdout: "", stderr: `sdlc-agent-result-persist: ${text}\n` });
+}
+
+for (const [label, answer, logged] of [
+  [
+    "exits with a status but 0 and 2",
+    { exitCode: 127, stdout: "", stderr: "sh: github-ref: not found\n" },
+    "github-ref find --type pr exited 127: sh: github-ref: not found",
+  ],
+  [
+    "prints a line that is no reference",
+    { exitCode: 0, stdout: "github.com|o|r\n", stderr: "" },
+    "github-ref find --type pr printed `github.com|o|r`, not a reference",
+  ],
+] as const) {
+  test(`a github-ref find that ${label} is logged, and the spawn starts no run`, async () => {
+    const state = direct();
+    await state.hook("session.end", {});
+    const lines: (string | undefined)[] = [];
+    state.status = (text) => lines.push(text);
+    state.findAnswer = answer;
+    await state.hook(
+      "agent.spawn",
+      { subagentType: "sdlc:issue-fixer", prompt: `Fix ${PR}` },
+      { agentId: "a1" },
+    );
+    state.findAnswer = undefined;
+    expect(state.logs.some((line) => line.includes(logged))).toBe(true);
+    expect(lines.filter((line) => line !== "")).toEqual([]);
+  });
 }
 
 test("a failed read's line whose write threw is not written in a later run", async () => {

@@ -36,5 +36,6 @@ case "$state" in
   *) gp_err_bad_state "$state" ;;
 esac
 
-gp_gh pr list --head "$head_ref" --state "$state" \
+gp_resolve_repo
+gp_gh pr list --head "$head_ref" --state "$state" --repo "$GP_REPO_ARG" \
   --json number,title,state,headRefName,baseRefName,mergedAt,closedAt,url

@@ -47,16 +47,14 @@ const READINESS_SKILL = `${PLUGIN}:orchestrate-readiness`;
 const ANSWERING = new Set([`${PLUGIN}:issue-fixer`, `${PLUGIN}:code-documenter`]);
 const PLAN_FILE = "/skills/orchestrate/lib/plan.md";
 const PERSIST = "sdlc-agent-result-persist";
-// The `claude plugin list --json` id of the plugin whose `bin/` holds the `github-ref` that
-// PERSIST runs by name.
+// The `claude plugin list --json` id of the plugin whose `bin/` holds `github-ref`, which PERSIST
+// runs by name and which finds a brief's PR.
 const GITHUB_TOOLS = "github-tools@thevoskamps";
+// The shell script that hands a brief, its one argument, to `github-ref find --type pr` on stdin.
+const FIND_PR = 'printf "%s" "$1" | github-ref find --type pr';
 const TICK_MS = 5000;
 const SEPARATOR = " · ";
 const NESTED = " › ";
-// The first `<host>/<owner>/<repo>#<n>` in a brief, its host holding at least one dot so that a
-// repo-relative path followed by a `#` is not read as one.
-const PR_REF =
-  /(?<![\w./-])[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+\/[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+#\d+(?!\w)/;
 const DOC_MODE = /--mode documentation(?![\w-])/;
 const PR_FLAG = /(?<![\w-])--pr(?![\w-])/;
 // A reviewer brief's `--issues` and the operands after it, up to the next flag or the line's end.
@@ -223,7 +221,8 @@ const reviewerRound = new Map<string, number>();
 const latestProgress = new Map<string, Progress | undefined>();
 /**
  * The enabled `github-tools` plugin's `bin/`, read from `claude plugin list --json` by the first
- * progress read of the session and kept, rejected when that read could not find it. The session's
+ * progress read or brief's PR read of the session and kept, rejected when that read could not find
+ * it. The session's
  * start and end forget it.
  */
 let githubToolsBin: Promise<string> | undefined;
@@ -458,7 +457,9 @@ async function endRun($: Mods): Promise<void> {
 }
 
 /**
- * Follows a spawn the main loop made. A spawn of any `sdlc:` agent but the reviewer, or of the
+ * Follows a spawn the main loop made, once `briefPr` has read the PR its brief names; a spawn whose
+ * epoch is superseded during that read sets nothing, and one whose read rejects is not recorded.
+ * A spawn of any `sdlc:` agent but the reviewer, or of the
  * reviewer on its seed brief, starts a run when none is under way, so a session resumed mid-run
  * shows the line again from its next spawn, and a standalone review, whose brief always carries
  * `--pr`, shows none. The seed brief is the reviewer's one brief that names no PR, by reference or
@@ -478,7 +479,9 @@ async function mainSpawn(
   result: SpawnResult,
   order: number,
 ): Promise<void> {
-  const pr = PR_REF.exec(e.prompt)?.[0] ?? NO_PR;
+  const begun = epoch;
+  const pr = await briefPr($, e.prompt);
+  if (epoch !== begun) return;
   const isReviewer = e.subagentType === `${PLUGIN}:${REVIEWER}`;
   const spawned: Spawned = {
     type: e.subagentType,
@@ -897,12 +900,9 @@ async function reviewStages(
  * run, exits non-zero, or prints another line.
  */
 async function readProgress($: Mods, pr: string): Promise<Progress | undefined> {
-  githubToolsBin ??= findGithubToolsBin($);
-  const bin = await githubToolsBin;
-  const path = (await $.env.get("PATH")) ?? "";
   const argv = [
     "/usr/bin/env",
-    `PATH=${bin}${path === "" ? "" : `:${path}`}`,
+    await toolsPath($),
     `${$.plugin.root}/bin/${PERSIST}`,
     "--mode",
     "progress",
@@ -919,6 +919,39 @@ async function readProgress($: Mods, pr: string): Promise<Progress | undefined> 
     throw new Error(`${command} printed \`${oneLine(line)}\`, not a progress line`);
   }
   return { round: Number(round), type, stage, settled, members };
+}
+
+/**
+ * The PR `prompt` names, as `<host>/<owner>/<repo>#<n>`: the reference `github-ref find --type pr`
+ * prints for it, given the prompt on stdin, or `NO_PR` when it finds none. github-ref runs with the
+ * enabled `github-tools` plugin's `bin/` ahead of the session's `PATH`. Rejects when that directory
+ * cannot be found, or when github-ref cannot run, exits with another status, or prints another
+ * line.
+ */
+async function briefPr($: Mods, prompt: string): Promise<string> {
+  const argv = ["/usr/bin/env", await toolsPath($), "/bin/sh", "-c", FIND_PR, "sh", prompt];
+  const { exitCode, stdout, stderr } = await $.process.run(argv);
+  const command = "github-ref find --type pr";
+  if (exitCode === 2) return NO_PR;
+  if (exitCode !== 0) throw new Error(`${command} exited ${exitCode}: ${oneLine(stderr.trim())}`);
+  const line = stdout.replace(/\n$/, "");
+  const [host, owner, repo, number, type, ...rest] = line.split("|");
+  if (type !== "pr" || rest.length > 0) {
+    throw new Error(`${command} printed \`${oneLine(line)}\`, not a reference`);
+  }
+  return `${host}/${owner}/${repo}#${number}`;
+}
+
+/**
+ * The `PATH=` assignment that puts the enabled `github-tools` plugin's `bin/` ahead of the
+ * session's `PATH`, since a process a hook starts has no plugin directory on its own. The
+ * directory is read once per session, and the read's rejection is kept with it.
+ */
+async function toolsPath($: Mods): Promise<string> {
+  githubToolsBin ??= findGithubToolsBin($);
+  const bin = await githubToolsBin;
+  const path = (await $.env.get("PATH")) ?? "";
+  return `PATH=${bin}${path === "" ? "" : `:${path}`}`;
 }
 
 /**

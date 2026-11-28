@@ -1051,6 +1051,30 @@ for bad in 'a/b/c/d' '/r' 'o//r' 'http://gh.example/o/r' 'https://gh.example/o';
   list "$bad"
   check "$RC" "2" "list: \`$bad\` is refused"
 done
+# Each refusal names what the script named before github-ref checked the
+# parts: the operand's form, or the repository whose segments break the
+# character rule, the parts a shorter form leaves out taken from the
+# checkout's. A repository that rule allowed and github-ref refuses gets
+# github-ref's refusal.
+R101=rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr
+SEGMENTS="a repository's segments may hold only letters, digits, ., _ and -, and none may be . or ..:"
+FORMS="--mode list takes ((<host>/)<owner>/)<repo> or https://<host>/<owner>/<repo>:"
+PARTS="github-ref refuses a host, owner or name in this repository:"
+for case in "gh.example/o/r/|$FORMS gh.example/o/r/" "o/r/|$FORMS o/r/" "r/|$FORMS r/" \
+  "https://gh.example/o/r//|$FORMS https://gh.example/o/r//" \
+  "o/r+s|$SEGMENTS gh.example/o/r+s" "r+s|$SEGMENTS gh.example/acme/r+s" \
+  "gh.example/o/..|$SEGMENTS gh.example/o/.." "https://gh.example/o/r+s/|$SEGMENTS gh.example/o/r+s" \
+  "gh.example/o/$R101+|$SEGMENTS gh.example/o/$R101+" \
+  "gh.example/-o/r|$PARTS gh.example/-o/r" "o_p_q/r|$PARTS gh.example/o_p_q/r" "-r/x|unknown argument: -r/x" \
+  "gh.example/o/$R101|$PARTS gh.example/o/$R101" "gh..example/o/r|$PARTS gh..example/o/r"; do
+  list "${case%%|*}"
+  check "$RC:$ERR" "2:sdlc-agent-result-persist: ${case#*|}" "list: \`${case%%|*}\` is refused naming what it names"
+done
+for case in "h.example/o/r+s#7|$SEGMENTS h.example/o/r+s" "h.example/-o/r#7|$PARTS h.example/-o/r" \
+  "h.example/o/r/#7|--pr takes <host>/<owner>/<repo>#<n>: h.example/o/r/#7"; do
+  "$PERSIST" --pr "${case%%|*}" --mode delete >/dev/null 2>"$CASE/err" </dev/null
+  check "$?:$(cat "$CASE/err")" "2:sdlc-agent-result-persist: ${case#*|}" "--pr \`${case%%|*}\` is refused naming what it names"
+done
 list one two
 check "$RC" "2" "list: two repositories are refused"
 check_contains "$ERR" "--mode list takes at most one repository" "list: two repositories say so"

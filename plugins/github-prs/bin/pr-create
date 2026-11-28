@@ -96,8 +96,9 @@ else
   wanted=$closing
 fi
 
+gp_resolve_repo
 url=$(gp_gh pr create --draft --base "$base" --head "$head_ref" \
-  --title "$title" --body-file - <<<"$wanted") || exit $?
+  --title "$title" --body-file - --repo "$GP_REPO_ARG" <<<"$wanted") || exit $?
 url=${url##*$'\n'}
 pr=${url##*/}
 case "$pr" in
@@ -108,11 +109,10 @@ esac
 GP_PR_NAME="#$pr"
 
 landed=$(gp_gh pr view "$pr" --json isDraft,baseRefName,headRefName \
-  --jq '"\(.isDraft) \(.baseRefName) \(.headRefName)"') || exit $?
+  --jq '"\(.isDraft) \(.baseRefName) \(.headRefName)"' --repo "$GP_REPO_ARG") || exit $?
 [ "$landed" = "true $base $head_ref" ] ||
   gp_err_draft_pr_not_landed "$landed" "true $base $head_ref"
 
-gp_resolve_host
 landed_body=$(gp_read_body "pulls/$pr") || exit $?
 [ "$landed_body" = "$wanted" ] ||
   gp_err_body_not_landed "the PR body"

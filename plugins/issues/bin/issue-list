@@ -241,7 +241,7 @@ if [ "$board_named" = yes ]; then
     case "$t" in
       */*)
         iss_check_repo_syntax "$target"
-        [ "$GR_HOST" = "$ISS_PH_HOST" ] || t_host=$GR_HOST
+        [ -n "$GR_NO_HOST" ] || t_host=$GR_HOST
         t_owner=$GR_OWNER
         scope=yes
         ;;

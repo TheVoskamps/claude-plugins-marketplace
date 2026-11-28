@@ -561,18 +561,21 @@ iss_load_target_config() {
 # owner/repo gets where there is no current repository.
 #
 # Every reference is parsed, and each of its parts checked, by github-ref,
-# which the github-tools plugin puts on PATH. Its context repository is the
-# placeholder below rather than the current repository, so a reference is
-# checked before any gh call and its own parts come back unchanged; a part
-# that comes back as the placeholder's is one the reference left out, which
-# iss_take_current fills in.
+# which the github-tools plugin puts on PATH. Its context repository is one of
+# the two placeholders below rather than the current repository, so a
+# reference is checked before any gh call and its own parts come back
+# unchanged. It is parsed under both: a part it names comes back the same
+# under each, and a part it leaves out, which iss_take_current fills in, comes
+# back as each placeholder's own.
 # ---------------------------------------------------------------------------
 
-# The placeholder context. No GitHub host sits under the reserved `.invalid`
-# top-level domain, so a reference never names this host itself.
-readonly ISS_PH_HOST=context.invalid
-readonly ISS_PH_OWNER=github-ref-context
-readonly ISS_PH_REPO=github-ref-context
+# The placeholder contexts, which differ in every part. No GitHub host sits
+# under the reserved `.invalid` top-level domain. iss_valid_owner names the
+# first's repository.
+readonly ISS_PH_HOST=context-a.invalid
+readonly ISS_PH_OWNER=github-ref-context-a
+readonly ISS_PH_REPO=github-ref-context-a
+readonly ISS_PH_OTHER=context-b.invalid/github-ref-context-b/github-ref-context-b
 
 # iss_github_ref <github-ref args...>: run github-ref and split the line it
 # prints on exit 0 into GR_HOST, GR_OWNER, GR_REPO and GR_NUMBER. Returns 0,
@@ -593,11 +596,25 @@ EOF
 }
 
 # iss_github_ref_parsed <subcommand> <reference> [<github-ref args...>]:
-# iss_github_ref on the reference, under the placeholder context.
+# iss_github_ref on the reference, under each placeholder context, leaving
+# GR_HOST, GR_OWNER, GR_REPO and GR_NUMBER as github-ref parsed them under
+# ISS_PH_HOST/ISS_PH_OWNER/ISS_PH_REPO, the placeholder context. Sets
+# GR_NO_HOST, GR_NO_OWNER and GR_NO_REPO to `yes` for each part the reference
+# left out, and to empty for each it named. Returns as github-ref does.
 iss_github_ref_parsed() {
-  local sub=$1 ref=$2
+  local sub=$1 ref=$2 host owner repo
   shift 2
-  iss_github_ref "$sub" "$@" --in "$ISS_PH_HOST/$ISS_PH_OWNER/$ISS_PH_REPO" -- "$ref"
+  iss_github_ref "$sub" "$@" --in "$ISS_PH_OTHER" -- "$ref" || return
+  host=$GR_HOST
+  owner=$GR_OWNER
+  repo=$GR_REPO
+  iss_github_ref "$sub" "$@" --in "$ISS_PH_HOST/$ISS_PH_OWNER/$ISS_PH_REPO" -- "$ref" || return
+  GR_NO_HOST=
+  GR_NO_OWNER=
+  GR_NO_REPO=
+  [ "$host" = "$GR_HOST" ] || GR_NO_HOST=yes
+  [ "$owner" = "$GR_OWNER" ] || GR_NO_OWNER=yes
+  [ "$repo" = "$GR_REPO" ] || GR_NO_REPO=yes
 }
 
 # iss_current_repo: resolve the current repository, the one the checkout's
@@ -656,21 +673,21 @@ iss_valid_login() {
   esac
 }
 
-# iss_take_current <reference>: once github-ref has parsed <reference> under
-# the placeholder context, take the host it left out from the current
+# iss_take_current <reference>: once iss_github_ref_parsed has parsed
+# <reference>, take the host it left out from the current
 # repository, resolved with iss_try_current_repo, and the owner too when it
 # left that out. With no current repository the host is empty, and a
 # reference that left out its owner is a usage error.
 iss_take_current() {
-  local owner=$GR_OWNER repo=$GR_REPO number=$GR_NUMBER
-  [ "$GR_HOST" = "$ISS_PH_HOST" ] || return 0
+  local owner=$GR_OWNER repo=$GR_REPO number=$GR_NUMBER no_owner=$GR_NO_OWNER
+  [ -n "$GR_NO_HOST" ] || return 0
   # iss_try_current_repo runs github-ref too, so the parsed parts are kept
   # across it.
   iss_try_current_repo || :
   GR_REPO=$repo
   GR_NUMBER=$number
   GR_OWNER=$owner
-  if [ "$owner" = "$ISS_PH_OWNER" ]; then
+  if [ -n "$no_owner" ]; then
     [ -n "$ISS_OWNER" ] ||
       iss_usage_die "\`$1\` names a repository under the current repository's owner, and there is no current repository"
     GR_OWNER=$ISS_OWNER
@@ -780,10 +797,10 @@ iss_names_repo() {
   ! iss_names_no_repo
 }
 
-# iss_names_no_repo: whether the reference github-ref last parsed under the
-# placeholder context left out its whole repository.
+# iss_names_no_repo: whether the reference iss_github_ref_parsed last parsed
+# left out its whole repository.
 iss_names_no_repo() {
-  [ "$GR_HOST/$GR_OWNER/$GR_REPO" = "$ISS_PH_HOST/$ISS_PH_OWNER/$ISS_PH_REPO" ]
+  [ -n "$GR_NO_REPO" ]
 }
 
 # ---------------------------------------------------------------------------

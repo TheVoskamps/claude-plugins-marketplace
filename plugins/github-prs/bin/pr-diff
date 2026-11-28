@@ -14,5 +14,6 @@ usage() {
 
 [ "$#" -eq 1 ] || gp_err_one_pr
 gp_parse_pr "$1"
+gp_resolve_repo
 
 gp_pr diff

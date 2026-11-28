@@ -99,6 +99,12 @@ accepts ooooooooooooooooooooooooooooooooooooooo/lib#7 "github.com oooooooooooooo
 accepts octo/rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr#7 "github.com octo rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr 7"
 accepts hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh.example.com/corp/tools#7 "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh.example.com corp tools 7"
 accepts https://ghe-1.example.com/corp/-b/issues/7 "ghe-1.example.com corp -b 7"
+# An owner or repository spelled as a context placeholder's is the one named.
+accepts github-ref-context/lib#7 "github.com github-ref-context lib 7"
+accepts github-ref-context/github-ref-context#7 "github.com github-ref-context github-ref-context 7"
+accepts github-ref-context-a/github-ref-context-a#7 "github.com github-ref-context-a github-ref-context-a 7"
+accepts github-ref-context-b/github-ref-context-b#7 "github.com github-ref-context-b github-ref-context-b 7"
+accepts github-ref-context-a#7 "github.com acme github-ref-context-a 7"
 
 # A given repository is the one N and #N name; a form naming its own
 # repository ignores it.

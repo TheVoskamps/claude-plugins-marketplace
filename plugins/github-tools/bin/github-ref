@@ -10,13 +10,16 @@
 #   github-ref item --type issue|pr [--in <host>/<owner>/<repo>] [--prefix <P>] [--] <text>
 #   github-ref repo [--in <host>/<owner>/<repo>] [--] <text>
 #   github-ref name [--] <text>
+#   github-ref find --type issue|pr       (the text on stdin)
 #   github-ref origin
 #
 # An item reference is one of
 #   N, #N, and <P>N under --prefix <P>
 #                                   item N in the context repository
 #   <repository>#N                  item N in that repository, <repository>
-#                                   being any repository reference below
+#                                   being any repository reference below,
+#                                   the URL form included, optionally
+#                                   followed by one /
 #   https://host/owner/repo/issues/N
 #   https://host/owner/repo/pull/N  the URL's path segment states the type;
 #                                   a trailing / is ignored
@@ -28,8 +31,15 @@
 #                                   its host
 #   owner/repo                      on the context repository's host
 #   host/owner/repo
-#   https://host/owner/repo
-# with one trailing / ignored.
+#   https://host/owner/repo         one trailing / ignored
+#
+# `find` reads free text on stdin, which has no context repository, and
+# takes the first candidate whose parts pass the part rules, skipping any
+# that fail. A candidate is a run of text shaped host/owner/repo#N, each
+# part spelled in its own part's characters, whose host holds at least one
+# `.`, that is not preceded by an ASCII letter, digit, `_`, `.`, `/` or
+# `-`, and that is not followed by an ASCII letter, digit or `_`. The `.`
+# keeps a repo-relative path followed by `#` from being read as one.
 #
 # The parts:
 #   owner  ASCII letters, digits and single hyphens, with no leading,
@@ -69,11 +79,12 @@
 #
 # Exit statuses:
 #   0  one line on stdout, its fields separated by `|`:
-#      host|owner|repo|number|type for `item`, type being `issue` or `pr`;
-#      host|owner|repo for `repo` and `origin`; nothing for `name`. No part
-#      can contain `|`, and no field is ever omitted.
-#   2  the text or an argument is malformed, `item` has no --type, or a URL
-#      names the other type; nothing is printed and no gh call is made.
+#      host|owner|repo|number|type for `item` and `find`, type being
+#      `issue` or `pr`; host|owner|repo for `repo` and `origin`; nothing for
+#      `name`. No part can contain `|`, and no field is ever omitted.
+#   2  the text or an argument is malformed, `item` or `find` has no
+#      --type, a URL names the other type, or `find` found no reference;
+#      nothing is printed and no gh call is made.
 #      Also, for `origin` and for a short form resolved through it, the
 #      repository gh returned has a host, owner or name the part rules
 #      refuse. In that one case `origin` prints one line,
@@ -85,7 +96,7 @@
 # Nothing is ever written to stderr, so each caller words its own refusal.
 #
 # Runs under the bash 3.2 macOS ships, and needs git and gh on PATH only
-# where the context repository is resolved.
+# where the context repository is resolved; `find` calls neither.
 
 set -u
 
@@ -158,7 +169,7 @@ split_repo() {
       ;;
     *://*) return 1 ;;
     *)
-      rest=${1%/}
+      rest=$1
       case "$rest" in */*/*/*) return 1 ;; esac
       ;;
   esac
@@ -198,10 +209,13 @@ ssh_hostname() {
   printf '%s\n' "$real"
 }
 
-# https_url <remote-url> -- the remote URL as https://<host>/<path>, as
-# step 2 of `origin` above states. gh's argument parser takes an scp-like
-# URL only when it begins `git@`, and splits any other one as OWNER/REPO,
-# so every one is rewritten.
+# https_url <remote-url> -- the remote URL as https://<host>/<path>,
+# dropping any scheme, user and port, for a `<scheme>://` URL and for an
+# scp-like `[<user>@]<host>:<path>` one, and printing any other URL as it
+# is. An ssh URL's host -- an scp-like one's, or one whose scheme is ssh,
+# git+ssh or ssh+git -- is the one ssh_hostname reports. gh's argument
+# parser takes an scp-like URL only when it begins `git@`, and splits any
+# other one as OWNER/REPO, so every one is rewritten.
 https_url() {
   local host path ssh=0
   case "$1" in
@@ -294,6 +308,31 @@ fill() {
   [ -n "$R_OWNER" ] || R_OWNER=$C_OWNER
 }
 
+# find_ref <text> -- print host|owner|repo|N, the first candidate in
+# <text> whose parts pass the part rules, as the header defines a
+# candidate. Returns 1 when there is none. The text is wrapped in newlines,
+# which neither boundary admits, so every match carries the character on
+# each side of its candidate: any occurrence of the matched string is then
+# a match, and its first one is where the regex matched. After a candidate
+# whose parts fail, the scan resumes one character into it, since another
+# candidate can start after its `#`.
+find_ref() {
+  local rest=$'\n'$1$'\n' host owner repo n
+  local re="[^$LETTERS${DIGITS}_./-](([$LETTERS$DIGITS-]*\\.[$LETTERS$DIGITS.-]*)/([$LETTERS${DIGITS}_-]+)/([$LETTERS${DIGITS}._-]+)#([$DIGITS]+))[^$LETTERS${DIGITS}_]"
+  while [[ $rest =~ $re ]]; do
+    host=${BASH_REMATCH[2]}
+    owner=${BASH_REMATCH[3]}
+    repo=${BASH_REMATCH[4]}
+    n=${BASH_REMATCH[5]}
+    if valid_host "$host" && valid_owner "$owner" && valid_name "$repo"; then
+      printf '%s|%s|%s|%s\n' "$host" "$owner" "$repo" "$n"
+      return 0
+    fi
+    rest=${BASH_REMATCH[0]#?}${rest#*"${BASH_REMATCH[0]}"}
+  done
+  return 1
+}
+
 sub=${1-}
 [ "$#" -eq 0 ] || shift
 type=
@@ -349,6 +388,14 @@ case "$sub" in
     valid_name "$text" || exit 2
     exit 0
     ;;
+  find)
+    [ -n "$type_given" ] && [ -z "$text_given$prefix_given$in_given" ] || exit 2
+    case "$type" in issue | pr) ;; *) exit 2 ;; esac
+    text=$(cat)
+    line=$(find_ref "$text") || exit 2
+    printf '%s|%s\n' "$line" "$type"
+    exit 0
+    ;;
   origin)
     [ -z "$text_given$type_given$prefix_given$in_given" ] || exit 2
     rc=0
@@ -400,8 +447,10 @@ else
     *'#'*)
       number=${text##*'#'}
       is_number "$number" || exit 2
-      [ -n "${text%'#'*}" ] || exit 2
-      split_repo "${text%'#'*}" || exit 2
+      rest=${text%'#'*}
+      rest=${rest%/}
+      [ -n "$rest" ] || exit 2
+      split_repo "$rest" || exit 2
       ;;
     https://*)
       rest=${text#https://}

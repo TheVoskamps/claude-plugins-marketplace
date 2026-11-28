@@ -84,8 +84,9 @@ gp_not_landed() {
 #
 # A `gh api` call goes to gh's default host whatever host the checkout's
 # remote is on, so an `api` call here carries --hostname "$GP_HOST",
-# which a verb sets with gp_resolve_host before its first one. `gh pr`
-# takes the host from the remote, or from the --repo gp_pr adds.
+# which a verb sets with gp_resolve_repo before its first one. Every
+# `gh pr` call carries --repo naming the repository gp_resolve_repo
+# resolved, so that gh never picks one by its own choice of remote.
 gp_gh() {
   local rc=0 call="$1 $2"
   if [ "$1" = api ]; then
@@ -131,56 +132,63 @@ gp_current_repo() {
   IFS='|' read -r GP_CUR_HOST GP_CUR_OWNER GP_CUR_REPO <<<"$line"
 }
 
-# gp_resolve_host -- set GP_HOST to the host of the PR's repository:
-# already set when gp_parse_pr resolved a reference naming a
-# repository, the current repository's otherwise.
+# gp_resolve_repo -- set GP_HOST, GP_OWNER, GP_REPO and GP_REPO_ARG
+# (host/owner/repo) to the PR's repository: already set when gp_parse_pr
+# resolved a reference naming a repository, the current repository
+# otherwise. A verb calls it in its own shell once its arguments are
+# checked, so that a usage error makes no gh call and the lookup is kept.
 GP_HOST=
-gp_resolve_host() {
-  [ -z "$GP_HOST" ] || return 0
+GP_OWNER=
+GP_REPO=
+GP_REPO_ARG=
+gp_resolve_repo() {
+  [ -z "$GP_REPO_ARG" ] || return 0
   gp_current_repo
   GP_HOST=$GP_CUR_HOST
+  GP_OWNER=$GP_CUR_OWNER
+  GP_REPO=$GP_CUR_REPO
+  GP_REPO_ARG="$GP_HOST/$GP_OWNER/$GP_REPO"
 }
 
-# The context repository gp_parse_pr hands github-ref, so that a
-# reference is parsed and checked before any gh call: a part that comes
-# back as this placeholder's is one the reference left out. No GitHub
-# host sits under the reserved `.invalid` top-level domain, so a
-# reference never names this host itself.
-GP_PH_HOST=context.invalid
-GP_PH_OWNER=github-ref-context
-GP_PH_REPO=github-ref-context
+# The two context repositories gp_parse_pr hands github-ref, so that a
+# reference is parsed and checked before any gh call. A part the
+# reference names comes back the same under both; one it leaves out
+# comes back as each context's own, and the two differ in every part.
+# No GitHub host sits under the reserved `.invalid` top-level domain.
+GP_CONTEXT_A=context-a.invalid/github-ref-context-a/github-ref-context-a
+GP_CONTEXT_B=context-b.invalid/github-ref-context-b/github-ref-context-b
 
 # gp_parse_pr <ref> -- parse a PR reference, in any form `github-ref item
 # --type pr` takes. Sets
 #   GP_PR        the PR number
 #   GP_PR_NAME   the PR as a message names it: #N, or host/owner/repo#N
 #                when the reference named a repository
-#   GP_HOST, GP_OWNER, GP_REPO and GP_REPO_ARG (host/owner/repo) when
-#                the reference named a repository; all empty otherwise
+#   GP_HOST, GP_OWNER, GP_REPO and GP_REPO_ARG when the reference named
+#                a repository; left empty for gp_resolve_repo otherwise
 # A reference that names a repository without its host, or without its
 # owner and host, takes what it omits from the current repository. A
 # malformed reference is a usage error before any gh call.
-GP_OWNER=
-GP_REPO=
-GP_REPO_ARG=
 gp_parse_pr() {
-  local ref=$1 line rc=0 host owner repo n
-  line=$(gp_github_ref item --type pr --in "$GP_PH_HOST/$GP_PH_OWNER/$GP_PH_REPO" -- "$ref" || exit) || rc=$?
+  local ref=$1 line rc=0 host owner repo n other_host other_owner other_repo
+  line=$(gp_github_ref item --type pr --in "$GP_CONTEXT_A" -- "$ref" || exit) || rc=$?
   case "$rc" in
     0) ;;
     2) gp_err_not_pr_ref "$ref" ;;
     *) exit "$rc" ;;
   esac
   IFS='|' read -r host owner repo n _ <<<"$line"
+  line=$(gp_github_ref item --type pr --in "$GP_CONTEXT_B" -- "$ref" || exit) || rc=$?
+  [ "$rc" -eq 0 ] || exit "$rc"
+  IFS='|' read -r other_host other_owner other_repo _ <<<"$line"
   GP_PR=$n
-  if [ "$host/$owner/$repo" = "$GP_PH_HOST/$GP_PH_OWNER/$GP_PH_REPO" ]; then
+  if [ "$repo" != "$other_repo" ]; then
     GP_PR_NAME="#$n"
     return 0
   fi
-  if [ "$host" = "$GP_PH_HOST" ]; then
+  if [ "$host" != "$other_host" ]; then
     gp_current_repo
     host=$GP_CUR_HOST
-    if [ "$owner" = "$GP_PH_OWNER" ]; then
+    if [ "$owner" != "$other_owner" ]; then
       owner=$GP_CUR_OWNER
     fi
   fi
@@ -196,9 +204,11 @@ gp_parse_pr() {
 # built from them lowercases them first.
 gp_lc() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
 
-# gp_other_repo -- print `yes` when gp_parse_pr's reference named a
-# repository other than the current one, compared through gp_lc, and
-# nothing otherwise. Call it as `x=$(gp_other_repo) || exit $?`: it
+# gp_other_repo -- print `yes` when the PR's repository is not the
+# current one, compared through gp_lc, and nothing otherwise; a PR whose
+# repository is still unresolved is the current repository's, since
+# gp_parse_pr resolves every one a reference names. Call it as
+# `x=$(gp_other_repo) || exit $?`: it
 # prints rather than returning a status because a function called as a
 # condition runs outside the ERR trap.
 gp_other_repo() {
@@ -213,16 +223,13 @@ gp_other_repo() {
 }
 
 # gp_pr <subcommand> <args...> -- `gh pr <subcommand> <PR> <args...>`
-# through gp_gh, with --repo naming the PR's repository when the
-# reference named one.
+# through gp_gh, with --repo naming the PR's repository, which
+# gp_resolve_repo resolves.
 gp_pr() {
   local sub=$1
   shift
-  if [ -n "$GP_REPO_ARG" ]; then
-    gp_gh pr "$sub" "$GP_PR" "$@" --repo "$GP_REPO_ARG"
-  else
-    gp_gh pr "$sub" "$GP_PR" "$@"
-  fi
+  gp_resolve_repo
+  gp_gh pr "$sub" "$GP_PR" "$@" --repo "$GP_REPO_ARG"
 }
 
 # gp_issue_number <arg> -- the issue number with any leading `#`
@@ -252,9 +259,9 @@ gp_joined() {
 # https://host/owner/repo/issues/N, naming the PR's repository, and
 # ending where a word would. Each reference needs its own keyword; any
 # other form counts as not closed. N prints without leading zeros, and
-# #0 closes nothing. The PR's repository is the one gp_parse_pr
-# resolved, or the current one, looked up only when a reference names a
-# repository. That lookup runs in a pipeline subshell, so a failed one
+# #0 closes nothing. The PR's repository is the one gp_resolve_repo
+# resolves, looked up, when it is not yet resolved, only when a reference
+# names a repository. That lookup runs in a pipeline subshell, so a failed one
 # prints its catalogue line there and fails the pipeline -- only under
 # the pipefail every verb sets, without which sort's 0 masks it. The
 # pipeline's `|| exit 1` keeps the trap from printing a second line
@@ -283,12 +290,8 @@ gp_closing_issues() {
     fi
     if [ -n "$ref" ]; then
       if [ -z "$want" ]; then
-        if [ -n "$GP_REPO_ARG" ]; then
-          want=$(gp_lc "$GP_HOST/$GP_OWNER/$GP_REPO") || exit $?
-        else
-          gp_current_repo
-          want=$(gp_lc "$GP_CUR_HOST/$GP_CUR_OWNER/$GP_CUR_REPO") || exit $?
-        fi
+        gp_resolve_repo
+        want=$(gp_lc "$GP_REPO_ARG") || exit $?
       fi
       case "$ref" in
         */*/*) ;;
@@ -302,16 +305,11 @@ gp_closing_issues() {
   done | sort -nu || exit 1
 }
 
-# gp_repo_path <suffix> -- a REST path under the PR's repository: the
-# owner and repository the reference named, or else gh's own
-# {owner}/{repo} placeholders, left for gh to resolve to the current
-# repository from the checkout. The host is gp_gh's --hostname.
+# gp_repo_path <suffix> -- a REST path under the PR's repository, which
+# gp_resolve_repo resolves. The host is gp_gh's --hostname.
 gp_repo_path() {
-  if [ -n "$GP_REPO_ARG" ]; then
-    printf 'repos/%s/%s/%s\n' "$GP_OWNER" "$GP_REPO" "$1"
-  else
-    printf 'repos/{owner}/{repo}/%s\n' "$1"
-  fi
+  gp_resolve_repo
+  printf 'repos/%s/%s/%s\n' "$GP_OWNER" "$GP_REPO" "$1"
 }
 
 # gp_read_body <suffix> -- print the stored `body` of the REST object at
@@ -324,17 +322,13 @@ gp_repo_path() {
 # catalogue line, a failed curl exits 1 with gp_err_curl's, after
 # curl's own error, and a response that is not a JSON object exits 1
 # with gp_err_not_object's. Call it as `x=$(gp_read_body ...) || exit $?`,
-# after gp_resolve_host in the verb's own shell: the gp_resolve_host inside
+# after gp_resolve_repo in the verb's own shell: the gp_resolve_repo inside
 # runs in the substitution's shell and keeps nothing, so without the earlier
 # call every read looks the current repository up again.
 gp_read_body() {
   local api url token json
-  gp_resolve_host
-  if [ -n "$GP_REPO_ARG" ]; then
-    url="repos/$GP_OWNER/$GP_REPO/$1"
-  else
-    url="repos/$GP_CUR_OWNER/$GP_CUR_REPO/$1"
-  fi
+  gp_resolve_repo
+  url="repos/$GP_OWNER/$GP_REPO/$1"
   api=$(gp_lc "$GP_HOST") || exit $?
   case "$api" in
     github.com) api=https://api.github.com ;;

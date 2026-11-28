@@ -17,15 +17,7 @@ usage() {
 
 [ "$#" -eq 1 ] || gp_err_one_pr
 gp_parse_pr "$1"
-gp_resolve_host
-if [ -n "$GP_REPO_ARG" ]; then
-  owner=$GP_OWNER
-  repo=$GP_REPO
-else
-  gp_current_repo
-  owner=$GP_CUR_OWNER
-  repo=$GP_CUR_REPO
-fi
+gp_resolve_repo
 
 # `--paginate` feeds each page's endCursor back as $endCursor until
 # pageInfo.hasNextPage is false, and applies --jq to every page.
@@ -40,6 +32,6 @@ query="query(\$owner: String!, \$repo: String!, \$pr: Int!, \$endCursor: String)
   }
 }"
 
-gp_gh api graphql --paginate -f owner="$owner" -f repo="$repo" -F pr="$GP_PR" \
+gp_gh api graphql --paginate -f owner="$GP_OWNER" -f repo="$GP_REPO" -F pr="$GP_PR" \
   -f query="$query" \
   --jq '.data.repository.pullRequest.files.nodes[] | "\(.changeType)\t\(.additions)\t\(.deletions)\t\(.path)"'

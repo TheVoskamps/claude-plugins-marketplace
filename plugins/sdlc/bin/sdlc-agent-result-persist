@@ -241,22 +241,82 @@ fi
 # accepts holds a `/` or is `.` or `..`, so none composes a path outside
 # the state root that every mode reads, writes or deletes under.
 
-# refused <reference> <message>: die for a reference github-ref refused,
-# with <message> when it is not three non-empty segments, the shape of a
-# repository named in full, and otherwise with the refusal naming its
-# segments. The shape picks the message, and nothing else.
+# refused <host/owner/repo> <message>: die for a reference github-ref
+# refused, with the message the script printed for it before github-ref
+# checked its parts, where it printed one: <message> when it is not three
+# non-empty segments, the shape of a repository named in full, and the
+# refusal naming its segments when one of them is . or .. or holds anything
+# but letters, digits, ., _ and -. A reference of that shape with neither
+# was accepted then, and is refused now for a part rule of github-ref's.
 refused() {
+  local given rest=$1/
   case "$1" in
     */*/*/* | *//* | /* | */) die "$2" ;;
-    ?*/?*/?*) die "a repository's segments may hold only letters, digits, ., _ and -, and none may be . or ..: $1" ;;
+    ?*/?*/?*) ;;
+    *) die "$2" ;;
   esac
-  die "$2"
+  while [ -n "$rest" ]; do
+    given=${rest%%/*}
+    rest=${rest#*/}
+    if beyond_name_characters "$given"; then
+      die "a repository's segments may hold only letters, digits, ., _ and -, and none may be . or ..: $1"
+    fi
+  done
+  die "github-ref refuses a host, owner or name in this repository: $1"
+}
+
+# beyond_name_characters <segment>: whether <segment> is . or .. or holds
+# anything but letters, digits, ., _ and -, which `github-ref name` decides:
+# it refuses exactly those and a name over 100 characters. A longer segment
+# is therefore asked about in pieces of at most 99 characters, each behind
+# an `x`, which no piece can make . or .. or too long.
+beyond_name_characters() {
+  local rest=$1 rc
+  if [ "${#1}" -le 100 ]; then
+    rc=0
+    github-ref name -- "$1" || rc=$?
+    case "$rc" in
+      0) return 1 ;;
+      2) return 0 ;;
+      *) github_ref_failed "$rc" ;;
+    esac
+  fi
+  while [ -n "$rest" ]; do
+    rc=0
+    github-ref name -- "x${rest:0:99}" || rc=$?
+    case "$rc" in
+      0) ;;
+      2) return 0 ;;
+      *) github_ref_failed "$rc" ;;
+    esac
+    rest=${rest:99}
+  done
+  return 1
 }
 
 # github_ref_failed <status>: die for a github-ref exit its contract does
 # not name, such as bash's 127 when it is not on PATH.
 github_ref_failed() {
   die "github-ref failed (exit $1); sdlc needs the github-tools plugin enabled"
+}
+
+# here_repo: set `here` to the checkout's repository, as `github-ref
+# origin` resolves it, as host/owner/repo -- or, when github-ref refuses a
+# part of what gh returned, as that URL without its scheme and one
+# trailing /. Dies when it cannot be resolved.
+here_repo() {
+  local line rc=0
+  line=$(github-ref origin || exit) || rc=$?
+  case "$rc" in
+    0) here=${line//|//} ;;
+    2)
+      here=${line%|*}
+      here=${here#https://}
+      here=${here%/}
+      ;;
+    3) die "cannot resolve the current repository with gh repo view" ;;
+    *) github_ref_failed "$rc" ;;
+  esac
 }
 
 # list names its repository by the operand, in any form `github-ref repo`
@@ -275,18 +335,31 @@ if [ "$mode" = list ]; then
   else
     line=$(github-ref repo -- "$operand" || exit) || rc=$?
   fi
+  # A refused operand that leaves parts out is refused as it was before
+  # github-ref, once those parts are taken from the checkout's repository:
+  # an empty owner first, before any lookup.
   case "$rc:$operand" in
     0:*) ;;
     3:*) die "cannot resolve the current repository with gh repo view" ;;
     2:)
       given=${line%|*}
-      refused "${given#https://}" "$bad_operand"
+      given=${given#https://}
+      refused "${given%/}" "$bad_operand"
       ;;
     2:https://*)
       given=${operand#https://}
       refused "${given%/}" "$bad_operand"
       ;;
-    2:*) refused "$operand" "$bad_operand" ;;
+    2:*/*/*) refused "$operand" "$bad_operand" ;;
+    2:/*) die "$bad_operand" ;;
+    2:*/*)
+      here_repo
+      refused "${here%%/*}/$operand" "$bad_operand"
+      ;;
+    2:*)
+      here_repo
+      refused "${here%/*}/$operand" "$bad_operand"
+      ;;
     *) github_ref_failed "$rc" ;;
   esac
   IFS='|' read -r host owner repo <<<"$line"
