@@ -419,8 +419,8 @@ check "$(calls)" "$REPO_VIEW
 pr list --head b --state open --repo github.com/o/r --json number,title,state,headRefName,baseRefName,mergedAt,closedAt,url" \
   "pr-list: lists origin's PRs when gh's default repository is another"
 
-# An owner spelled as the one a context placeholder once used is the
-# owner the reference names.
+# An owner spelled like a context placeholder's, in part or in whole, is
+# the owner the reference names.
 new_case ref-placeholder-owner
 echo ghe.example.com >"$CASE/host"
 run pr-diff 'github-ref-context/r2#7'

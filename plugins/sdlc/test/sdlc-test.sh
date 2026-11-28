@@ -1051,10 +1051,9 @@ for bad in 'a/b/c/d' '/r' 'o//r' 'http://gh.example/o/r' 'https://gh.example/o';
   list "$bad"
   check "$RC" "2" "list: \`$bad\` is refused"
 done
-# Each refusal names what the script named before github-ref checked the
-# parts: the operand's form, or the repository whose segments break the
-# character rule, the parts a shorter form leaves out taken from the
-# checkout's. A repository that rule allowed and github-ref refuses gets
+# Each refusal names the operand's form, or the repository whose segments
+# break the character rule, the parts a shorter form leaves out taken from
+# the checkout's. A repository that rule allows and github-ref refuses gets
 # github-ref's refusal.
 R101=rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr
 SEGMENTS="a repository's segments may hold only letters, digits, ., _ and -, and none may be . or ..:"

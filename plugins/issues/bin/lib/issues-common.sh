@@ -630,9 +630,10 @@ iss_current_repo() {
 }
 
 # iss_try_current_repo: the same, for a verb that also runs where there is no
-# current repository. Outside a git checkout, with no `origin` remote, or where
-# gh cannot resolve it, it leaves ISS_HOST, ISS_OWNER and ISS_REPO empty and
-# returns 1; outside a checkout it makes no gh call. Once either function
+# current repository. Outside a git checkout, with no `origin` remote, where
+# gh cannot resolve it, or where github-ref refuses a part of the repository gh
+# names, it leaves ISS_HOST, ISS_OWNER and ISS_REPO empty and returns 1;
+# outside a checkout it makes no gh call. Once either function
 # has run, this one makes no gh call and returns the answer already held.
 iss_try_current_repo() {
   if [ -n "${ISS_CURRENT_TRIED:-}" ]; then

@@ -222,8 +222,7 @@ const latestProgress = new Map<string, Progress | undefined>();
 /**
  * The enabled `github-tools` plugin's `bin/`, read from `claude plugin list --json` by the first
  * progress read or brief's PR read of the session and kept, rejected when that read could not find
- * it. The session's
- * start and end forget it.
+ * it. The session's start and end forget it.
  */
 let githubToolsBin: Promise<string> | undefined;
 /** How many redraws have begun this session, which numbers each in the order it began. */
@@ -459,10 +458,9 @@ async function endRun($: Mods): Promise<void> {
 /**
  * Follows a spawn the main loop made, once `briefPr` has read the PR its brief names; a spawn whose
  * epoch is superseded during that read sets nothing, and one whose read rejects is not recorded.
- * A spawn of any `sdlc:` agent but the reviewer, or of the
- * reviewer on its seed brief, starts a run when none is under way, so a session resumed mid-run
- * shows the line again from its next spawn, and a standalone review, whose brief always carries
- * `--pr`, shows none. The seed brief is the reviewer's one brief that names no PR, by reference or
+ * A spawn of any `sdlc:` agent but the reviewer, or of the reviewer on its seed brief, starts a run
+ * when none is under way, so a session resumed mid-run shows the line again from its next spawn,
+ * and a standalone review, whose brief always carries `--pr`, shows none. The seed brief is the reviewer's one brief that names no PR, by reference or
  * by `--pr`. Any other spawn that resolves while no run is under way is kept pending in the epoch
  * and draws nothing. A later spawn that starts a run in that epoch reads which agents are running,
  * then records its own spawn and each pending one whose agent is among them; a pending spawn that

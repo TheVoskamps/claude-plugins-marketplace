@@ -242,12 +242,11 @@ fi
 # the state root that every mode reads, writes or deletes under.
 
 # refused <host/owner/repo> <message>: die for a reference github-ref
-# refused, with the message the script printed for it before github-ref
-# checked its parts, where it printed one: <message> when it is not three
-# non-empty segments, the shape of a repository named in full, and the
-# refusal naming its segments when one of them is . or .. or holds anything
-# but letters, digits, ., _ and -. A reference of that shape with neither
-# was accepted then, and is refused now for a part rule of github-ref's.
+# refused: with <message> when it is not three non-empty segments, the
+# shape of a repository named in full; with the refusal naming its
+# segments when one of them is . or .. or holds anything but letters,
+# digits, ., _ and -; and otherwise with the refusal naming github-ref's
+# part rules.
 refused() {
   local given rest=$1/
   case "$1" in
@@ -335,9 +334,9 @@ if [ "$mode" = list ]; then
   else
     line=$(github-ref repo -- "$operand" || exit) || rc=$?
   fi
-  # A refused operand that leaves parts out is refused as it was before
-  # github-ref, once those parts are taken from the checkout's repository:
-  # an empty owner first, before any lookup.
+  # A refused operand that leaves parts out is refused as the repository it
+  # names once those parts are taken from the checkout's repository, except
+  # that one with an empty owner is refused before any lookup.
   case "$rc:$operand" in
     0:*) ;;
     3:*) die "cannot resolve the current repository with gh repo view" ;;
