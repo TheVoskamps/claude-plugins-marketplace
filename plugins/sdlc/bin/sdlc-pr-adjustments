@@ -19,7 +19,7 @@ set -euo pipefail
 . "${BASH_SOURCE[0]%/*}/lib/sdlc-pr-common.sh"
 
 usage() {
-  echo "usage: $SP_PROGRAM --pr <host>/<owner>/<repo>#<n> --round <n>"
+  echo "usage: $SP_PROGRAM --pr <PR_REF> --round <n>"
 }
 
 ref=

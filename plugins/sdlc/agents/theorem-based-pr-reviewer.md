@@ -159,8 +159,8 @@ resume-pass loop, the deadline arm and the write-off record.
 
 A refusal and a malformed call both exit non-zero, so read the message
 rather than the status. **A message naming a flag** means the call you
-built is malformed and the script wrote nothing — a `--pr` that is not
-`<PR_REF>` as `pr-view --ref` printed it is the one to expect. Repair
+built is malformed and the script wrote nothing — a `--pr` that
+`github-ref` refuses is the one to expect. Repair
 the flag and call again; when you cannot, report the message verbatim
 and stop. **Never report a malformed call as an in-progress status**: it
 would send your caller to the stalled-fan-out escalation while the

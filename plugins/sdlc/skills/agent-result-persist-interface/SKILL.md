@@ -46,7 +46,7 @@ records are rebuilt from the same input its predecessor's were.
 
 ```text
 sdlc-agent-result-persist --mode <mode> \
-  --pr <host>/<owner>/<repo>#<n> [--round <n>] \
+  --pr <PR> [--round <n>] \
   [mode-specific flags]
 sdlc-agent-result-persist --mode list [<repository>]
 sdlc-agent-result-persist --mode repos
@@ -120,16 +120,12 @@ repository instead, and
 repository. `print-records` selects the round itself, so `--round` is
 optional there and bounds that selection rather than naming a round.
 
-- `--pr <host>/<owner>/<repo>#<n>` — the PR, by the canonical
-  reference `/github-prs:pr-view <PR> --ref` prints: its repository,
-  host included, since one machine holds state for repositories on
-  several hosts and the same owner/repo on two of them is two
-  repositories, then `#` and its number. Pass the reference you were
-  given; never resolve the repository yourself. Any form
-  `github-ref item --type pr` accepts is taken, and a form that leaves
-  out parts takes them from the checkout's `origin` repository; the
-  state is keyed on the canonical reference either way. A reference whose host,
-  owner or repo `github-ref` refuses is a usage error.
+- `--pr <PR>` — the PR. Pass the reference you were given; never
+  resolve the repository yourself. Any form `github-ref item --type pr`
+  accepts is taken, and a form that leaves out parts takes them from the
+  checkout's `origin` repository; the state is keyed on the canonical
+  reference either way. A reference whose host, owner or repo
+  `github-ref` refuses is a usage error.
 - `--round <n>` — a number. Rounds count review passes from 1, and
   **`--round 0` is valid**: the pre-loop seed, settled by the
   orchestrator before any implementer ran.
@@ -592,8 +588,8 @@ derive.
   It takes **no `--round`, `--from` or `--edits`** and refuses each,
   printing no line. It creates nothing, and prints nothing and exits
   zero for a PR with no round log.
-- **`list`** — writes to stdout one PR per line, as the
-  `<host>/<owner>/<repo>#<n>` reference `--pr` takes, in ascending
+- **`list`** — writes to stdout one PR per line, as its canonical
+  `<host>/<owner>/<repo>#<n>` reference, in ascending
   order of `<n>`, one per `pr<n>/` directory under the repository's
   `<host>/<owner>/<repo>/` state directory, and nothing else on the line; an
   entry whose name is not `pr` followed by digits, or that is not a

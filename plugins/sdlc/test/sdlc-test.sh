@@ -850,7 +850,7 @@ new_case pr-short-no-origin
 mkdir -p "$CASE/plain"
 OUT=$(cd "$CASE/plain" && "$PERSIST" --pr 7 --round 1 --mode print 2>"$CASE/err" </dev/null)
 check "$?" "2" "refusal: a short --pr outside a checkout is refused"
-check_contains "$(cat "$CASE/err")" "cannot resolve the current repository with gh repo view" \
+check_contains "$(cat "$CASE/err")" "github-ref resolves no repository from the checkout's origin remote" \
   "refusal: a short --pr outside a checkout says the current repository cannot be resolved"
 
 new_case pr-no-number
@@ -1138,7 +1138,7 @@ list_case list-gh-fails
 printf '#!/bin/sh\necho "gh: no remote" >&2\nexit 1\n' >"$CASE/bin/gh"
 list r
 check "$RC" "2" "list: a current repository gh cannot resolve is refused"
-check_contains "$ERR" "cannot resolve the current repository with gh repo view" "list: the refusal names the lookup"
+check_contains "$ERR" "github-ref resolves no repository from the checkout's origin remote" "list: the refusal names the lookup"
 
 # --- sdlc-orchestrate-analysis's PR ----------------------------------------
 

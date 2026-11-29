@@ -291,7 +291,7 @@ if [ "$mode" = list ]; then
         die "github-ref refuses '${line#*|}' in the current repository, ${line%%|*}"
       refuse_ref "--mode list" "$operand" "$line" "$bad_operand"
       ;;
-    3) die "cannot resolve the current repository with gh repo view" ;;
+    3) die "cannot resolve the current repository: github-ref resolves no repository from the checkout's origin remote" ;;
     *) github_ref_failed "$rc" ;;
   esac
   IFS='|' read -r host owner repo <<<"$line"
@@ -302,7 +302,7 @@ elif [ "$mode" != repos ]; then
   case "$rc" in
     0) ;;
     2) refuse_ref --pr "$pr_ref" "$line" "$bad_pr" ;;
-    3) die "cannot resolve the current repository with gh repo view" ;;
+    3) die "cannot resolve the current repository: github-ref resolves no repository from the checkout's origin remote" ;;
     *) github_ref_failed "$rc" ;;
   esac
   IFS='|' read -r host owner repo pr _ <<<"$line"
