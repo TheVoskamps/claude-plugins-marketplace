@@ -384,8 +384,10 @@ beyond_name_characters() {
   return 1
 }
 
-# github_ref_failed <status>: die for a github-ref exit its contract does
-# not name, such as bash's 127 when it is not on PATH.
+# github_ref_failed <status>: die for a github-ref exit the caller has no
+# use for: one its contract does not name, such as bash's 127 when it is
+# not on PATH, or a 3 from a call whose --in leaves no checkout lookup to
+# fail.
 github_ref_failed() {
   die "github-ref failed (exit $1); sdlc needs the github-tools plugin enabled"
 }
@@ -394,8 +396,8 @@ github_ref_failed() {
 # repository, as `github-ref origin` resolves it -- or, when github-ref
 # refuses a part of what gh returned, to that URL's parts as parse_refused
 # reads them, with H_RHOST, H_ROWNER and H_RREPO its refused parts. Dies
-# with <message> when that URL is no repository URL, and when the
-# repository cannot be resolved.
+# with <message> when that URL is no repository URL, and with a message of
+# its own when the repository cannot be resolved.
 here_repo() {
   local line rc=0
   H_RHOST=

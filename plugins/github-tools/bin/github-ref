@@ -216,8 +216,8 @@ refuse() {
 }
 
 # ssh_hostname <host> -- the hostname ssh connects to for <host>, as
-# `ssh -G` reports it; <host> itself when ssh is not on PATH, fails, or
-# reports no hostname.
+# `ssh -G` reports it, with ssh.github.com, in any case, as github.com;
+# <host> itself when ssh is not on PATH, fails, or reports no hostname.
 ssh_hostname() {
   local out key value real=
   if command -v ssh >/dev/null 2>&1 && out=$(ssh -G -- "$1" </dev/null 2>/dev/null); then
@@ -340,7 +340,7 @@ fill() {
 # find_ref <text> -- print host|owner|repo|N, the first candidate in
 # <text> whose parts pass the part rules, as the header defines a
 # candidate. Returns 1 when there is none. The text is wrapped in newlines,
-# which neither boundary admits, so every match carries the character on
+# which both boundaries accept, so every match carries the character on
 # each side of its candidate: any occurrence of the matched string is then
 # a match, and its first one is where the regex matched. After a candidate
 # whose parts fail, the scan resumes one character into it, since another

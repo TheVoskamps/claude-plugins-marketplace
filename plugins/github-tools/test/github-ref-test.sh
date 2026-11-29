@@ -211,7 +211,7 @@ refuses 2 repo "${IN[@]}" a b
 
 # --- find -------------------------------------------------------------------
 # finds <expected line> <text> <arg>... -- github-ref find <arg>... with
-# <text> on stdin, from $PLAIN, outside any work tree: exit <status> with
+# <text> on stdin, from $PLAIN, outside any work tree: exit 0 with
 # that line, nothing on stderr, and no gh or ssh call. An empty expected
 # line means exit 2 with nothing printed.
 finds() {

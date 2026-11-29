@@ -492,8 +492,9 @@ gp_err_command() { gp_fail 1 "\`$1\` failed (exit $2)"; }
 # gp_err_gh <gh subcommand> <gh's exit status>
 gp_err_gh() { gp_fail 1 "gh $1 failed (exit $2)"; }
 # gp_err_github_ref <github-ref subcommand> <its exit status> -- github-ref
-# exited with a status its contract does not name, such as bash's 127 when
-# it is not on PATH.
+# exited with a status the caller has no use for: one its contract does not
+# name, such as bash's 127 when it is not on PATH, or a 3 from a call whose
+# --in leaves no checkout lookup to fail.
 gp_err_github_ref() { gp_fail 1 "github-ref $1 failed (exit $2); github-prs needs the github-tools plugin enabled"; }
 # gp_err_no_current_repo <github-ref origin's exit status>
 gp_err_no_current_repo() {
