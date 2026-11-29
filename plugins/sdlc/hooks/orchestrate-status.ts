@@ -170,12 +170,12 @@ type Row = { id: string; type: string };
 type Epoch = { failedReads: string[]; pending: Spawned[] };
 /**
  * One main-loop signal the run has recorded: the epoch it was recorded under, the number
- * `signalsBegun` gave it when its hook began, the PR a spawn was recorded under, as `record` chooses it, and the
- * phase it sets, if any. A spawn's signal also carries its agent's definition, the agent id it
- * resolved and the issues its brief named. The `orchestrate` and `orchestrate-cleanup` prompts and
- * the plan read are signals of the whole run, and carry no PR: each sets the phase of whichever PR
- * is current when the line is drawn, `NO_PR` included, and of no other PR. A readiness check's
- * signal carries the one issue it was run on, and nothing else.
+ * `signalsBegun` gave it when its hook began, the PR a spawn was recorded under, as `record`
+ * chooses it, and the phase it sets, if any. A spawn's signal also carries its agent's definition,
+ * the agent id it resolved and the issues its brief named. The `orchestrate` and
+ * `orchestrate-cleanup` prompts and the plan read are signals of the whole run, and carry no PR:
+ * each sets the phase of whichever PR is current when the line is drawn, `NO_PR` included, and of
+ * no other PR. A readiness check's signal carries the one issue it was run on, and nothing else.
  */
 type Signal = {
   epoch: Epoch;
