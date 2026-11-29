@@ -170,7 +170,7 @@ type Row = { id: string; type: string };
 type Epoch = { failedReads: string[]; pending: Spawned[] };
 /**
  * One main-loop signal the run has recorded: the epoch it was recorded under, the number
- * `signalsBegun` gave it when its hook began, the PR a spawn's brief named or `NO_PR`, and the
+ * `signalsBegun` gave it when its hook began, the PR a spawn was recorded under, as `record` chooses it, and the
  * phase it sets, if any. A spawn's signal also carries its agent's definition, the agent id it
  * resolved and the issues its brief named. The `orchestrate` and `orchestrate-cleanup` prompts and
  * the plan read are signals of the whole run, and carry no PR: each sets the phase of whichever PR
@@ -593,8 +593,8 @@ function latest(pick: (signal: Signal) => boolean): Signal | undefined {
 }
 
 /**
- * The PR named by the brief of the run's main-loop spawn that began last, or `NO_PR` when that
- * brief named none or the run has recorded no spawn.
+ * The PR `record` recorded for the run's main-loop spawn that began last, or `NO_PR` when that
+ * spawn was recorded under none or the run has recorded no spawn.
  */
 function currentPr(): string {
   return latest((signal) => signal.spawn !== undefined)?.pr ?? NO_PR;
