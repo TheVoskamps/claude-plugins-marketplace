@@ -1563,9 +1563,9 @@ test("a pending spawn whose brief's PR read fails, replayed ahead of the starter
   expect(seen.lines.at(-1)).toBe("PR #812 · code loop r1 · issue-fixer, general-purpose");
 });
 
-// A spawn whose brief's PR read fails, begun before the starter with no spawn begun before it, is
-// kept pending and replayed in each order relative to the starter: it shows no PR, so the starter
-// begun after it never supplies one.
+// A spawn whose brief's PR read fails, begun before the starter with no spawn begun before it,
+// resolving before the starter and so replayed, or after it and so recorded during the run: it
+// shows no PR, so the starter begun after it never supplies one.
 for (const isStalledFirst of [true, false]) {
   test(`a pending spawn whose brief's PR read fails, begun before the starter and resolving ${isStalledFirst ? "before" : "after"} it, takes no PR`, async () => {
     const state = direct();
