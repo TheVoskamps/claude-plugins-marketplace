@@ -106,7 +106,10 @@ type Mods = {
   plugin: { root: string };
   agent: { list: () => Promise<readonly AgentInfo[]> };
   process: {
-    run: (argv: readonly string[]) => Promise<{ exitCode: number; stdout: string; stderr: string }>;
+    run: (
+      argv: readonly string[],
+      init?: { cwd?: string },
+    ) => Promise<{ exitCode: number; stdout: string; stderr: string }>;
   };
   env: { get: (name: string) => Promise<string | undefined> };
   command: {
@@ -124,6 +127,7 @@ type Mods = {
   };
 };
 
+type SessionStartEvent = { cwd: string };
 type SkillEvent = { skill: string; pluginName?: string };
 type ReadEvent = { agentId?: string; file_path?: unknown };
 type SkillCallEvent = { agentId?: string; skill?: unknown; args?: unknown };
@@ -237,6 +241,11 @@ let githubToolsBin: Promise<string> | undefined;
  * start and end forget it.
  */
 let originRepo: Promise<string> | undefined;
+/**
+ * The session's working directory, as the `session.start` event names it, which `github-ref
+ * origin` runs in. The session's end forgets it.
+ */
+let sessionCwd: string | undefined;
 /** How many redraws have begun this session, which numbers each in the order it began. */
 let redrawsBegun = 0;
 /** The number `redrawsBegun` gave the latest-begun redraw that drew the line, or 0. */
@@ -256,9 +265,10 @@ const unwritten: { text: string; options?: { to: "transcript" | "debug" } }[] = 
  * end, and the session's end.
  */
 export function register(on: On): void {
-  on("session.start", async ($: Mods, e: unknown, next: Next<unknown>) => {
+  on("session.start", async ($: Mods, e: SessionStartEvent, next: Next<SessionStartEvent>) => {
     githubToolsBin = undefined;
     originRepo = undefined;
+    sessionCwd = e.cwd;
     await guard($, () => registerCommand($));
     return next(e);
   });
@@ -313,6 +323,7 @@ export function register(on: On): void {
   on("session.end", async ($: Mods, e: unknown, next: Next<unknown>) => {
     githubToolsBin = undefined;
     originRepo = undefined;
+    sessionCwd = undefined;
     await guard($, () => endRun($));
     return next(e);
   });
@@ -987,14 +998,17 @@ async function briefPr($: Mods, prompt: string): Promise<string> {
 
 /**
  * The checkout's repository, as `<host>/<owner>/<repo>`, built from the line `github-ref origin`
- * prints. github-ref runs with the enabled `github-tools` plugin's `bin/` ahead of the session's
- * `PATH`. Rejects when that directory cannot be found, or when github-ref cannot run, exits
- * non-zero, or prints another line.
+ * prints. github-ref runs in the session's working directory, as `sessionCwd` holds it, with the
+ * enabled `github-tools` plugin's `bin/` ahead of the session's `PATH`. Rejects when no
+ * `session.start` has named that directory, when the `bin/` cannot be found, or when github-ref
+ * cannot run, exits non-zero, or prints another line.
  */
 async function readOrigin($: Mods): Promise<string> {
-  const argv = ["/usr/bin/env", await toolsPath($), "github-ref", "origin"];
-  const { exitCode, stdout, stderr } = await $.process.run(argv);
   const command = "github-ref origin";
+  const cwd = sessionCwd;
+  if (cwd === undefined) throw new Error(`${command} has no session working directory to run in`);
+  const argv = ["/usr/bin/env", await toolsPath($), "github-ref", "origin"];
+  const { exitCode, stdout, stderr } = await $.process.run(argv, { cwd });
   if (exitCode !== 0) throw new Error(`${command} exited ${exitCode}: ${oneLine(stderr.trim())}`);
   const line = stdout.replace(/\n$/, "");
   const parts = line.split("|");

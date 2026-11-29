@@ -11,6 +11,8 @@ const ROOT = "/plugins/sdlc/0.91.0";
 const PERSIST = "/bin/sdlc-agent-result-persist";
 const TAB = "\t";
 const GITHUB_TOOLS_ROOT = "/plugins/github-tools/0.1.0";
+/** The working directory the tests' sessions start in. */
+const CWD = "/work";
 
 /** A `claude plugin list --json` run listing `entries`. */
 function pluginList(...entries: object[]) {
@@ -42,6 +44,8 @@ type Host = {
   runs: string[][];
   /** The `argv` of every `$.process.run` call that ran `github-ref origin`. */
   origins: string[][];
+  /** The working directory each `github-ref origin` run was given, in run order. */
+  originCwds: (string | undefined)[];
   /** How many times `$.process.run` ran `claude plugin list --json`. */
   pluginLists: number;
   /** What `$.process.run` resolves to for `claude plugin list --json`. */
@@ -73,6 +77,7 @@ function host(on, env: Record<string, string> = {}): Host {
     logs: [],
     runs: [],
     origins: [],
+    originCwds: [],
     pluginLists: 0,
     plugins: PLUGINS,
     registered: [],
@@ -101,6 +106,7 @@ function host(on, env: Record<string, string> = {}): Host {
     }
     if (isOrigin(e.argv)) {
       state.origins.push(e.argv);
+      state.originCwds.push(e.init?.cwd);
       if (state.failOrigin) return { value: { exitCode: 3, stdout: "", stderr: "" } };
       return { value: ORIGIN };
     }
@@ -115,8 +121,15 @@ function host(on, env: Record<string, string> = {}): Host {
   on("skill.prompt", ($, e) => ({ text: `expanded ${e.skill}` }));
   on("tool.call", () => ({ result: "contents" }));
   on("turn.complete", () => ({ text: "turn stub" }));
-  on("session.start", () => ({ cwd: "/work" }));
+  on("session.start", () => ({ cwd: CWD }));
   on("session.end", () => ({ sessionId: "s1" }));
+  return state;
+}
+
+/** `host`, with the session started in `CWD`, as a real session is before any brief. */
+async function started($, on, env: Record<string, string> = {}): Promise<Host> {
+  const state = host(on, env);
+  await $.session.start({ surface: "terminal", isInteractive: true, cwd: CWD });
   return state;
 }
 
@@ -182,13 +195,13 @@ function progressLine(...fields: (string | number)[]) {
 // --- the line ------------------------------------------------------------------------------------
 
 test("a run in readiness before any brief names a PR reads readiness", async ($, on) => {
-  const state = host(on);
+  const state = await started($, on);
   await orchestrate($);
   expect(shown(state)).toBe("readiness");
 });
 
 test("a run in the code loop with a reviewer in disprove names the PR, round, stage and counts", async ($, on) => {
-  const state = host(on);
+  const state = await started($, on);
   await orchestrate($);
   state.progress = progressLine(1, "code-and-instruction-markdown", "reviewed", "-", "-");
   state.agents = [running("a1", "sdlc:theorem-based-pr-reviewer")];
@@ -212,7 +225,7 @@ test("a run in the code loop with a reviewer in disprove names the PR, round, st
 });
 
 test("generate and assess show the stage alone, and another round's stage is not shown", async ($, on) => {
-  const state = host(on);
+  const state = await started($, on);
   await orchestrate($);
   state.agents = [running("a1", "sdlc:theorem-based-pr-reviewer")];
   await spawn($, "sdlc:theorem-based-pr-reviewer", `PR ${PR_N} review`);
@@ -226,7 +239,7 @@ test("generate and assess show the stage alone, and another round's stage is not
 });
 
 test("a round under way fixes the reviewer at that round", async ($, on) => {
-  const state = host(on);
+  const state = await started($, on);
   await orchestrate($);
   state.progress = progressLine(4, "documentation", "verify", 1, 2);
   state.agents = [running("a1", "sdlc:theorem-based-pr-reviewer")];
@@ -237,7 +250,7 @@ test("a round under way fixes the reviewer at that round", async ($, on) => {
 });
 
 test("a run in monitor shows no round, and with no agent running ends at the phase", async ($, on) => {
-  const state = host(on);
+  const state = await started($, on);
   await orchestrate($);
   state.progress = progressLine(2, "code-and-instruction-markdown", "reviewed", "-", "-");
   state.agents = [running("a1", "sdlc:theorem-based-pr-reviewer")];
@@ -252,7 +265,7 @@ test("a run in monitor shows no round, and with no agent running ends at the pha
 });
 
 test("an agent completed, failed or killed is not on the line", async ($, on) => {
-  const state = host(on);
+  const state = await started($, on);
   await orchestrate($);
   await spawn($, "sdlc:issue-developer");
   await spawn($, "sdlc:issue-developer");
@@ -269,7 +282,7 @@ test("an agent completed, failed or killed is not on the line", async ($, on) =>
 });
 
 test("a name running more than once is counted, and children are listed under their parent", async ($, on) => {
-  const state = host(on);
+  const state = await started($, on);
   await orchestrate($);
   await spawn($, "sdlc:issue-developer");
   await spawn($, "sdlc:issue-developer");
@@ -291,7 +304,7 @@ test("a name running more than once is counted, and children are listed under th
 });
 
 test("every other PR with a running agent is appended with its phase", async ($, on) => {
-  const state = host(on);
+  const state = await started($, on);
   await orchestrate($);
   await spawn($, "sdlc:docs-writer", `PR ${OTHER_N} write`);
   await spawn($, "sdlc:pr-finalizer", `PR ${PR_N} finalize`);
@@ -301,7 +314,7 @@ test("every other PR with a running agent is appended with its phase", async ($,
 });
 
 test("another PR whose running agent set no phase is appended by its number alone", async ($, on) => {
-  const state = host(on);
+  const state = await started($, on);
   await orchestrate($);
   await spawn($, "general-purpose", `PR ${OTHER_N} look`);
   await spawn($, "sdlc:issue-developer", "Issue #5");
@@ -311,7 +324,7 @@ test("another PR whose running agent set no phase is appended by its number alon
 });
 
 test("before the doc loop's first reviewer, the doc loop shows the round after the code loop's latest", async ($, on) => {
-  const state = host(on);
+  const state = await started($, on);
   await orchestrate($);
   state.progress = progressLine(2, "code-and-instruction-markdown", "reviewed", "-", "-");
   state.agents = [running("a1", "sdlc:theorem-based-pr-reviewer")];
@@ -328,7 +341,7 @@ test("before the doc loop's first reviewer, the doc loop shows the round after t
 });
 
 test("before a fresh code loop's first reviewer, a pre-review agent shows r1", async ($, on) => {
-  const state = host(on);
+  const state = await started($, on);
   await orchestrate($);
   state.agents = [running("a1", "sdlc:code-documenter")];
   await spawn($, "sdlc:code-documenter", `PR ${PR_N} document`);
@@ -342,7 +355,7 @@ test("before a fresh code loop's first reviewer, a pre-review agent shows r1", a
 });
 
 test("a fixer keeps the round under review on the phase, and names it as the round it answers", async ($, on) => {
-  const state = host(on);
+  const state = await started($, on);
   await orchestrate($);
   state.progress = progressLine(2, "code-and-instruction-markdown", "reviewed", "-", "-");
   state.agents = [running("a1", "sdlc:theorem-based-pr-reviewer")];
@@ -357,7 +370,7 @@ test("a fixer keeps the round under review on the phase, and names it as the rou
 });
 
 test("a loop's round survives other phases and returns with the loop, and the other loop drops it", async ($, on) => {
-  const state = host(on);
+  const state = await started($, on);
   await orchestrate($);
   state.progress = progressLine(2, "code-and-instruction-markdown", "reviewed", "-", "-");
   state.agents = [running("a1", "sdlc:theorem-based-pr-reviewer")];
@@ -380,7 +393,7 @@ test("a loop's round survives other phases and returns with the loop, and the ot
 });
 
 test("a fixer re-entering the code loop after a reviewed doc round shows the next round", async ($, on) => {
-  const state = host(on);
+  const state = await started($, on);
   await orchestrate($);
   state.progress = progressLine(3, "documentation", "generate", 0, 1);
   state.agents = [running("a1", "sdlc:theorem-based-pr-reviewer")];
@@ -393,7 +406,7 @@ test("a fixer re-entering the code loop after a reviewed doc round shows the nex
 });
 
 test("with no reviewer round fixed, a fixer answers a reviewed round only of its own loop's type", async ($, on) => {
-  const state = host(on);
+  const state = await started($, on);
   state.progress = progressLine(3, "documentation", "reviewed", "-", "-");
   state.agents = [running("a1", "sdlc:issue-fixer")];
   await spawn($, "sdlc:issue-fixer", `PR ${PR_N} fix`);
@@ -404,7 +417,7 @@ test("with no reviewer round fixed, a fixer answers a reviewed round only of its
 });
 
 test("a reviewer still running from the other loop leaves the PR's loop at the next round", async ($, on) => {
-  const state = host(on);
+  const state = await started($, on);
   await orchestrate($);
   state.progress = progressLine(2, "code-and-instruction-markdown", "reviewed", "-", "-");
   state.agents = [running("a1", "sdlc:theorem-based-pr-reviewer")];
@@ -426,7 +439,7 @@ for (const [stage, settled, members] of [
   ["verify", 4, 9],
 ] as const) {
   test(`with the reviewer not running and its children running, the line shows ${stage} counts for its PR`, async ($, on) => {
-    const state = host(on);
+    const state = await started($, on);
     await orchestrate($);
     state.progress = progressLine(1, "code-and-instruction-markdown", "reviewed", "-", "-");
     state.agents = [running("a1", "sdlc:theorem-based-pr-reviewer")];
@@ -452,7 +465,7 @@ for (const [stage, settled, members] of [
 }
 
 test("a grandchild is attributed to its main-loop ancestor's PR through the list's parentIds", async ($, on) => {
-  const state = host(on);
+  const state = await started($, on);
   await orchestrate($);
   await spawn($, "sdlc:pr-merge-readiness", `PR ${PR_N} gate`);
   await spawn($, "sdlc:pr-monitor", `PR ${OTHER_N} monitor`);
@@ -496,7 +509,7 @@ function documenterBrief(pr: string, branch: string) {
 for (const issues of [["745"], ["745", "746"]]) {
   const set = refs(issues);
   test(`before any PR, the issue set ${set} leads readiness, plan, seed and develop`, async ($, on) => {
-    const state = host(on);
+    const state = await started($, on);
     await orchestrate($);
     for (const [i, issue] of issues.entries()) {
       await readiness($, issue);
@@ -514,7 +527,7 @@ for (const issues of [["745"], ["745", "746"]]) {
 }
 
 test("a subagent's readiness call, or another skill's, names no issue", async ($, on) => {
-  const state = host(on);
+  const state = await started($, on);
   await orchestrate($);
   await readiness($, "745", "a9");
   await $.tool.call({ tool: "Skill", skill: "sdlc:orchestrate-cleanup", args: "746" });
@@ -522,7 +535,7 @@ test("a subagent's readiness call, or another skill's, names no issue", async ($
 });
 
 test("a new PR's line leads with the run's issues from its first code-documenter, before any reviewer brief", async ($, on) => {
-  const state = host(on);
+  const state = await started($, on);
   await orchestrate($);
   await readiness($, "745");
   await readiness($, "746");
@@ -533,7 +546,7 @@ test("a new PR's line leads with the run's issues from its first code-documenter
 });
 
 test("in a run of two batches, a PR leads with the run's issues until its first reviewer brief, then with that brief's", async ($, on) => {
-  const state = host(on);
+  const state = await started($, on);
   await orchestrate($);
   await readiness($, "745");
   await readiness($, "750");
@@ -565,7 +578,7 @@ test("in a run of two batches, a PR leads with the run's issues until its first 
 });
 
 test("no running agent, an agent outside the plugin or one the run never recorded included, removes the run's issues", async ($, on) => {
-  const state = host(on);
+  const state = await started($, on);
   await orchestrate($);
   await readiness($, "745");
   await readiness($, "746");
@@ -596,7 +609,7 @@ test("no running agent, an agent outside the plugin or one the run never recorde
 });
 
 test("a trailing PR carries no issue set", async ($, on) => {
-  const state = host(on);
+  const state = await started($, on);
   await orchestrate($);
   await readiness($, "745");
   await spawn($, "sdlc:theorem-based-pr-reviewer", `--pr ${OTHER_N} --issues 750 --branch b`);
@@ -610,7 +623,7 @@ test("a trailing PR carries no issue set", async ($, on) => {
 });
 
 test("the seed row nests its running generator and then its assessor by name, with no progress read", async ($, on) => {
-  const state = host(on);
+  const state = await started($, on);
   await orchestrate($);
   await readiness($, "745");
   state.agents = [running("a1", "sdlc:theorem-based-pr-reviewer")];
@@ -657,7 +670,7 @@ const SPAWNS: [string, string, string][] = [
 
 for (const [type, brief, line] of SPAWNS) {
   test(`a main-loop spawn of ${type} briefed "${brief}" reads ${line}`, async ($, on) => {
-    const state = host(on);
+    const state = await started($, on);
     await orchestrate($);
     await spawn($, type, brief);
     expect(shown(state)).toBe(line);
@@ -665,7 +678,7 @@ for (const [type, brief, line] of SPAWNS) {
 }
 
 test("the main loop's read of the plan lib file sets plan, and another read sets nothing", async ($, on) => {
-  const state = host(on);
+  const state = await started($, on);
   await orchestrate($);
   await $.tool.call({ tool: "Read", file_path: `${ROOT}/skills/orchestrate/lib/pre-flight.md` });
   expect(shown(state)).toBe("readiness");
@@ -674,7 +687,7 @@ test("the main loop's read of the plan lib file sets plan, and another read sets
 });
 
 test("a subagent's read of the plan lib file sets no phase", async ($, on) => {
-  const state = host(on);
+  const state = await started($, on);
   await orchestrate($);
   await $.tool.call({
     tool: "Read",
@@ -685,7 +698,7 @@ test("a subagent's read of the plan lib file sets no phase", async ($, on) => {
 });
 
 test("a spawn inside another agent sets no phase and names no PR", async ($, on) => {
-  const state = host(on);
+  const state = await started($, on);
   await orchestrate($);
   await spawn($, "sdlc:issue-developer");
   await spawn($, "sdlc:pr-monitor", `PR ${PR_N} monitor`, "a1");
@@ -694,7 +707,7 @@ test("a spawn inside another agent sets no phase and names no PR", async ($, on)
 });
 
 test("the cleanup skill sets cleanup, and the main loop's turn ending in it clears the line", async ($, on) => {
-  const state = host(on);
+  const state = await started($, on);
   await orchestrate($);
   await spawn($, "sdlc:pr-monitor", `PR ${PR_N} monitor`);
   await cleanup($);
@@ -709,7 +722,7 @@ test("the cleanup skill sets cleanup, and the main loop's turn ending in it clea
 });
 
 test("a phase-setting spawn begun after the cleanup prompt keeps the run past the main loop's turn end", async ($, on) => {
-  const state = host(on);
+  const state = await started($, on);
   await orchestrate($);
   await spawn($, "sdlc:pr-monitor", `PR ${PR_N} monitor`);
   await cleanup($);
@@ -723,7 +736,7 @@ test("a phase-setting spawn begun after the cleanup prompt keeps the run past th
 });
 
 test("after the cleanup prompt, a phase-setting spawn and then a no-phase spawn for another PR end the run at the main loop's turn end", async ($, on) => {
-  const state = host(on);
+  const state = await started($, on);
   await orchestrate($);
   await spawn($, "sdlc:pr-monitor", `PR ${PR_N} monitor`);
   await cleanup($);
@@ -738,7 +751,7 @@ test("after the cleanup prompt, a phase-setting spawn and then a no-phase spawn 
 });
 
 test("after the cleanup prompt, a phase-setting spawn and then a no-phase spawn naming no PR end the run at the main loop's turn end", async ($, on) => {
-  const state = host(on);
+  const state = await started($, on);
   await orchestrate($);
   await spawn($, "sdlc:pr-monitor", `PR ${PR_N} monitor`);
   await cleanup($);
@@ -753,7 +766,7 @@ test("after the cleanup prompt, a phase-setting spawn and then a no-phase spawn 
 });
 
 test("the phase follows the latest signal, backwards included", async ($, on) => {
-  const state = host(on);
+  const state = await started($, on);
   await orchestrate($);
   await spawn($, "sdlc:pr-monitor", `PR ${PR_N} monitor`);
   await spawn($, "sdlc:pr-merge-readiness", `PR ${PR_N} gate`);
@@ -761,7 +774,7 @@ test("the phase follows the latest signal, backwards included", async ($, on) =>
 });
 
 test("a reviewer spawned with no run under way pins no line", async ($, on) => {
-  const state = host(on);
+  const state = await started($, on);
   state.agents = [running("a1", "sdlc:theorem-based-pr-reviewer")];
   await spawn($, "sdlc:theorem-based-pr-reviewer", `PR ${PR_N} review`);
   await turnEnd($, "a1");
@@ -771,7 +784,7 @@ test("a reviewer spawned with no run under way pins no line", async ($, on) => {
 });
 
 test("a reviewer briefed with a bare --pr, as a standalone review is, pins no line", async ($, on) => {
-  const state = host(on);
+  const state = await started($, on);
   state.agents = [running("a1", "sdlc:theorem-based-pr-reviewer")];
   await spawn($, "sdlc:theorem-based-pr-reviewer", "--pr 812");
   expect(state.lines).toEqual([]);
@@ -779,14 +792,14 @@ test("a reviewer briefed with a bare --pr, as a standalone review is, pins no li
 });
 
 test("a reviewer spawned on its seed brief with no run under way starts a run in seed, its --issues no issue set", async ($, on) => {
-  const state = host(on);
+  const state = await started($, on);
   state.agents = [running("a1", "sdlc:theorem-based-pr-reviewer")];
   await spawn($, "sdlc:theorem-based-pr-reviewer", "--issues 5 --branch main");
   expect(shown(state)).toBe("seed · theorem-based-pr-reviewer");
 });
 
 test("a main-loop spawn of another sdlc agent starts a run", async ($, on) => {
-  const state = host(on);
+  const state = await started($, on);
   state.progress = progressLine(1, "code-and-instruction-markdown", "reviewed", "-", "-");
   state.agents = [running("a1", "sdlc:issue-fixer")];
   await spawn($, "sdlc:issue-fixer", `PR ${PR_N} fix`);
@@ -794,7 +807,7 @@ test("a main-loop spawn of another sdlc agent starts a run", async ($, on) => {
 });
 
 test("with no reviewer round fixed, a code-documenter answers the PR's latest round only once it is reviewed", async ($, on) => {
-  const state = host(on);
+  const state = await started($, on);
   state.progress = progressLine(2, "code-and-instruction-markdown", "reviewed", "-", "-");
   state.agents = [running("a1", "sdlc:code-documenter")];
   await spawn($, "sdlc:code-documenter", `PR ${PR_N} document`);
@@ -805,7 +818,7 @@ test("with no reviewer round fixed, a code-documenter answers the PR's latest ro
 });
 
 test("the orchestrate skill starts a fresh run", async ($, on) => {
-  const state = host(on);
+  const state = await started($, on);
   await orchestrate($);
   await spawn($, "sdlc:pr-monitor", `PR ${PR_N} monitor`);
   await orchestrate($);
@@ -813,7 +826,7 @@ test("the orchestrate skill starts a fresh run", async ($, on) => {
 });
 
 test("the session's end clears the line", async ($, on) => {
-  const state = host(on);
+  const state = await started($, on);
   await orchestrate($);
   await $.session.end({ reason: "other" });
   expect(shown(state)).toBeUndefined();
@@ -822,7 +835,7 @@ test("the session's end clears the line", async ($, on) => {
 // --- the timer -----------------------------------------------------------------------------------
 
 test("the line is redrawn every 5 seconds while an sdlc agent is running, and not while none is", async ($, on) => {
-  const state = host(on);
+  const state = await started($, on);
   await orchestrate($);
   state.agents = [running("a1", "sdlc:issue-developer")];
   await spawn($, "sdlc:issue-developer");
@@ -855,7 +868,7 @@ test("every hook but the command's returns what next resolved", async ($, on) =>
 });
 
 test("a rejected agent list or progress read leaves each hook's value unchanged", async ($, on) => {
-  const state = host(on);
+  const state = await started($, on);
   state.refuseList = "no list";
   expect(await orchestrate($)).toEqual({ text: "expanded sdlc:orchestrate" });
   state.refuseList = undefined;
@@ -870,7 +883,7 @@ test("a rejected agent list or progress read leaves each hook's value unchanged"
 });
 
 test("a rejected status line leaves the cleanup's turn end and the session's end unchanged", async ($, on) => {
-  const state = host(on);
+  const state = await started($, on);
   await orchestrate($);
   await spawn($, "sdlc:pr-monitor", `PR ${PR_N} monitor`);
   await cleanup($);
@@ -880,7 +893,7 @@ test("a rejected status line leaves the cleanup's turn end and the session's end
 });
 
 test("a hook whose own work throws logs the error and leaves its value unchanged", async ($, on) => {
-  const state = host(on);
+  const state = await started($, on);
   await orchestrate($);
   // A non-string agent type makes the spawn's own handling throw.
   expect(await spawn($, 5 as never, `PR ${PR_N} fix`)).toEqual({
@@ -893,7 +906,7 @@ test("a hook whose own work throws logs the error and leaves its value unchanged
 });
 
 test("a failed progress read is logged once per run", async ($, on) => {
-  const state = host(on);
+  const state = await started($, on);
   await orchestrate($);
   state.progress = { exitCode: 2, stdout: "", stderr: "sdlc-agent-result-persist: boom\n" };
   state.agents = [running("a1", "sdlc:theorem-based-pr-reviewer")];
@@ -908,8 +921,7 @@ test("a failed progress read is logged once per run", async ($, on) => {
 // --- github-tools on the progress read's PATH ---------------------------------------------------
 
 test("the progress read runs with the enabled github-tools bin/ ahead of PATH, listed once per session", async ($, on) => {
-  const state = host(on, { PATH: "/usr/bin:/bin" });
-  await $.session.start({ surface: "terminal", isInteractive: true, cwd: "/work" });
+  const state = await started($, on, { PATH: "/usr/bin:/bin" });
   await orchestrate($);
   state.progress = progressLine(1, "code-and-instruction-markdown", "assess", 0, 1);
   state.agents = [running("a1", "sdlc:theorem-based-pr-reviewer")];
@@ -924,8 +936,7 @@ test("the progress read runs with the enabled github-tools bin/ ahead of PATH, l
 });
 
 test("a brief's PR takes its repository from github-ref origin, run once per session with the github-tools bin/ ahead of PATH", async ($, on) => {
-  const state = host(on, { PATH: "/usr/bin:/bin" });
-  await $.session.start({ surface: "terminal", isInteractive: true, cwd: "/work" });
+  const state = await started($, on, { PATH: "/usr/bin:/bin" });
   await orchestrate($);
   state.agents = [running("a1", "sdlc:issue-fixer")];
   await spawn($, "sdlc:issue-fixer", `PR ${OTHER_N} has a fixer brief waiting on it.`);
@@ -940,10 +951,33 @@ test("a brief's PR takes its repository from github-ref origin, run once per ses
   ]);
   expect(state.runs.at(-1)?.slice(3)).toEqual(["--mode", "progress", "--pr", PR]);
   expect(state.pluginLists).toBe(1);
-  await $.session.start({ surface: "terminal", isInteractive: true, cwd: "/work" });
+  await $.session.start({ surface: "terminal", isInteractive: true, cwd: CWD });
   await orchestrate($);
   await spawn($, "sdlc:issue-fixer", `PR ${PR_N} has a fixer brief waiting on it.`);
   expect(state.origins).toHaveLength(2);
+});
+
+test("github-ref origin runs in the working directory the session's start names", async ($, on) => {
+  const state = host(on);
+  await $.session.start({ surface: "terminal", isInteractive: true, cwd: "/repo/one" });
+  await orchestrate($);
+  await spawn($, "sdlc:issue-fixer", `PR ${PR_N} has a fixer brief waiting on it.`);
+  await $.session.start({ surface: "terminal", isInteractive: true, cwd: "/repo/two" });
+  await orchestrate($);
+  await spawn($, "sdlc:issue-fixer", `PR ${PR_N} has a fixer brief waiting on it.`);
+  expect(state.originCwds).toEqual(["/repo/one", "/repo/two"]);
+});
+
+test("with no session start seen, github-ref origin does not run and the read is logged", async ($, on) => {
+  const state = host(on);
+  await orchestrate($);
+  state.agents = [running("a1", "sdlc:issue-fixer")];
+  await spawn($, "sdlc:issue-fixer", `PR ${PR_N} has a fixer brief waiting on it.`);
+  expect(shown(state)).toBe("code loop r1 · issue-fixer");
+  expect(state.origins).toEqual([]);
+  expect(
+    state.logs.filter((line) => line.includes("github-ref origin has no session working directory")),
+  ).toHaveLength(1);
 });
 
 for (const [label, prompt] of [
@@ -953,7 +987,7 @@ for (const [label, prompt] of [
   ["an opening PR #N after blank lines", `\n\nPR ${PR_N} has new commits on it.`],
 ] as const) {
   test(`a brief's PR is read from ${label}`, async ($, on) => {
-    const state = host(on);
+    const state = await started($, on);
     await orchestrate($);
     state.agents = [running("a1", "sdlc:style-checker")];
     await spawn($, "sdlc:style-checker", prompt);
@@ -974,8 +1008,7 @@ const ISSUE_ONLY_BRIEFS: [string, string][] = [
 
 for (const [type, prompt] of ISSUE_ONLY_BRIEFS) {
   test(`the brief ${JSON.stringify(prompt)} records ${type} under no PR`, async ($, on) => {
-    const state = host(on);
-    await $.session.start({ surface: "terminal", isInteractive: true, cwd: "/work" });
+    const state = await started($, on);
     await orchestrate($);
     await readiness($, "745");
     state.agents = [running("a1", type)];
@@ -987,8 +1020,7 @@ for (const [type, prompt] of ISSUE_ONLY_BRIEFS) {
 
 for (const issues of ["#745 #746", "github.com/o/r#745 github.com/o/r#746", "745 746"]) {
   test(`a reviewer brief with --issues ${issues} and no --pr is the seed`, async ($, on) => {
-    const state = host(on);
-    await $.session.start({ surface: "terminal", isInteractive: true, cwd: "/work" });
+    const state = await started($, on);
     await orchestrate($);
     await readiness($, "745");
     await readiness($, "746");
@@ -1009,8 +1041,7 @@ for (const [label, plugins] of [
   ["a plugin list that is no JSON", { exitCode: 0, stdout: "nope", stderr: "" }],
 ] as const) {
   test(`github-tools ${label}: the brief's PR read fails and is logged, the spawn is recorded with no PR, and nothing runs`, async ($, on) => {
-    const state = host(on);
-    await $.session.start({ surface: "terminal", isInteractive: true, cwd: "/work" });
+    const state = await started($, on);
     state.plugins = plugins;
     await orchestrate($);
     state.progress = progressLine(1, "code-and-instruction-markdown", "assess", 0, 1);
@@ -1026,8 +1057,7 @@ for (const [label, plugins] of [
 }
 
 test("an origin github-ref cannot resolve fails every brief's PR read for the session, each logged, and is read once", async ($, on) => {
-  const state = host(on);
-  await $.session.start({ surface: "terminal", isInteractive: true, cwd: "/work" });
+  const state = await started($, on);
   state.failOrigin = true;
   await orchestrate($);
   state.agents = [running("a1", "sdlc:issue-fixer")];
@@ -1129,11 +1159,17 @@ function direct(): Direct {
 }
 
 /**
- * Starts a run, first ending any earlier test's: these tests share one module instance, and the
- * end stops the timer an earlier run left, so that this run starts its own.
+ * Ends any earlier test's session and starts a fresh one in `CWD`: these tests share one module
+ * instance, and the end stops the timer an earlier run left, so that this test starts its own.
  */
-async function directOrchestrate(state: Direct) {
+async function directSession(state: Direct) {
   await state.hook("session.end", {});
+  await state.hook("session.start", { cwd: CWD });
+}
+
+/** Starts a run in a fresh session, per `directSession`. */
+async function directOrchestrate(state: Direct) {
+  await directSession(state);
   await state.hook("skill.prompt", { skill: "sdlc:orchestrate" });
 }
 
@@ -1163,7 +1199,7 @@ for (const [label, answer, logged] of [
 ] as const) {
   test(`a github-ref origin that ${label} is logged, and the spawn is recorded with no PR`, async () => {
     const state = direct();
-    await state.hook("session.end", {});
+    await directSession(state);
     const lines: (string | undefined)[] = [];
     state.status = (text) => lines.push(text);
     state.originAnswer = answer;
@@ -1329,7 +1365,7 @@ for (const isWriterFirst of [true, false]) {
     const state = direct();
     const lines: (string | undefined)[] = [];
     state.status = (text) => void lines.push(text);
-    await state.hook("session.end", {});
+    await directSession(state);
     const fixer = held<object>();
     const writer = held<object>();
     const first = state.hook(
@@ -1397,11 +1433,11 @@ function heldSpawn(state: Direct, kind: Kind, id: string): () => Promise<void> {
 }
 
 /**
- * Ends any earlier test's run, then records every line the module draws and every progress read
- * it runs from here on.
+ * Ends any earlier test's run in a fresh session, per `directSession`, then records every line the
+ * module draws and every progress read it runs from here on.
  */
 async function noRun(state: Direct): Promise<{ lines: (string | undefined)[]; reads: number[] }> {
-  await state.hook("session.end", {});
+  await directSession(state);
   const seen = { lines: [] as (string | undefined)[], reads: [] as number[] };
   state.status = (text) => void seen.lines.push(text);
   state.run = async () => {
@@ -1714,7 +1750,7 @@ test("a spawn for another PR begun before the plan read and resolving after it l
 // orchestrate prompt and the second after it: nothing either recorded reaches the line a later
 // spawn draws, whichever kind resolved first.
 const BOUNDARIES: [string, (state: Direct) => Promise<unknown>][] = [
-  ["a run's end", (state) => state.hook("session.end", {})],
+  ["a run's end", (state) => directSession(state)],
   [
     "a fresh orchestrate prompt",
     (state) => state.hook("skill.prompt", { skill: "sdlc:orchestrate" }),
@@ -1781,7 +1817,7 @@ test("a thrown value with no text is logged as such by every catch", async () =>
   state.register = async () => {
     throw NO_TEXT_VALUE;
   };
-  await state.hook("session.start", {});
+  // The session's start, inside `directOrchestrate`, runs the throwing register.
   await directOrchestrate(state);
   const spawned = { agentId: "a1" };
   const unprintableType = {
@@ -1839,7 +1875,7 @@ test("the session's start registers the command", async ($, on) => {
 });
 
 test("off clears the line and stops the timer, and on redraws it at the phase reached", async ($, on) => {
-  const state = host(on);
+  const state = await started($, on);
   await orchestrate($);
   state.agents = [running("a1", "sdlc:issue-developer")];
   await spawn($, "sdlc:issue-developer");
@@ -1858,7 +1894,7 @@ test("off clears the line and stops the timer, and on redraws it at the phase re
 });
 
 test("off runs no progress read", async ($, on) => {
-  const state = host(on);
+  const state = await started($, on);
   await orchestrate($);
   await $.command.run({ command: COMMAND, args: "off" });
   state.agents = [running("a1", "sdlc:theorem-based-pr-reviewer")];
@@ -1868,7 +1904,7 @@ test("off runs no progress read", async ($, on) => {
 });
 
 test("no argument flips the line, and any other argument answers the usage and changes nothing", async ($, on) => {
-  const state = host(on);
+  const state = await started($, on);
   await orchestrate($);
   expect((await $.command.run({ command: COMMAND, args: "" })).text).toBe(
     "orchestrate status line: off",
