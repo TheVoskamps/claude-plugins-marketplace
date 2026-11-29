@@ -54,8 +54,8 @@ human overrides, and neither is something this skill computes.
    On a non-zero exit, say the PR could not be resolved, with the exit
    status, and stop. On exit 0 it prints `host|owner|repo|number|type`,
    and `<PR_REF>` is `<host>/<owner>/<repo>#<number>` built from the
-   fields: every brief, agent flag and script call below names the PR
-   by it.
+   fields: every script call below names the PR by it, and the brief
+   names it as `#<number>`.
 
 2. **Take round `R` before you spawn.** Take `R` from
    `sdlc-pr-round <PR_REF>`, per the `sdlc:pr-read-cli-interface`
@@ -66,10 +66,10 @@ human overrides, and neither is something this skill computes.
 
    **Spawn the reviewer agent** with the `Agent` tool, using the
    `subagent_type` `sdlc:theorem-based-pr-reviewer`, and give it
-   `<PR_REF>` as the reviewer's own `--pr` parameter:
+   `#<number>` as the reviewer's own `--pr` parameter:
 
    ```text
-   --pr <PR_REF>
+   --pr #<number>
 
    Review this PR per your agent definition. Report back its
    verdicts, findings, closing-line corrections, and round kind.

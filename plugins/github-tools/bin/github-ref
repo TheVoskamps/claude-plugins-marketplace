@@ -10,7 +10,6 @@
 #   github-ref item --type issue|pr [--in <host>/<owner>/<repo>] [--prefix <P>] [--] <text>
 #   github-ref repo [--in <host>/<owner>/<repo>] [--] <text>
 #   github-ref name [--] <text>
-#   github-ref find --type issue|pr       (the text on stdin)
 #   github-ref origin
 #
 # An item reference is one of
@@ -35,14 +34,6 @@
 #   https://host/owner/repo         one trailing / ignored
 #
 # `name` checks <text> against the repo part rule below and nothing else.
-#
-# `find` reads free text on stdin, which has no context repository, and
-# takes the first candidate whose parts pass the part rules, skipping any
-# that fail. A candidate is a run of text shaped host/owner/repo#N, each
-# part spelled in its own part's characters, whose host holds at least one
-# `.`, that is not preceded by an ASCII letter, digit, `_`, `.`, `/` or
-# `-`, and that is not followed by an ASCII letter, digit or `_`. The `.`
-# keeps a repo-relative path followed by `#` from being read as one.
 #
 # The parts:
 #   owner  ASCII letters, digits and single hyphens, with no leading,
@@ -82,16 +73,16 @@
 #
 # Exit statuses:
 #   0  one line on stdout, its fields separated by `|`:
-#      host|owner|repo|number|type for `item` and `find`, type being
-#      `issue` or `pr`; host|owner|repo for `repo` and `origin`; nothing for
-#      `name`. No part can contain `|`, and no field is ever omitted.
-#   2  the text or an argument is malformed, `item` or `find` has no
-#      --type, a URL names the other type, or `find` found no reference;
-#      no gh call is made. `item` and `repo` print one line saying why:
+#      host|owner|repo|number|type for `item`, type being `issue` or `pr`;
+#      host|owner|repo for `repo` and `origin`; nothing for `name`. No part
+#      can contain `|`, and no field is ever omitted.
+#   2  the text or an argument is malformed, `item` has no --type, or a URL
+#      names the other type; no gh call is made. `item` and `repo` print
+#      one line saying why:
 #      `part|<kind>|<value>` when the text has a form's shape and its
 #      <kind> part, host, owner or repo, is <value>, which the part rules
 #      refuse; `shape` on every other refusal, an empty part and a
-#      malformed argument included. `find` and `name` print nothing.
+#      malformed argument included. `name` prints nothing.
 #      Also, for `origin` and for a short form resolved through it, the
 #      repository gh returned has a host, owner or name the part rules
 #      refuse. `origin` then prints one line,
@@ -104,7 +95,7 @@
 # Nothing is ever written to stderr, so each caller words its own refusal.
 #
 # Runs under the bash 3.2 macOS ships, and needs git and gh on PATH only
-# where the context repository is resolved; `find` calls neither.
+# where the context repository is resolved.
 
 set -u
 
@@ -344,31 +335,6 @@ fill() {
   [ -n "$R_OWNER" ] || R_OWNER=$C_OWNER
 }
 
-# find_ref <text> -- print host|owner|repo|N, the first candidate in
-# <text> whose parts pass the part rules, as the header defines a
-# candidate. Returns 1 when there is none. The text is wrapped in newlines,
-# which both boundaries accept, so every match carries the character on
-# each side of its candidate: any occurrence of the matched string is then
-# a match, and its first one is where the regex matched. After a candidate
-# whose parts fail, the scan resumes one character into it, since another
-# candidate can start after its `#`.
-find_ref() {
-  local rest=$'\n'$1$'\n' host owner repo n
-  local re="[^$LETTERS${DIGITS}_./-](([$LETTERS$DIGITS-]*\\.[$LETTERS$DIGITS.-]*)/([$LETTERS${DIGITS}_-]+)/([$LETTERS${DIGITS}._-]+)#([$DIGITS]+))[^$LETTERS${DIGITS}_]"
-  while [[ $rest =~ $re ]]; do
-    host=${BASH_REMATCH[2]}
-    owner=${BASH_REMATCH[3]}
-    repo=${BASH_REMATCH[4]}
-    n=${BASH_REMATCH[5]}
-    if valid_host "$host" && valid_owner "$owner" && valid_name "$repo"; then
-      printf '%s|%s|%s|%s\n' "$host" "$owner" "$repo" "$n"
-      return 0
-    fi
-    rest=${BASH_REMATCH[0]#?}${rest#*"${BASH_REMATCH[0]}"}
-  done
-  return 1
-}
-
 sub=${1-}
 [ "$#" -eq 0 ] || shift
 type=
@@ -422,14 +388,6 @@ case "$sub" in
   name)
     [ -n "$text_given" ] && [ -z "$type_given$prefix_given$in_given" ] || refuse
     valid_name "$text" || refuse
-    exit 0
-    ;;
-  find)
-    [ -n "$type_given" ] && [ -z "$text_given$prefix_given$in_given" ] || refuse
-    case "$type" in issue | pr) ;; *) refuse ;; esac
-    text=$(cat)
-    line=$(find_ref "$text") || refuse
-    printf '%s|%s\n' "$line" "$type"
     exit 0
     ;;
   origin)

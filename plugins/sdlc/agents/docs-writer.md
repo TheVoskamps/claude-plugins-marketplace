@@ -43,8 +43,7 @@ Your brief is one of three kinds, and its first line says which.
 
 - PR reference
 - The issue set the PR closes — one issue for an ordinary PR, several
-  for a batch, each as its canonical `<host>/<owner>/<repo>#<N>`
-  reference, on both kinds of brief that carry one
+  for a batch, each as `#<N>`, on both kinds of brief that carry one
 - Branch name (`<branch-name>`) — you check this out before making changes
 - Optionally, the **deferred edits**: every `Deferred to docs-writer:`
   entry the implementing agents reported, verbatim. Absent or `none`

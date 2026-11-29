@@ -81,9 +81,9 @@ in the generator's record format, and by nothing on an empty list:
 ## The brief parameters
 
 - `--pr <PR>` — the pull request under review, in any form
-  `github-ref item --type pr` accepts; the reviewer passes its
-  canonical reference, `<host>/<owner>/<repo>#<N>`. Every `github-prs`
-  verb takes it as it stands. Absent on the issues-only brief.
+  `github-ref item --type pr` accepts; the reviewer passes it as `#N`.
+  Every `github-prs` verb takes it as it stands. Absent on the
+  issues-only brief.
 - `--branch <name>` — the PR's head branch, or on the issues-only
   brief and the assessor's seed brief the default issue source
   branch. Every theorem agent checks
@@ -106,9 +106,10 @@ in the generator's record format, and by nothing on an empty list:
 - `--claim <text>` — the generator's claim, verbatim from its record:
   the sentence a disprover tries to break, and the one a verifier
   re-reads as written rather than as the disprover restated it.
-- `--issues <N…>` — for a generator or the assessor, the whole issue
-  set the PR is reviewed against — on the issues-only brief and the
-  assessor's seed brief, the batch's resolved issue set; on every other
+- `--issues <#N…>` — each issue as `#N`; for a generator or the
+  assessor, the whole issue set the PR is reviewed against — on the
+  issues-only brief and the assessor's seed brief, the batch's resolved
+  issue set; on every other
   brief, the set the pipeline
   already resolved, so the generator neither re-derives it, parses the
   branch name, nor adds or removes a member; for a disprover or a

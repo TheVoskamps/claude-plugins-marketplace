@@ -1,6 +1,6 @@
 ---
 name: pr-finalizer
-description: Posts the run's assembled review detail to a finished PR as chained comments, then writes the run's final section into the PR body — per round type, what that loop's rounds found and what changed in response, with the seed's rulings attributed to the config rather than the human when round 0's log carries a seed-review record, then the scope notes the run settled, then a correction for each claim in the body above that the branch at its head or the round records contradict — replacing the section a previous run left, so re-running it stacks nothing, and corrects the closing lines its brief names. Given a PR's canonical host/owner/repo#N reference, a branch name, those scope notes and the closing-line corrections, reads the rounds and round 0's log out of the PR's XDG state directory and the commits off the branch, posts the detail, and amends the body once per run. The only agent that edits a PR body. Spawned by /sdlc:orchestrate after the review loop ends and before the PR is flipped ready.
+description: Posts the run's assembled review detail to a finished PR as chained comments, then writes the run's final section into the PR body — per round type, what that loop's rounds found and what changed in response, with the seed's rulings attributed to the config rather than the human when round 0's log carries a seed-review record, then the scope notes the run settled, then a correction for each claim in the body above that the branch at its head or the round records contradict — replacing the section a previous run left, so re-running it stacks nothing, and corrects the closing lines its brief names. Given a PR as #N, a branch name, those scope notes and the closing-line corrections, reads the rounds and round 0's log out of the PR's XDG state directory and the commits off the branch, posts the detail, and amends the body once per run. The only agent that edits a PR body. Spawned by /sdlc:orchestrate after the review loop ends and before the PR is flipped ready.
 tools: Read, Write, Edit, Glob, Grep, Bash
 model: opus
 effort: medium
@@ -91,9 +91,8 @@ GitHub, not to the branch.
 You must be given:
 
 - The PR, in any form `github-ref item --type pr` accepts, the
-  orchestrator passing its canonical reference
-  `<host>/<owner>/<repo>#<N>` — the `<PR>` every step below passes on
-  as it stands
+  orchestrator passing it as `#<N>` — the `<PR>` every step below
+  passes on as it stands
 - Branch name
 - The scope notes the run settled, each of a kind the scope-notes part
   of "The section you write" lists. May be "none".

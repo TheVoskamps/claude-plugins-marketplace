@@ -18,10 +18,10 @@ reported, by its URL, to its canonical reference, once:
 /github-prs:pr-view <PR URL> --ref
 ```
 
-What it prints, `<host>/<owner>/<repo>#<N>`, is `<PR_REF>`: every
-brief you write from here on names the PR by it, and every
+What it prints, `<host>/<owner>/<repo>#<n>`, is `<PR_REF>`: every
 `github-prs` verb and `sdlc-agent-result-persist --pr` call takes it as
-it stands. Never resolve the repository yourself.
+it stands, and every brief you write from here on names the PR as
+`#<n>`. Never resolve the repository yourself.
 
 Then, before spawning the follow-up agents, call
 `/github-prs:pr-link-issue <PR_REF> <issues>`, passing the set
@@ -198,7 +198,7 @@ documentation loop" runs. Each opens with a `docs-writer` commit, then
 loop's with that mode; `style-checker`'s is:
 
 ```text
-PR <PR_REF> has new commits on it.
+PR #<n> has new commits on it.
 Branch: <branch-name>
 --mode documentation
 
@@ -225,8 +225,7 @@ raise none of them to the human: each is a documentation edit the
 class rules hand to `docs-writer`, not open work.
 
 ```text
-PR <PR_REF> for issues <ISSUE_REF_1>, <ISSUE_REF_2>, … has finished
-its code loop.
+PR #<n> for issues #<N1>, #<N2>, … has finished its code loop.
 Branch: <branch-name>
 Deferred to docs-writer:
 <every collected entry, verbatim, one per line — or "none">
@@ -246,11 +245,11 @@ On a batch with no code to implement the first commit comes from the
 new-branch brief instead, which opens the PR as well:
 
 ```text
-You are writing the documentation for issues <ISSUE_REF_1>,
-<ISSUE_REF_2>, … in this repo, as one batch: one branch, one PR
-closing all of them. No code loop runs for it.
+You are writing the documentation for issues #<N1>, #<N2>, … in this
+repo, as one batch: one branch, one PR closing all of them. No code
+loop runs for it.
 
-Implementation order: <ISSUE_REF_1>, <ISSUE_REF_2>, …
+Implementation order: #<N1>, #<N2>, …
 Compound slug for the branch name: <compound-slug>
 Documentation criteria:
 <each criterion, one per line, as `<member>: "<the bullet, verbatim>"`>
@@ -281,7 +280,7 @@ nothing else on the PR, then spawn `docs-writer` with this address and
 nothing more:
 
 ```text
-PR <PR_REF> has a fixer brief waiting on it.
+PR #<n> has a fixer brief waiting on it.
 
 Edit documentation only; the code loop has ended.
 
@@ -313,7 +312,7 @@ cause together are how the re-spawn tells whether the gate is still
 asking it:
 
 ```text
-PR <PR_REF> has been blessed. Branch: <branch-name>
+PR #<n> has been blessed. Branch: <branch-name>
 Ruling on <STATE> (<cause>): <the orchestrator's ruling, quoting the
 sentence that settles it, or the human's answer, quoted, on the
 question your last spawn returned with; <STATE> and <cause> are the
@@ -342,12 +341,12 @@ and linear:
    writes one section summarising the review rounds, the changes made
    in response, and any scope notes the run settled, replacing the
    section a previous run of this close-out left, and makes the
-   closing-line corrections. Give it `<PR_REF>`, the branch name,
+   closing-line corrections. Give it the PR as `#<n>`, the branch name,
    the scope notes the run settled, and the last review round's
    Closing-line corrections section:
 
    ```text
-   PR <PR_REF> has finished its review loop. Branch: <branch-name>
+   PR #<n> has finished its review loop. Branch: <branch-name>
 
    Scope notes this run settled, for the final section:
    <every scope note the run settled, of each kind the scope-notes part
@@ -430,7 +429,7 @@ from pre-flight, on every spawn — the first, and each re-spawn after a
 `BEHIND` or `DIRTY` remedy or a pick to keep waiting:
 
 ```text
-PR <PR_REF> is ready for review. Branch: <branch-name>
+PR #<n> is ready for review. Branch: <branch-name>
 Poll interval: <merge-poll-interval-seconds> seconds
 Unchanged-poll bound: <merge-max-unchanged-polls>
 Retry wait after a recoverable poll failure: <merge-poll-error-retry-seconds> seconds

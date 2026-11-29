@@ -3,8 +3,8 @@
 # github-ref-test.sh -- drive plugins/github-tools/bin/github-ref under the
 # bash 3.2 macOS ships, with a stub gh and a stub ssh first on PATH: every
 # item and repository form, every part rule, --type, --in and --prefix,
-# `find`, `name`, exits 2 and 3 with nothing on stderr, the locale case, and `origin` for
-# each URL shape, an ssh alias, a second remote and each exit.
+# `name`, exits 2 and 3 with nothing on stderr, the locale case, and `origin`
+# for each URL shape, an ssh alias, a second remote and each exit.
 #
 # Needs git on PATH. Reaches no network.
 #
@@ -216,42 +216,10 @@ for bad in $'o\np/r' $'h\n.example/o/r' $'https://h.example/o/r\ns'; do
   refuses 2 repo "${IN[@]}" "$bad"
 done
 
-# --- find -------------------------------------------------------------------
-# finds <expected line> <text> <arg>... -- github-ref find <arg>... with
-# <text> on stdin, from $PLAIN, outside any work tree: exit 0 with
-# that line, nothing on stderr, and no gh or ssh call. An empty expected
-# line means exit 2 with nothing printed.
-finds() {
-  local want=$1 text=$2 rc=0
-  shift 2
-  rm -f "$SANDBOX/gh.calls" "$SANDBOX/ssh.calls"
-  OUT=$(cd "$PLAIN" && PATH="$SANDBOX/bin:$PATH" /bin/bash "$REF" find "$@" <<<"$text" 2>"$SANDBOX/stderr")
-  RC=$?
-  [ -n "$want" ] || rc=2
-  check "$RC|$OUT|$(cat "$SANDBOX/stderr")|$(cat "$SANDBOX/gh.calls" "$SANDBOX/ssh.calls" 2>/dev/null)" \
-    "$rc|$want||" "find $* in \`$text\`"
-}
-finds "github.com|o|r|823|pr" "Fix PR github.com/o/r#823 now." --type pr
-finds "github.com|o|r|823|issue" "github.com/o/r#823" --type issue
-finds "ghe.example.com|mona-cat_octo|r.js|5|pr" "(ghe.example.com/mona-cat_octo/r.js#5)" --type pr
-finds "a.b|o|r|1|pr" "first a.b/o/r#1, then c.d/o/r#2" --type pr
-finds "c.d|o|r|2|pr" "a.b/-o/r#1 c.d/o/r#2" --type pr
-# A candidate can start after the # of one whose parts fail.
-finds "1.c|o|r|5|pr" "a.b/o/..#1.c/o/r#5" --type pr
-finds "c.d|o|r|2|pr" "-a.b/o/r#1 c.d/o/r#2" --type pr
-finds "" "plugins/sdlc/README.md#5 o/r#5 #5 5" --type pr
-for bad in "x/a.b/o/r#1" ".a.b/o/r#1" "_a.b/o/r#1" "a.b/o/r#1x" "a.b/o/r#1_" "a.b/o/r#" "a.b/o/caf"$'\xc3\xa9'"#1" \
-  "a.b/o--p/r#1" "a.b/o/..#1" "-h.b/o/r#1" "h..b/o/r#1" ""; do
-  finds "" "$bad" --type pr
-done
-finds "a.b|o|r|1|pr" "a.b/o/r#1." --type pr
-finds "a.b|o|r|1|pr" "a.b/o/r#1/x" --type pr
-finds "a.b|o|r|1|pr" "é a.b/o/r#1" --type pr
-finds "" "github.com/o/r#1" --type commit
-finds "" "github.com/o/r#1"
-finds "" "github.com/o/r#1" --type pr github.com/o/r#1
-finds "" "github.com/o/r#1" --type pr --in h.example/o/r
-finds "" "github.com/o/r#1" --type pr --prefix '#'
+# --- no other subcommand ---------------------------------------------------
+refuses 2 find --type pr
+refuses 2 bogus
+refuses 2
 
 # --- name -------------------------------------------------------------------
 accepts "" name my_repo.js
@@ -298,8 +266,6 @@ for locale in C en_US.UTF-8; do
   check "$?|$OUT" "2|" "LC_ALL=$locale: name café is refused"
   OUT=$(cd "$REPO" && LC_ALL=$locale PATH="$SANDBOX/bin:$PATH" /bin/bash "$REF" repo h.example/cafe/r 2>&1)
   check "$?|$OUT" "0|h.example|cafe|r" "LC_ALL=$locale: the ASCII spelling is accepted"
-  OUT=$(cd "$PLAIN" && LC_ALL=$locale /bin/bash "$REF" find --type pr <<<"caf"$'\xc3\xa9'".example/o/r#1 h.example/caf"$'\xc3\xa9'"/r#2 h.example/o/r#3" 2>&1)
-  check "$?|$OUT" "0|h.example|o|r|3|pr" "LC_ALL=$locale: find skips a non-ASCII letter in any part"
 done
 
 # --in must name a whole, valid repository.

@@ -96,7 +96,9 @@ sdlc-agent-result-persist --mode agent \
 
 **Resolve the two identifying values at the top of the round, and again
 on every resume**: `/github-prs:pr-view <PR> --ref` prints `<PR_REF>`,
-the canonical reference every `--pr` below carries, and
+the canonical reference every script's `--pr` below carries — each
+brief you write names the PR as `#<n>` instead, `<n>` the number after
+`<PR_REF>`'s `#` — and
 `sdlc-pr-round <PR_REF>` the round number every `--round` below
 carries, per the preloaded `sdlc:pr-read-cli-interface` skill. Your
 review lands only at "Post one review", so the number holds across the
@@ -195,12 +197,13 @@ caller:
 
 - `--pr <PR>` (required on every brief but the seed brief) — the pull
   request, in any form `/github-prs:pr-view` accepts; both callers pass
-  its canonical reference. With no `--pr` on a brief that is not
+  it as `#N`. With no `--pr` on a brief that is not
   the seed brief, stop and report that your caller named no PR rather
   than guessing one.
 - `--issues <issue…>` (optional) — the issues this PR closes, each in
   any form `github-ref item --type issue` accepts, naming an issue in
-  the PR's repository, space-separated. This is the
+  the PR's repository, space-separated; the orchestrator passes each as
+  `#N`. This is the
   **claim**, not the answer: "Identify the issue set" reconciles it
   against the branch, and takes it from the PR body when absent — the
   standalone path. On the seed brief it is the batch's resolved issue
@@ -264,7 +267,7 @@ review.
    defines:
 
    ```text
-   --issues <issue_N1> <issue_N2> …
+   --issues #<N1> #<N2> …
    --branch <the seed brief's --branch>
 
    Generate the theorem list per your agent definition, and report it
@@ -280,7 +283,7 @@ review.
    frontmatter's, never the generator's:
 
    ```text
-   --issues <issue_N1> <issue_N2> …
+   --issues #<N1> #<N2> …
    --branch <the seed brief's --branch>
    --mode code-and-instruction-markdown
 
@@ -569,8 +572,8 @@ the issue set", not the caller's claim. On a **fallback round** that
 read no records, the brief is the whole PR:
 
 ```text
---pr <PR_REF>
---issues <resolved_N1> <resolved_N2> …
+--pr #<n>
+--issues #<resolved_N1> #<resolved_N2> …
 --branch <headRefName>
 --round <this round's number>
 --mode <your --mode>
@@ -589,8 +592,8 @@ brief adds the delta commits, and the generator reads the carried
 records out of state itself:
 
 ```text
---pr <PR_REF>
---issues <resolved_N1> <resolved_N2> …
+--pr #<n>
+--issues #<resolved_N1> #<resolved_N2> …
 --branch <headRefName>
 --delta-commits <the oids the rev-list in "Carry the previous round's theorems forward" returned, space-separated>
 --round <this round's number>
@@ -737,13 +740,13 @@ definition's frontmatter default. Each brief is one theorem and nothing
 more:
 
 ```text
---pr <PR_REF>
+--pr #<n>
 --branch <headRefName>
 --head-sha <headRefOid>
 --fetched yes
 --theorem T<k>
 --claim <the claim, verbatim from the generator's record>
---issues <the member(s) the theorem is tagged to>
+--issues <the member(s) the theorem is tagged to, each as `#N`>
 --settle-mode <mechanical|semantic>
 --pointers <the generator's pointers, verbatim>
 --round <this round's number>
@@ -762,7 +765,7 @@ REMOVED with the claim's subject, why the claim does not require the PR
 to add or keep it, and the search that came back empty. Nothing else.
 ```
 
-Pass `--pr` and `--round` unchanged from the anchor call, or the
+Pass `--pr` as `#<n>` and `--round` unchanged from the anchor call, or the
 child's records land in a round you never read; pass `--fetched yes`
 only when `sdlc:theorem-agents-interface`'s meaning for it holds, and
 `--head-sha` only beside it. Never merge two theorems into one brief or

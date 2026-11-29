@@ -48,15 +48,17 @@ const ANSWERING = new Set([`${PLUGIN}:issue-fixer`, `${PLUGIN}:code-documenter`]
 const PLAN_FILE = "/skills/orchestrate/lib/plan.md";
 const PERSIST = "sdlc-agent-result-persist";
 // The `claude plugin list --json` id of the plugin whose `bin/` holds `github-ref`, which PERSIST
-// runs by name and which finds a brief's PR.
+// runs by name and which resolves the checkout's repository.
 const GITHUB_TOOLS = "github-tools@thevoskamps";
-// The shell script that hands a brief, its one argument, to `github-ref find --type pr` on stdin.
-const FIND_PR = 'printf "%s" "$1" | github-ref find --type pr';
 const TICK_MS = 5000;
 const SEPARATOR = " · ";
 const NESTED = " › ";
 const DOC_MODE = /--mode documentation(?![\w-])/;
 const PR_FLAG = /(?<![\w-])--pr(?![\w-])/;
+// A brief's `--pr` operand, as `N` or `#N`, capturing its number.
+const PR_OPERAND = /(?<![\w-])--pr[ \t]+#?(\d+)(?!\S)/;
+// A `PR #N` that opens a brief, capturing its number.
+const PR_LEAD = /^\s*PR #(\d+)(?!\w)/;
 // A reviewer brief's `--issues` and the operands after it, up to the next flag or the line's end.
 const ISSUES_FLAG = /(?<![\w-])--issues((?:[ \t]+(?!--)\S+)+)/;
 const RUNNING = new Set(["pending", "running", "waiting", "idle"]);
@@ -225,10 +227,16 @@ const reviewerRound = new Map<string, number>();
 const latestProgress = new Map<string, Progress | undefined>();
 /**
  * The enabled `github-tools` plugin's `bin/`, read from `claude plugin list --json` by the first
- * progress read or brief's PR read of the session and kept, rejected when that read could not find
+ * progress read or repository read of the session and kept, rejected when that read could not find
  * it. The session's start and end forget it.
  */
 let githubToolsBin: Promise<string> | undefined;
+/**
+ * The checkout's repository, as `<host>/<owner>/<repo>`, read by `github-ref origin` for the
+ * session's first brief that names a PR and kept, rejected when that read failed. The session's
+ * start and end forget it.
+ */
+let originRepo: Promise<string> | undefined;
 /** How many redraws have begun this session, which numbers each in the order it began. */
 let redrawsBegun = 0;
 /** The number `redrawsBegun` gave the latest-begun redraw that drew the line, or 0. */
@@ -250,6 +258,7 @@ const unwritten: { text: string; options?: { to: "transcript" | "debug" } }[] = 
 export function register(on: On): void {
   on("session.start", async ($: Mods, e: unknown, next: Next<unknown>) => {
     githubToolsBin = undefined;
+    originRepo = undefined;
     await guard($, () => registerCommand($));
     return next(e);
   });
@@ -303,6 +312,7 @@ export function register(on: On): void {
 
   on("session.end", async ($: Mods, e: unknown, next: Next<unknown>) => {
     githubToolsBin = undefined;
+    originRepo = undefined;
     await guard($, () => endRun($));
     return next(e);
   });
@@ -467,7 +477,8 @@ async function endRun($: Mods): Promise<void> {
  * A spawn of any `sdlc:` agent but the reviewer, or of the reviewer on its seed brief, starts a run
  * when none is under way, so a session resumed mid-run shows the line again from its next spawn,
  * and a standalone review, whose brief always carries `--pr`, shows none. The seed brief is the
- * reviewer's one brief that names no PR, by reference or by `--pr`. Any other spawn that resolves
+ * reviewer's one brief that names no PR, by an opening `PR #<n>` or by `--pr`, whatever issues it
+ * names. Any other spawn that resolves
  * while no run is under way is kept pending in the epoch and draws nothing. A later spawn that
  * starts a run in that epoch reads which agents are running, then records its own spawn and each
  * pending one whose agent is among them, in the order they began; a pending spawn that resolved no
@@ -962,24 +973,36 @@ async function readProgress($: Mods, pr: string): Promise<Progress | undefined> 
 }
 
 /**
- * The PR `prompt` names, as `<host>/<owner>/<repo>#<n>`: the reference `github-ref find --type pr`
- * prints for it, given the prompt on stdin, or `NO_PR` when it finds none. github-ref runs with the
- * enabled `github-tools` plugin's `bin/` ahead of the session's `PATH`. Rejects when that directory
- * cannot be found, or when github-ref cannot run, exits with another status, or prints another
- * line.
+ * The PR `prompt` names, as `<host>/<owner>/<repo>#<n>`, or `NO_PR` when it names none. `<n>` is
+ * its `--pr` operand, as `N` or `#N`, or else the number of a `PR #<n>` the prompt opens with; an
+ * issue reference anywhere in it, or a `--pr` operand in another form, names no PR. The repository
+ * is the checkout's, as `originRepo` holds it, read only for a prompt that names a PR. Rejects when
+ * that read rejects.
  */
 async function briefPr($: Mods, prompt: string): Promise<string> {
-  const argv = ["/usr/bin/env", await toolsPath($), "/bin/sh", "-c", FIND_PR, "sh", prompt];
+  const pr = PR_OPERAND.exec(prompt)?.[1] ?? PR_LEAD.exec(prompt)?.[1];
+  if (pr === undefined) return NO_PR;
+  originRepo ??= readOrigin($);
+  return `${await originRepo}#${pr}`;
+}
+
+/**
+ * The checkout's repository, as `<host>/<owner>/<repo>`, built from the line `github-ref origin`
+ * prints. github-ref runs with the enabled `github-tools` plugin's `bin/` ahead of the session's
+ * `PATH`. Rejects when that directory cannot be found, or when github-ref cannot run, exits
+ * non-zero, or prints another line.
+ */
+async function readOrigin($: Mods): Promise<string> {
+  const argv = ["/usr/bin/env", await toolsPath($), "github-ref", "origin"];
   const { exitCode, stdout, stderr } = await $.process.run(argv);
-  const command = "github-ref find --type pr";
-  if (exitCode === 2) return NO_PR;
+  const command = "github-ref origin";
   if (exitCode !== 0) throw new Error(`${command} exited ${exitCode}: ${oneLine(stderr.trim())}`);
   const line = stdout.replace(/\n$/, "");
-  const [host, owner, repo, number, type, ...rest] = line.split("|");
-  if (type !== "pr" || rest.length > 0) {
-    throw new Error(`${command} printed \`${oneLine(line)}\`, not a reference`);
+  const parts = line.split("|");
+  if (parts.length !== 3 || parts.includes("")) {
+    throw new Error(`${command} printed \`${oneLine(line)}\`, not a repository`);
   }
-  return `${host}/${owner}/${repo}#${number}`;
+  return parts.join("/");
 }
 
 /**

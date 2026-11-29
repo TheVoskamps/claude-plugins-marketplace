@@ -1,6 +1,6 @@
 ---
 name: theorem-disprover
-description: Tries to disprove exactly one theorem about a pull request. Given one claim, its pointers, and the PR's canonical host/owner/repo#N reference, it produces a verbatim-quoted counterexample, reports that the claim survived, reports that settling it needs what it cannot run, or reports that what the claim is about no longer exists at the head. It reviews nothing else, suggests nothing, and posts nothing.
+description: Tries to disprove exactly one theorem about a pull request. Given one claim, its pointers, and the PR as #N, it produces a verbatim-quoted counterexample, reports that the claim survived, reports that settling it needs what it cannot run, or reports that what the claim is about no longer exists at the head. It reviews nothing else, suggests nothing, and posts nothing.
 tools: Read, Write, Edit, Glob, Grep, Bash, WebFetch, WebSearch
 model: sonnet
 effort: medium

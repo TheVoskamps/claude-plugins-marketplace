@@ -4,6 +4,9 @@ import { COMMAND, NO_TEXT, register, USAGE } from "../hooks/orchestrate-status.t
 
 const PR = "github.com/o/r#812";
 const OTHER_PR = "github.com/o/r#813";
+/** The two PRs as a brief names them. */
+const PR_N = "#812";
+const OTHER_N = "#813";
 const ROOT = "/plugins/sdlc/0.91.0";
 /** The progress read's executable, under whichever directory the plugin root is in a test. */
 const PERSIST = "/bin/sdlc-agent-result-persist";
@@ -21,24 +24,13 @@ const PLUGINS = pluginList(
   { id: "github-tools@thevoskamps", enabled: true, installPath: GITHUB_TOOLS_ROOT },
 );
 
-/** Whether `argv` is the run that hands a brief, its last argument, to `github-ref find`. */
-function isFind(argv: readonly string[]): boolean {
-  return argv.some((arg) => arg.includes("| github-ref find --type pr"));
+/** Whether `argv` is a run of `github-ref origin`. */
+function isOrigin(argv: readonly string[]): boolean {
+  return argv.at(-2) === "github-ref" && argv.at(-1) === "origin";
 }
 
-/**
- * What `github-ref find --type pr` answers for the brief `argv` hands it, among the references
- * these tests brief with: the one that comes first in it, or exit 2 for a brief naming neither.
- */
-function found(argv: readonly string[]) {
-  const brief = argv.at(-1) ?? "";
-  const first = [PR, OTHER_PR]
-    .filter((ref) => brief.includes(ref))
-    .sort((a, b) => brief.indexOf(a) - brief.indexOf(b))[0];
-  if (first === undefined) return { exitCode: 2, stdout: "", stderr: "" };
-  const [repo, n] = first.split("#");
-  return { exitCode: 0, stdout: `${repo.split("/").join("|")}|${n}|pr\n`, stderr: "" };
-}
+/** What `github-ref origin` answers in these tests' checkout, the repository of `PR`. */
+const ORIGIN = { exitCode: 0, stdout: "github.com|o|r\n", stderr: "" };
 
 type Agent = { id: string; status: string; type: string; parentId?: string };
 
@@ -47,10 +39,10 @@ type Host = {
   /** The text of every `$.ui.status` call, `undefined` for a clear. */
   lines: (string | undefined)[];
   logs: string[];
-  /** The `argv` of every `$.process.run` call but those of `claude plugin list` and `find`. */
+  /** The `argv` of every `$.process.run` call but those of `claude plugin list` and `origin`. */
   runs: string[][];
-  /** The `argv` of every `$.process.run` call that ran `github-ref find`. */
-  finds: string[][];
+  /** The `argv` of every `$.process.run` call that ran `github-ref origin`. */
+  origins: string[][];
   /** How many times `$.process.run` ran `claude plugin list --json`. */
   pluginLists: number;
   /** What `$.process.run` resolves to for `claude plugin list --json`. */
@@ -66,8 +58,8 @@ type Host = {
   refuseRun?: string;
   /** A reason to reject `$.ui.status` with, or `undefined` to record the line. */
   refuseStatus?: string;
-  /** Whether `github-ref find` exits 1, as one that cannot run does. */
-  failFind?: boolean;
+  /** Whether `github-ref origin` exits 3, as one that cannot resolve the checkout does. */
+  failOrigin?: boolean;
   clock: { advance: (ms: number) => Promise<void> };
 };
 
@@ -81,7 +73,7 @@ function host(on, env: Record<string, string> = {}): Host {
     lines: [],
     logs: [],
     runs: [],
-    finds: [],
+    origins: [],
     pluginLists: 0,
     plugins: PLUGINS,
     registered: [],
@@ -108,10 +100,10 @@ function host(on, env: Record<string, string> = {}): Host {
       state.pluginLists++;
       return { value: state.plugins };
     }
-    if (isFind(e.argv)) {
-      state.finds.push(e.argv);
-      if (state.failFind) return { value: { exitCode: 1, stdout: "", stderr: "boom" } };
-      return { value: found(e.argv) };
+    if (isOrigin(e.argv)) {
+      state.origins.push(e.argv);
+      if (state.failOrigin) return { value: { exitCode: 3, stdout: "", stderr: "" } };
+      return { value: ORIGIN };
     }
     state.runs.push(e.argv);
     return state.refuseRun !== undefined ? { deny: state.refuseRun } : { value: state.progress };
@@ -204,7 +196,7 @@ test("a run in the code loop with a reviewer in disprove names the PR, round, st
   await spawn(
     $,
     "sdlc:theorem-based-pr-reviewer",
-    `Review ${PR} --mode code-and-instruction-markdown`,
+    `PR ${PR_N} review --mode code-and-instruction-markdown`,
   );
   state.progress = progressLine(2, "code-and-instruction-markdown", "disprove", 15, 31);
   state.agents = [
@@ -224,7 +216,7 @@ test("generate and assess show the stage alone, and another round's stage is not
   const state = host(on);
   await orchestrate($);
   state.agents = [running("a1", "sdlc:theorem-based-pr-reviewer")];
-  await spawn($, "sdlc:theorem-based-pr-reviewer", `Review ${PR}`);
+  await spawn($, "sdlc:theorem-based-pr-reviewer", `PR ${PR_N} review`);
   expect(shown(state)).toBe("PR #812 · code loop r1 · theorem-based-pr-reviewer");
   state.progress = progressLine(1, "code-and-instruction-markdown", "assess", 0, 1);
   await turnEnd($, "a1");
@@ -239,7 +231,7 @@ test("a round under way fixes the reviewer at that round", async ($, on) => {
   await orchestrate($);
   state.progress = progressLine(4, "documentation", "verify", 1, 2);
   state.agents = [running("a1", "sdlc:theorem-based-pr-reviewer")];
-  await spawn($, "sdlc:theorem-based-pr-reviewer", `Review ${PR} --mode documentation`);
+  await spawn($, "sdlc:theorem-based-pr-reviewer", `PR ${PR_N} review --mode documentation`);
   expect(shown(state)).toBe(
     "PR #812 · doc loop r4 · theorem-based-pr-reviewer › verify 1/2 theorems",
   );
@@ -250,10 +242,10 @@ test("a run in monitor shows no round, and with no agent running ends at the pha
   await orchestrate($);
   state.progress = progressLine(2, "code-and-instruction-markdown", "reviewed", "-", "-");
   state.agents = [running("a1", "sdlc:theorem-based-pr-reviewer")];
-  await spawn($, "sdlc:theorem-based-pr-reviewer", `Review ${PR}`);
+  await spawn($, "sdlc:theorem-based-pr-reviewer", `PR ${PR_N} review`);
   expect(shown(state)).toBe("PR #812 · code loop r3 · theorem-based-pr-reviewer");
   state.agents = [running("a2", "sdlc:pr-monitor")];
-  await spawn($, "sdlc:pr-monitor", `Monitor ${PR}`);
+  await spawn($, "sdlc:pr-monitor", `PR ${PR_N} monitor`);
   expect(shown(state)).toBe("PR #812 · monitor · pr-monitor");
   state.agents = [];
   await turnEnd($);
@@ -282,7 +274,7 @@ test("a name running more than once is counted, and children are listed under th
   await orchestrate($);
   await spawn($, "sdlc:issue-developer");
   await spawn($, "sdlc:issue-developer");
-  await spawn($, "sdlc:pr-merge-readiness", `Gate ${PR}`);
+  await spawn($, "sdlc:pr-merge-readiness", `PR ${PR_N} gate`);
   state.agents = [
     running("a1", "sdlc:issue-developer"),
     running("a2", "sdlc:issue-developer"),
@@ -302,8 +294,8 @@ test("a name running more than once is counted, and children are listed under th
 test("every other PR with a running agent is appended with its phase", async ($, on) => {
   const state = host(on);
   await orchestrate($);
-  await spawn($, "sdlc:docs-writer", `Write ${OTHER_PR}`);
-  await spawn($, "sdlc:pr-finalizer", `Finalize ${PR}`);
+  await spawn($, "sdlc:docs-writer", `PR ${OTHER_N} write`);
+  await spawn($, "sdlc:pr-finalizer", `PR ${PR_N} finalize`);
   state.agents = [running("a1", "sdlc:docs-writer"), running("a2", "sdlc:pr-finalizer")];
   await turnEnd($);
   expect(shown(state)).toBe("PR #812 · finalizer · pr-finalizer | #813 doc loop");
@@ -312,7 +304,7 @@ test("every other PR with a running agent is appended with its phase", async ($,
 test("another PR whose running agent set no phase is appended by its number alone", async ($, on) => {
   const state = host(on);
   await orchestrate($);
-  await spawn($, "general-purpose", `Look at ${OTHER_PR}`);
+  await spawn($, "general-purpose", `PR ${OTHER_N} look`);
   await spawn($, "sdlc:issue-developer", "Issue #5");
   state.agents = [running("a1", "general-purpose"), running("a2", "sdlc:issue-developer")];
   await turnEnd($);
@@ -324,15 +316,15 @@ test("before the doc loop's first reviewer, the doc loop shows the round after t
   await orchestrate($);
   state.progress = progressLine(2, "code-and-instruction-markdown", "reviewed", "-", "-");
   state.agents = [running("a1", "sdlc:theorem-based-pr-reviewer")];
-  await spawn($, "sdlc:theorem-based-pr-reviewer", `Review ${PR}`);
+  await spawn($, "sdlc:theorem-based-pr-reviewer", `PR ${PR_N} review`);
   expect(shown(state)).toBe("PR #812 · code loop r3 · theorem-based-pr-reviewer");
   state.progress = progressLine(3, "code-and-instruction-markdown", "reviewed", "-", "-");
   state.agents = [running("a2", "sdlc:docs-writer")];
-  await spawn($, "sdlc:docs-writer", `Write ${PR}`);
+  await spawn($, "sdlc:docs-writer", `PR ${PR_N} write`);
   expect(shown(state)).toBe("PR #812 · doc loop r4 · docs-writer");
   state.progress = progressLine(4, "documentation", "generate", 0, 1);
   state.agents = [running("a3", "sdlc:theorem-based-pr-reviewer")];
-  await spawn($, "sdlc:theorem-based-pr-reviewer", `Review ${PR} --mode documentation`);
+  await spawn($, "sdlc:theorem-based-pr-reviewer", `PR ${PR_N} review --mode documentation`);
   expect(shown(state)).toBe("PR #812 · doc loop r4 · theorem-based-pr-reviewer › generate");
 });
 
@@ -340,10 +332,10 @@ test("before a fresh code loop's first reviewer, a pre-review agent shows r1", a
   const state = host(on);
   await orchestrate($);
   state.agents = [running("a1", "sdlc:code-documenter")];
-  await spawn($, "sdlc:code-documenter", `Document ${PR}`);
+  await spawn($, "sdlc:code-documenter", `PR ${PR_N} document`);
   expect(shown(state)).toBe("PR #812 · code loop r1 · code-documenter");
   state.agents = [running("a2", "sdlc:style-checker")];
-  await spawn($, "sdlc:style-checker", `Check ${PR} --mode code-and-instruction-markdown`);
+  await spawn($, "sdlc:style-checker", `PR ${PR_N} check --mode code-and-instruction-markdown`);
   expect(shown(state)).toBe("PR #812 · code loop r1 · style-checker");
   const [, , command, ...args] = state.runs.at(-1) ?? [];
   expect(command.endsWith(PERSIST)).toBe(true);
@@ -355,13 +347,13 @@ test("a fixer keeps the round under review on the phase, and names it as the rou
   await orchestrate($);
   state.progress = progressLine(2, "code-and-instruction-markdown", "reviewed", "-", "-");
   state.agents = [running("a1", "sdlc:theorem-based-pr-reviewer")];
-  await spawn($, "sdlc:theorem-based-pr-reviewer", `Review ${PR}`);
+  await spawn($, "sdlc:theorem-based-pr-reviewer", `PR ${PR_N} review`);
   state.progress = progressLine(3, "code-and-instruction-markdown", "reviewed", "-", "-");
   state.agents = [running("a2", "sdlc:issue-fixer")];
-  await spawn($, "sdlc:issue-fixer", `Fix ${PR}`);
+  await spawn($, "sdlc:issue-fixer", `PR ${PR_N} fix`);
   expect(shown(state)).toBe("PR #812 · code loop r3 · issue-fixer › r3 findings");
   state.agents = [running("a3", "sdlc:code-documenter")];
-  await spawn($, "sdlc:code-documenter", `Document ${PR}`);
+  await spawn($, "sdlc:code-documenter", `PR ${PR_N} document`);
   expect(shown(state)).toBe("PR #812 · code loop r3 · code-documenter › r3 findings");
 });
 
@@ -370,21 +362,21 @@ test("a loop's round survives other phases and returns with the loop, and the ot
   await orchestrate($);
   state.progress = progressLine(2, "code-and-instruction-markdown", "reviewed", "-", "-");
   state.agents = [running("a1", "sdlc:theorem-based-pr-reviewer")];
-  await spawn($, "sdlc:theorem-based-pr-reviewer", `Review ${PR}`);
+  await spawn($, "sdlc:theorem-based-pr-reviewer", `PR ${PR_N} review`);
   state.agents = [];
-  await spawn($, "sdlc:pr-merge-readiness", `Gate ${PR}`);
+  await spawn($, "sdlc:pr-merge-readiness", `PR ${PR_N} gate`);
   expect(shown(state)).toBe("PR #812 · merge readiness");
-  await spawn($, "sdlc:issue-fixer", `Fix ${PR}`);
+  await spawn($, "sdlc:issue-fixer", `PR ${PR_N} fix`);
   expect(shown(state)).toBe("PR #812 · code loop r3");
   state.progress = progressLine(3, "code-and-instruction-markdown", "reviewed", "-", "-");
   state.agents = [running("a4", "sdlc:theorem-based-pr-reviewer")];
-  await spawn($, "sdlc:theorem-based-pr-reviewer", `Review ${PR} --mode documentation`);
+  await spawn($, "sdlc:theorem-based-pr-reviewer", `PR ${PR_N} review --mode documentation`);
   expect(shown(state)).toBe("PR #812 · doc loop r4 · theorem-based-pr-reviewer");
   state.agents = [];
-  await spawn($, "sdlc:pr-merge-readiness", `Gate ${PR}`);
-  await spawn($, "sdlc:docs-writer", `Write ${PR}`);
+  await spawn($, "sdlc:pr-merge-readiness", `PR ${PR_N} gate`);
+  await spawn($, "sdlc:docs-writer", `PR ${PR_N} write`);
   expect(shown(state)).toBe("PR #812 · doc loop r4");
-  await spawn($, "sdlc:issue-fixer", `Fix ${PR}`);
+  await spawn($, "sdlc:issue-fixer", `PR ${PR_N} fix`);
   expect(shown(state)).toBe("PR #812 · code loop r5");
 });
 
@@ -393,11 +385,11 @@ test("a fixer re-entering the code loop after a reviewed doc round shows the nex
   await orchestrate($);
   state.progress = progressLine(3, "documentation", "generate", 0, 1);
   state.agents = [running("a1", "sdlc:theorem-based-pr-reviewer")];
-  await spawn($, "sdlc:theorem-based-pr-reviewer", `Review ${PR} --mode documentation`);
+  await spawn($, "sdlc:theorem-based-pr-reviewer", `PR ${PR_N} review --mode documentation`);
   expect(shown(state)).toBe("PR #812 · doc loop r3 · theorem-based-pr-reviewer › generate");
   state.progress = progressLine(3, "documentation", "reviewed", "-", "-");
   state.agents = [running("a2", "sdlc:issue-fixer")];
-  await spawn($, "sdlc:issue-fixer", `Fix ${PR}`);
+  await spawn($, "sdlc:issue-fixer", `PR ${PR_N} fix`);
   expect(shown(state)).toBe("PR #812 · code loop r4 · issue-fixer");
 });
 
@@ -405,7 +397,7 @@ test("with no reviewer round fixed, a fixer answers a reviewed round only of its
   const state = host(on);
   state.progress = progressLine(3, "documentation", "reviewed", "-", "-");
   state.agents = [running("a1", "sdlc:issue-fixer")];
-  await spawn($, "sdlc:issue-fixer", `Fix ${PR}`);
+  await spawn($, "sdlc:issue-fixer", `PR ${PR_N} fix`);
   expect(shown(state)).toBe("PR #812 · code loop r4 · issue-fixer");
   state.progress = progressLine(3, "-", "reviewed", "-", "-");
   await turnEnd($, "a1");
@@ -417,16 +409,16 @@ test("a reviewer still running from the other loop leaves the PR's loop at the n
   await orchestrate($);
   state.progress = progressLine(2, "code-and-instruction-markdown", "reviewed", "-", "-");
   state.agents = [running("a1", "sdlc:theorem-based-pr-reviewer")];
-  await spawn($, "sdlc:theorem-based-pr-reviewer", `Review ${PR}`);
+  await spawn($, "sdlc:theorem-based-pr-reviewer", `PR ${PR_N} review`);
   state.agents.push(running("a2", "sdlc:docs-writer"));
-  await spawn($, "sdlc:docs-writer", `Write ${PR}`);
+  await spawn($, "sdlc:docs-writer", `PR ${PR_N} write`);
   expect(shown(state)).toBe("PR #812 · doc loop r4 · theorem-based-pr-reviewer, docs-writer");
 });
 
 // --- the fan-out, the issue set and the seed -----------------------------------------------------
 
 const REVIEW_BRIEF = [
-  `--pr ${PR} --issues 745 746 --branch issue-745-x`,
+  `--pr ${PR_N} --issues 745 746 --branch issue-745-x`,
   "--mode code-and-instruction-markdown",
 ].join("\n");
 
@@ -463,14 +455,14 @@ for (const [stage, settled, members] of [
 test("a grandchild is attributed to its main-loop ancestor's PR through the list's parentIds", async ($, on) => {
   const state = host(on);
   await orchestrate($);
-  await spawn($, "sdlc:pr-merge-readiness", `Gate ${PR}`);
-  await spawn($, "sdlc:pr-monitor", `Monitor ${OTHER_PR}`);
+  await spawn($, "sdlc:pr-merge-readiness", `PR ${PR_N} gate`);
+  await spawn($, "sdlc:pr-monitor", `PR ${OTHER_N} monitor`);
   state.agents = [
     running("a2", "sdlc:pr-monitor"),
     { id: "c1", status: "completed", type: "sdlc:issue-fixer", parentId: "a1" },
     running("g1", "general-purpose", "c1"),
   ];
-  await spawn($, "general-purpose", `Look at ${OTHER_PR}`, "c1");
+  await spawn($, "general-purpose", `PR ${OTHER_N} look`, "c1");
   await turnEnd($);
   expect(shown(state)).toBe("PR #813 · monitor · pr-monitor | #812 merge readiness");
 });
@@ -537,7 +529,7 @@ test("a new PR's line leads with the run's issues from its first code-documenter
   await readiness($, "746");
   await spawn($, "sdlc:issue-developer", developerBrief("745"));
   state.agents = [running("a2", "sdlc:code-documenter")];
-  await spawn($, "sdlc:code-documenter", documenterBrief(PR, "issue-745-x"));
+  await spawn($, "sdlc:code-documenter", documenterBrief(PR_N, "issue-745-x"));
   expect(shown(state)).toBe("PR #812 (#745 #746) · code loop r1 · code-documenter");
 });
 
@@ -549,23 +541,27 @@ test("in a run of two batches, a PR leads with the run's issues until its first 
   await spawn($, "sdlc:issue-developer", developerBrief("745"));
   await spawn($, "sdlc:issue-developer", developerBrief("750"));
   state.agents = [running("a3", "sdlc:code-documenter")];
-  await spawn($, "sdlc:code-documenter", documenterBrief(PR, "issue-745-x"));
+  await spawn($, "sdlc:code-documenter", documenterBrief(PR_N, "issue-745-x"));
   expect(shown(state)).toBe("PR #812 (#745 #750) · code loop r1 · code-documenter");
   state.agents = [running("a4", "sdlc:theorem-based-pr-reviewer")];
-  await spawn($, "sdlc:theorem-based-pr-reviewer", `--pr ${PR} --issues 745 --branch issue-745-x`);
+  await spawn(
+    $,
+    "sdlc:theorem-based-pr-reviewer",
+    `--pr ${PR_N} --issues 745 --branch issue-745-x`,
+  );
   expect(shown(state)).toBe("PR #812 (#745) · code loop r1 · theorem-based-pr-reviewer");
   state.agents = [running("a5", "sdlc:code-documenter")];
-  await spawn($, "sdlc:code-documenter", documenterBrief(OTHER_PR, "issue-750-x"));
+  await spawn($, "sdlc:code-documenter", documenterBrief(OTHER_N, "issue-750-x"));
   expect(shown(state)).toBe("PR #813 (#745 #750) · code loop r1 · code-documenter");
   state.agents = [running("a6", "sdlc:theorem-based-pr-reviewer")];
   await spawn(
     $,
     "sdlc:theorem-based-pr-reviewer",
-    `--pr ${OTHER_PR} --issues 750 --branch issue-750-x`,
+    `--pr ${OTHER_N} --issues 750 --branch issue-750-x`,
   );
   expect(shown(state)).toBe("PR #813 (#750) · code loop r1 · theorem-based-pr-reviewer");
   state.agents = [running("a7", "sdlc:issue-fixer")];
-  await spawn($, "sdlc:issue-fixer", `Fix ${PR}`);
+  await spawn($, "sdlc:issue-fixer", `PR ${PR_N} fix`);
   expect(shown(state)).toBe("PR #812 (#745) · code loop r1 · issue-fixer › r1 findings");
 });
 
@@ -596,7 +592,7 @@ test("no running agent, an agent outside the plugin or one the run never recorde
   );
   expect(shown(state)).toBe("#745 #746 · doc loop r1 · docs-writer, general-purpose");
   state.agents = [running("a5", "sdlc:code-documenter"), running("z8", "general-purpose")];
-  await spawn($, "sdlc:code-documenter", documenterBrief(PR, "issue-745-x"));
+  await spawn($, "sdlc:code-documenter", documenterBrief(PR_N, "issue-745-x"));
   expect(shown(state)).toBe("PR #812 (#745 #746) · code loop r1 · code-documenter");
 });
 
@@ -604,8 +600,8 @@ test("a trailing PR carries no issue set", async ($, on) => {
   const state = host(on);
   await orchestrate($);
   await readiness($, "745");
-  await spawn($, "sdlc:theorem-based-pr-reviewer", `--pr ${OTHER_PR} --issues 750 --branch b`);
-  await spawn($, "sdlc:pr-monitor", `Monitor ${PR}`);
+  await spawn($, "sdlc:theorem-based-pr-reviewer", `--pr ${OTHER_N} --issues 750 --branch b`);
+  await spawn($, "sdlc:pr-monitor", `PR ${PR_N} monitor`);
   state.agents = [
     running("a1", "sdlc:theorem-based-pr-reviewer"),
     running("a2", "sdlc:pr-monitor"),
@@ -640,20 +636,24 @@ test("the seed row nests its running generator and then its assessor by name, wi
 const SPAWNS: [string, string, string][] = [
   ["sdlc:theorem-based-pr-reviewer", "--issues 5 --branch main", "seed"],
   ["sdlc:issue-developer", "Issue #5", "develop"],
-  ["sdlc:code-documenter", `Document ${PR}`, "PR #812 · code loop r1"],
-  ["sdlc:issue-fixer", `Fix ${PR}`, "PR #812 · code loop r1"],
+  ["sdlc:code-documenter", `PR ${PR_N} document`, "PR #812 · code loop r1"],
+  ["sdlc:issue-fixer", `PR ${PR_N} fix`, "PR #812 · code loop r1"],
   [
     "sdlc:style-checker",
-    `Check ${PR} --mode code-and-instruction-markdown`,
+    `PR ${PR_N} check --mode code-and-instruction-markdown`,
     "PR #812 · code loop r1",
   ],
-  ["sdlc:theorem-based-pr-reviewer", `Review ${PR}`, "PR #812 · code loop r1"],
-  ["sdlc:docs-writer", `Write ${PR}`, "PR #812 · doc loop r1"],
-  ["sdlc:style-checker", `Check ${PR} --mode documentation`, "PR #812 · doc loop r1"],
-  ["sdlc:theorem-based-pr-reviewer", `Review ${PR} --mode documentation`, "PR #812 · doc loop r1"],
-  ["sdlc:pr-merge-readiness", `Gate ${PR}`, "PR #812 · merge readiness"],
-  ["sdlc:pr-finalizer", `Finalize ${PR}`, "PR #812 · finalizer"],
-  ["sdlc:pr-monitor", `Monitor ${PR}`, "PR #812 · monitor"],
+  ["sdlc:theorem-based-pr-reviewer", `PR ${PR_N} review`, "PR #812 · code loop r1"],
+  ["sdlc:docs-writer", `PR ${PR_N} write`, "PR #812 · doc loop r1"],
+  ["sdlc:style-checker", `PR ${PR_N} check --mode documentation`, "PR #812 · doc loop r1"],
+  [
+    "sdlc:theorem-based-pr-reviewer",
+    `PR ${PR_N} review --mode documentation`,
+    "PR #812 · doc loop r1",
+  ],
+  ["sdlc:pr-merge-readiness", `PR ${PR_N} gate`, "PR #812 · merge readiness"],
+  ["sdlc:pr-finalizer", `PR ${PR_N} finalize`, "PR #812 · finalizer"],
+  ["sdlc:pr-monitor", `PR ${PR_N} monitor`, "PR #812 · monitor"],
 ];
 
 for (const [type, brief, line] of SPAWNS) {
@@ -689,15 +689,15 @@ test("a spawn inside another agent sets no phase and names no PR", async ($, on)
   const state = host(on);
   await orchestrate($);
   await spawn($, "sdlc:issue-developer");
-  await spawn($, "sdlc:pr-monitor", `Monitor ${PR}`, "a1");
-  await spawn($, "sdlc:docs-writer", `Write ${PR}`, "a1");
+  await spawn($, "sdlc:pr-monitor", `PR ${PR_N} monitor`, "a1");
+  await spawn($, "sdlc:docs-writer", `PR ${PR_N} write`, "a1");
   expect(shown(state)).toBe("develop");
 });
 
 test("the cleanup skill sets cleanup, and the main loop's turn ending in it clears the line", async ($, on) => {
   const state = host(on);
   await orchestrate($);
-  await spawn($, "sdlc:pr-monitor", `Monitor ${PR}`);
+  await spawn($, "sdlc:pr-monitor", `PR ${PR_N} monitor`);
   await cleanup($);
   expect(shown(state)).toBe("PR #812 · cleanup");
   await turnEnd($, "a1");
@@ -705,17 +705,17 @@ test("the cleanup skill sets cleanup, and the main loop's turn ending in it clea
   await turnEnd($);
   expect(shown(state)).toBeUndefined();
   await turnEnd($);
-  await spawn($, "sdlc:theorem-based-pr-reviewer", `Review ${PR}`);
+  await spawn($, "sdlc:theorem-based-pr-reviewer", `PR ${PR_N} review`);
   expect(shown(state)).toBeUndefined();
 });
 
 test("a phase-setting spawn begun after the cleanup prompt keeps the run past the main loop's turn end", async ($, on) => {
   const state = host(on);
   await orchestrate($);
-  await spawn($, "sdlc:pr-monitor", `Monitor ${PR}`);
+  await spawn($, "sdlc:pr-monitor", `PR ${PR_N} monitor`);
   await cleanup($);
   expect(shown(state)).toBe("PR #812 · cleanup");
-  await spawn($, "sdlc:pr-monitor", `Monitor ${PR}`);
+  await spawn($, "sdlc:pr-monitor", `PR ${PR_N} monitor`);
   expect(shown(state)).toBe("PR #812 · monitor");
   const drawn = state.lines.length;
   await turnEnd($);
@@ -726,11 +726,11 @@ test("a phase-setting spawn begun after the cleanup prompt keeps the run past th
 test("after the cleanup prompt, a phase-setting spawn and then a no-phase spawn for another PR end the run at the main loop's turn end", async ($, on) => {
   const state = host(on);
   await orchestrate($);
-  await spawn($, "sdlc:pr-monitor", `Monitor ${PR}`);
+  await spawn($, "sdlc:pr-monitor", `PR ${PR_N} monitor`);
   await cleanup($);
-  await spawn($, "sdlc:pr-monitor", `Monitor ${PR}`);
+  await spawn($, "sdlc:pr-monitor", `PR ${PR_N} monitor`);
   expect(shown(state)).toBe("PR #812 · monitor");
-  await spawn($, "general-purpose", `Look at ${OTHER_PR}`);
+  await spawn($, "general-purpose", `PR ${OTHER_N} look`);
   expect(shown(state)).toBe("PR #813 · cleanup");
   await turnEnd($, "a3");
   expect(shown(state)).toBe("PR #813 · cleanup");
@@ -741,9 +741,9 @@ test("after the cleanup prompt, a phase-setting spawn and then a no-phase spawn 
 test("after the cleanup prompt, a phase-setting spawn and then a no-phase spawn naming no PR end the run at the main loop's turn end", async ($, on) => {
   const state = host(on);
   await orchestrate($);
-  await spawn($, "sdlc:pr-monitor", `Monitor ${PR}`);
+  await spawn($, "sdlc:pr-monitor", `PR ${PR_N} monitor`);
   await cleanup($);
-  await spawn($, "sdlc:pr-monitor", `Monitor ${PR}`);
+  await spawn($, "sdlc:pr-monitor", `PR ${PR_N} monitor`);
   expect(shown(state)).toBe("PR #812 · monitor");
   await spawn($, "general-purpose", "go");
   expect(shown(state)).toBe("cleanup");
@@ -756,15 +756,15 @@ test("after the cleanup prompt, a phase-setting spawn and then a no-phase spawn 
 test("the phase follows the latest signal, backwards included", async ($, on) => {
   const state = host(on);
   await orchestrate($);
-  await spawn($, "sdlc:pr-monitor", `Monitor ${PR}`);
-  await spawn($, "sdlc:pr-merge-readiness", `Gate ${PR}`);
+  await spawn($, "sdlc:pr-monitor", `PR ${PR_N} monitor`);
+  await spawn($, "sdlc:pr-merge-readiness", `PR ${PR_N} gate`);
   expect(shown(state)).toBe("PR #812 · merge readiness");
 });
 
 test("a reviewer spawned with no run under way pins no line", async ($, on) => {
   const state = host(on);
   state.agents = [running("a1", "sdlc:theorem-based-pr-reviewer")];
-  await spawn($, "sdlc:theorem-based-pr-reviewer", `Review ${PR}`);
+  await spawn($, "sdlc:theorem-based-pr-reviewer", `PR ${PR_N} review`);
   await turnEnd($, "a1");
   await turnEnd($);
   expect(state.lines).toEqual([]);
@@ -790,7 +790,7 @@ test("a main-loop spawn of another sdlc agent starts a run", async ($, on) => {
   const state = host(on);
   state.progress = progressLine(1, "code-and-instruction-markdown", "reviewed", "-", "-");
   state.agents = [running("a1", "sdlc:issue-fixer")];
-  await spawn($, "sdlc:issue-fixer", `Fix ${PR}`);
+  await spawn($, "sdlc:issue-fixer", `PR ${PR_N} fix`);
   expect(shown(state)).toBe("PR #812 · code loop r1 · issue-fixer › r1 findings");
 });
 
@@ -798,7 +798,7 @@ test("with no reviewer round fixed, a code-documenter answers the PR's latest ro
   const state = host(on);
   state.progress = progressLine(2, "code-and-instruction-markdown", "reviewed", "-", "-");
   state.agents = [running("a1", "sdlc:code-documenter")];
-  await spawn($, "sdlc:code-documenter", `Document ${PR}`);
+  await spawn($, "sdlc:code-documenter", `PR ${PR_N} document`);
   expect(shown(state)).toBe("PR #812 · code loop r2 · code-documenter › r2 findings");
   state.progress = progressLine(3, "code-and-instruction-markdown", "generate", 0, 1);
   await turnEnd($, "a1");
@@ -808,7 +808,7 @@ test("with no reviewer round fixed, a code-documenter answers the PR's latest ro
 test("the orchestrate skill starts a fresh run", async ($, on) => {
   const state = host(on);
   await orchestrate($);
-  await spawn($, "sdlc:pr-monitor", `Monitor ${PR}`);
+  await spawn($, "sdlc:pr-monitor", `PR ${PR_N} monitor`);
   await orchestrate($);
   expect(shown(state)).toBe("readiness");
 });
@@ -862,7 +862,7 @@ test("a rejected agent list or progress read leaves each hook's value unchanged"
   state.refuseList = undefined;
   state.refuseRun = "cannot start";
   state.agents = [running("a1", "sdlc:theorem-based-pr-reviewer")];
-  expect(await spawn($, "sdlc:theorem-based-pr-reviewer", `Review ${PR}`)).toEqual({
+  expect(await spawn($, "sdlc:theorem-based-pr-reviewer", `PR ${PR_N} review`)).toEqual({
     model: "claude-test",
     agentId: "a1",
   });
@@ -873,7 +873,7 @@ test("a rejected agent list or progress read leaves each hook's value unchanged"
 test("a rejected status line leaves the cleanup's turn end and the session's end unchanged", async ($, on) => {
   const state = host(on);
   await orchestrate($);
-  await spawn($, "sdlc:pr-monitor", `Monitor ${PR}`);
+  await spawn($, "sdlc:pr-monitor", `PR ${PR_N} monitor`);
   await cleanup($);
   state.refuseStatus = "no status";
   expect(await turnEnd($)).toEqual({ text: "turn stub" });
@@ -884,7 +884,10 @@ test("a hook whose own work throws logs the error and leaves its value unchanged
   const state = host(on);
   await orchestrate($);
   // A non-string agent type makes the spawn's own handling throw.
-  expect(await spawn($, 5 as never, `Fix ${PR}`)).toEqual({ model: "claude-test", agentId: "a1" });
+  expect(await spawn($, 5 as never, `PR ${PR_N} fix`)).toEqual({
+    model: "claude-test",
+    agentId: "a1",
+  });
   expect(state.logs.some((line) => line.startsWith(`${COMMAND}: `))).toBe(true);
   expect(await turnEnd($)).toEqual({ text: "turn stub" });
   expect(shown(state)).toBe("readiness");
@@ -895,7 +898,7 @@ test("a failed progress read is logged once per run", async ($, on) => {
   await orchestrate($);
   state.progress = { exitCode: 2, stdout: "", stderr: "sdlc-agent-result-persist: boom\n" };
   state.agents = [running("a1", "sdlc:theorem-based-pr-reviewer")];
-  await spawn($, "sdlc:theorem-based-pr-reviewer", `Review ${PR}`);
+  await spawn($, "sdlc:theorem-based-pr-reviewer", `PR ${PR_N} review`);
   await turnEnd($, "a1");
   expect(shown(state)).toBe("PR #812 · code loop · theorem-based-pr-reviewer");
   const logged = state.logs.filter((line) => line.includes("boom"));
@@ -911,7 +914,7 @@ test("the progress read runs with the enabled github-tools bin/ ahead of PATH, l
   await orchestrate($);
   state.progress = progressLine(1, "code-and-instruction-markdown", "assess", 0, 1);
   state.agents = [running("a1", "sdlc:theorem-based-pr-reviewer")];
-  await spawn($, "sdlc:theorem-based-pr-reviewer", `Review ${PR}`);
+  await spawn($, "sdlc:theorem-based-pr-reviewer", `PR ${PR_N} review`);
   await turnEnd($, "a1");
   expect(shown(state)).toBe("PR #812 · code loop r1 · theorem-based-pr-reviewer › assess");
   const [env, path, command] = state.runs.at(-1) ?? [];
@@ -921,27 +924,81 @@ test("the progress read runs with the enabled github-tools bin/ ahead of PATH, l
   expect(state.pluginLists).toBe(1);
 });
 
-test("a brief's PR is the one github-ref find prints for it on stdin, run with the github-tools bin/ ahead of PATH", async ($, on) => {
+test("a brief's PR takes its repository from github-ref origin, run once per session with the github-tools bin/ ahead of PATH", async ($, on) => {
   const state = host(on, { PATH: "/usr/bin:/bin" });
   await $.session.start({ surface: "terminal", isInteractive: true, cwd: "/work" });
   await orchestrate($);
-  const brief = `Fix ${OTHER_PR}, then ${PR}`;
   state.agents = [running("a1", "sdlc:issue-fixer")];
-  await spawn($, "sdlc:issue-fixer", brief);
+  await spawn($, "sdlc:issue-fixer", `PR ${OTHER_N} has a fixer brief waiting on it.`);
   expect(shown(state)).toBe("PR #813 · code loop r1 · issue-fixer");
-  expect(state.finds).toEqual([
-    [
-      "/usr/bin/env",
-      `PATH=${GITHUB_TOOLS_ROOT}/bin:/usr/bin:/bin`,
-      "/bin/sh",
-      "-c",
-      'printf "%s" "$1" | github-ref find --type pr',
-      "sh",
-      brief,
-    ],
+  state.agents.push(running("a2", "sdlc:theorem-based-pr-reviewer"));
+  await spawn($, "sdlc:theorem-based-pr-reviewer", `--pr ${PR_N} --issues #745 --branch b`);
+  expect(shown(state)).toBe(
+    "PR #812 (#745) · code loop r1 · theorem-based-pr-reviewer | #813 code loop",
+  );
+  expect(state.origins).toEqual([
+    ["/usr/bin/env", `PATH=${GITHUB_TOOLS_ROOT}/bin:/usr/bin:/bin`, "github-ref", "origin"],
   ]);
+  expect(state.runs.at(-1)?.slice(3)).toEqual(["--mode", "progress", "--pr", PR]);
   expect(state.pluginLists).toBe(1);
+  await $.session.start({ surface: "terminal", isInteractive: true, cwd: "/work" });
+  await orchestrate($);
+  await spawn($, "sdlc:issue-fixer", `PR ${PR_N} has a fixer brief waiting on it.`);
+  expect(state.origins).toHaveLength(2);
 });
+
+for (const [label, prompt] of [
+  ["a bare --pr operand", `--pr 812 --issues 745 --branch b`],
+  ["a #N --pr operand", `--pr ${PR_N}\n--branch b`],
+  ["an opening PR #N", `PR ${PR_N} has new commits on it.\nBranch: b`],
+  ["an opening PR #N after blank lines", `\n\nPR ${PR_N} has new commits on it.`],
+] as const) {
+  test(`a brief's PR is read from ${label}`, async ($, on) => {
+    const state = host(on);
+    await orchestrate($);
+    state.agents = [running("a1", "sdlc:style-checker")];
+    await spawn($, "sdlc:style-checker", prompt);
+    expect(shown(state)).toBe("PR #812 · code loop r1 · style-checker");
+  });
+}
+
+// Briefs that name issues, in every form, and no PR by an opening `PR #N` or a `--pr`: each is
+// recorded under no PR, and reads no repository.
+const ISSUE_ONLY_BRIEFS: [string, string][] = [
+  ["sdlc:issue-developer", "You are fixing issues #745, #746 in this repo, as one batch."],
+  ["sdlc:issue-developer", "You are fixing issue github.com/o/r#745 in this repo."],
+  ["sdlc:docs-writer", "You are writing the documentation for issues #745, #746 in this repo."],
+  ["sdlc:docs-writer", "Fix the docs for github.com/o/r#745 and PR #812 later."],
+  ["sdlc:issue-developer", "Implementation order: #745, #746\nmentions PR #812 mid-brief"],
+  ["sdlc:issue-fixer", "--pr github.com/o/r#812 names its PR in another form"],
+];
+
+for (const [type, prompt] of ISSUE_ONLY_BRIEFS) {
+  test(`the brief ${JSON.stringify(prompt)} records ${type} under no PR`, async ($, on) => {
+    const state = host(on);
+    await $.session.start({ surface: "terminal", isInteractive: true, cwd: "/work" });
+    await orchestrate($);
+    await readiness($, "745");
+    state.agents = [running("a1", type)];
+    await spawn($, type, prompt);
+    expect(shown(state)?.startsWith("#745 · ")).toBe(true);
+    expect(state.origins).toEqual([]);
+  });
+}
+
+for (const issues of ["#745 #746", "github.com/o/r#745 github.com/o/r#746", "745 746"]) {
+  test(`a reviewer brief with --issues ${issues} and no --pr is the seed`, async ($, on) => {
+    const state = host(on);
+    await $.session.start({ surface: "terminal", isInteractive: true, cwd: "/work" });
+    await orchestrate($);
+    await readiness($, "745");
+    await readiness($, "746");
+    state.agents = [running("a1", "sdlc:theorem-based-pr-reviewer")];
+    await spawn($, "sdlc:theorem-based-pr-reviewer", `--issues ${issues}\n--branch main`);
+    expect(shown(state)).toBe("#745 #746 · seed · theorem-based-pr-reviewer");
+    expect(state.origins).toEqual([]);
+  });
+}
 
 for (const [label, plugins] of [
   ["not installed", pluginList({ id: "other@thevoskamps", enabled: true, installPath: "/x" })],
@@ -959,26 +1016,30 @@ for (const [label, plugins] of [
     await orchestrate($);
     state.progress = progressLine(1, "code-and-instruction-markdown", "assess", 0, 1);
     state.agents = [running("a1", "sdlc:theorem-based-pr-reviewer")];
-    await spawn($, "sdlc:theorem-based-pr-reviewer", `Review ${PR}`);
+    await spawn($, "sdlc:theorem-based-pr-reviewer", `PR ${PR_N} review`);
     await turnEnd($, "a1");
     // Recorded, and not taken for the seed brief, which names no PR: the read could not say.
     expect(shown(state)).toBe("code loop r1 · theorem-based-pr-reviewer");
     expect(state.runs).toEqual([]);
-    expect(state.finds).toEqual([]);
+    expect(state.origins).toEqual([]);
     expect(state.logs.filter((line) => line.includes("claude plugin list --json"))).toHaveLength(1);
   });
 }
 
-test("a later spawn whose brief's PR read fails keeps the run's PR on the line", async ($, on) => {
+test("an origin github-ref cannot resolve fails every brief's PR read for the session, each logged, and is read once", async ($, on) => {
   const state = host(on);
+  await $.session.start({ surface: "terminal", isInteractive: true, cwd: "/work" });
+  state.failOrigin = true;
   await orchestrate($);
   state.agents = [running("a1", "sdlc:issue-fixer")];
-  await spawn($, "sdlc:issue-fixer", `Fix ${PR}`);
-  state.failFind = true;
-  state.agents = [running("a2", "sdlc:issue-fixer")];
-  await spawn($, "sdlc:issue-fixer", `Fix ${PR}`);
-  expect(shown(state)).toBe("PR #812 · code loop r1 · issue-fixer");
-  expect(state.logs.filter((line) => line.includes("exited 1"))).toHaveLength(1);
+  await spawn($, "sdlc:issue-fixer", `PR ${PR_N} has a fixer brief waiting on it.`);
+  state.failOrigin = false;
+  state.agents.push(running("a2", "sdlc:theorem-based-pr-reviewer"));
+  await spawn($, "sdlc:theorem-based-pr-reviewer", `--pr ${PR_N} --branch b`);
+  // Recorded, and the reviewer not taken for the seed brief, which names no PR.
+  expect(shown(state)).toBe("code loop r1 · issue-fixer, theorem-based-pr-reviewer");
+  expect(state.origins).toHaveLength(1);
+  expect(state.logs.filter((line) => line.includes("github-ref origin exited 3"))).toHaveLength(2);
 });
 
 // --- the error paths, through a hand-built `$` ---------------------------------------------------
@@ -1002,13 +1063,8 @@ type Direct = {
   register: () => Promise<void>;
   list: () => Promise<Agent[]>;
   run: () => Promise<Run>;
-  /** What a `github-ref find` run answers, or `undefined` for `found`'s answer. */
-  findAnswer?: Run;
-  /**
-   * What a `github-ref find` run of `argv` resolves to, ahead of `findAnswer`, or `undefined` to
-   * leave it to `findAnswer`.
-   */
-  findFor?: (argv: readonly string[]) => Promise<Run> | undefined;
+  /** What a `github-ref origin` run answers, or `undefined` for `ORIGIN`. */
+  originAnswer?: Run;
   status: (text: string | undefined) => void;
   /** The callback of the redraw timer the module started, while one runs. */
   tick?: () => void;
@@ -1050,8 +1106,8 @@ function direct(): Direct {
       run: async (argv: readonly string[]) =>
         argv.join(" ") === "claude plugin list --json"
           ? PLUGINS
-          : isFind(argv)
-            ? (state.findFor?.(argv) ?? state.findAnswer ?? found(argv))
+          : isOrigin(argv)
+            ? (state.originAnswer ?? ORIGIN)
             : state.run(),
     },
     env: { get: async () => undefined },
@@ -1085,7 +1141,7 @@ async function directOrchestrate(state: Direct) {
 function directReview(state: Direct, id: string) {
   return state.hook(
     "agent.spawn",
-    { subagentType: "sdlc:theorem-based-pr-reviewer", prompt: `Review ${PR}` },
+    { subagentType: "sdlc:theorem-based-pr-reviewer", prompt: `PR ${PR_N} review` },
     { agentId: id },
   );
 }
@@ -1098,61 +1154,30 @@ for (const [label, answer, logged] of [
   [
     "exits with a status but 0 and 2",
     { exitCode: 127, stdout: "", stderr: "sh: github-ref: not found\n" },
-    "github-ref find --type pr exited 127: sh: github-ref: not found",
+    "github-ref origin exited 127: sh: github-ref: not found",
   ],
   [
-    "prints a line that is no reference",
-    { exitCode: 0, stdout: "github.com|o|r\n", stderr: "" },
-    "github-ref find --type pr printed `github.com|o|r`, not a reference",
+    "prints a line that is no repository",
+    { exitCode: 0, stdout: "github.com|o|r|812|pr\n", stderr: "" },
+    "github-ref origin printed `github.com|o|r|812|pr`, not a repository",
   ],
 ] as const) {
-  test(`a github-ref find that ${label} is logged, and the spawn is recorded with no PR`, async () => {
+  test(`a github-ref origin that ${label} is logged, and the spawn is recorded with no PR`, async () => {
     const state = direct();
     await state.hook("session.end", {});
     const lines: (string | undefined)[] = [];
     state.status = (text) => lines.push(text);
-    state.findAnswer = answer;
+    state.originAnswer = answer;
     await state.hook(
       "agent.spawn",
-      { subagentType: "sdlc:issue-fixer", prompt: `Fix ${PR}` },
+      { subagentType: "sdlc:issue-fixer", prompt: `PR ${PR_N} has a fixer brief waiting on it.` },
       { agentId: "a1" },
     );
-    state.findAnswer = undefined;
+    state.originAnswer = undefined;
     expect(state.logs.some((line) => line.includes(logged))).toBe(true);
     expect(lines.filter((line) => line !== "")).toEqual(["code loop r1"]);
   });
 }
-
-test("a spawn whose brief's PR read fails takes the PR current when it began, though a later spawn for another PR is recorded first", async () => {
-  const state = direct();
-  await directOrchestrate(state);
-  const lines: (string | undefined)[] = [];
-  state.status = (text) => lines.push(text);
-  state.list = async () => [
-    running("a1", "sdlc:issue-fixer"),
-    running("a2", "sdlc:issue-fixer"),
-    running("a3", "sdlc:pr-monitor"),
-  ];
-  let release = () => {};
-  const held = new Promise<void>((resolve) => (release = resolve));
-  state.findFor = (argv) =>
-    (argv.at(-1) ?? "").includes("stalled")
-      ? held.then(() => ({ exitCode: 1, stdout: "", stderr: "boom" }))
-      : undefined;
-  const fixer = (prompt: string, id: string) =>
-    state.hook("agent.spawn", { subagentType: "sdlc:issue-fixer", prompt }, { agentId: id });
-  await fixer(`Fix ${PR}`, "a1");
-  const stalled = fixer("Fix the stalled one", "a2");
-  await state.hook(
-    "agent.spawn",
-    { subagentType: "sdlc:pr-monitor", prompt: `Monitor ${OTHER_PR}` },
-    { agentId: "a3" },
-  );
-  release();
-  await stalled;
-  state.findFor = undefined;
-  expect(lines.at(-1)).toBe("PR #813 · monitor · pr-monitor | #812 code loop");
-});
 
 test("a failed read's line whose write threw is not written in a later run", async () => {
   const state = direct();
@@ -1250,7 +1275,7 @@ test("an agent list that resolves once a later run has started draws nothing", a
   state.list = () => list.promise;
   const first = state.hook(
     "agent.spawn",
-    { subagentType: "sdlc:pr-monitor", prompt: `Monitor ${PR}` },
+    { subagentType: "sdlc:pr-monitor", prompt: `PR ${PR_N} monitor` },
     { agentId: "a1" },
   );
   await settle();
@@ -1270,7 +1295,7 @@ test("a spawn that resolves once a later run has started sets nothing in it", as
   const spawned = held<object>();
   const first = state.hook(
     "agent.spawn",
-    { subagentType: "sdlc:pr-monitor", prompt: `Monitor ${PR}` },
+    { subagentType: "sdlc:pr-monitor", prompt: `PR ${PR_N} monitor` },
     spawned.promise as never,
   );
   await settle();
@@ -1289,7 +1314,7 @@ test("a spawn begun in a run that has since ended starts no run when it resolves
   const spawned = held<object>();
   const first = state.hook(
     "agent.spawn",
-    { subagentType: "sdlc:pr-monitor", prompt: `Monitor ${PR}` },
+    { subagentType: "sdlc:pr-monitor", prompt: `PR ${PR_N} monitor` },
     spawned.promise as never,
   );
   await settle();
@@ -1310,12 +1335,12 @@ for (const isWriterFirst of [true, false]) {
     const writer = held<object>();
     const first = state.hook(
       "agent.spawn",
-      { subagentType: "sdlc:issue-fixer", prompt: `Fix ${PR}` },
+      { subagentType: "sdlc:issue-fixer", prompt: `PR ${PR_N} fix` },
       fixer.promise as never,
     );
     const second = state.hook(
       "agent.spawn",
-      { subagentType: "sdlc:docs-writer", prompt: `Write ${OTHER_PR}` },
+      { subagentType: "sdlc:docs-writer", prompt: `PR ${OTHER_N} write` },
       writer.promise as never,
     );
     await settle();
@@ -1341,18 +1366,18 @@ type Kind = { name: string; type: string; prompt: string };
 const OTHER_AGENT: Kind = {
   name: "a non-sdlc agent",
   type: "general-purpose",
-  prompt: `Look at ${PR}`,
+  prompt: `PR ${PR_N} look`,
 };
 const REVIEW: Kind = {
   name: "the reviewer",
   type: "sdlc:theorem-based-pr-reviewer",
-  prompt: `Review ${PR}`,
+  prompt: `PR ${PR_N} review`,
 };
-const FIXER: Kind = { name: "an issue-fixer", type: "sdlc:issue-fixer", prompt: `Fix ${PR}` };
+const FIXER: Kind = { name: "an issue-fixer", type: "sdlc:issue-fixer", prompt: `PR ${PR_N} fix` };
 const DOCUMENTER: Kind = {
   name: "a code-documenter",
   type: "sdlc:code-documenter",
-  prompt: `Document ${PR}`,
+  prompt: `PR ${PR_N} document`,
 };
 
 /**
@@ -1446,7 +1471,7 @@ test("a reviewer that resolves before an issue-fixer for another PR is recorded 
   const state = direct();
   const seen = await noRun(state);
   const resolveReview = heldSpawn(state, REVIEW, "a1");
-  const resolveFixer = heldSpawn(state, { ...FIXER, prompt: `Fix ${OTHER_PR}` }, "a2");
+  const resolveFixer = heldSpawn(state, { ...FIXER, prompt: `PR ${OTHER_N} fix` }, "a2");
   await settle();
   state.list = async () => [running("a1", REVIEW.type), running("a2", FIXER.type)];
   await resolveReview();
@@ -1459,7 +1484,7 @@ test("a reviewer that resolves before an issue-fixer for another PR is recorded 
   ];
   await state.hook(
     "agent.spawn",
-    { subagentType: "sdlc:style-checker", prompt: `Check ${PR}` },
+    { subagentType: "sdlc:style-checker", prompt: `PR ${PR_N} check` },
     { agentId: "a3" },
   );
   expect(seen.lines.at(-1)).toBe(
@@ -1470,7 +1495,7 @@ test("a reviewer that resolves before an issue-fixer for another PR is recorded 
 const OTHER_FIXER: Kind = {
   ...FIXER,
   name: "an issue-fixer for another PR",
-  prompt: `Fix ${OTHER_PR}`,
+  prompt: `PR ${OTHER_N} fix`,
 };
 
 // A reviewer for one PR and an issue-fixer for another, overlapping, in each order they can begin:
@@ -1513,7 +1538,7 @@ test("a pending reviewer whose agent has finished changes nothing in the run a l
   state.list = async () => [running("a2", disprover)];
   await state.hook(
     "agent.spawn",
-    { subagentType: disprover, prompt: `Check ${PR}` },
+    { subagentType: disprover, prompt: `PR ${PR_N} check` },
     { agentId: "a2" },
   );
   expect(seen.lines.at(-1)).toBe("PR #812 · theorem-disprover");
@@ -1533,85 +1558,6 @@ test("a pending spawn whose agent has finished does not take the current PR from
   expect(seen.lines.at(-1)).toBe("PR #813 · code loop r1 · issue-fixer");
 });
 
-/** A non-sdlc agent whose brief's PR read fails, so it is kept pending with no run under way. */
-const STALLED: Kind = {
-  name: "an agent whose brief's PR read fails",
-  type: "general-purpose",
-  prompt: "Look at the stalled one",
-};
-
-/** Makes every `github-ref find` of a brief naming the stalled one fail. */
-function failStalled(state: Direct) {
-  state.findFor = (argv) =>
-    (argv.at(-1) ?? "").includes("stalled")
-      ? Promise.resolve({ exitCode: 1, stdout: "", stderr: "boom" })
-      : undefined;
-}
-
-test("a pending spawn whose brief's PR read fails, replayed ahead of the starter begun before it, takes the starter's PR", async () => {
-  const state = direct();
-  const seen = await noRun(state);
-  failStalled(state);
-  const resolveFixer = heldSpawn(state, FIXER, "a1");
-  const resolveStalled = heldSpawn(state, STALLED, "a2");
-  await settle();
-  state.list = async () => [running("a1", FIXER.type), running("a2", STALLED.type)];
-  await resolveStalled();
-  await resolveFixer();
-  state.findFor = undefined;
-  await state.hook("turn.complete", {});
-  expect(seen.lines.at(-1)).toBe("PR #812 · code loop r1 · issue-fixer, general-purpose");
-});
-
-// A spawn whose brief's PR read fails, begun before the starter with no spawn begun before it,
-// resolving before the starter and so replayed, or after it and so recorded during the run: it
-// shows no PR, so the starter begun after it never supplies one.
-for (const isStalledFirst of [true, false]) {
-  test(`a pending spawn whose brief's PR read fails, begun before the starter and resolving ${isStalledFirst ? "before" : "after"} it, takes no PR`, async () => {
-    const state = direct();
-    const seen = await noRun(state);
-    failStalled(state);
-    const resolveStalled = heldSpawn(state, STALLED, "a2");
-    const resolveFixer = heldSpawn(state, FIXER, "a1");
-    await settle();
-    state.list = async () => [running("a1", FIXER.type), running("a2", STALLED.type)];
-    await (isStalledFirst ? resolveStalled : resolveFixer)();
-    await (isStalledFirst ? resolveFixer : resolveStalled)();
-    state.findFor = undefined;
-    await state.hook("turn.complete", {});
-    expect(seen.lines.at(-1)).toBe("PR #812 · code loop r1 · issue-fixer");
-  });
-}
-
-// A reviewer for one PR, a spawn whose brief's PR read fails and a starter for another PR, begun in
-// that order, the first two kept pending and replayed in each order they resolve in: the failed
-// read takes the reviewer's PR, the PR of the spawn begun last before it.
-for (const isStalledFirst of [true, false]) {
-  test(`a pending spawn whose brief's PR read fails takes the PR of the spawn begun before it, replayed ${isStalledFirst ? "before" : "after"} that spawn`, async () => {
-    const state = direct();
-    const seen = await noRun(state);
-    failStalled(state);
-    const other = { ...REVIEW, prompt: `Review ${OTHER_PR}` };
-    const resolveReview = heldSpawn(state, other, "a1");
-    const resolveStalled = heldSpawn(state, STALLED, "a2");
-    const resolveFixer = heldSpawn(state, FIXER, "a3");
-    await settle();
-    state.list = async () => [
-      running("a1", REVIEW.type),
-      running("a2", STALLED.type),
-      running("a3", FIXER.type),
-    ];
-    await (isStalledFirst ? resolveStalled : resolveReview)();
-    await (isStalledFirst ? resolveReview : resolveStalled)();
-    await resolveFixer();
-    state.findFor = undefined;
-    // With the reviewer finished, #813 is appended only while an agent recorded under it runs.
-    state.list = async () => [running("a2", STALLED.type), running("a3", FIXER.type)];
-    await state.hook("turn.complete", {});
-    expect(seen.lines.at(-1)).toBe("PR #812 · code loop r1 · issue-fixer | #813 code loop");
-  });
-}
-
 test("a spawn that joins the pending ones while a starter reads the agent list is judged by a later read", async () => {
   const state = direct();
   const seen = await noRun(state);
@@ -1620,7 +1566,7 @@ test("a spawn that joins the pending ones while a starter reads the agent list i
   state.list = () => list.promise;
   const starter = state.hook(
     "agent.spawn",
-    { subagentType: FIXER.type, prompt: `Fix ${OTHER_PR}` },
+    { subagentType: FIXER.type, prompt: `PR ${OTHER_N} fix` },
     { agentId: "a1" },
   );
   await settle();
@@ -1655,7 +1601,7 @@ for (const gap of [0, 1, 2, 3, 4, 5, 6, 7, 8]) {
     state.list = () => list.promise;
     const starter = state.hook(
       "agent.spawn",
-      { subagentType: FIXER.type, prompt: `Fix ${OTHER_PR}` },
+      { subagentType: FIXER.type, prompt: `PR ${OTHER_N} fix` },
       { agentId: "a1" },
     );
     await settle();
@@ -1677,12 +1623,12 @@ for (const isLastFirst of [true, false]) {
     await state.hook("skill.prompt", { skill: "sdlc:orchestrate" });
     const resolveGate = heldSpawn(
       state,
-      { name: "pr-merge-readiness", type: "sdlc:pr-merge-readiness", prompt: `Gate ${PR}` },
+      { name: "pr-merge-readiness", type: "sdlc:pr-merge-readiness", prompt: `PR ${PR_N} gate` },
       "a1",
     );
     const resolveWriter = heldSpawn(
       state,
-      { name: "docs-writer", type: "sdlc:docs-writer", prompt: `Write ${PR}` },
+      { name: "docs-writer", type: "sdlc:docs-writer", prompt: `PR ${PR_N} write` },
       "a2",
     );
     await settle();
@@ -1707,13 +1653,13 @@ for (const isFixerLast of [true, false]) {
     state.list = async () => [running("a2", REVIEW.type)];
     await state.hook(
       "agent.spawn",
-      { subagentType: REVIEW.type, prompt: `Review ${PR} --mode documentation` },
+      { subagentType: REVIEW.type, prompt: `PR ${PR_N} review --mode documentation` },
       { agentId: "a2" },
     );
     state.list = async () => [running("a3", "sdlc:docs-writer")];
     await state.hook(
       "agent.spawn",
-      { subagentType: "sdlc:docs-writer", prompt: `Write ${PR}` },
+      { subagentType: "sdlc:docs-writer", prompt: `PR ${PR_N} write` },
       { agentId: "a3" },
     );
     if (isFixerLast) await resolveFixer();
@@ -1728,7 +1674,7 @@ test("a spawn for another PR begun before the cleanup prompt and resolving after
   await state.hook("skill.prompt", { skill: "sdlc:orchestrate" });
   await state.hook(
     "agent.spawn",
-    { subagentType: "sdlc:pr-monitor", prompt: `Monitor ${PR}` },
+    { subagentType: "sdlc:pr-monitor", prompt: `PR ${PR_N} monitor` },
     { agentId: "a1" },
   );
   const resolveFixer = heldSpawn(state, OTHER_FIXER, "a2");
@@ -1800,7 +1746,7 @@ for (const [boundary, cross] of BOUNDARIES) {
       ];
       await state.hook(
         "agent.spawn",
-        { subagentType: "sdlc:pr-monitor", prompt: `Monitor ${OTHER_PR}` },
+        { subagentType: "sdlc:pr-monitor", prompt: `PR ${OTHER_N} monitor` },
         { agentId: "a3" },
       );
       expect(seen.lines.at(-1)).toBe("PR #813 · monitor · pr-monitor");
@@ -1903,7 +1849,7 @@ test("off clears the line and stops the timer, and on redraws it at the phase re
   expect(shown(state)).toBeUndefined();
   const drawn = state.lines.length;
   await state.clock.advance(20000);
-  await spawn($, "sdlc:pr-monitor", `Monitor ${PR}`);
+  await spawn($, "sdlc:pr-monitor", `PR ${PR_N} monitor`);
   await turnEnd($);
   expect(state.lines.length).toBe(drawn);
   state.agents = [running("a2", "sdlc:pr-monitor")];
@@ -1917,7 +1863,7 @@ test("off runs no progress read", async ($, on) => {
   await orchestrate($);
   await $.command.run({ command: COMMAND, args: "off" });
   state.agents = [running("a1", "sdlc:theorem-based-pr-reviewer")];
-  await spawn($, "sdlc:theorem-based-pr-reviewer", `Review ${PR}`);
+  await spawn($, "sdlc:theorem-based-pr-reviewer", `PR ${PR_N} review`);
   await turnEnd($, "a1");
   expect(state.runs).toEqual([]);
 });
