@@ -317,6 +317,8 @@ else
         ;;
     esac
     iss_parse_repo "$target"
+    # iss_try_current_repo runs github-ref too, which replaces GR_HOST,
+    # GR_OWNER and GR_REPO, so the parsed parts are copied before it.
     host=$GR_HOST
     owner=$GR_OWNER
     repo=$GR_REPO
