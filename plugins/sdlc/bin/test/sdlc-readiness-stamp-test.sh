@@ -15,7 +15,8 @@
 # with nothing written, a dirty tree, an untracked file, a HEAD origin
 # lacks, a --commit that is not HEAD, an unknown --commit, an absolute
 # --file outside the tree, a --file with a `..` component and a Jira
-# tracker; and the usage errors.
+# tracker; the issue's short, full and URL forms naming the same stamp;
+# and the usage errors, an issue in another repository included.
 #
 # Needs bash, git, jq, the POSIX utilities,
 # plugins/git-tools/bin/git-default-branch and
@@ -94,12 +95,14 @@ push_change() {
 
 # The stubs: issue-view prints the title, URL, the rows in `rows` and the
 # body in `body.md`; issue-comment reads and writes the marker comment in
-# `comment`, logging each write to `writes`; gh fails, so
+# `comment`, logging each write to `writes`; gh resolves origin's URL to
+# github.com/Acme/Widgets for github-ref and fails every other call, so
 # git-default-branch falls back to origin's HEAD symref.
 mkdir -p "$SANDBOX/bin"
 cat >"$SANDBOX/bin/issue-view" <<EOF
 #!/bin/sh
-printf '#%s Stub    (OPEN)\nhttps://github.com/Acme/Widgets/issues/%s\n\nLabels:     (none)\n\n' "\$1" "\$1"
+n=\${1##*#}
+printf '#%s Stub    (OPEN)\nhttps://github.com/Acme/Widgets/issues/%s\n\nLabels:     (none)\n\n' "\$n" "\$n"
 cat "$SANDBOX/rows"
 printf '\nBody:\n'
 cat "$SANDBOX/body.md"
@@ -114,7 +117,11 @@ cp "\$3" "$SANDBOX/comment"
 echo write >>"$SANDBOX/writes"
 echo "Commented on issue #\$1."
 EOF
-printf '#!/bin/sh\nexit 1\n' >"$SANDBOX/bin/gh"
+cat >"$SANDBOX/bin/gh" <<'EOF'
+#!/bin/sh
+[ "$1 $2 $4 $5" = "repo view --json url" ] || exit 1
+echo https://github.com/Acme/Widgets
+EOF
 printf '#!/bin/sh\nexec "%s" "$@"\n' "$DEFAULT_BRANCH" >"$SANDBOX/bin/git-default-branch"
 printf '#!/bin/sh\nexec "%s" "$@"\n' "$GITHUB_REF" >"$SANDBOX/bin/github-ref"
 chmod +x "$SANDBOX/bin/"*
@@ -205,6 +212,14 @@ check "$H" ok "write: the hash is 64 hex digits"
 
 run check 7
 check "$RC:$OUT" "0:match" "check: an unchanged origin matches"
+for form in Widgets#7 acme/widgets#7 github.com/Acme/Widgets#7 https://github.com/Acme/Widgets/issues/7; do
+  run check "$form"
+  check "$RC:$OUT" "0:match" "check: $form names the same issue as 7"
+done
+run check other/repo#7
+check "$RC" 2 "usage: an issue in another repository"
+check_contains "$(cat "$SANDBOX/err")" "is not in this checkout's repository, github.com/Acme/Widgets" \
+  "usage: the message names the checkout's repository"
 
 serve 'github.com/acme/widgets#5 Blocker' 'Other/Repo#6 Elsewhere'
 run check 7

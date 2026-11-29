@@ -24,15 +24,17 @@
 # inside the files-affected section and inside an acceptance section, a
 # body with neither acceptance section and
 # sections with no bullet, issue-view or git-issue-branch missing from
-# PATH, an issue-view printing no `closed-by:` row, and a call with no
-# --allow-status.
+# PATH, an issue-view printing no `closed-by:` row, a call with no
+# --allow-status, the issue's short, full and URL forms, and an issue in
+# another repository.
 # A bullet that would write into the sandbox if anything ran it leaves a
 # marker file, and each case carrying one checks that none appeared; a
 # stub `gh` leaves one too, so a case also shows nothing was written to
 # the tracker.
 #
-# Needs bash, git, the POSIX utilities and
-# plugins/git-tools/bin/git-issue-branch in the same checkout. Reaches no
+# Needs bash, git, the POSIX utilities,
+# plugins/git-tools/bin/git-issue-branch and
+# plugins/github-tools/bin/github-ref in the same checkout. Reaches no
 # network.
 #
 # Usage: sdlc-readiness-check-test.sh    (exit 0 when every case passes)
@@ -42,6 +44,7 @@ set -uo pipefail
 TEST_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CHECK="$TEST_DIR/../sdlc-readiness-check"
 ISSUE_BRANCH="$(cd "$TEST_DIR/../../../git-tools/bin" && pwd)/git-issue-branch"
+GITHUB_REF="$(cd "$TEST_DIR/../../../github-tools/bin" && pwd)/github-ref"
 SANDBOX="$(mktemp -d "${TMPDIR:-/tmp}/sdlc-readiness-check-test.XXXXXX")"
 trap 'rm -rf "$SANDBOX"' EXIT
 FAILURES=0
@@ -88,6 +91,7 @@ check_lines() {
 REPO="$SANDBOX/repo"
 mkdir -p "$REPO/plugins/demo/.claude-plugin" "$REPO/src" "$REPO/tests" "$SANDBOX/outside"
 git -C "$REPO" init -q
+git -C "$REPO" remote add origin https://h.example/o/r
 echo '{"version": "1.0.0"}' >"$REPO/plugins/demo/.claude-plugin/plugin.json"
 printf 'keep\neval x\n' >"$REPO/src/a.sh"
 printf 'eval y\n' >"$REPO/src/b.sh"
@@ -103,14 +107,16 @@ mkfifo "$REPO/fifo"
 
 # The stub issue-view prints the title line with the case's state, the
 # case's rows, then the case's body, and leaves a `viewed` marker; the
-# stub git-issue-branch runs the real one; the stub gh marks a call.
+# stub git-issue-branch and github-ref run the real ones; the stub gh
+# resolves origin's URL for github-ref and marks any other call.
 # viewonly holds the stub issue-view alone, for a PATH that lacks
 # git-issue-branch.
 mkdir -p "$SANDBOX/bin" "$SANDBOX/viewonly"
 cat >"$SANDBOX/bin/issue-view" <<EOF
 #!/bin/sh
 : >"$SANDBOX/viewed"
-printf '#%s Stub (with parentheses)    (%s)\nhttps://h.example/o/r/issues/%s\n\n' "\$1" "\$(cat "$SANDBOX/state")" "\$1"
+n=\${1##*#}
+printf '#%s Stub (with parentheses)    (%s)\nhttps://h.example/o/r/issues/%s\n\n' "\$n" "\$(cat "$SANDBOX/state")" "\$n"
 cat "$SANDBOX/rows"
 printf '\nBody:\n'
 cat "$SANDBOX/body.md"
@@ -119,7 +125,16 @@ chmod +x "$SANDBOX/bin/issue-view"
 cp "$SANDBOX/bin/issue-view" "$SANDBOX/viewonly/issue-view"
 printf '#!/bin/sh\nexec "%s" "$@"\n' "$ISSUE_BRANCH" >"$SANDBOX/bin/git-issue-branch"
 chmod +x "$SANDBOX/bin/git-issue-branch"
-printf '#!/bin/sh\n: >"%s/pwned-gh"\n' "$SANDBOX" >"$SANDBOX/bin/gh"
+printf '#!/bin/sh\nexec "%s" "$@"\n' "$GITHUB_REF" >"$SANDBOX/bin/github-ref"
+chmod +x "$SANDBOX/bin/github-ref"
+cat >"$SANDBOX/bin/gh" <<EOF
+#!/bin/sh
+if [ "\$1 \$2 \$3 \$4 \$5" = "repo view https://h.example/o/r --json url" ]; then
+  echo https://h.example/o/r
+  exit 0
+fi
+: >"$SANDBOX/pwned-gh"
+EOF
 chmod +x "$SANDBOX/bin/gh"
 
 # serve <state> [<row>...]: the state, and the rows after a `Labels:`
@@ -859,7 +874,20 @@ OUT=$(cd "$REPO" && PATH="$SANDBOX/bin:$PATH" "$CHECK" '#7' "${ALLOW[@]}" 2>"$SA
 check "$?" 0 "a leading '#' is accepted"
 OUT=$(cd "$REPO" && PATH="$SANDBOX/bin:$PATH" "$CHECK" --allow-status Todo '#7' 2>"$SANDBOX/err")
 check "$?" 0 "--allow-status may come before the issue"
+for form in 'r#7' 'o/r#7' 'H.example/O/R#7' 'https://h.example/o/r/issues/7'; do
+  OUT=$(cd "$REPO" && PATH="$SANDBOX/bin:$PATH" "$CHECK" "$form" "${ALLOW[@]}" 2>"$SANDBOX/err")
+  check "$?" 0 "the form $form is accepted"
+done
+git -C "$REPO" branch ab/issue-7-prefixed
+OUT=$(cd "$REPO" && PATH="$SANDBOX/bin:$PATH" "$CHECK" 'h.example/o/r#7' "${ALLOW[@]}" 2>"$SANDBOX/err")
+check "$?:$OUT" "4:Local branch: the local branch ab/issue-7-prefixed names issue 7; once no run is using it, delete it with git branch -D ab/issue-7-prefixed" \
+  "a full form is refused by number, as its short form is"
+git -C "$REPO" branch -q -D ab/issue-7-prefixed
 no_marker "invocation"
+usage "an issue in another repository" 'other/repo#7' "${ALLOW[@]}"
+check_contains "$(cat "$SANDBOX/err")" "is not in this checkout's repository, h.example/o/r" \
+  "an issue in another repository: the message names the checkout's repository"
+usage "a pull-request URL" 'https://h.example/o/r/pull/7' "${ALLOW[@]}"
 
 echo
 if [ "$FAILURES" -eq 0 ]; then
