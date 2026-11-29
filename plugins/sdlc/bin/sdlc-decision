@@ -179,19 +179,15 @@ if [ "$mode" = answer ] || [ "$mode" = question ]; then
 fi
 [ "$mode" != answer ] || [ -n "$reply_file" ] || sp_usage_error "answer needs --reply-file <path>."
 
-# The record set is a PR's or an issue's, named by its canonical
-# reference; sp_parse_pr checks the shape of either. An issue reference
-# is tried in a subshell first, because sp_parse_pr's own refusal calls
-# the reference a PR.
+# The record set is a PR's or an issue's, keyed on the canonical
+# reference sp_parse_pr makes of either.
 if [ -n "$pr_ref" ] && [ -n "$issue_ref" ]; then
   sp_usage_error "Pass --pr or --issue, not both."
 elif [ -n "$pr_ref" ]; then
   sp_parse_pr "$pr_ref"
   subject="pr$SP_PR"
 elif [ -n "$issue_ref" ]; then
-  (sp_parse_pr "$issue_ref") 2>/dev/null ||
-    sp_usage_error "\`$issue_ref\` is not an issue reference. Pass <host>/<owner>/<repo>#<n>."
-  sp_parse_pr "$issue_ref"
+  sp_parse_pr "$issue_ref" issue
   subject="issue$SP_PR"
 else
   sp_usage_error "Pass --pr <ref> or --issue <ref>."

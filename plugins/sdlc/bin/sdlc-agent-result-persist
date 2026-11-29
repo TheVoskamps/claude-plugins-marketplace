@@ -57,7 +57,7 @@ usage: $PROGRAM --mode anchor|spawn|enter|leave|return|stopped|print
                        |print-round-records|print-review|print-root|agent
                        |print-agents|rounds|progress|delete|next|dispose
                        |summary|seed-review
-                --pr <host>/<owner>/<repo>#<n> [--round <n>]
+                --pr <PR> [--round <n>]
                 [--head-sha <sha>] [--round-type <type>] [--theorem <id>]
                 [--stage generate|assess|disprove|verify] [--agent <name>]
                 [--model <name>] [--effort <name>] [--agent-id <id>]
@@ -243,8 +243,7 @@ fi
 
 # github_ref_failed <status>: die for a github-ref exit the caller has no
 # use for: one its contract does not name, such as bash's 127 when it is
-# not on PATH, or a 3 from a call whose --in leaves no checkout lookup to
-# fail.
+# not on PATH.
 github_ref_failed() {
   die "github-ref failed (exit $1); sdlc needs the github-tools plugin enabled"
 }
@@ -268,12 +267,12 @@ refuse_ref() {
 }
 
 # list names its repository by the operand, in any form `github-ref repo`
-# takes, a shorter form taking its missing parts from the checkout's
-# repository; with no operand, list reads the checkout's repository
-# itself, as `github-ref origin` resolves it. Every other mode names its
-# PR by --pr, host/owner/repo#n, the host included and nothing taken from
-# the checkout: a reference github-ref reads back other than as it was
-# spelled left a part out, or spelled one in another form.
+# takes, and every other mode names its PR by --pr, in any form
+# `github-ref item --type pr` takes; either way a shorter form takes its
+# missing parts from the checkout's repository, and the state is keyed on
+# the parts github-ref prints, so a short form and its full form name the
+# same state. With no operand, list reads the checkout's repository
+# itself, as `github-ref origin` resolves it.
 rc=0
 if [ "$mode" = list ]; then
   [ -z "$pr_ref" ] || die "--pr is not accepted in --mode list: $pr_ref"
@@ -298,15 +297,15 @@ if [ "$mode" = list ]; then
   IFS='|' read -r host owner repo <<<"$line"
 elif [ "$mode" != repos ]; then
   [ -n "$pr_ref" ] || die "--pr is required"
-  bad_pr="--pr takes <host>/<owner>/<repo>#<n>: $pr_ref"
-  line=$(github-ref item --type pr --in "$SP_PH_REPO" -- "$pr_ref" || exit) || rc=$?
+  bad_pr="--pr takes <n>, #<n>, <repo>#<n>, <owner>/<repo>#<n>, <host>/<owner>/<repo>#<n> or https://<host>/<owner>/<repo>/pull/<n>: $pr_ref"
+  line=$(github-ref item --type pr -- "$pr_ref" || exit) || rc=$?
   case "$rc" in
     0) ;;
     2) refuse_ref --pr "$pr_ref" "$line" "$bad_pr" ;;
+    3) die "cannot resolve the current repository with gh repo view" ;;
     *) github_ref_failed "$rc" ;;
   esac
   IFS='|' read -r host owner repo pr _ <<<"$line"
-  [ "$pr_ref" = "$host/$owner/$repo#$pr" ] || die "$bad_pr"
 fi
 [ "$mode" = repos ] || repo_ref=$host/$owner/$repo
 

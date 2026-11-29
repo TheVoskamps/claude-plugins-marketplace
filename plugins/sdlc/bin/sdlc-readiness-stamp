@@ -192,15 +192,12 @@ fi
 view=$(issue-view "$issue") || fail 1 "issue-view $issue failed"
 
 # The repository the issue is in, from the issue URL on issue-view's
-# second line, as github-ref parses it. The URL names every part, so the
-# placeholder context github-ref is given fills in none of them.
+# second line, as github-ref parses it.
 url=$(awk 'NR == 2 { sub(/\r$/, ""); print; exit }' <<<"$view") ||
   fail 1 "awk failed reading the issue URL"
-parts=$(github-ref item --type issue --in context.invalid/github-ref-context/github-ref-context -- "$url") ||
-  fail 1 "issue-view $issue printed no issue URL github-ref accepts on its second line"
-IFS='|' read -r host owner repo n _ <<<"$parts"
-[ "$url" = "https://$host/$owner/$repo/issues/$n" ] ||
-  fail 1 "issue-view $issue printed no issue URL on its second line"
+parts=$(github-ref item --type issue -- "$url") ||
+  fail 1 "issue-view $issue printed no issue reference github-ref accepts on its second line"
+IFS='|' read -r host owner repo _ <<<"$parts"
 
 body=$(awk 'f { print } !f && $0 == "Body:" { f = 1 }' <<<"$view") ||
   fail 1 "awk failed reading the issue body"

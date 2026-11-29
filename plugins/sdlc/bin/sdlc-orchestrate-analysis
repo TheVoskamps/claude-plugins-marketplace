@@ -65,23 +65,23 @@ command -v github-ref >/dev/null 2>&1 || die "github-ref is required and is not 
 command -v sdlc-agent-result-persist >/dev/null 2>&1 ||
   die "sdlc-agent-result-persist is required and is not on PATH"
 
-# The PR in any form pr-view accepts, resolved once to its canonical
-# <host>/<owner>/<repo>#<n>, which github-ref parses into its parts. The
-# host is what every gh api call below names: gh sends a host-less one to
-# its own default host. A reference github-ref reads back other than as
-# pr-view spelled it is not canonical.
-ref=$(pr-view "$1" --ref || exit) || die "pr-view could not resolve the PR: $1"
-not_canonical="pr-view --ref reported a reference that is not <host>/<owner>/<repo>#<n>: $ref"
+# The PR in any form pr-view accepts, resolved once to its reference,
+# which github-ref parses into its parts; the script works on the
+# canonical <host>/<owner>/<repo>#<n> built from them. The host is what
+# every gh api call below names: gh sends a host-less one to its own
+# default host.
+pr_view_ref=$(pr-view "$1" --ref || exit) || die "pr-view could not resolve the PR: $1"
 rc=0
-parts=$(github-ref item --type pr --in "$SP_PH_REPO" -- "$ref" || exit) || rc=$?
+parts=$(github-ref item --type pr -- "$pr_view_ref" || exit) || rc=$?
 case "$rc" in
   0) ;;
-  2) die "$not_canonical" ;;
+  2) die "pr-view --ref reported a reference github-ref refuses: $pr_view_ref" ;;
+  3) die "pr-view --ref reported a reference that leaves out its repository, and the checkout's origin resolves to none: $pr_view_ref" ;;
   *) die "github-ref failed (exit $rc); sdlc needs the github-tools plugin enabled" ;;
 esac
 IFS='|' read -r host owner repo pr _ <<<"$parts"
-[ "$ref" = "$host/$owner/$repo#$pr" ] || die "$not_canonical"
 nwo=$host/$owner/$repo
+ref=$nwo#$pr
 
 missing=
 note_missing() {
@@ -889,19 +889,20 @@ else
     done
   fi
   if urls=$(pr-view "$ref" --json closingIssuesReferences --jq '.closingIssuesReferences[].url' 2>/dev/null || exit); then
-    # A URL github-ref refuses, or reads back as another form than an
-    # issue URL, names no issue to read.
+    # A URL github-ref refuses names no issue to read, and is reported.
     while IFS= read -r url; do
       [ -n "$url" ] || continue
       rc=0
-      parts=$(github-ref item --type issue --in "$SP_PH_REPO" -- "$url" || exit) || rc=$?
+      parts=$(github-ref item --type issue -- "$url" || exit) || rc=$?
       case "$rc" in
         0) ;;
-        2) continue ;;
+        2)
+          note_missing "a closing issue of PR #$pr: github-ref refuses its URL, \`$url\`; its decision records are not counted"
+          continue
+          ;;
         *) die "github-ref failed (exit $rc); sdlc needs the github-tools plugin enabled" ;;
       esac
       IFS='|' read -r i_host i_owner i_repo i_n _ <<<"$parts"
-      [ "$url" = "https://$i_host/$i_owner/$i_repo/issues/$i_n" ] || continue
       issue_refs="$issue_refs$i_host/$i_owner/$i_repo#$i_n$NL"
     done <<EOF
 $urls

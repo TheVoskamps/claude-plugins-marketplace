@@ -125,9 +125,11 @@ optional there and bounds that selection rather than naming a round.
   host included, since one machine holds state for repositories on
   several hosts and the same owner/repo on two of them is two
   repositories, then `#` and its number. Pass the reference you were
-  given; never resolve the repository yourself. A bare number, or a
-  reference without a host, is a usage error, as is one whose host,
-  owner or repo `github-ref` refuses.
+  given; never resolve the repository yourself. Any form
+  `github-ref item --type pr` accepts is taken, and a form that leaves
+  out parts takes them from the checkout's `origin` repository; the
+  state is keyed on the canonical reference either way. A reference whose host,
+  owner or repo `github-ref` refuses is a usage error.
 - `--round <n>` — a number. Rounds count review passes from 1, and
   **`--round 0` is valid**: the pre-loop seed, settled by the
   orchestrator before any implementer ran.

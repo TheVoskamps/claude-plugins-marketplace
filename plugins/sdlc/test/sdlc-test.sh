@@ -94,6 +94,18 @@ new_case() {
   export XDG_STATE_HOME="$CASE/state"
 }
 
+# origin_checkout: makes $CASE/repo a checkout whose origin is
+# https://h.example/o/r, and $CASE/origin-bin a stub gh that resolves any
+# URL to it, so a reference run from the checkout with the stub first on
+# PATH takes the parts it leaves out from h.example/o/r.
+origin_checkout() {
+  mkdir -p "$CASE/origin-bin"
+  printf '#!/bin/sh\necho https://h.example/o/r\n' >"$CASE/origin-bin/gh"
+  chmod +x "$CASE/origin-bin/gh"
+  git init -q "$CASE/repo"
+  git -C "$CASE/repo" remote add origin https://h.example/o/r
+}
+
 # persist <args...>: runs the script against PR 7 of h.example/o/r,
 # leaving the exit status in RC and stderr in ERR.
 persist() {
@@ -817,19 +829,29 @@ seed_round 0 "$SEED"
 check "$(cat "$XDG_STATE_HOME/sdlc/h.example/o/r/repo.yml" 2>/dev/null)" "$REPO_YML" \
   "state layout: a new state directory gets repo.yml naming its repository"
 
-new_case repo-without-host
-"$PERSIST" --pr 'o/r#7' --round 1 --mode print >/dev/null 2>"$CASE/err" </dev/null
-check "$?" "2" "refusal: --pr without a host is a usage error"
-check_contains "$(cat "$CASE/err")" "--pr takes <host>/<owner>/<repo>#<n>: o/r#7" "refusal: the usage error names the form"
+# Every form github-ref item --type pr accepts names the same state: a
+# short form run from a checkout of h.example/o/r takes its parts from
+# origin's repository, and the state is keyed on the canonical reference.
+new_case pr-short-forms
+origin_checkout
+mkdir -p "$XDG_STATE_HOME/sdlc/h.example/o/r/pr7/round1"
+printf 'anchor 2026-01-01T00:00:00Z abc\n' >"$XDG_STATE_HOME/sdlc/h.example/o/r/pr7/round1/log"
+for given in 7 '#7' 'r#7' 'o/r#7' 'h.example/o/r#7' 'h.example/o/r/#7' 'https://h.example/o/r#7' \
+  'https://h.example/o/r/pull/7'; do
+  OUT=$(cd "$CASE/repo" && PATH="$CASE/origin-bin:$PATH" "$PERSIST" --pr "$given" --round 1 --mode print 2>"$CASE/err" </dev/null)
+  check "$?:$(printf '%s\n' "$OUT" | sed -n 1p)" "0:anchor 2026-01-01T00:00:00Z abc" \
+    "--pr $given: reads the state of h.example/o/r#7"
+done
+OUT=$(cd "$CASE/repo" && PATH="$CASE/origin-bin:$PATH" "$PERSIST" --pr 7 --mode print-root 2>"$CASE/err" </dev/null)
+check "$(printf '%s\n' "$OUT" | sed -n 1p)" "$XDG_STATE_HOME/sdlc/h.example/o/r/pr7/" \
+  "--pr 7: the state directory is the canonical reference's"
 
-new_case pr-bare-number
-"$PERSIST" --pr 7 --round 1 --mode print >/dev/null 2>"$CASE/err" </dev/null
-check "$?" "2" "refusal: a bare --pr number is a usage error"
-check_contains "$(cat "$CASE/err")" "--pr takes <host>/<owner>/<repo>#<n>: 7" "refusal: a bare number gets the form"
-
-new_case pr-hash-number
-"$PERSIST" --pr '#7' --round 1 --mode print >/dev/null 2>"$CASE/err" </dev/null
-check "$?" "2" "refusal: a --pr of #N is a usage error"
+new_case pr-short-no-origin
+mkdir -p "$CASE/plain"
+OUT=$(cd "$CASE/plain" && "$PERSIST" --pr 7 --round 1 --mode print 2>"$CASE/err" </dev/null)
+check "$?" "2" "refusal: a short --pr outside a checkout is refused"
+check_contains "$(cat "$CASE/err")" "cannot resolve the current repository with gh repo view" \
+  "refusal: a short --pr outside a checkout says the current repository cannot be resolved"
 
 new_case pr-no-number
 "$PERSIST" --pr 'h.example/o/r#' --round 1 --mode print >/dev/null 2>"$CASE/err" </dev/null
@@ -1090,15 +1112,18 @@ for case in "other|$(part '--mode list' owner ac+me other)" "o/r+s|$(part '--mod
   list "${case%%|*}"
   check "$RC:$ERR" "2:sdlc-agent-result-persist: ${case#*|}" "list: \`${case%%|*}\` beside a refused origin names what it names"
 done
+(cd "$CASE/repo" && PATH="$CASE/bin:$PATH" "$PERSIST" --pr 'other#7' --mode delete >/dev/null 2>"$CASE/err" </dev/null)
+check "$?:$(cat "$CASE/err")" "2:sdlc-agent-result-persist: $(part --pr owner ac+me other#7)" \
+  "--pr \`other#7\` beside a refused origin names the refused part it takes from origin"
 printf '#!/bin/sh\necho "$*" >>"%s/calls"\necho https://gh.example/acme/r\n' "$CASE" >"$CASE/bin/gh"
-PR_FORM="--pr takes <host>/<owner>/<repo>#<n>:"
+PR_FORM="--pr takes <n>, #<n>, <repo>#<n>, <owner>/<repo>#<n>, <host>/<owner>/<repo>#<n> or https://<host>/<owner>/<repo>/pull/<n>:"
 for case in "h.example/o/r+s#7|$(part --pr repo r+s h.example/o/r+s#7)" \
   "h.example/-o/r#7|$(part --pr owner -o h.example/-o/r#7)" \
-  "h.example/o/r/#7|$PR_FORM h.example/o/r/#7" "h.example/o/r//#7|$PR_FORM h.example/o/r//#7" \
+  "h.example/o/r//#7|$PR_FORM h.example/o/r//#7" "https://h.example/o/r/issues/7|$PR_FORM https://h.example/o/r/issues/7" \
   "https://h.example/o/r+s#7|$(part --pr repo r+s https://h.example/o/r+s#7)" \
   "o/r+s#7|$(part --pr repo r+s o/r+s#7)" "h.example/o/r+s/#7|$(part --pr repo r+s h.example/o/r+s/#7)" \
   "h.example/../r#7|$(part --pr owner .. h.example/../r#7)"; do
-  "$PERSIST" --pr "${case%%|*}" --mode delete >/dev/null 2>"$CASE/err" </dev/null
+  (cd "$CASE/repo" && PATH="$CASE/bin:$PATH" "$PERSIST" --pr "${case%%|*}" --mode delete >/dev/null 2>"$CASE/err" </dev/null)
   check "$?:$(cat "$CASE/err")" "2:sdlc-agent-result-persist: ${case#*|}" "--pr \`${case%%|*}\` is refused naming what it names"
 done
 list one two
@@ -1425,9 +1450,21 @@ decision ask --issue 'h.example/o/r#9' "$CASE/record.yml"
 check "$RC" "0" "decision ask --issue: exits 0"
 check "$([ -f "$XDG_STATE_HOME/sdlc/h.example/o/r/issue9/decisions/1/record.yml" ] && echo stored || echo none)" "stored" \
   "decision ask --issue: an issue's record is stored under issue<n>/decisions/"
-decision ask --issue 'o/r#9' "$CASE/record.yml"
-check "$RC" "2" "decision ask --issue: a reference without its host is refused"
-check_contains "$ERR" "is not an issue reference" "decision ask --issue: the refusal names the reference"
+for bad in 'h.example/o/r#' 'https://h.example/o/r/pull/9'; do
+  decision ask --issue "$bad" "$CASE/record.yml"
+  check "$RC" "2" "decision ask --issue: \`$bad\` is refused"
+  check_contains "$ERR" "\`$bad\` is not an issue reference" "decision ask --issue: the refusal of \`$bad\` names the reference"
+done
+decision ask --pr 'https://h.example/o/r/issues/7' "$CASE/record.yml"
+check_contains "$RC:$ERR" "2:" "decision ask --pr: an issue URL is refused"
+check_contains "$ERR" "is not a PR reference" "decision ask --pr: the refusal calls it no PR reference"
+# A short form, run from a checkout of h.example/o/r, keys the record set
+# of the reference it resolves to.
+origin_checkout
+OUT=$(cd "$CASE/repo" && PATH="$CASE/origin-bin:$PATH" "$DECISION" print --issue 9 2>"$CASE/err" </dev/null)
+check "$?" "0" "decision print --issue 9: exits 0 from a checkout of h.example/o/r"
+check_contains "$OUT" "$XDG_STATE_HOME/sdlc/h.example/o/r/issue9/decisions/1/record.yml" \
+  "decision print --issue 9: reads the records of h.example/o/r#9"
 
 # refused <name> <slot message> <record args...>: a record ask refuses,
 # naming the slot, with nothing stored.
@@ -1948,6 +1985,22 @@ check_contains "$OUT" "| rebase-conflict | 1 | 0 | 1 | 0 | 0 |" \
   "analysis: a record keyed on an issue the PR closes, which its branch also names, is counted once"
 check_contains "$OUT" "| loop-cap-reached | 1 | 0 | 0 | 0 | 1 |" \
   "analysis: a record keyed on a batch member the PR does not close is counted"
+# A closing-issue URL github-ref refuses is reported as a source missing,
+# and the issues it reads besides are still counted.
+cat >"$CASE/bin/pr-view" <<'STUB'
+#!/bin/sh
+case "$*" in
+  *closingIssuesReferences*) printf '%s\n' "https://h.example/o/r+s/issues/9" "https://h.example/o/r/issues/9" ;;
+  *headRefName*) echo "issue-8-9-decision-batch" ;;
+  *) echo "h.example/o/r#7" ;;
+esac
+STUB
+OUT=$(PATH="$CASE/bin:$PATH" "$TEST_DIR/../bin/sdlc-orchestrate-analysis" 7 2>"$CASE/err" </dev/null)
+check "$?" "0" "analysis: a refused closing-issue URL exits 0"
+check_contains "$OUT" "a closing issue of PR #7: github-ref refuses its URL, \`https://h.example/o/r+s/issues/9\`; its decision records are not counted" \
+  "analysis: a refused closing-issue URL is reported as missing"
+check_contains "$OUT" "| rebase-conflict | 1 | 0 | 1 | 0 | 0 |" \
+  "analysis: beside a refused closing-issue URL, the issue a valid URL names is counted"
 
 # --- unhandled failures in the persist and analysis scripts ---------------
 # A command a script does not handle exits through the script's own
@@ -1982,8 +2035,10 @@ pr_case() {
   new_case "$1"
   mkdir -p "$CASE/bin"
   printf '%s\n' "$2" >"$CASE/pr.json"
+  origin_checkout
   cat >"$CASE/bin/gh" <<STUB
 #!/bin/sh
+case "\$1 \$2" in "repo view") echo https://h.example/o/r; exit 0 ;; esac
 echo "gh \$*" >>"$CASE/calls"
 if [ -f "$CASE/gh-fails" ]; then echo "stub gh: refused" >&2; exit 1; fi
 cat "$CASE/pr.json"
@@ -1997,11 +2052,12 @@ STUB
 }
 
 # pr_read <script> <args...>: runs one of the scripts with the stubs on
-# PATH, leaving OUT, ERR, RC and CALLS.
+# PATH from the case's checkout of h.example/o/r, leaving OUT, ERR, RC and
+# CALLS. The stub gh resolves origin's URL and records no call for it.
 pr_read() {
   local script=$1
   shift
-  OUT=$(PATH="$CASE/bin:$PATH" "$TEST_DIR/../bin/$script" "$@" 2>"$CASE/err" </dev/null)
+  OUT=$(cd "$CASE/repo" && PATH="$CASE/bin:$PATH" "$TEST_DIR/../bin/$script" "$@" 2>"$CASE/err" </dev/null)
   RC=$?
   ERR=$(cat "$CASE/err")
   CALLS=$(cat "$CASE/calls" 2>/dev/null)
@@ -2129,9 +2185,17 @@ check_contains "$ERR" "sdlc-pr-round: sdlc-agent-result-persist --mode print-rev
   "pr-round: the script's line names the review read"
 
 pr_case round-refs '{"reviews": []}'
-for bad in 7 '#7' 'o/r#7' 'https://h.example/o/r/pull/7' 'h.example/o/r/x#7' 'h.example/o/..#7' 'h.example/o/r#'; do
+for bad in 'h.example/o/r/x#7' 'h.example/o/..#7' 'h.example/o/r#' 'https://h.example/o/r/issues/7'; do
   pr_read sdlc-pr-round "$bad"
   check "$RC:$CALLS" "2:" "pr-round: \`$bad\` is a usage error that reads nothing"
+done
+# A short form takes its repository from the checkout's origin, and every
+# form reads the same PR, by its canonical reference.
+for given in 7 '#7' 'r#7' 'o/r#7' 'https://h.example/o/r/pull/7'; do
+  pr_case "round-form-$(printf '%s' "$given" | tr -c 'A-Za-z0-9' '_')" '{"reviews": []}'
+  pr_read sdlc-pr-round "$given"
+  check "$RC:$OUT:$CALLS" "0:1:gh pr view 7 --repo h.example/o/r --json reviews
+persist --mode rounds --pr h.example/o/r#7" "pr-round: \`$given\` reads h.example/o/r#7"
 done
 
 pr_case round-gh-fails '{"reviews": []}'
@@ -2288,7 +2352,7 @@ $ADJUSTMENT" "pr-adjustments: an empty log below cuts at the PR's createdAt"
 
 pr_case adjust-usage "$(adjust_json '[]' 'x')"
 for args in "--pr h.example/o/r#7" "--round 2" "--pr h.example/o/r#7 --round 0" "--pr h.example/o/r#7 --round two" \
-  "--pr 7 --round 2" "--pr h.example/o/r#7 --round 2 --full"; do
+  "--pr h.example/o/r# --round 2" "--pr h.example/o/r#7 --round 2 --full"; do
   read -r -a argv <<<"$args"
   pr_read sdlc-pr-adjustments "${argv[@]}"
   check "$RC:$CALLS" "2:" "pr-adjustments: \`$args\` is a usage error that reads nothing"
@@ -2791,7 +2855,7 @@ check "$RC:$OUT" "5:https://h.example/o/r/pull/7#issuecomment-1" \
 check_contains "$ERR" "chunk 2 of 2" "post: stderr names the chunk that failed"
 
 post_case post-usage
-for args in "" "7" "h.example/o/r#7 extra"; do
+for args in "" "h.example/o/r#" "h.example/o/r#7 extra"; do
   read -r -a argv <<<"$args"
   post ${argv[@]+"${argv[@]}"}
   check "$RC:$CALLS" "2:" "post: \`$args\` is a usage error that reads nothing"
