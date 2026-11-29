@@ -1004,6 +1004,11 @@ type Direct = {
   run: () => Promise<Run>;
   /** What a `github-ref find` run answers, or `undefined` for `found`'s answer. */
   findAnswer?: Run;
+  /**
+   * What a `github-ref find` run of `argv` resolves to, ahead of `findAnswer`, or `undefined` to
+   * leave it to `findAnswer`.
+   */
+  findFor?: (argv: readonly string[]) => Promise<Run> | undefined;
   status: (text: string | undefined) => void;
   /** The callback of the redraw timer the module started, while one runs. */
   tick?: () => void;
@@ -1046,7 +1051,7 @@ function direct(): Direct {
         argv.join(" ") === "claude plugin list --json"
           ? PLUGINS
           : isFind(argv)
-            ? (state.findAnswer ?? found(argv))
+            ? (state.findFor?.(argv) ?? state.findAnswer ?? found(argv))
             : state.run(),
     },
     env: { get: async () => undefined },
@@ -1117,6 +1122,37 @@ for (const [label, answer, logged] of [
     expect(lines.filter((line) => line !== "")).toEqual(["code loop r1"]);
   });
 }
+
+test("a spawn whose brief's PR read fails takes the PR current when it began, though a later spawn for another PR is recorded first", async () => {
+  const state = direct();
+  await directOrchestrate(state);
+  const lines: (string | undefined)[] = [];
+  state.status = (text) => lines.push(text);
+  state.list = async () => [
+    running("a1", "sdlc:issue-fixer"),
+    running("a2", "sdlc:issue-fixer"),
+    running("a3", "sdlc:pr-monitor"),
+  ];
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  state.findFor = (argv) =>
+    (argv.at(-1) ?? "").includes("stalled")
+      ? held.then(() => ({ exitCode: 1, stdout: "", stderr: "boom" }))
+      : undefined;
+  const fixer = (prompt: string, id: string) =>
+    state.hook("agent.spawn", { subagentType: "sdlc:issue-fixer", prompt }, { agentId: id });
+  await fixer(`Fix ${PR}`, "a1");
+  const stalled = fixer("Fix the stalled one", "a2");
+  await state.hook(
+    "agent.spawn",
+    { subagentType: "sdlc:pr-monitor", prompt: `Monitor ${OTHER_PR}` },
+    { agentId: "a3" },
+  );
+  release();
+  await stalled;
+  state.findFor = undefined;
+  expect(lines.at(-1)).toBe("PR #813 · monitor · pr-monitor | #812 code loop");
+});
 
 test("a failed read's line whose write threw is not written in a later run", async () => {
   const state = direct();

@@ -170,10 +170,10 @@ type Row = { id: string; type: string };
 type Epoch = { failedReads: string[]; pending: Spawned[] };
 /**
  * One main-loop signal the run has recorded: the epoch it was recorded under, the number
- * `signalsBegun` gave it when its hook began, the PR a spawn was recorded under, as `record`
- * chooses it, and the phase it sets, if any. A spawn's signal also carries its agent's definition,
- * the agent id it resolved and the issues its brief named. The `orchestrate` and
- * `orchestrate-cleanup` prompts and the plan read are signals of the whole run, and carry no PR:
+ * `signalsBegun` gave it when its hook began, the PR a spawn was recorded under or whether it
+ * inherits one, as `record` chooses and `prOf` reads it, and the phase it sets, if any. A spawn's
+ * signal also carries its agent's definition, the agent id it resolved and the issues its brief
+ * named. The `orchestrate` and `orchestrate-cleanup` prompts and the plan read are signals of the whole run, and carry no PR:
  * each sets the phase of whichever PR is current when the line is drawn, `NO_PR` included, and of
  * no other PR. A readiness check's signal carries the one issue it was run on, and nothing else.
  */
@@ -181,6 +181,7 @@ type Signal = {
   epoch: Epoch;
   order: number;
   pr?: string;
+  isPrInherited?: boolean;
   phase?: Phase;
   spawn?: { type: string; agentId?: string; issues?: string[] };
   readied?: string;
@@ -460,7 +461,7 @@ async function endRun($: Mods): Promise<void> {
 /**
  * Follows a spawn the main loop made, once `briefPr` has read the PR its brief names; a spawn whose
  * epoch is superseded during that read sets nothing. A read that rejects is written to the debug
- * log, and the spawn goes on as one whose brief names the PR current when it is recorded, as
+ * log, and the spawn goes on as one whose brief names the PR current when it began, as
  * `record` says, except that it is never the seed.
  * A spawn of any `sdlc:` agent but the reviewer, or of the reviewer on its seed brief, starts a run
  * when none is under way, so a session resumed mid-run shows the line again from its next spawn,
@@ -533,14 +534,15 @@ async function mainSpawn(
 
 /**
  * Appends a main-loop spawn to the run's signals, with the phase its agent sets. A spawn whose
- * brief's PR could not be read is recorded under the PR current when it is recorded, so a failed
- * read keeps the run's PR on the line, as a failed progress read does.
+ * brief's PR could not be read is recorded as taking its PR from the spawn that began before it,
+ * as `prOf` reads it, so a failed read keeps the run's PR on the line, as a failed progress read
+ * does.
  */
 function record(spawned: Spawned): void {
   signals.push({
     epoch,
     order: spawned.order,
-    pr: spawned.isPrRead ? spawned.pr : currentPr(),
+    ...(spawned.isPrRead ? { pr: spawned.pr } : { isPrInherited: true }),
     phase: spawned.isSeed ? "seed" : spawnPhase(spawned.type, spawned.isDocMode),
     spawn: {
       type: spawned.type,
@@ -593,11 +595,31 @@ function latest(pick: (signal: Signal) => boolean): Signal | undefined {
 }
 
 /**
- * The PR `record` recorded for the run's main-loop spawn that began last, or `NO_PR` when that
+ * The PR `signal` was recorded under. A spawn `record` marked as inheriting its PR has that of the
+ * main-loop spawn of its epoch that began last before it, read the same way, or `NO_PR` when none
+ * began before it, so it reads as the run's PR at the moment it began whichever spawn's read
+ * resolves first. Any other signal has the PR it carries, or `undefined` for a signal of the whole
+ * run.
+ */
+function prOf(signal: Signal): string | undefined {
+  if (!signal.isPrInherited) return signal.pr;
+  let before: Signal | undefined;
+  for (const each of signals) {
+    if (each.epoch !== signal.epoch || each.spawn === undefined || each.order >= signal.order) {
+      continue;
+    }
+    if (before === undefined || each.order > before.order) before = each;
+  }
+  return before === undefined ? NO_PR : prOf(before);
+}
+
+/**
+ * The PR of the run's main-loop spawn that began last, as `prOf` reads it, or `NO_PR` when that
  * spawn was recorded under none or the run has recorded no spawn.
  */
 function currentPr(): string {
-  return latest((signal) => signal.spawn !== undefined)?.pr ?? NO_PR;
+  const spawn = latest((signal) => signal.spawn !== undefined);
+  return (spawn === undefined ? undefined : prOf(spawn)) ?? NO_PR;
 }
 
 /**
@@ -605,10 +627,11 @@ function currentPr(): string {
  * `isCurrent`, of those that set one for it or for the whole run.
  */
 function phaseOf(pr: string, isCurrent = false): Phase | undefined {
-  return latest(
-    (signal) =>
-      (signal.pr === pr || (isCurrent && signal.pr === undefined)) && signal.phase !== undefined,
-  )?.phase;
+  return latest((signal) => {
+    if (signal.phase === undefined) return false;
+    const own = prOf(signal);
+    return own === pr || (isCurrent && own === undefined);
+  })?.phase;
 }
 
 /** The main-loop spawn signal that resolved the agent `id`, or `undefined` for none. */
@@ -618,7 +641,8 @@ function spawnOf(id: string): Signal | undefined {
 
 /** The PR the main loop spawned the agent `id` for, or `undefined` for an agent it did not. */
 function prOfAgent(id: string): string | undefined {
-  return spawnOf(id)?.pr;
+  const spawn = spawnOf(id);
+  return spawn === undefined ? undefined : prOf(spawn);
 }
 
 /**
@@ -632,7 +656,7 @@ function issuesOf(pr: string): string[] {
   const run = runSignals();
   if (pr !== NO_PR) {
     const own = run
-      .filter((signal) => signal.pr === pr && signal.spawn?.type === `${PLUGIN}:${REVIEWER}`)
+      .filter((signal) => prOf(signal) === pr && signal.spawn?.type === `${PLUGIN}:${REVIEWER}`)
       .findLast((signal) => signal.spawn?.issues !== undefined)?.spawn?.issues;
     if (own !== undefined) return own;
   }
@@ -653,7 +677,7 @@ function nextRound(pr: string): number {
   let latestSeen = latestProgress.get(pr)?.round ?? 0;
   for (const signal of runSignals()) {
     const id = signal.spawn?.agentId;
-    if (signal.pr !== pr || signal.spawn?.type !== `${PLUGIN}:${REVIEWER}` || id === undefined) {
+    if (prOf(signal) !== pr || signal.spawn?.type !== `${PLUGIN}:${REVIEWER}` || id === undefined) {
       continue;
     }
     latestSeen = Math.max(latestSeen, reviewerRound.get(id) ?? 0);
@@ -689,12 +713,12 @@ function loopOfType(type: string): Loop {
  */
 function roundOf(pr: string, loop: Loop): number | undefined {
   const left = latest(
-    (signal) => signal.pr === pr && isLoop(signal.phase) && signal.phase !== loop,
+    (signal) => prOf(signal) === pr && isLoop(signal.phase) && signal.phase !== loop,
   );
   const reviewer = latest((signal) => {
     const id = signal.spawn?.agentId;
     return (
-      signal.pr === pr &&
+      prOf(signal) === pr &&
       signal.phase === loop &&
       signal.spawn?.type === `${PLUGIN}:${REVIEWER}` &&
       id !== undefined &&
