@@ -188,6 +188,10 @@ for case in '##7|repo|#' 'a#b#7|repo|a#b' 'a b#7|repo|a b' 'o/r+s#7|repo|r+s' '-
   refuses_part "${case#*|}" item --type "$type" "${case%%|*}"
   check "$GH" "" "item \`${case%%|*}\`: no gh call"
 done
+# A part holding a newline matches no form, so the reason line stays one line.
+for bad in $'h.example/o\np/r#7' $'h\n.example/o/r#7' $'h.example/o/r\ns#7' $'https://h\n.example/o/r/issues/7'; do
+  refuses 2 item --type issue "${IN[@]}" "$bad"
+done
 
 # --- repo: every form ------------------------------------------------------
 accepts "ghe.example.com|corp|r" repo "${IN[@]}" r
@@ -208,6 +212,9 @@ refuses_part 'owner|-o' repo "${IN[@]}" -o/r
 refuses 2 repo --type issue "${IN[@]}" r
 refuses 2 repo --prefix '#' "${IN[@]}" r
 refuses 2 repo "${IN[@]}" a b
+for bad in $'o\np/r' $'h\n.example/o/r' $'https://h.example/o/r\ns'; do
+  refuses 2 repo "${IN[@]}" "$bad"
+done
 
 # --- find -------------------------------------------------------------------
 # finds <expected line> <text> <arg>... -- github-ref find <arg>... with
@@ -332,6 +339,9 @@ echo https://github.com/ac_me_x/widgets >"$SANDBOX/gh.url"
 refuses_part 'owner|ac_me_x' repo r
 echo https://github.com/acme >"$SANDBOX/gh.url"
 refuses 2 item --type issue 7
+printf 'https://github.com/acme/wid\ngets\n' >"$SANDBOX/gh.url"
+refuses 2 item --type issue 7
+refuses 2 repo r
 rm "$SANDBOX/gh.url"
 
 # --- origin -----------------------------------------------------------------

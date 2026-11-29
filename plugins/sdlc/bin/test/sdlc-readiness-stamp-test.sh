@@ -17,8 +17,9 @@
 # --file outside the tree, a --file with a `..` component and a Jira
 # tracker; and the usage errors.
 #
-# Needs bash, git, jq, the POSIX utilities and
-# plugins/git-tools/bin/git-default-branch in the same checkout. Reaches no
+# Needs bash, git, jq, the POSIX utilities,
+# plugins/git-tools/bin/git-default-branch and
+# plugins/github-tools/bin/github-ref in the same checkout. Reaches no
 # network.
 #
 # Usage: sdlc-readiness-stamp-test.sh    (exit 0 when every case passes)
@@ -28,6 +29,7 @@ set -uo pipefail
 TEST_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 STAMP="$TEST_DIR/../sdlc-readiness-stamp"
 DEFAULT_BRANCH="$(cd "$TEST_DIR/../../../git-tools/bin" && pwd)/git-default-branch"
+GITHUB_REF="$(cd "$TEST_DIR/../../../github-tools/bin" && pwd)/github-ref"
 VERSION=$(jq -r .version "$TEST_DIR/../../.claude-plugin/plugin.json")
 SANDBOX="$(mktemp -d "${TMPDIR:-/tmp}/sdlc-readiness-stamp-test.XXXXXX")"
 trap 'rm -rf "$SANDBOX"' EXIT
@@ -114,6 +116,7 @@ echo "Commented on issue #\$1."
 EOF
 printf '#!/bin/sh\nexit 1\n' >"$SANDBOX/bin/gh"
 printf '#!/bin/sh\nexec "%s" "$@"\n' "$DEFAULT_BRANCH" >"$SANDBOX/bin/git-default-branch"
+printf '#!/bin/sh\nexec "%s" "$@"\n' "$GITHUB_REF" >"$SANDBOX/bin/github-ref"
 chmod +x "$SANDBOX/bin/"*
 
 # serve <blocked-by line>...: the `Blocked by:` rows the stub prints.

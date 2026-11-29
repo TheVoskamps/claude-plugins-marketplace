@@ -579,10 +579,9 @@ fi
 # repository's directory is laid out as sdlc-agent-result-persist lays
 # it out: state from before the host was part of the path moves into it
 # first, and it carries repo.yml.
-host=${SP_REPO%%/*}
-owner=${SP_REPO#*/}
-owner=${owner%/*}
-repo=${SP_REPO##*/}
+host=$SP_HOST
+owner=$SP_OWNER
+repo=$SP_NAME
 sp_migrate_old_layout "$state_root" "$host" "$owner" "$repo" || exit 1
 mkdir -p "$dir"
 sp_write_repo_yml "$repo_dir" "$host" "$owner" "$repo" || exit 1

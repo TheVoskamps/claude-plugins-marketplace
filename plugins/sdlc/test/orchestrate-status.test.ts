@@ -66,6 +66,8 @@ type Host = {
   refuseRun?: string;
   /** A reason to reject `$.ui.status` with, or `undefined` to record the line. */
   refuseStatus?: string;
+  /** Whether `github-ref find` exits 1, as one that cannot run does. */
+  failFind?: boolean;
   clock: { advance: (ms: number) => Promise<void> };
 };
 
@@ -108,6 +110,7 @@ function host(on, env: Record<string, string> = {}): Host {
     }
     if (isFind(e.argv)) {
       state.finds.push(e.argv);
+      if (state.failFind) return { value: { exitCode: 1, stdout: "", stderr: "boom" } };
       return { value: found(e.argv) };
     }
     state.runs.push(e.argv);
@@ -965,6 +968,18 @@ for (const [label, plugins] of [
     expect(state.logs.filter((line) => line.includes("claude plugin list --json"))).toHaveLength(1);
   });
 }
+
+test("a later spawn whose brief's PR read fails keeps the run's PR on the line", async ($, on) => {
+  const state = host(on);
+  await orchestrate($);
+  state.agents = [running("a1", "sdlc:issue-fixer")];
+  await spawn($, "sdlc:issue-fixer", `Fix ${PR}`);
+  state.failFind = true;
+  state.agents = [running("a2", "sdlc:issue-fixer")];
+  await spawn($, "sdlc:issue-fixer", `Fix ${PR}`);
+  expect(shown(state)).toBe("PR #812 · code loop r1 · issue-fixer");
+  expect(state.logs.filter((line) => line.includes("exited 1"))).toHaveLength(1);
+});
 
 // --- the error paths, through a hand-built `$` ---------------------------------------------------
 //

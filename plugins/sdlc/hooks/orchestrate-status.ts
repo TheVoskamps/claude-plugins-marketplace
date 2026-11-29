@@ -142,13 +142,15 @@ type On = {
 type Progress = { round: number; type: string; stage: string; settled: string; members: string };
 /**
  * A main-loop spawn as `record` takes it: its agent's definition, the PR its brief named or
- * `NO_PR`, the issues its brief named as `briefIssues` reads them, whether its brief carries
- * `--mode documentation`, whether it is the reviewer's seed spawn, the agent id it resolved, and
- * the number `signalsBegun` gave it when it began.
+ * `NO_PR`, whether `briefPr` read that PR rather than rejecting, the issues its brief named as
+ * `briefIssues` reads them, whether its brief carries `--mode documentation`, whether it is the
+ * reviewer's seed spawn, the agent id it resolved, and the number `signalsBegun` gave it when it
+ * began.
  */
 type Spawned = {
   type: string;
   pr: string;
+  isPrRead: boolean;
   issues?: string[];
   isDocMode: boolean;
   isSeed: boolean;
@@ -458,7 +460,8 @@ async function endRun($: Mods): Promise<void> {
 /**
  * Follows a spawn the main loop made, once `briefPr` has read the PR its brief names; a spawn whose
  * epoch is superseded during that read sets nothing. A read that rejects is written to the debug
- * log, and the spawn goes on as one whose brief names no PR, except that it is never the seed.
+ * log, and the spawn goes on as one whose brief names the PR current when it is recorded, as
+ * `record` says, except that it is never the seed.
  * A spawn of any `sdlc:` agent but the reviewer, or of the reviewer on its seed brief, starts a run
  * when none is under way, so a session resumed mid-run shows the line again from its next spawn,
  * and a standalone review, whose brief always carries `--pr`, shows none. The seed brief is the
@@ -492,6 +495,7 @@ async function mainSpawn(
   const spawned: Spawned = {
     type: e.subagentType,
     pr,
+    isPrRead,
     issues: briefIssues(e.subagentType, e.prompt),
     isDocMode: DOC_MODE.test(e.prompt),
     isSeed: isReviewer && isPrRead && pr === NO_PR && !PR_FLAG.test(e.prompt),
@@ -527,12 +531,16 @@ async function mainSpawn(
   await redraw($);
 }
 
-/** Appends a main-loop spawn to the run's signals, with the phase its agent sets. */
+/**
+ * Appends a main-loop spawn to the run's signals, with the phase its agent sets. A spawn whose
+ * brief's PR could not be read is recorded under the PR current when it is recorded, so a failed
+ * read keeps the run's PR on the line, as a failed progress read does.
+ */
 function record(spawned: Spawned): void {
   signals.push({
     epoch,
     order: spawned.order,
-    pr: spawned.pr,
+    pr: spawned.isPrRead ? spawned.pr : currentPr(),
     phase: spawned.isSeed ? "seed" : spawnPhase(spawned.type, spawned.isDocMode),
     spawn: {
       type: spawned.type,

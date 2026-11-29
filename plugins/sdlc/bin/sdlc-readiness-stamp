@@ -23,7 +23,8 @@
 #
 # The issue is read by running `issue-view <N>` from PATH, and the stamp
 # through `issue-comment <N> --read --marker` and `issue-comment <N>
-# --body-file <file> --marker`, both of the issues plugin. The remote
+# --body-file <file> --marker`, both of the issues plugin, and every
+# reference it reads is parsed by github-tools' `github-ref`. The remote
 # default branch is the one `git-default-branch`, of git-tools, names; it
 # is fetched from origin into refs/remotes/origin/<branch> on every run
 # but a Jira one, and that fetch is the only ref either mode moves. The
@@ -69,8 +70,8 @@
 # Exit statuses:
 #   0  check printed its verdict, or write wrote the stamp; write's stdout
 #      is issue-comment's
-#   1  a command the script ran failed, or issue-view, issue-comment or
-#      git-default-branch is not on PATH
+#   1  a command the script ran failed, or issue-view, issue-comment,
+#      git-default-branch or github-ref is not on PATH
 #   2  a usage error; nothing was read
 #   3  write refused; one line on stdout says why, and nothing was written
 set -uo pipefail
@@ -144,7 +145,7 @@ if [ "$tracker" = jira ]; then
   refuse "the tracker is Jira, which carries no stamp"
 fi
 
-for tool in issue-view issue-comment git-default-branch; do
+for tool in issue-view issue-comment git-default-branch github-ref; do
   command -v "$tool" >/dev/null 2>&1 || fail 1 "$tool is not on PATH"
 done
 
@@ -190,34 +191,40 @@ fi
 
 view=$(issue-view "$issue") || fail 1 "issue-view $issue failed"
 
-# The repository the issue is in, from the URL on issue-view's second line.
+# The repository the issue is in, from the issue URL on issue-view's
+# second line, as github-ref parses it. The URL names every part, so the
+# placeholder context github-ref is given fills in none of them.
 url=$(awk 'NR == 2 { sub(/\r$/, ""); print; exit }' <<<"$view") ||
   fail 1 "awk failed reading the issue URL"
-url_re='^https://([^/]+)/([^/]+)/([^/]+)/issues/[0-9]+$'
-[[ $url =~ $url_re ]] || fail 1 "issue-view $issue printed no issue URL on its second line"
-host=${BASH_REMATCH[1]}
-owner=${BASH_REMATCH[2]}
-repo=${BASH_REMATCH[3]}
+parts=$(github-ref item --type issue --in context.invalid/github-ref-context/github-ref-context -- "$url") ||
+  fail 1 "issue-view $issue printed no issue URL github-ref accepts on its second line"
+IFS='|' read -r host owner repo n _ <<<"$parts"
+[ "$url" = "https://$host/$owner/$repo/issues/$n" ] ||
+  fail 1 "issue-view $issue printed no issue URL on its second line"
 
 body=$(awk 'f { print } !f && $0 == "Body:" { f = 1 }' <<<"$view") ||
   fail 1 "awk failed reading the issue body"
 
 # Each `  - <reference> <title>` line of the `Blocked by:` section, the
-# reference made canonical: `#N` in the issue's repository, `repo#N` under
-# its owner, `owner/repo#N` on its host.
-refs=$(awk -v h="$host" -v o="$owner" -v r="$repo" '
+# reference made canonical by github-ref in the issue's repository and
+# lowercased.
+blocked=$(awk '
   { sub(/\r$/, "") }
   $0 == "Body:" { exit }
   $0 == "Blocked by:" { sec = 1; next }
   sec && $0 == "" { exit }
-  sec && /^  - / {
-    ref = $2; n = split(ref, p, "/")
-    if (ref ~ /^#/) ref = h "/" o "/" r ref
-    else if (n == 1) ref = h "/" o "/" ref
-    else if (n == 2) ref = h "/" ref
-    print tolower(ref)
-  }
-' <<<"$view" | LC_ALL=C sort -u) || fail 1 "awk or sort failed reading the blocked-by references"
+  sec && /^  - / { print $2 }
+' <<<"$view") || fail 1 "awk failed reading the blocked-by references"
+canonical=
+while IFS= read -r ref; do
+  [ -n "$ref" ] || continue
+  parts=$(github-ref item --type issue --in "$host/$owner/$repo" -- "$ref") ||
+    fail 1 "issue-view $issue printed a blocked-by reference github-ref refuses: $ref"
+  IFS='|' read -r b_host b_owner b_repo b_n _ <<<"$parts"
+  canonical="$canonical$b_host/$b_owner/$b_repo#$b_n"$'\n'
+done <<<"$blocked"
+refs=$(printf '%s' "$canonical" | tr '[:upper:]' '[:lower:]' | LC_ALL=C sort -u) ||
+  fail 1 "tr or sort failed canonicalizing the blocked-by references"
 
 # hash_input -- print the bytes the stamp's hash covers.
 hash_input() {

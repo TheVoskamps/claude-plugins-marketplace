@@ -839,11 +839,16 @@ new_case repo-flag-gone
 "$PERSIST" --repo h.example/o/r --pr 'h.example/o/r#7' --round 1 --mode print >/dev/null 2>"$CASE/err" </dev/null
 check "$?" "2" "refusal: there is no --repo flag"
 
-for dots in '../o/r#7' 'h.example/../r#7' 'h.example/o/..#7' './o/r#7' 'h.example/./r#7' 'h.example/o/.#7'; do
+for case in '../o/r#7|host|..' 'h.example/../r#7|owner|..' 'h.example/o/..#7|repo|..' './o/r#7|host|.' \
+  'h.example/./r#7|owner|.' 'h.example/o/.#7|repo|.'; do
+  dots=${case%%|*}
+  refused=${case#*|}
   new_case "pr-dots-$(printf '%s' "$dots" | tr -c 'A-Za-z0-9' '_')"
   "$PERSIST" --pr "$dots" --mode delete >/dev/null 2>"$CASE/err" </dev/null
   check "$?" "2" "refusal: --pr $dots is refused"
-  check_contains "$(cat "$CASE/err")" "none may be . or ..: ${dots%#*}" "refusal: --pr $dots names the repository"
+  check "$(cat "$CASE/err")" \
+    "sdlc-agent-result-persist: --pr names a repository whose ${refused%|*} github-ref refuses, '${refused#*|}': $dots" \
+    "refusal: --pr $dots names the refused part"
 done
 
 # A canonical --pr <host>/<owner>/<repo>#<n> reads its state from
@@ -1051,46 +1056,48 @@ for bad in 'a/b/c/d' '/r' 'o//r' 'http://gh.example/o/r' 'https://gh.example/o';
   list "$bad"
   check "$RC" "2" "list: \`$bad\` is refused"
 done
-# Each refusal names the operand's form, or the repository whose segments
-# break the character rule, the parts a shorter form leaves out taken from
-# the checkout's. A repository that rule allows and github-ref refuses gets
-# github-ref's refusal.
+# Each refusal is chosen by github-ref's reason line: `shape` gets the
+# operand's form, and `part|<kind>|<value>` names the refused part and its
+# value, a part a shorter form takes from the checkout's repository
+# included, and the operand as given.
 R101=rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr
-SEGMENTS="a repository's segments may hold only letters, digits, ., _ and -, and none may be . or ..:"
 FORMS="--mode list takes ((<host>/)<owner>/)<repo> or https://<host>/<owner>/<repo>:"
-PARTS="github-ref refuses a host, owner or name in this repository:"
+# part <flag> <kind> <value> <operand>: the refusal naming a refused part.
+part() {
+  printf "%s names a repository whose %s github-ref refuses, '%s': %s" "$1" "$2" "$3" "$4"
+}
 for case in "gh.example/o/r/|$FORMS gh.example/o/r/" "o/r/|$FORMS o/r/" "r/|$FORMS r/" \
   "https://gh.example/o/r//|$FORMS https://gh.example/o/r//" \
-  "o/r+s|$SEGMENTS gh.example/o/r+s" "r+s|$SEGMENTS gh.example/acme/r+s" \
-  "gh.example/o/..|$SEGMENTS gh.example/o/.." "https://gh.example/o/r+s/|$SEGMENTS gh.example/o/r+s" \
-  "gh.example/o/$R101+|$SEGMENTS gh.example/o/$R101+" \
-  "gh.example/-o/r|$PARTS gh.example/-o/r" "o_p_q/r|$PARTS gh.example/o_p_q/r" "-r/x|unknown argument: -r/x" \
-  "gh.example/o/$R101|$PARTS gh.example/o/$R101" "gh..example/o/r|$PARTS gh..example/o/r"; do
-  list "${case%%|*}"
-  check "$RC:$ERR" "2:sdlc-agent-result-persist: ${case#*|}" "list: \`${case%%|*}\` is refused naming what it names"
-done
-# A refused value that also occurs inside an accepted part is named where
-# it stands as a part.
-for case in "h.example/h/r+s|$SEGMENTS h.example/h/r+s" "r.example/o/r+r|$SEGMENTS r.example/o/r+r" \
-  "x.example/x/..|$SEGMENTS x.example/x/.." "a.b/./r|$SEGMENTS a.b/./r"; do
+  "o/r+s|$(part '--mode list' repo r+s o/r+s)" "r+s|$(part '--mode list' repo r+s r+s)" \
+  "gh.example/o/..|$(part '--mode list' repo .. gh.example/o/..)" \
+  "https://gh.example/o/r+s/|$(part '--mode list' repo r+s https://gh.example/o/r+s/)" \
+  "gh.example/o/$R101+|$(part '--mode list' repo "$R101+" "gh.example/o/$R101+")" \
+  "gh.example/-o/r|$(part '--mode list' owner -o gh.example/-o/r)" \
+  "o_p_q/r|$(part '--mode list' owner o_p_q o_p_q/r)" "-r/x|unknown argument: -r/x" \
+  "gh.example/o/$R101|$(part '--mode list' repo "$R101" "gh.example/o/$R101")" \
+  "gh..example/o/r|$(part '--mode list' host gh..example gh..example/o/r)" \
+  "h.example/h/r+s|$(part '--mode list' repo r+s h.example/h/r+s)" \
+  "a.b/./r|$(part '--mode list' owner . a.b/./r)"; do
   list "${case%%|*}"
   check "$RC:$ERR" "2:sdlc-agent-result-persist: ${case#*|}" "list: \`${case%%|*}\` is refused naming what it names"
 done
 # The checkout's repository with a refused part, named or filled in.
 printf '#!/bin/sh\necho "$*" >>"%s/calls"\necho https://gh.example/ac+me/r\n' "$CASE" >"$CASE/bin/gh"
 list
-check "$RC:$ERR" "2:sdlc-agent-result-persist: $SEGMENTS gh.example/ac+me/r" \
-  "list: no operand beside a refused origin names the origin's repository"
-for case in "other|$SEGMENTS gh.example/ac+me/other" "o/r+s|$SEGMENTS gh.example/o/r+s"; do
+check "$RC:$ERR" "2:sdlc-agent-result-persist: github-ref refuses 'ac+me' in the current repository, https://gh.example/ac+me/r" \
+  "list: no operand beside a refused origin names the origin's URL and its refused part"
+for case in "other|$(part '--mode list' owner ac+me other)" "o/r+s|$(part '--mode list' repo r+s o/r+s)"; do
   list "${case%%|*}"
   check "$RC:$ERR" "2:sdlc-agent-result-persist: ${case#*|}" "list: \`${case%%|*}\` beside a refused origin names what it names"
 done
 printf '#!/bin/sh\necho "$*" >>"%s/calls"\necho https://gh.example/acme/r\n' "$CASE" >"$CASE/bin/gh"
-for case in "h.example/o/r+s#7|$SEGMENTS h.example/o/r+s" "h.example/-o/r#7|$PARTS h.example/-o/r" \
-  "h.example/o/r/#7|--pr takes <host>/<owner>/<repo>#<n>: h.example/o/r/#7" \
-  "https://h.example/o/r+s#7|--pr takes <host>/<owner>/<repo>#<n>: https://h.example/o/r+s#7" \
-  "o/r+s#7|--pr takes <host>/<owner>/<repo>#<n>: o/r+s#7" "h.example/o/r+s/#7|--pr takes <host>/<owner>/<repo>#<n>: h.example/o/r+s/#7" \
-  "h.example/../r#7|$SEGMENTS h.example/../r"; do
+PR_FORM="--pr takes <host>/<owner>/<repo>#<n>:"
+for case in "h.example/o/r+s#7|$(part --pr repo r+s h.example/o/r+s#7)" \
+  "h.example/-o/r#7|$(part --pr owner -o h.example/-o/r#7)" \
+  "h.example/o/r/#7|$PR_FORM h.example/o/r/#7" "h.example/o/r//#7|$PR_FORM h.example/o/r//#7" \
+  "https://h.example/o/r+s#7|$(part --pr repo r+s https://h.example/o/r+s#7)" \
+  "o/r+s#7|$(part --pr repo r+s o/r+s#7)" "h.example/o/r+s/#7|$(part --pr repo r+s h.example/o/r+s/#7)" \
+  "h.example/../r#7|$(part --pr owner .. h.example/../r#7)"; do
   "$PERSIST" --pr "${case%%|*}" --mode delete >/dev/null 2>"$CASE/err" </dev/null
   check "$?:$(cat "$CASE/err")" "2:sdlc-agent-result-persist: ${case#*|}" "--pr \`${case%%|*}\` is refused naming what it names"
 done

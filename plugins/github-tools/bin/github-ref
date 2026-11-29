@@ -163,13 +163,15 @@ valid_host() {
 # trailing / of its own, into R_HOST, R_OWNER and R_REPO, leaving empty
 # each part it leaves out, and check every part it names, host first.
 # Returns 1 on a malformed reference, with R_WHY the reason line exit 2
-# prints for it.
+# prints for it. A reference holding a newline matches no form, so its
+# reason is `shape`, which keeps that line one line.
 split_repo() {
   local rest
   R_HOST=
   R_OWNER=
   R_REPO=
   R_WHY=shape
+  case "$1" in *$'\n'*) return 1 ;; esac
   case "$1" in
     https://*)
       rest=${1#https://}
@@ -310,7 +312,7 @@ resolve_origin() {
 # context -- set C_HOST, C_OWNER and C_REPO to the context repository:
 # --in's, or else the checkout's. Exits as resolve_origin returns when the
 # checkout's cannot be used, printing on exit 2 the reason resolve_origin
-# set.
+# set, or `shape` when that reason holds a newline.
 context() {
   local rc=0
   if [ -n "$in_given" ]; then
@@ -320,7 +322,10 @@ context() {
     return
   fi
   resolve_origin || rc=$?
-  [ "$rc" -ne 2 ] || refuse "$O_WHY"
+  if [ "$rc" -eq 2 ]; then
+    case "$O_WHY" in *$'\n'*) refuse ;; esac
+    refuse "$O_WHY"
+  fi
   [ "$rc" -eq 0 ] || exit "$rc"
   C_HOST=$O_HOST
   C_OWNER=$O_OWNER

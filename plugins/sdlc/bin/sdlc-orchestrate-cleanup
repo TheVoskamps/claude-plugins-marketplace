@@ -355,7 +355,12 @@ if [ -n "$pr" ]; then
   ref=$(pr-view "$pr" --ref || exit) || fail 1 "pr-view $pr --ref failed"
   here=$(github-ref origin || exit) || fail 1 "github-ref origin failed"
   here=${here//|//}
-  pr_repo=$(printf '%s' "${ref%'#'*}" | tr '[:upper:]' '[:lower:]' || exit) || fail 1 "lowercasing $ref failed"
+  # The canonical reference names every part, so github-ref makes no gh
+  # call to read it.
+  pr_parts=$(github-ref item --type pr -- "$ref" || exit) || fail 1 "github-ref item refused $ref"
+  IFS='|' read -r pr_host pr_owner pr_name _ <<<"$pr_parts"
+  ref_repo=$pr_host/$pr_owner/$pr_name
+  pr_repo=$(printf '%s' "$ref_repo" | tr '[:upper:]' '[:lower:]' || exit) || fail 1 "lowercasing $ref_repo failed"
   here_repo=$(printf '%s' "$here" | tr '[:upper:]' '[:lower:]' || exit) || fail 1 "lowercasing $here failed"
   [ "$pr_repo" = "$here_repo" ] ||
     fail 5 "PR $ref is not in this checkout's repository, $here; nothing was removed"
@@ -532,8 +537,8 @@ EOF
 # --- review state ------------------------------------------------------
 if [ -n "$review_state" ]; then
   if [ -n "$pr" ]; then
-    listed=$(sdlc-agent-result-persist --mode list "${ref%'#'*}" || exit) ||
-      fail 1 "sdlc-agent-result-persist --mode list ${ref%'#'*} failed"
+    listed=$(sdlc-agent-result-persist --mode list "$ref_repo" || exit) ||
+      fail 1 "sdlc-agent-result-persist --mode list $ref_repo failed"
   else
     listed=$(sdlc-agent-result-persist --mode list || exit) ||
       fail 1 "sdlc-agent-result-persist --mode list failed"
