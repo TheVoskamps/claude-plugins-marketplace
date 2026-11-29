@@ -976,7 +976,9 @@ test("with no session start seen, github-ref origin does not run and the read is
   expect(shown(state)).toBe("code loop r1 · issue-fixer");
   expect(state.origins).toEqual([]);
   expect(
-    state.logs.filter((line) => line.includes("github-ref origin has no session working directory")),
+    state.logs.filter((line) =>
+      line.includes("github-ref origin has no session working directory"),
+    ),
   ).toHaveLength(1);
 });
 
