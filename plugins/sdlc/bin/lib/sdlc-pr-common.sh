@@ -89,9 +89,8 @@ readonly SP_PH_REPO=context.invalid/github-ref-context/github-ref-context
 
 # sp_parse_pr <ref> -- parse the canonical reference
 # <host>/<owner>/<repo>#<n> that `/github-prs:pr-view <PR> --ref` prints,
-# setting SP_REF to it whole, SP_REPO to <host>/<owner>/<repo>, SP_HOST,
-# SP_OWNER and SP_NAME to its parts, and SP_PR to <n>. github-ref parses
-# it and checks each part; any reference it
+# setting SP_REF to it whole, SP_REPO to <host>/<owner>/<repo> and SP_PR
+# to <n>. github-ref parses it and checks each part; any reference it
 # refuses, and any it reads back other than as the reference spelled it,
 # is a usage error: a reference without its host names a different
 # repository on every host.
@@ -107,12 +106,6 @@ sp_parse_pr() {
   [ "$1" = "$host/$owner/$repo#$n" ] || sp_err_not_pr_ref "$1"
   SP_REF=$1
   SP_REPO=$host/$owner/$repo
-  # shellcheck disable=SC2034 # read by the scripts that source this file
-  SP_HOST=$host
-  # shellcheck disable=SC2034
-  SP_OWNER=$owner
-  # shellcheck disable=SC2034
-  SP_NAME=$repo
   SP_PR=$n
 }
 
