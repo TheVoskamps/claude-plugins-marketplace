@@ -3,7 +3,6 @@ import { expect, mock, test } from "claude-code/testing";
 import { COMMAND, NO_TEXT, register, USAGE } from "../hooks/orchestrate-status.ts";
 
 const PR = "github.com/o/r#812";
-const OTHER_PR = "github.com/o/r#813";
 /** The two PRs as a brief names them. */
 const PR_N = "#812";
 const OTHER_N = "#813";
