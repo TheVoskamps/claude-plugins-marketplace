@@ -34,6 +34,8 @@
 #   host/owner/repo
 #   https://host/owner/repo         one trailing / ignored
 #
+# `name` checks <text> against the repo part rule below and nothing else.
+#
 # `find` reads free text on stdin, which has no context repository, and
 # takes the first candidate whose parts pass the part rules, skipping any
 # that fail. A candidate is a run of text shaped host/owner/repo#N, each

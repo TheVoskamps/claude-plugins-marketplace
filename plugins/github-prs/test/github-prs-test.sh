@@ -31,7 +31,8 @@
 # pr-merge-conflicts reaches a bare repository standing in for it through
 # git's `insteadOf`.
 #
-# Needs jq and git on PATH. Reaches no network.
+# Needs jq and git on PATH, and plugins/github-tools/bin/github-ref in
+# the same checkout. Reaches no network.
 #
 # Usage: github-prs-test.sh    (exit 0 when every case passes)
 

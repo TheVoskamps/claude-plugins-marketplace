@@ -3,7 +3,7 @@
 # github-ref-test.sh -- drive plugins/github-tools/bin/github-ref under the
 # bash 3.2 macOS ships, with a stub gh and a stub ssh first on PATH: every
 # item and repository form, every part rule, --type, --in and --prefix,
-# `find`, exits 2 and 3 with nothing on stderr, the locale case, and `origin` for
+# `find`, `name`, exits 2 and 3 with nothing on stderr, the locale case, and `origin` for
 # each URL shape, an ssh alias, a second remote and each exit.
 #
 # Needs git on PATH. Reaches no network.

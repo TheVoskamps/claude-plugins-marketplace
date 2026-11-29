@@ -795,9 +795,9 @@ iss_peek_link_prefix() {
   iss_valid_link_prefix "$ISS_LINK_PREFIX" || iss_err_invalid_link_prefix "$ISS_LINK_PREFIX"
 }
 
-# iss_names_repo <operand>: whether the operand, which iss_check_operand_syntax
-# accepts, names a repository of its own rather than being N, #N or
-# ISS_LINK_PREFIX followed by N.
+# iss_names_repo <operand>: whether the operand names a repository of its own
+# rather than being N, #N or ISS_LINK_PREFIX followed by N. It checks the
+# operand with iss_check_operand_syntax first, so a malformed one aborts there.
 iss_names_repo() {
   iss_check_operand_syntax "$1"
   ! iss_names_no_repo

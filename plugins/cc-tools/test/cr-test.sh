@@ -13,7 +13,8 @@
 # deploy hook's missing, differing, current and
 # unwritable targets and its unset or empty HOME.
 #
-# Needs git and jq on PATH. Reaches no network.
+# Needs git and jq on PATH, and plugins/github-tools/bin/github-ref in
+# the same checkout. Reaches no network.
 #
 # Usage: cr-test.sh    (exit 0 when every case passes)
 
