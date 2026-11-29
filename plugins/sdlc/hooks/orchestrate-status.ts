@@ -470,8 +470,8 @@ async function endRun($: Mods): Promise<void> {
  * reviewer's one brief that names no PR, by reference or by `--pr`. Any other spawn that resolves
  * while no run is under way is kept pending in the epoch and draws nothing. A later spawn that
  * starts a run in that epoch reads which agents are running, then records its own spawn and each
- * pending one whose agent is among them; a pending spawn that resolved no agent id, or whose agent
- * has finished, is dropped. The list is read again while a spawn joined the pending ones during the
+ * pending one whose agent is among them, in the order they began; a pending spawn that resolved no
+ * agent id, or whose agent has finished, is dropped. The list is read again while a spawn joined the pending ones during the
  * read and no run has started, and the last read is used with no await after its check, so every
  * pending spawn is judged by a list read after it joined. A rejected list is written to the debug
  * log and counts as no agent running. During a run the spawn is recorded and the line redrawn.
@@ -524,7 +524,7 @@ async function mainSpawn(
       const replayed = started.pending
         .splice(0)
         .filter((earlier) => earlier.agentId !== undefined && live.has(earlier.agentId));
-      for (const each of [...replayed, spawned]) record(each);
+      for (const each of [...replayed, spawned].sort((a, b) => a.order - b.order)) record(each);
       await redraw($);
       return;
     }
@@ -535,9 +535,9 @@ async function mainSpawn(
 
 /**
  * Appends a main-loop spawn to the run's signals, with the phase its agent sets. A spawn whose
- * brief's PR could not be read is recorded as taking its PR from the spawn that began before it,
- * as `prOf` reads it, so a failed read keeps the run's PR on the line, as a failed progress read
- * does.
+ * brief's PR could not be read is recorded as taking its PR from the spawn that began last before
+ * it, as `prOf` reads it, and never from one that began after it, so a failed read keeps the run's
+ * PR on the line, as a failed progress read does.
  */
 function record(spawned: Spawned): void {
   signals.push({

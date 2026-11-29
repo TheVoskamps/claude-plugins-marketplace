@@ -1563,6 +1563,26 @@ test("a pending spawn whose brief's PR read fails, replayed ahead of the starter
   expect(seen.lines.at(-1)).toBe("PR #812 · code loop r1 · issue-fixer, general-purpose");
 });
 
+// A spawn whose brief's PR read fails, begun before the starter with no spawn begun before it, is
+// kept pending and replayed in each order relative to the starter: it shows no PR, so the starter
+// begun after it never supplies one.
+for (const isStalledFirst of [true, false]) {
+  test(`a pending spawn whose brief's PR read fails, begun before the starter and resolving ${isStalledFirst ? "before" : "after"} it, takes no PR`, async () => {
+    const state = direct();
+    const seen = await noRun(state);
+    failStalled(state);
+    const resolveStalled = heldSpawn(state, STALLED, "a2");
+    const resolveFixer = heldSpawn(state, FIXER, "a1");
+    await settle();
+    state.list = async () => [running("a1", FIXER.type), running("a2", STALLED.type)];
+    await (isStalledFirst ? resolveStalled : resolveFixer)();
+    await (isStalledFirst ? resolveFixer : resolveStalled)();
+    state.findFor = undefined;
+    await state.hook("turn.complete", {});
+    expect(seen.lines.at(-1)).toBe("PR #812 · code loop r1 · issue-fixer");
+  });
+}
+
 // A reviewer for one PR, a spawn whose brief's PR read fails and a starter for another PR, begun in
 // that order, the first two kept pending and replayed in each order they resolve in: the failed
 // read takes the reviewer's PR, the PR of the spawn begun last before it.

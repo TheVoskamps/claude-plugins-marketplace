@@ -29,7 +29,9 @@ file.
 
 You must be given:
 
-- The PR reference, `<host>/<owner>/<repo>#<N>` — the `<PR>` below.
+- The PR, in any form `github-ref item --type pr` accepts, the
+  orchestrator passing its canonical reference
+  `<host>/<owner>/<repo>#<N>` — the `<PR>` below.
 - The branch name (`<branch-name>`).
 - The poll interval, in seconds (`<interval>`).
 - The unchanged-poll bound (`<bound>`).

@@ -745,10 +745,13 @@ does not check that a quote is verbatim; the verifier does.
   verdict\toverall\t<verdict>
   ```
 
-  `<issue-number>` is the issue without its `#`. `--issues <issues>`,
+  `<issue-number>` is the issue's number alone. `--issues <issues>`,
   required, is the issue set under review, its members separated by
-  spaces or commas, each `N` or `#N`. It also takes `--edits`,
-  `--from`, `--full` and `--loop-exited`, all optional.
+  spaces or commas, each in any form `github-ref item --type issue`
+  accepts, a form that leaves out parts taking them from the PR's
+  repository. A member in another repository is a usage error. It
+  also takes `--edits`, `--from`, `--full` and `--loop-exited`, all
+  optional.
   `--loop-exited` says the resume-pass loop has exited for the round.
   Without it, a live theorem with no result file for its stage gets no
   row: the mode prints nothing on stdout, names each such theorem and

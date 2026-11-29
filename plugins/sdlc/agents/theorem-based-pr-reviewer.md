@@ -198,8 +198,9 @@ caller:
   passes its canonical reference. With no `--pr` on a brief that is not
   the seed brief, stop and report that your caller named no PR rather
   than guessing one.
-- `--issues <N…>` (optional) — the issue numbers this PR closes, each
-  as `N` or `#N`, space-separated. This is the
+- `--issues <issue…>` (optional) — the issues this PR closes, each in
+  any form `github-ref item --type issue` accepts, naming an issue in
+  the PR's repository, space-separated. This is the
   **claim**, not the answer: "Identify the issue set" reconciles it
   against the branch, and takes it from the PR body when absent — the
   standalone path. On the seed brief it is the batch's resolved issue
@@ -351,7 +352,7 @@ fails".
   skill that reads a PR body's closing lines; never scan the body
   yourself.
 - **Reconcile it** with `/git-tools:git-issues-from-branch <headRefName>
-  <claim…>`, the claim as bare issue numbers, space-separated; never
+  <claim…>`, the claim as its members' bare numbers, space-separated; never
   parse a branch name or re-derive the resolution.
   **The set you review against is the resolved set it reports.**
 

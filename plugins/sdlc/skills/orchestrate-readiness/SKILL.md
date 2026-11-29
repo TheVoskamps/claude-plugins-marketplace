@@ -15,10 +15,11 @@ grades a body against the bar.
 ## Invocation
 
 ```text
-/sdlc:orchestrate-readiness <issue-number> --allow-status <name> [--allow-status <name>]...
+/sdlc:orchestrate-readiness <issue> --allow-status <name> [--allow-status <name>]...
 ```
 
-One issue number, with or without a leading `#`, and every status name
+One issue, in any form `github-ref item --type issue` accepts, naming
+an issue in the checkout's `origin` repository, and every status name
 the caller allows, each as its own `--allow-status`. The check reads
 the issue's body, state, status, closing PRs, edges and readiness
 stamp, the local branches, and the tree at check time. It edits
@@ -235,7 +236,7 @@ at check time.
 
 ## The check
 
-Given an issue number:
+Given the issue, `<N>` below:
 
 1. Fetch the body and the edges with `/issue-view <N>`.
 2. Run `sdlc-readiness-check <N> --allow-status <name>...`, which this

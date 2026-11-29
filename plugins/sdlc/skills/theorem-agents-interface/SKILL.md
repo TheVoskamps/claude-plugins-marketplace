@@ -80,10 +80,10 @@ in the generator's record format, and by nothing on an empty list:
 
 ## The brief parameters
 
-- `--pr <host>/<owner>/<repo>#<N>` — the pull request under review, by
-  its canonical reference: its repository, host included, then its
-  number. Every `github-prs` verb takes it as it stands. Absent on the
-  issues-only brief.
+- `--pr <PR>` — the pull request under review, in any form
+  `github-ref item --type pr` accepts; the reviewer passes its
+  canonical reference, `<host>/<owner>/<repo>#<N>`. Every `github-prs`
+  verb takes it as it stands. Absent on the issues-only brief.
 - `--branch <name>` — the PR's head branch, or on the issues-only
   brief and the assessor's seed brief the default issue source
   branch. Every theorem agent checks

@@ -137,10 +137,15 @@ seed reviewer reported them — and record each at the link step.
 
 ## Invocation
 
-You will be given one or more issue numbers as $ARGUMENTS, e.g.:
+You will be given one or more issues as $ARGUMENTS, e.g.:
   "101, 102, 103, 104, 105, 106"
 
-If no issue numbers are given, ask for them before proceeding.
+Each is in any form `github-ref item --type issue` accepts, naming an
+issue in the checkout's `origin` repository. The run names each by its
+number, the fourth `|`-separated field `github-ref item --type issue
+<issue>` prints, from here on.
+
+If no issues are given, ask for them before proceeding.
 
 ---
 

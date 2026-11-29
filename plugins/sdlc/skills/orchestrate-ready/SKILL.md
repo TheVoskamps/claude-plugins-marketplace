@@ -39,12 +39,14 @@ each key's name means its resolved value.
 ## Invocation
 
 ```text
-/sdlc:orchestrate-ready <issue-number>
+/sdlc:orchestrate-ready <issue>
 ```
 
-Exactly one issue number per invocation, with or without a leading
-`#`. Once the config is resolved, if `$ARGUMENTS` is empty, ask which
-issue to groom before proceeding; that is not a decision, since it
+Exactly one issue per invocation, in any form `github-ref item --type
+issue` accepts, naming an issue in the checkout's `origin` repository;
+`<N>` below is that issue as given. Once the config is resolved, if
+`$ARGUMENTS` is empty, ask which issue to groom before proceeding;
+that is not a decision, since it
 offers nothing to choose between and no issue exists yet to key a
 record on. If it names more than one, put to the user which single
 issue to groom as a decision, per "Putting a decision to the user",

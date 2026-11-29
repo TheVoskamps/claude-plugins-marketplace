@@ -40,7 +40,9 @@
 #     table, the state each row stamps, the severity derivation -- a
 #     class-underivable finding and a human override on a theorem --
 #     the verdicts with an unsettled theorem forcing BLOCKED and a member
-#     of --issues no record tags, the refusal without --loop-exited, the
+#     of --issues no record tags, every form of an --issues member and the
+#     refusal of one outside the PR's repository or naming a pull
+#     request, the refusal without --loop-exited, the
 #     round that spawned nothing, and a theorem the assessor rejected,
 #     which only a --full round gives a row.
 #   - --mode summary over a stored records file and review file, and the
@@ -884,8 +886,22 @@ run --mode dispose --round 1 --edits "$CASE/edits" --loop-exited --issues "6 3"
 assert_eq "dispose: the members come first, in the order given, then each other issue a record tags" \
   "6 3 1 2 4 5 overall" "$(printf '%s\n' "$OUT" | awk -F '\t' '$1 == "verdict" { printf "%s%s", sep, $2; sep = " " }')"
 
+run --mode dispose --round 1 --edits "$CASE/edits" --loop-exited \
+  --issues "r#6 o/r#3,h.example/o/r#1 https://h.example/o/r/issues/2"
+assert_eq "dispose: every longer form of an --issues member in the PR's repository is taken" "0" "$RC"
+assert_eq "dispose: a longer form is keyed on its number, as N is" \
+  "6 3 1 2 4 5 overall" "$(printf '%s\n' "$OUT" | awk -F '\t' '$1 == "verdict" { printf "%s%s", sep, $2; sep = " " }')"
+
 run --mode dispose --round 1 --edits "$CASE/edits" --loop-exited --issues '1 *'
 assert_eq "dispose: an --issues member that is no issue is refused" "2" "$RC"
+assert_contains "dispose: the refusal names the member" "--issues takes each issue as" "$ERR"
+
+run --mode dispose --round 1 --edits "$CASE/edits" --loop-exited --issues '1 h.example/o/other#2'
+assert_eq "dispose: an --issues member in another repository is refused" "2" "$RC"
+assert_contains "dispose: the refusal names the PR's repository" "outside the PR's repository, h.example/o/r" "$ERR"
+
+run --mode dispose --round 1 --edits "$CASE/edits" --loop-exited --issues 'https://h.example/o/r/pull/2'
+assert_eq "dispose: an --issues member naming a pull request is refused" "2" "$RC"
 
 printf 'T3\tseverity-override\tsevere\n' >"$CASE/bad-edits"
 run --mode dispose --round 1 --edits "$CASE/bad-edits" --loop-exited --issues 1

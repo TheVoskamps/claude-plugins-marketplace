@@ -464,14 +464,28 @@ fi
 
 # --issues is the issue set dispose gives a verdict line each, whether or
 # not a record tags it: the members separated by spaces or commas, each
-# with or without its leading #.
+# in any form `github-ref item --type issue` takes, a shorter form taking
+# its missing parts from the PR's repository. Each member is an issue in
+# the PR's repository, and is keyed on its number, as a record's tag is.
 if [ "$mode" = dispose ]; then
-  issue_list=$(printf '%s\n' "$issues" |
-    awk '{ gsub(/,/, " "); for (i = 1; i <= NF; i++) { s = $i; sub(/^#/, "", s); printf "%s ", s } }')
-  [ -n "$issue_list" ] || die "--issues is required in --mode dispose"
-  case "$issue_list" in
-    *[!A-Za-z0-9._\ -]*) die "--issues must name each issue as N or #N: $issues" ;;
-  esac
+  members=$(printf '%s\n' "$issues" |
+    awk '{ gsub(/,/, " "); for (i = 1; i <= NF; i++) printf "%s\n", $i }')
+  [ -n "$members" ] || die "--issues is required in --mode dispose"
+  bad_issue="--issues takes each issue as <n>, #<n>, <repo>#<n>, <owner>/<repo>#<n>, <host>/<owner>/<repo>#<n> or https://<host>/<owner>/<repo>/issues/<n>"
+  issue_list=
+  while IFS= read -r member; do
+    rc=0
+    line=$(github-ref item --type issue --in "$repo_ref" -- "$member" || exit) || rc=$?
+    case "$rc" in
+      0) ;;
+      2) refuse_ref --issues "$member" "$line" "$bad_issue: $member" ;;
+      *) github_ref_failed "$rc" ;;
+    esac
+    IFS='|' read -r m_host m_owner m_repo m_number _ <<<"$line"
+    [ "$m_host/$m_owner/$m_repo" = "$repo_ref" ] ||
+      die "--issues names an issue outside the PR's repository, $repo_ref: $member"
+    issue_list="$issue_list$m_number "
+  done <<<"$members"
 elif [ -n "$issues" ]; then
   die "--issues is not accepted in --mode $mode: $issues"
 fi

@@ -90,8 +90,10 @@ GitHub, not to the branch.
 
 You must be given:
 
-- The PR, by its canonical reference `<host>/<owner>/<repo>#<N>` — the
-  `<PR>` every step below passes on as it stands
+- The PR, in any form `github-ref item --type pr` accepts, the
+  orchestrator passing its canonical reference
+  `<host>/<owner>/<repo>#<N>` — the `<PR>` every step below passes on
+  as it stands
 - Branch name
 - The scope notes the run settled, each of a kind the scope-notes part
   of "The section you write" lists. May be "none".

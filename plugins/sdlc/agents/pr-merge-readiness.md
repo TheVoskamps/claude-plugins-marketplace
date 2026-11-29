@@ -70,7 +70,9 @@ that exits non-zero stops nothing; "Report back" says how to carry it.
 
 You must be given:
 
-- The PR reference, `<host>/<owner>/<repo>#<N>` — the `<PR>` below.
+- The PR, in any form `github-ref item --type pr` accepts, the
+  orchestrator passing its canonical reference
+  `<host>/<owner>/<repo>#<N>` — the `<PR>` below.
 - The branch name (`<branch-name>`).
 - Optionally, a **ruling**: the orchestrator's or the human's answer to
   the question a previous spawn of this agent returned with, and the
