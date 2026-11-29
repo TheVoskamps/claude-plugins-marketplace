@@ -73,6 +73,24 @@ mode over your commit, and posts their findings back to you as a fixer
 brief. The human reads your report before the loop's end, so it is
 written for them.
 
+## Resolve each reference once
+
+A brief names the PR and each issue as `#<N>`. Unquoted in a shell
+command, `#` starts a comment that drops it and every argument after
+it, so resolve each before a command first names it, with its operand
+quoted:
+
+```bash
+github-ref item --type pr '<PR>'
+github-ref item --type issue '<issue>'
+```
+
+On a non-zero exit, stop and report the command and its exit. On exit
+0 it prints `host|owner|repo|number|type`, and
+`<host>/<owner>/<repo>#<number>` built from the fields is the reference
+every command after names the item by: `<PR_REF>` for the PR,
+`<ISSUE_REF>` for an issue.
+
 ## Setup
 
 On a writing brief, and on a fixer-brief address with the branch the
@@ -88,9 +106,9 @@ stderr.
 
 ## Discovery
 
-1. Read each issue in the set via `/issue-view <N>`.
-2. Read the PR body: `/github-prs:pr-view <PR_number> --json body --jq .body`.
-3. Fetch the PR diff via `/github-prs:pr-diff <PR_number>`.
+1. Read each issue in the set via `/issue-view <ISSUE_REF>`.
+2. Read the PR body: `/github-prs:pr-view <PR_REF> --json body --jq .body`.
+3. Fetch the PR diff via `/github-prs:pr-diff <PR_REF>`.
 4. Read the documentation that covers the changed code, and the changed
    code itself where you need it to understand what changed and why.
 
@@ -142,9 +160,7 @@ drop the enforcement story.
 
 On a fixer-brief address, the brief is the PR's **most recent**
 comment. Read it with the preloaded `sdlc:pr-read-cli-interface`
-skill's script, `<PR_REF>` the PR's canonical reference —
-`/github-prs:pr-view <PR> --ref` prints it when your spawn prompt gave
-another form:
+skill's script:
 
 ```bash
 sdlc-fixer-brief <PR_REF>
@@ -210,7 +226,8 @@ reviews it from there.
    ```
 
 4. Open the PR as a draft with
-   `/github-prs:pr-create <N…> <branch-name>`, passing every member,
+   `/github-prs:pr-create <N…> <branch-name>`, passing every member's
+   number as step 1 does,
    with a summary of the documentation as it stands.
 
 Then clean up and report per "Output", adding the PR

@@ -80,7 +80,7 @@ harness names in its environment, at
 filling in the `--pr`, `--round`, `--stage`, `--theorem` and `--agent`
 values of its own `leave` call, `pr<pr>` spelled as the state directory
 spells it — the PR's number, the `number` field
-`github-ref item --type pr <its --pr value>` prints. Every child in a
+`github-ref item --type pr '<its --pr value>'` prints. Every child in a
 fan-out shares that one scratchpad, so a name missing the stage, the
 theorem or the agent would let two concurrent children stage over each
 other's reports; theorem ids restart at `T1` on every PR, so a name
@@ -121,12 +121,14 @@ repository instead, and
 repository. `print-records` selects the round itself, so `--round` is
 optional there and bounds that selection rather than naming a round.
 
-- `--pr <PR>` — the PR. Pass the reference you were given; never
-  resolve the repository yourself. Any form `github-ref item --type pr`
-  accepts is taken, and a form that leaves out parts takes them from the
-  checkout's `origin` repository; the state is keyed on the canonical
-  reference either way. A reference whose host, owner or repo
-  `github-ref` refuses is a usage error.
+- `--pr <PR>` — the PR. Pass the canonical reference built from the
+  fields `github-ref item --type pr` prints for the PR you were given,
+  never a `#N` as it stands, which an unquoted shell word turns into a
+  comment; never resolve the repository any other way. Any form
+  `github-ref item --type pr` accepts is taken, and a form that leaves
+  out parts takes them from the checkout's `origin` repository; the
+  state is keyed on the canonical reference either way. A reference
+  whose host, owner or repo `github-ref` refuses is a usage error.
 - `--round <n>` — a number. Rounds count review passes from 1, and
   **`--round 0` is valid**: the pre-loop seed, settled by the
   orchestrator before any implementer ran.

@@ -45,10 +45,12 @@ human overrides, and neither is something this skill computes.
    positional token, ask the user which PR to review before
    proceeding.
 
-   Resolve the PR once, before step 2:
+   Resolve the PR once, before step 2, its operand quoted, since an
+   unquoted `#` starts a shell comment that drops it and every argument
+   after it:
 
    ```bash
-   github-ref item --type pr <PR>
+   github-ref item --type pr '<PR>'
    ```
 
    On a non-zero exit, say the PR could not be resolved, with the exit

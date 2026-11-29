@@ -122,18 +122,18 @@ given, and step 7.
 
    ```bash
    sdlc-agent-result-persist --mode enter \
-     --pr <PR> --round <round> --theorem list --stage generate
+     --pr <PR_REF> --round <round> --theorem list --stage generate
    ```
 
-2. **Fetch the diff** via `/github-prs:pr-diff <PR>`. On a re-review
+2. **Fetch the diff** via `/github-prs:pr-diff <PR_REF>`. On a re-review
    the whole-PR diff is context rather than your subject — what you
    generate from is the delta, per "On a re-review, generate from the
    delta" below.
-3. **Read each member issue independently** via `/issue-view <N>`,
+3. **Read each member issue independently** via `/issue-view <ISSUE_REF>`,
    once per member of `--issues`. Read them yourself rather than
    relying on any summary in your brief — each issue's own text,
    especially its acceptance criteria, is the yardstick.
-4. **Read the PR body** (`/github-prs:pr-view <PR> --json body`).
+4. **Read the PR body** (`/github-prs:pr-view <PR_REF> --json body`).
 5. **Check out the branch's head commit and read the surrounding
    codebase.**
 
@@ -169,7 +169,7 @@ given, and step 7.
 
    ```bash
    sdlc-agent-result-persist --mode leave \
-     --pr <PR> --round <round> --theorem list --stage generate \
+     --pr <PR_REF> --round <round> --theorem list --stage generate \
      --agent theorem-generator \
      --from <staging-file>
    ```
@@ -504,7 +504,7 @@ fails here:
 
 ```bash
 sdlc-agent-result-persist --mode print-records \
-  --pr <PR> --round <round>
+  --pr <PR_REF> --round <round>
 ```
 
 Its first line is `round <n>`, naming the round that wrote the records;
@@ -576,7 +576,7 @@ carried records already hold is never re-emitted — whatever state that
 record is in, and whatever the delta touched. Issues can still be
 edited between rounds, and the rule stays mechanical — one theorem per
 criterion of every member issue — so re-read each issue via
-`/issue-view <N>` and emit a theorem, under a new id from the sequence,
+`/issue-view <ISSUE_REF>` and emit a theorem, under a new id from the sequence,
 for each criterion no carried record holds.
 
 When `--delta-commits` carries no oid, emit an empty list of new

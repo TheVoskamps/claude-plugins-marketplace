@@ -95,10 +95,13 @@ sdlc-agent-result-persist --mode agent \
 ```
 
 **Resolve the two identifying values at the top of the round, and again
-on every resume**: `/github-prs:pr-view <PR> --ref` prints `<PR_REF>`,
-the canonical reference every script's `--pr` below carries — each
-brief you write names the PR as `#<n>` instead, `<n>` the number after
-`<PR_REF>`'s `#` — and
+on every resume**:
+`github-ref item --type pr '<PR>'`, its operand quoted because an
+unquoted `#` starts a shell comment that drops it and every argument
+after it, prints `host|owner|repo|number|type`, and `<PR_REF>` is
+`<host>/<owner>/<repo>#<number>` built from the fields, the reference
+every command below names the PR by — each brief you write names the
+PR as `#<n>` instead, `<n>` the `number` field — and
 `sdlc-pr-round <PR_REF>` the round number every `--round` below
 carries, per the preloaded `sdlc:pr-read-cli-interface` skill. Your
 review lands only at "Post one review", so the number holds across the
@@ -256,7 +259,10 @@ every path it composes is keyed on a PR, and none exists — so there is
 no round log, no resume loop and no wait command, and you post no
 review.
 
-1. **Read each member issue** of `--issues` via `/issue-view <N>`.
+1. **Read each member issue** of `--issues` via
+   `/issue-view <ISSUE_REF>`, `<ISSUE_REF>` built from the fields
+   `github-ref item --type issue '<member>'` prints, as `<PR_REF>` is
+   built, its operand quoted for the same reason.
 2. **Pick the tier** by "Pick the generator tier", its complexity and
    extent signals read against the issue bodies rather than a delta.
    `--generator-effort`, when passed, still wins outright, and the cap
@@ -315,7 +321,7 @@ quotes its name.
 ### Read the PR's shape
 
 ```text
-/github-prs:pr-view <PR> --json headRefName,headRefOid,baseRefName,body,changedFiles,additions,deletions
+/github-prs:pr-view <PR_REF> --json headRefName,headRefOid,baseRefName,body,changedFiles,additions,deletions
 /github-prs:pr-files <PR_REF>
 ```
 
@@ -351,15 +357,16 @@ fails".
 ### Identify the issue set
 
 - **Your claim** is `--issues` when supplied. Run standalone on a bare
-  `--pr`, take it from `/github-prs:pr-closing-issues <PR>`, the one
+  `--pr`, take it from `/github-prs:pr-closing-issues <PR_REF>`, the one
   skill that reads a PR body's closing lines; never scan the body
   yourself.
 - **Reconcile it** with `/git-tools:git-issues-from-branch <headRefName>
   <claim…>`, the claim as its members' bare numbers, space-separated,
   each member's number the `number` field
-  `github-ref item --type issue --in <host>/<owner>/<repo> <member>`
-  prints, `<host>/<owner>/<repo>` being `<PR_REF>`'s repository; never
-  parse a branch name or re-derive the resolution.
+  `github-ref item --type issue --in <host>/<owner>/<repo> '<member>'`
+  prints, its operand quoted as the PR's is, `<host>/<owner>/<repo>`
+  being `<PR_REF>`'s repository; never parse a branch name or re-derive
+  the resolution.
   **The set you review against is the resolved set it reports.**
 
 The lists it reports alongside are **closing-line corrections**, not

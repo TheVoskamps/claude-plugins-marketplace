@@ -46,10 +46,11 @@ Exactly one issue per invocation, as `N` or `#N`. This skill acts only
 on the repository Claude Code runs in, so it refuses every longer form
 — `repo#N`, `owner/repo#N`, `host/owner/repo#N`, a URL: say that it
 takes an issue only as `N` or `#N`, and stop. Resolve the issue once,
-before anything reads it:
+before anything reads it, its operand quoted, since an unquoted `#`
+starts a shell comment that drops it and every argument after it:
 
 ```bash
-github-ref item --type issue <issue>
+github-ref item --type issue '<issue>'
 ```
 
 On a non-zero exit, say the issue could not be resolved, with the exit

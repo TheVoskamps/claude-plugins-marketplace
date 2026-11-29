@@ -67,10 +67,10 @@ On the seed brief, steps 1, 4 and 6 do not run — each needs a PR.
 
    ```bash
    sdlc-agent-result-persist --mode enter \
-     --pr <PR> --round <round> --theorem list --stage assess
+     --pr <PR_REF> --round <round> --theorem list --stage assess
    ```
 
-2. **Read each member issue** via `/issue-view <N>`, once per member
+2. **Read each member issue** via `/issue-view <ISSUE_REF>`, once per member
    of `--issues`. Its acceptance section for `--mode`, as
    `sdlc:orchestrate-readiness` defines the issue-body grammar, is what
    every criterion below is judged against:
@@ -93,7 +93,7 @@ On the seed brief, steps 1, 4 and 6 do not run — each needs a PR.
 
    ```bash
    sdlc-agent-result-persist --mode print-records \
-     --pr <PR> --round <round>
+     --pr <PR_REF> --round <round>
    ```
 
 5. **Assess the candidates and the set**, per "What you judge".
@@ -106,7 +106,7 @@ On the seed brief, steps 1, 4 and 6 do not run — each needs a PR.
 
    ```bash
    sdlc-agent-result-persist --mode leave \
-     --pr <PR> --round <round> --theorem list --stage assess \
+     --pr <PR_REF> --round <round> --theorem list --stage assess \
      --agent theorem-assessor --from <staging-file>
    ```
 

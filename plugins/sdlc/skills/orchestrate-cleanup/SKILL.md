@@ -42,10 +42,11 @@ what was meant.
 
 ## `<PR>`
 
-Resolve the PR once:
+Resolve the PR once, its operand quoted, since an unquoted `#` starts a
+shell comment that drops it and every argument after it:
 
 ```bash
-github-ref item --type pr <PR>
+github-ref item --type pr '<PR>'
 ```
 
 On a non-zero exit, say the PR could not be resolved, with the exit

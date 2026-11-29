@@ -52,6 +52,19 @@ You must be given:
 If the PR reference or the branch is missing, ask before proceeding. A
 brief with no `--mode` is a `code-and-instruction-markdown` check.
 
+Resolve the PR once, before anything runs, with its operand quoted:
+unquoted in a shell command, the `#` of `#<N>` starts a comment that
+drops it and every argument after it.
+
+```bash
+github-ref item --type pr '<PR>'
+```
+
+On a non-zero exit, stop and report the command and its exit. On exit
+0 it prints `host|owner|repo|number|type`, and `<PR_REF>` is
+`<host>/<owner>/<repo>#<number>` built from the fields, the reference
+every command below names the PR by.
+
 ## You change nothing
 
 You commit nothing, push nothing, post nothing, and edit no tracked
@@ -70,7 +83,7 @@ On a non-zero exit, stop and report it, quoting its stderr.
 
 ## Check
 
-Fetch the diff via `/github-prs:pr-diff <PR_number>`. Which files the
+Fetch the diff via `/github-prs:pr-diff <PR_REF>`. Which files the
 diff touched you read is set by `--mode`, and nothing they link to is
 read either: a file the diff did not touch is outside your scope.
 

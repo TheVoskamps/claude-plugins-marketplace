@@ -84,7 +84,7 @@ calls in a subagent context.
 
    ```bash
    sdlc-agent-result-persist --mode enter \
-     --pr <PR> --round <round> --theorem <theorem> --stage disprove
+     --pr <PR_REF> --round <round> --theorem <theorem> --stage disprove
    ```
 
    Your spawn and your start can be minutes apart, and the reviewer's
@@ -140,7 +140,7 @@ calls in a subagent context.
    `origin/<branch>` claims no branch, gives you the identical tree,
    and leaves nothing to release when you return.
 
-3. **Fetch the diff** via `/github-prs:pr-diff <PR>` if your claim
+3. **Fetch the diff** via `/github-prs:pr-diff <PR_REF>` if your claim
    needs it. A claim about the surrounding codebase often does not.
 
 4. **Try to break the claim**, starting from `--pointers`. Establish
@@ -157,7 +157,7 @@ calls in a subagent context.
 
    ```bash
    sdlc-agent-result-persist --mode leave \
-     --pr <PR> --round <round> --theorem <theorem> --stage disprove \
+     --pr <PR_REF> --round <round> --theorem <theorem> --stage disprove \
      --agent theorem-disprover \
      --from <staging-file>
    ```

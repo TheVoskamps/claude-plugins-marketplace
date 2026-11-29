@@ -40,6 +40,19 @@ You must be given:
 
 Ask if any is missing.
 
+Resolve the PR once, before anything runs, with its operand quoted:
+unquoted in a shell command, the `#` of `#<N>` starts a comment that
+drops it and every argument after it.
+
+```bash
+github-ref item --type pr '<PR>'
+```
+
+On a non-zero exit, report the command and its exit as the script's
+error. On exit 0 it prints `host|owner|repo|number|type`, and
+`<PR_REF>` is `<host>/<owner>/<repo>#<number>` built from the fields,
+the reference every command below names the PR by.
+
 ## The loop
 
 The polling and every wait between polls run inside `sdlc-pr-monitor`,
@@ -49,7 +62,7 @@ however long that takes. Start it **once**, with the Bash tool's
 tool returns:
 
 ```bash
-sdlc-pr-monitor <PR> <interval> <bound> <retry-wait> <max-retries>
+sdlc-pr-monitor <PR_REF> <interval> <bound> <retry-wait> <max-retries>
 ```
 
 Never start a second run, on any outcome, in any turn: the one task is
@@ -57,8 +70,8 @@ the loop.
 
 Each poll reads the PR's state through github-prs' `pr-view` and, while
 the PR is still open, runs its `pr-ready-to-merge` gate, printing one
-`Polled <PR>: <state>` line. A poll whose call fails on a transient
-cause, such as a dropped connection, prints `Polled <PR>: recoverable
+`Polled <PR_REF>: <state>` line. A poll whose call fails on a transient
+cause, such as a dropped connection, prints `Polled <PR_REF>: recoverable
 failure <k>/<max-retries>: <error>` instead and is tried again by the
 script itself; it is not an outcome. On exit 0 the run's last line is a
 terminal line — `Merged`, `Closed without merging`, `BEHIND`, `DIRTY`
@@ -76,7 +89,7 @@ Wait for the task to exit with `Monitor`, one watch at a time:
   when the run is killed by a signal before it prints either:
 
   ```bash
-  while pgrep -f '[s]dlc-pr-monitor <PR> <interval> <bound> <retry-wait> <max-retries>' >/dev/null && ! grep -qE '^(Merged|Closed without merging|BEHIND|DIRTY|No change after [0-9]+ polls|sdlc-pr-monitor: .*)$' <output-file>; do sleep 5; done; tail -n 1 <output-file>
+  while pgrep -f '[s]dlc-pr-monitor <PR_REF> <interval> <bound> <retry-wait> <max-retries>' >/dev/null && ! grep -qE '^(Merged|Closed without merging|BEHIND|DIRTY|No change after [0-9]+ polls|sdlc-pr-monitor: .*)$' <output-file>; do sleep 5; done; tail -n 1 <output-file>
   ```
 
   The brackets around the `s` keep the pattern from matching the

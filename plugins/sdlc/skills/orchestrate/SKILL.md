@@ -143,10 +143,12 @@ You will be given one or more issues as $ARGUMENTS, e.g.:
 Each is `N` or `#N`. This skill acts only on the repository Claude Code
 runs in, so it refuses every longer form — `repo#N`, `owner/repo#N`,
 `host/owner/repo#N`, a URL: say that it takes an issue only as `N` or
-`#N`, and stop before anything else runs. Resolve each issue once:
+`#N`, and stop before anything else runs. Resolve each issue once,
+its operand quoted, since an unquoted `#` starts a shell comment that
+drops it and every argument after it:
 
 ```bash
-github-ref item --type issue <issue>
+github-ref item --type issue '<issue>'
 ```
 
 On a non-zero exit, say which issue could not be resolved, with the
