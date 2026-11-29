@@ -1533,6 +1533,65 @@ test("a pending spawn whose agent has finished does not take the current PR from
   expect(seen.lines.at(-1)).toBe("PR #813 · code loop r1 · issue-fixer");
 });
 
+/** A non-sdlc agent whose brief's PR read fails, so it is kept pending with no run under way. */
+const STALLED: Kind = {
+  name: "an agent whose brief's PR read fails",
+  type: "general-purpose",
+  prompt: "Look at the stalled one",
+};
+
+/** Makes every `github-ref find` of a brief naming the stalled one fail. */
+function failStalled(state: Direct) {
+  state.findFor = (argv) =>
+    (argv.at(-1) ?? "").includes("stalled")
+      ? Promise.resolve({ exitCode: 1, stdout: "", stderr: "boom" })
+      : undefined;
+}
+
+test("a pending spawn whose brief's PR read fails, replayed ahead of the starter begun before it, takes the starter's PR", async () => {
+  const state = direct();
+  const seen = await noRun(state);
+  failStalled(state);
+  const resolveFixer = heldSpawn(state, FIXER, "a1");
+  const resolveStalled = heldSpawn(state, STALLED, "a2");
+  await settle();
+  state.list = async () => [running("a1", FIXER.type), running("a2", STALLED.type)];
+  await resolveStalled();
+  await resolveFixer();
+  state.findFor = undefined;
+  await state.hook("turn.complete", {});
+  expect(seen.lines.at(-1)).toBe("PR #812 · code loop r1 · issue-fixer, general-purpose");
+});
+
+// A reviewer for one PR, a spawn whose brief's PR read fails and a starter for another PR, begun in
+// that order, the first two kept pending and replayed in each order they resolve in: the failed
+// read takes the reviewer's PR, the PR of the spawn begun last before it.
+for (const isStalledFirst of [true, false]) {
+  test(`a pending spawn whose brief's PR read fails takes the PR of the spawn begun before it, replayed ${isStalledFirst ? "before" : "after"} that spawn`, async () => {
+    const state = direct();
+    const seen = await noRun(state);
+    failStalled(state);
+    const other = { ...REVIEW, prompt: `Review ${OTHER_PR}` };
+    const resolveReview = heldSpawn(state, other, "a1");
+    const resolveStalled = heldSpawn(state, STALLED, "a2");
+    const resolveFixer = heldSpawn(state, FIXER, "a3");
+    await settle();
+    state.list = async () => [
+      running("a1", REVIEW.type),
+      running("a2", STALLED.type),
+      running("a3", FIXER.type),
+    ];
+    await (isStalledFirst ? resolveStalled : resolveReview)();
+    await (isStalledFirst ? resolveReview : resolveStalled)();
+    await resolveFixer();
+    state.findFor = undefined;
+    // With the reviewer finished, #813 is appended only while an agent recorded under it runs.
+    state.list = async () => [running("a2", STALLED.type), running("a3", FIXER.type)];
+    await state.hook("turn.complete", {});
+    expect(seen.lines.at(-1)).toBe("PR #812 · code loop r1 · issue-fixer | #813 code loop");
+  });
+}
+
 test("a spawn that joins the pending ones while a starter reads the agent list is judged by a later read", async () => {
   const state = direct();
   const seen = await noRun(state);
