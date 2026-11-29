@@ -962,8 +962,8 @@ for (const [label, prompt] of [
   });
 }
 
-// Briefs that name issues, in every form, and no PR by an opening `PR #N` or a `--pr`: each is
-// recorded under no PR, and reads no repository.
+// Briefs that name issues, in every form, and no PR by an opening `PR #N` or a `--pr` operand
+// `N` or `#N`: each is recorded under no PR, and reads no repository.
 const ISSUE_ONLY_BRIEFS: [string, string][] = [
   ["sdlc:issue-developer", "You are fixing issues #745, #746 in this repo, as one batch."],
   ["sdlc:issue-developer", "You are fixing issue github.com/o/r#745 in this repo."],
