@@ -150,10 +150,11 @@ gp_resolve_repo() {
   GP_REPO_ARG="$GP_HOST/$GP_OWNER/$GP_REPO"
 }
 
-# The two context repositories gp_parse_pr hands github-ref, so that a
-# reference is parsed and checked before any gh call. A part the
-# reference names comes back the same under both; one it leaves out
-# comes back as each context's own, and the two differ in every part.
+# The two context repositories gp_parse_pr and gp_closing_issues hand
+# github-ref, so that a reference is parsed and checked before any gh
+# call. A part the reference names comes back the same under both; one
+# it leaves out comes back as each context's own, and the two differ in
+# every part.
 # No GitHub host sits under the reserved `.invalid` top-level domain.
 GP_CONTEXT_A=context-a.invalid/github-ref-context-a/github-ref-context-a
 GP_CONTEXT_B=context-b.invalid/github-ref-context-b/github-ref-context-b
@@ -174,11 +175,20 @@ gp_parse_pr() {
   case "$rc" in
     0) ;;
     2) gp_err_not_pr_ref "$ref" ;;
+    3) gp_err_github_ref item "$rc" ;;
     *) exit "$rc" ;;
   esac
   IFS='|' read -r host owner repo n _ <<<"$line"
+  # The second parse differs from the first only in its context, which a
+  # reference github-ref accepted under the first never reaches as a
+  # refusal; a 2 or a 3 here is still reported through the catalogue.
   line=$(gp_github_ref item --type pr --in "$GP_CONTEXT_B" -- "$ref" || exit) || rc=$?
-  [ "$rc" -eq 0 ] || exit "$rc"
+  case "$rc" in
+    0) ;;
+    2) gp_err_not_pr_ref "$ref" ;;
+    3) gp_err_github_ref item "$rc" ;;
+    *) exit "$rc" ;;
+  esac
   IFS='|' read -r other_host other_owner other_repo _ <<<"$line"
   GP_PR=$n
   if [ "$repo" != "$other_repo" ]; then
@@ -255,13 +265,16 @@ gp_joined() {
 # (close, closes, closed, fix, fixes, fixed, resolve, resolves,
 # resolved, any case), as a whole word and optionally followed by a
 # colon, is followed by whitespace and then immediately by a reference
-# to it: #N, repo#N, owner/repo#N, host/owner/repo#N, or
-# https://host/owner/repo/issues/N, naming the PR's repository, and
-# ending where a word would. Each reference needs its own keyword; any
-# other form counts as not closed. N prints without leading zeros, and
-# #0 closes nothing. The PR's repository is the one gp_resolve_repo
-# resolves, looked up, when it is not yet resolved, only when a reference
-# names a repository. That lookup runs in a pipeline subshell, so a failed one
+# to it that ends where a word would: an issue reference `github-ref item
+# --type issue` accepts, other than a bare N, naming the PR's repository.
+# The reference is the shortest such start of the text after the
+# whitespace. Each reference needs its own keyword; any other text counts
+# as not closed. N prints without leading zeros, and #0 closes nothing.
+# A reference is parsed under the two placeholder contexts first, so one
+# that leaves its whole repository out, as #N does, needs no lookup; the
+# PR's repository is the one gp_resolve_repo resolves, looked up, when it
+# is not yet resolved, only when a reference names a repository. That
+# lookup runs in a pipeline subshell, so a failed one
 # prints its catalogue line there and fails the pipeline -- only under
 # the pipefail every verb sets, without which sort's 0 masks it. The
 # pipeline's `|| exit 1` keeps the trap from printing a second line
@@ -269,39 +282,69 @@ gp_joined() {
 # whichever element failed: call it as
 # `out=$(gp_closing_issues ...) || exit $?`.
 gp_closing_issues() {
-  local rest want='' ref n kw='close|closes|closed|fix|fixes|fixed|resolve|resolves|resolved'
-  local re="(^|[^a-z0-9_])($kw):?[[:space:]]+(https://([^[:space:]/]+/[^[:space:]/]+/[^[:space:]/]+)/issues/([0-9]+)|(([a-z0-9._-]+/){0,2}[a-z0-9._-]+)?#([0-9]+))([^a-z0-9_]|$)"
+  local rest want='' token after i ref line rc n repo other_repo found
+  local word=abcdefghijklmnopqrstuvwxyz0123456789_
+  local kw='close|closes|closed|fix|fixes|fixed|resolve|resolves|resolved'
+  local re="(^|[^$word])($kw):?[[:space:]]+([^[:space:]]+)"
   rest=$(gp_lc "$1") || exit $?
-  # A match is context-free once it carries the character after the
-  # reference, so its first occurrence is where it matched; one that
-  # ends at the end of the text has nothing after it to scan.
+  # A match ends at the end of a run of non-whitespace, so its first
+  # occurrence is where it matched. Scanning resumes after the reference
+  # found, or at the run when it holds none.
   while [[ $rest =~ $re ]]; do
-    if [ -n "${BASH_REMATCH[9]}" ]; then
-      rest=${BASH_REMATCH[9]}${rest#*"${BASH_REMATCH[0]}"}
-    else
-      rest=
-    fi
-    if [ -n "${BASH_REMATCH[5]}" ]; then
-      ref=${BASH_REMATCH[4]}
-      n=${BASH_REMATCH[5]}
-    else
-      ref=${BASH_REMATCH[6]}
-      n=${BASH_REMATCH[8]}
-    fi
-    if [ -n "$ref" ]; then
-      if [ -z "$want" ]; then
-        gp_resolve_repo
-        want=$(gp_lc "$GP_REPO_ARG") || exit $?
-      fi
-      case "$ref" in
-        */*/*) ;;
-        */*) ref=${want%%/*}/$ref ;;
-        *) ref=${want%/*}/$ref ;;
+    token=${BASH_REMATCH[3]}
+    after=${rest#*"${BASH_REMATCH[0]}"}
+    rest=$token$after
+    found=
+    i=1
+    while [ -z "$found" ] && [ "$i" -le "${#token}" ]; do
+      ref=${token:0:$i}
+      case "${token:$i:1}" in
+        '' | [!$word]) ;;
+        *) ref= ;;
       esac
-      [ "$ref" = "$want" ] || continue
-    fi
-    n=${n#"${n%%[!0]*}"}
-    [ -z "$n" ] || printf '%s\n' "$n"
+      case "$ref" in
+        '' | *[!0123456789]*) ;;
+        *) ref= ;;
+      esac
+      i=$((i + 1))
+      [ -n "$ref" ] || continue
+      rc=0
+      line=$(gp_github_ref item --type issue --in "$GP_CONTEXT_A" -- "$ref" || exit) || rc=$?
+      case "$rc" in
+        0) ;;
+        2) continue ;;
+        3) gp_err_github_ref item "$rc" ;;
+        *) exit "$rc" ;;
+      esac
+      IFS='|' read -r _ _ repo n _ <<<"$line"
+      line=$(gp_github_ref item --type issue --in "$GP_CONTEXT_B" -- "$ref" || exit) || rc=$?
+      case "$rc" in
+        0) ;;
+        2) continue ;;
+        3) gp_err_github_ref item "$rc" ;;
+        *) exit "$rc" ;;
+      esac
+      IFS='|' read -r _ _ other_repo _ <<<"$line"
+      found=yes
+      rest=${token:$((i - 1))}$after
+      if [ "$repo" = "$other_repo" ]; then
+        if [ -z "$want" ]; then
+          gp_resolve_repo
+          want=$(gp_lc "$GP_REPO_ARG") || exit $?
+        fi
+        line=$(gp_github_ref item --type issue --in "$want" -- "$ref" || exit) || rc=$?
+        case "$rc" in
+          0) ;;
+          2) continue ;;
+          3) gp_err_github_ref item "$rc" ;;
+          *) exit "$rc" ;;
+        esac
+        line=${line%|*|*}
+        [ "${line//|//}" = "$want" ] || continue
+      fi
+      n=${n#"${n%%[!0]*}"}
+      [ -z "$n" ] || printf '%s\n' "$n"
+    done
   done | sort -nu || exit 1
 }
 

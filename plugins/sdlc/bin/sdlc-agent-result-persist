@@ -241,27 +241,118 @@ fi
 # accepts holds a `/` or is `.` or `..`, so none composes a path outside
 # the state root that every mode reads, writes or deletes under.
 
-# refused <host/owner/repo> <message>: die for a reference github-ref
-# refused: with <message> when it is not three non-empty segments, the
-# shape of a repository named in full; with the refusal naming its
-# segments when one of them is . or .. or holds anything but letters,
-# digits, ., _ and -; and otherwise with the refusal naming github-ref's
-# part rules.
+# The second context parse_refused hands github-ref beside SP_PH_REPO; the
+# two differ in every part, so a part a reference leaves out comes back
+# different under each, and one it names the same.
+readonly PH_OTHER=context-b.invalid/github-ref-context-b/github-ref-context-b
+
+# parse_refused <text> <github-ref subcommand and options>...: read the
+# repository a reference github-ref refused names, each part as the
+# reference spells it. github-ref's exit-2 reason line names one refused
+# part at a time, the first in the order it checks them, host, owner and
+# repo, so the text is asked about again with that part replaced by `x`,
+# which every part rule accepts, until github-ref accepts it. The part
+# replaced is the leftmost occurrence of the refused value whose
+# replacement moves the refusal on to a later part or ends it: replacing
+# an occurrence inside an earlier, accepted part or the scheme leaves the
+# refusal where it was, moves it to an earlier part, or leaves the text
+# matching no form. Parsed under
+# SP_PH_REPO and PH_OTHER, the text then reads back each part it leaves out
+# as each context's own.
+#
+# Sets G_SHAPE to yes when github-ref's reason line is `shape`, or when no
+# replacement moves the refusal on. Otherwise sets G_HOST, G_OWNER and
+# G_REPO to the parts, each empty when the reference leaves it out, and
+# G_RHOST, G_ROWNER and G_RREPO each to its part when github-ref refused
+# it, and to empty otherwise.
+parse_refused() {
+  local text=$1 line rc kind value rank pre post cand moved
+  local a_host a_owner a_repo b_host b_owner b_repo
+  shift
+  G_SHAPE=
+  G_RHOST=
+  G_ROWNER=
+  G_RREPO=
+  while :; do
+    rc=0
+    line=$(github-ref "$@" --in "$SP_PH_REPO" -- "$text" || exit) || rc=$?
+    case "$rc" in
+      0) break ;;
+      2) ;;
+      *) github_ref_failed "$rc" ;;
+    esac
+    case "$line" in
+      'part|host|'*) rank=1 ;;
+      'part|owner|'*) rank=2 ;;
+      'part|repo|'*) rank=3 ;;
+      *)
+        G_SHAPE=yes
+        return 0
+        ;;
+    esac
+    kind=${line#part|}
+    value=${kind#*|}
+    kind=${kind%%|*}
+    pre=
+    post=$text
+    moved=
+    while [ -z "$moved" ]; do
+      case "$post" in
+        *"$value"*) ;;
+        *)
+          G_SHAPE=yes
+          return 0
+          ;;
+      esac
+      pre=$pre${post%%"$value"*}
+      post=${post#*"$value"}
+      cand=${pre}x$post
+      rc=0
+      line=$(github-ref "$@" --in "$SP_PH_REPO" -- "$cand" || exit) || rc=$?
+      case "$rc:$line" in
+        0:*) moved=yes ;;
+        2:'part|owner|'*) [ "$rank" -ge 2 ] || moved=yes ;;
+        2:'part|repo|'*) [ "$rank" -ge 3 ] || moved=yes ;;
+        2:*) ;;
+        *) github_ref_failed "$rc" ;;
+      esac
+      pre=$pre$value
+    done
+    text=$cand
+    case "$kind" in
+      host) G_RHOST=$value ;;
+      owner) G_ROWNER=$value ;;
+      repo) G_RREPO=$value ;;
+    esac
+  done
+  IFS='|' read -r a_host a_owner a_repo _ <<<"$line"
+  rc=0
+  line=$(github-ref "$@" --in "$PH_OTHER" -- "$text" || exit) || rc=$?
+  [ "$rc" -eq 0 ] || github_ref_failed "$rc"
+  IFS='|' read -r b_host b_owner b_repo _ <<<"$line"
+  G_HOST=
+  G_OWNER=
+  G_REPO=
+  [ "$a_host" != "$b_host" ] || G_HOST=${G_RHOST:-$a_host}
+  [ "$a_owner" != "$b_owner" ] || G_OWNER=${G_ROWNER:-$a_owner}
+  [ "$a_repo" != "$b_repo" ] || G_REPO=${G_RREPO:-$a_repo}
+}
+
+# refused <host/owner/repo> <refused part>...: die for a repository
+# github-ref refused, given every part it refused: with the refusal naming
+# its segments when one of those parts is . or .. or holds anything but
+# letters, digits, ., _ and -, and otherwise with the refusal naming
+# github-ref's part rules.
 refused() {
-  local given rest=$1/
-  case "$1" in
-    */*/*/* | *//* | /* | */) die "$2" ;;
-    ?*/?*/?*) ;;
-    *) die "$2" ;;
-  esac
-  while [ -n "$rest" ]; do
-    given=${rest%%/*}
-    rest=${rest#*/}
-    if beyond_name_characters "$given"; then
-      die "a repository's segments may hold only letters, digits, ., _ and -, and none may be . or ..: $1"
+  local given=$1 part
+  shift
+  for part in "$@"; do
+    [ -n "$part" ] || continue
+    if beyond_name_characters "$part"; then
+      die "a repository's segments may hold only letters, digits, ., _ and -, and none may be . or ..: $given"
     fi
   done
-  die "github-ref refuses a host, owner or name in this repository: $1"
+  die "github-ref refuses a host, owner or name in this repository: $given"
 }
 
 # beyond_name_characters <segment>: whether <segment> is . or .. or holds
@@ -299,19 +390,29 @@ github_ref_failed() {
   die "github-ref failed (exit $1); sdlc needs the github-tools plugin enabled"
 }
 
-# here_repo: set `here` to the checkout's repository, as `github-ref
-# origin` resolves it, as host/owner/repo -- or, when github-ref refuses a
-# part of what gh returned, as that URL without its scheme and one
-# trailing /. Dies when it cannot be resolved.
+# here_repo <message>: set H_HOST, H_OWNER and H_REPO to the checkout's
+# repository, as `github-ref origin` resolves it -- or, when github-ref
+# refuses a part of what gh returned, to that URL's parts as parse_refused
+# reads them, with H_RHOST, H_ROWNER and H_RREPO its refused parts. Dies
+# with <message> when that URL is no repository URL, and when the
+# repository cannot be resolved.
 here_repo() {
   local line rc=0
+  H_RHOST=
+  H_ROWNER=
+  H_RREPO=
   line=$(github-ref origin || exit) || rc=$?
   case "$rc" in
-    0) here=${line//|//} ;;
+    0) IFS='|' read -r H_HOST H_OWNER H_REPO <<<"$line" ;;
     2)
-      here=${line%|*}
-      here=${here#https://}
-      here=${here%/}
+      parse_refused "${line%|*}" repo
+      [ -z "$G_SHAPE" ] || die "$1"
+      H_HOST=$G_HOST
+      H_OWNER=$G_OWNER
+      H_REPO=$G_REPO
+      H_RHOST=$G_RHOST
+      H_ROWNER=$G_ROWNER
+      H_RREPO=$G_RREPO
       ;;
     3) die "cannot resolve the current repository with gh repo view" ;;
     *) github_ref_failed "$rc" ;;
@@ -334,31 +435,36 @@ if [ "$mode" = list ]; then
   else
     line=$(github-ref repo -- "$operand" || exit) || rc=$?
   fi
-  # A refused operand that leaves parts out is refused as the repository it
-  # names once those parts are taken from the checkout's repository, except
-  # that one with an empty owner is refused before any lookup.
-  case "$rc:$operand" in
-    0:*) ;;
-    3:*) die "cannot resolve the current repository with gh repo view" ;;
-    2:)
-      given=${line%|*}
-      given=${given#https://}
-      refused "${given%/}" "$bad_operand"
+  # A refused operand is refused as the repository it names, the parts it
+  # leaves out taken from the checkout's repository, and the reason line
+  # github-ref printed chooses the refusal.
+  case "$rc" in
+    0) ;;
+    2)
+      if [ -z "$operand" ]; then
+        here_repo "$bad_operand"
+        refused "$H_HOST/$H_OWNER/$H_REPO" "$H_RHOST" "$H_ROWNER" "$H_RREPO"
+      fi
+      parse_refused "$operand" repo
+      [ -z "$G_SHAPE" ] || die "$bad_operand"
+      host=$G_HOST
+      owner=$G_OWNER
+      repo=$G_REPO
+      given_host=$G_RHOST
+      given_owner=$G_ROWNER
+      given_repo=$G_RREPO
+      if [ -z "$host" ]; then
+        here_repo "$bad_operand"
+        host=$H_HOST
+        given_host=$H_RHOST
+        if [ -z "$owner" ]; then
+          owner=$H_OWNER
+          given_owner=$H_ROWNER
+        fi
+      fi
+      refused "$host/$owner/$repo" "$given_host" "$given_owner" "$given_repo"
       ;;
-    2:https://*)
-      given=${operand#https://}
-      refused "${given%/}" "$bad_operand"
-      ;;
-    2:*/*/*) refused "$operand" "$bad_operand" ;;
-    2:/*) die "$bad_operand" ;;
-    2:*/*)
-      here_repo
-      refused "${here%%/*}/$operand" "$bad_operand"
-      ;;
-    2:*)
-      here_repo
-      refused "${here%/*}/$operand" "$bad_operand"
-      ;;
+    3) die "cannot resolve the current repository with gh repo view" ;;
     *) github_ref_failed "$rc" ;;
   esac
   IFS='|' read -r host owner repo <<<"$line"
@@ -366,17 +472,14 @@ elif [ "$mode" != repos ]; then
   [ -n "$pr_ref" ] || die "--pr is required"
   bad_pr="--pr takes <host>/<owner>/<repo>#<n>: $pr_ref"
   line=$(github-ref item --type pr --in "$SP_PH_REPO" -- "$pr_ref" || exit) || rc=$?
+  # A refused --pr is refused as the repository it names only when it names
+  # every part, spelled as host/owner/repo before the #.
   case "$rc" in
     0) ;;
     2)
-      case "$pr_ref" in
-        *'#'*) ;;
-        *) die "$bad_pr" ;;
-      esac
-      case "${pr_ref##*'#'}" in
-        '' | *[!0123456789]*) die "$bad_pr" ;;
-      esac
-      refused "${pr_ref%'#'*}" "$bad_pr"
+      parse_refused "$pr_ref" item --type pr
+      [ -z "$G_SHAPE" ] && [ "${pr_ref%'#'*}" = "$G_HOST/$G_OWNER/$G_REPO" ] || die "$bad_pr"
+      refused "$G_HOST/$G_OWNER/$G_REPO" "$G_RHOST" "$G_ROWNER" "$G_RREPO"
       ;;
     *) github_ref_failed "$rc" ;;
   esac

@@ -1069,8 +1069,28 @@ for case in "gh.example/o/r/|$FORMS gh.example/o/r/" "o/r/|$FORMS o/r/" "r/|$FOR
   list "${case%%|*}"
   check "$RC:$ERR" "2:sdlc-agent-result-persist: ${case#*|}" "list: \`${case%%|*}\` is refused naming what it names"
 done
+# A refused value that also occurs inside an accepted part is named where
+# it stands as a part.
+for case in "h.example/h/r+s|$SEGMENTS h.example/h/r+s" "r.example/o/r+r|$SEGMENTS r.example/o/r+r" \
+  "x.example/x/..|$SEGMENTS x.example/x/.." "a.b/./r|$SEGMENTS a.b/./r"; do
+  list "${case%%|*}"
+  check "$RC:$ERR" "2:sdlc-agent-result-persist: ${case#*|}" "list: \`${case%%|*}\` is refused naming what it names"
+done
+# The checkout's repository with a refused part, named or filled in.
+printf '#!/bin/sh\necho "$*" >>"%s/calls"\necho https://gh.example/ac+me/r\n' "$CASE" >"$CASE/bin/gh"
+list
+check "$RC:$ERR" "2:sdlc-agent-result-persist: $SEGMENTS gh.example/ac+me/r" \
+  "list: no operand beside a refused origin names the origin's repository"
+for case in "other|$SEGMENTS gh.example/ac+me/other" "o/r+s|$SEGMENTS gh.example/o/r+s"; do
+  list "${case%%|*}"
+  check "$RC:$ERR" "2:sdlc-agent-result-persist: ${case#*|}" "list: \`${case%%|*}\` beside a refused origin names what it names"
+done
+printf '#!/bin/sh\necho "$*" >>"%s/calls"\necho https://gh.example/acme/r\n' "$CASE" >"$CASE/bin/gh"
 for case in "h.example/o/r+s#7|$SEGMENTS h.example/o/r+s" "h.example/-o/r#7|$PARTS h.example/-o/r" \
-  "h.example/o/r/#7|--pr takes <host>/<owner>/<repo>#<n>: h.example/o/r/#7"; do
+  "h.example/o/r/#7|--pr takes <host>/<owner>/<repo>#<n>: h.example/o/r/#7" \
+  "https://h.example/o/r+s#7|--pr takes <host>/<owner>/<repo>#<n>: https://h.example/o/r+s#7" \
+  "o/r+s#7|--pr takes <host>/<owner>/<repo>#<n>: o/r+s#7" "h.example/o/r+s/#7|--pr takes <host>/<owner>/<repo>#<n>: h.example/o/r+s/#7" \
+  "h.example/../r#7|$SEGMENTS h.example/../r"; do
   "$PERSIST" --pr "${case%%|*}" --mode delete >/dev/null 2>"$CASE/err" </dev/null
   check "$?:$(cat "$CASE/err")" "2:sdlc-agent-result-persist: ${case#*|}" "--pr \`${case%%|*}\` is refused naming what it names"
 done

@@ -697,10 +697,11 @@ iss_take_current() {
 }
 
 # iss_parse_repo <reference>: parse a repository reference, in any form
-# `github-ref repo` takes, into GR_HOST, GR_OWNER and GR_REPO, which the next
-# github-ref call replaces. A malformed reference is a usage error before any
-# gh call, through iss_check_repo_syntax, and the parts it leaves out come
-# from the current repository, through iss_take_current.
+# `github-ref repo` takes, with one trailing / ignored on every form, into
+# GR_HOST, GR_OWNER and GR_REPO, which the next github-ref call replaces. A
+# malformed reference is a usage error before any gh call, through
+# iss_check_repo_syntax, and the parts it leaves out come from the current
+# repository, through iss_take_current.
 iss_parse_repo() {
   iss_check_repo_syntax "$1"
   iss_take_current "$1"
@@ -709,10 +710,14 @@ iss_parse_repo() {
 # iss_check_repo_syntax <reference>: the syntax half of iss_parse_repo, which
 # makes no gh call; GR_HOST, GR_OWNER and GR_REPO are left as github-ref
 # parsed them under the placeholder context. A reference github-ref refuses
-# is a usage error.
+# is a usage error. Every verb taking a repository ignores one trailing / on
+# any of its forms, where github-ref ignores one on the URL form alone, so
+# that / is dropped here, and a reference ending in two is refused.
 iss_check_repo_syntax() {
-  iss_github_ref_parsed repo "$1" ||
+  local ref=${1%/}
+  if [ "${ref%/}" != "$ref" ] || ! iss_github_ref_parsed repo "$ref"; then
     iss_usage_die "\`$1\` is not a repository (expected repo, owner/repo, host/owner/repo or https://host/owner/repo)"
+  fi
 }
 
 # iss_same_host <host>: whether <host> is the current repository's host.

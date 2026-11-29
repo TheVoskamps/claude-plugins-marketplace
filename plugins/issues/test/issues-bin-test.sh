@@ -705,6 +705,15 @@ run issue-list acme/other --status Done
 expect "issue-list <repo>: a target without repo-config" 1 "\`acme/other\` has no \`.issues/repo-config.md\`"
 run issue-list acme/jira --status Done
 expect "issue-list <repo>: a Jira-tracked target" 1 "\`issues: Jira\` is configured"
+# One trailing / is ignored on every form, and two are refused.
+for target in other/ acme/other/ github.com/acme/other/ https://github.com/acme/other/; do
+  run issue-list "$target" --status Done
+  expect "issue-list $target: one trailing / is ignored" 1 "\`acme/other\` has no \`.issues/repo-config.md\`"
+done
+for target in other// acme/other// github.com/acme/other// https://github.com/acme/other//; do
+  run issue-list "$target" --status Done
+  expect "issue-list $target: two trailing / are refused" 2 "\`$target\` is not a repository"
+done
 
 new_case none
 jq --arg cfg "$CONFIG_MAIN" '.repos["acme/other"].config = $cfg
@@ -850,6 +859,18 @@ check "$OUT" "$board_out" "issue-list --project <url>: a user's board URL, and a
 run issue-list acme/other --project 1 --status Done
 expect "issue-list <owner>/<repo> --project: runs for a repository with no repo-config" 0 "other#3${TAB}Done"
 check "$(last_search)" 'repo:acme/other status:"Done" is:issue is:open' "issue-list <owner>/<repo> --project: the search names the repository"
+# One trailing / is ignored on every form, a board named or not.
+for target in acme/other/ github.com/acme/other/ https://github.com/acme/other/; do
+  run issue-list "$target" --project 1 --status Done
+  expect "issue-list $target --project: one trailing / is ignored" 0 "other#3${TAB}Done"
+  check "$(last_search)" 'repo:acme/other status:"Done" is:issue is:open' "issue-list $target --project: the search names the repository"
+done
+run issue-list acme/ --project 1 --status Done
+check "$OUT" "$board_out" "issue-list <owner>/ --project: one trailing / is ignored on an owner"
+for target in acme/other// https://github.com/acme/other//; do
+  run issue-list "$target" --project 1 --status Done
+  expect "issue-list $target --project: two trailing / are refused" 2 "\`$target\` is not a repository"
+done
 
 run issue-list acme --project 1 --view 2 --status Done
 view_out=$OUT

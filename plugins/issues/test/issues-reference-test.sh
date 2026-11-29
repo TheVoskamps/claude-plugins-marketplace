@@ -89,6 +89,7 @@ accepts https://ghe.example.com/corp/tools/issues/7 "ghe.example.com corp tools 
 accepts https://ghe.example.com/corp/tools/issues/7/ "ghe.example.com corp tools 7"
 accepts https://ghe.example.com/corp/tools#7 "ghe.example.com corp tools 7"
 accepts ghe.example.com/corp/tools/#7 "ghe.example.com corp tools 7"
+accepts https://ghe.example.com/corp/tools/#7 "ghe.example.com corp tools 7"
 accepts My-Org/my_repo.js#7 "github.com My-Org my_repo.js 7"
 accepts -b#7 "github.com acme -b 7"
 accepts octo/-b#7 "github.com octo -b 7"
@@ -241,6 +242,12 @@ refuses a/b/c/d#7 "$not_repo"
 refuses 'a b#7' "$not_repo"
 refuses 'a#b#7' "$not_repo"
 refuses https://github.com/a/b/c#7 "$not_repo"
+# At most one / between a repository and its #, the URL form's own trailing
+# / counting as that one, and one after a URL's number.
+refuses ghe.example.com/corp/tools//#7 "$not_repo"
+refuses https://ghe.example.com/corp/tools//#7 "$not_repo"
+refuses octo/lib//#7 "$not_repo"
+refuses https://github.com/octo/lib/issues/7// "$not_ref"
 refuses other#7 "names a repository under the current repository's owner, and there is no current repository" ''
 
 echo

@@ -99,12 +99,25 @@ accepts() {
   check "$RC|$OUT|$ERR" "0|$want|" "accepts $*"
 }
 
-# refuses <status> <arg>... -- that status, nothing on stdout or stderr.
+# refuses <status> <arg>... -- that status and nothing on stderr. Stdout is
+# the reason line `shape` for `item` and `repo` refused with 2, and empty
+# otherwise.
 refuses() {
+  local want=$1 sub=${2-} why=
+  shift
+  [ "$sub" != --dir ] || sub=${3-}
+  case "$want:$sub" in 2:item | 2:repo) why=shape ;; esac
+  ref "$@"
+  check "$RC|$OUT|$ERR" "$want|$why|" "refuses $* with $want"
+}
+
+# refuses_part <kind>|<value> <arg>... -- exit 2 with the one stdout line
+# part|<kind>|<value> and nothing on stderr.
+refuses_part() {
   local want=$1
   shift
   ref "$@"
-  check "$RC|$OUT|$ERR" "$want||" "refuses $* with $want"
+  check "$RC|$OUT|$ERR" "2|part|$want|" "refuses $* naming part $want"
 }
 
 IN=(--in ghe.example.com/corp/tools)
@@ -125,9 +138,11 @@ accepts "ghe.example.com|octo|lib|7|issue" item --type issue "${IN[@]}" octo/lib
 accepts "h.example|o|r|7|issue" item --type issue "${IN[@]}" https://h.example/o/r#7
 accepts "h.example|o|r|7|issue" item --type issue "${IN[@]}" https://h.example/o/r/#7
 accepts "h.example|o|r|7|pr" item --type pr "${IN[@]}" https://h.example/o/r#7
-# The URL form ignores one trailing / of its own, and <repository>#N takes
-# one more.
-accepts "h.example|o|r|7|issue" item --type issue "${IN[@]}" https://h.example/o/r//#7
+# At most one / stands between a repository and its #, the URL form's own
+# trailing / counting as that one.
+for bad in https://h.example/o/r//#7 h.example/o/r//#7 octo/lib//#7 other//#7; do
+  refuses 2 item --type issue "${IN[@]}" "$bad"
+done
 accepts "h.example|o|r|7|issue" item --type issue "${IN[@]}" https://h.example/o/r/issues/7
 accepts "h.example|o|r|7|issue" item --type issue "${IN[@]}" https://h.example/o/r/issues/7/
 accepts "h.example|o|r|7|pr" item --type pr "${IN[@]}" https://h.example/o/r/pull/7
@@ -156,13 +171,22 @@ refuses 2 item --type pr "${IN[@]}" https://h.example/o/r/issues/7
 refuses 2 item --type pr --in h.example/o/r https://h.example/o/r/commits/7
 
 # Malformed items, none reaching gh.
-for bad in '' x 7x -7 '#' '#x' '##7' other# other#x other#-7 'a#b#7' a//b#7 /a/b#7 a/b/c/d#7 'a b#7' \
-  /#7 other//#7 octo/lib//#7 h.example/o/r//#7 https://h.example/o#7 https://h.example/o/r/x#7 \
-  https://github.com/octo/lib/issues/x https://github.com/octo/issues/7 https://github.com/a/b/c/issues/7 \
-  http://github.com/octo/lib/issues/7 https://github.com//lib/issues/7 https://github.com/a/b/c#7 \
-  'https://github.com/octo/lib/issues/7#x'; do
+for bad in '' x 7x -7 '#' '#x' other# other#x other#-7 a//b#7 /a/b#7 a/b/c/d#7 \
+  /#7 //#7 other//#7 octo/lib//#7 h.example/o/r//#7 https://h.example/o#7 https://h.example/o/r/x#7 \
+  https://h.example/o/r//#7 https://github.com/octo/lib/issues/x https://github.com/octo/issues/7 \
+  https://github.com/a/b/c/issues/7 http://github.com/octo/lib/issues/7 https://github.com//lib/issues/7 \
+  https://github.com/octo/lib/issues/7// https://github.com/a/b/c#7 'https://github.com/octo/lib/issues/7#x'; do
   refuses 2 item --type issue "$bad"
   check "$GH" "" "item \`$bad\`: no gh call"
+done
+# A form's shape with a part the part rules refuse names the part.
+for case in '##7|repo|#' 'a#b#7|repo|a#b' 'a b#7|repo|a b' 'o/r+s#7|repo|r+s' '-o/r#7|owner|-o' \
+  'h_x.example/o/r#7|host|h_x.example' 'h.example/o/r+s/#7|repo|r+s' 'https://h.example/o/../#7|repo|..' \
+  'https://h_x.example/o/r/issues/7|host|h_x.example' 'https://h.example/o--p/r/pull/7/|owner|o--p'; do
+  type=issue
+  case "$case" in */pull/*) type='pr' ;; esac
+  refuses_part "${case#*|}" item --type "$type" "${case%%|*}"
+  check "$GH" "" "item \`${case%%|*}\`: no gh call"
 done
 
 # --- repo: every form ------------------------------------------------------
@@ -174,10 +198,13 @@ accepts "h.example|o|r" repo "${IN[@]}" https://h.example/o/r/
 accepts "h.example|o|r" repo h.example/o/r
 check "$GH" "" "repo: a reference naming every part makes no gh call"
 # One trailing / is ignored on the URL form only.
-for bad in '' / o//r /r a/b/c/d http://h.example/o/r https://h.example/o https://h.example/o/r/x 'o/r#7' \
-  h.example//r r/ o/r/ h.example/o/r/ https://h.example/o/r//; do
+for bad in '' / o//r /r a/b/c/d http://h.example/o/r https://h.example/o https://h.example/o/r/x \
+  h.example//r r/ o/r/ h.example/o/r/ https://h.example/o/r// https://h.example//r https:// https:///; do
   refuses 2 repo "${IN[@]}" "$bad"
 done
+refuses_part 'repo|r#7' repo "${IN[@]}" 'o/r#7'
+refuses_part 'repo|r+s' repo "${IN[@]}" https://h.example/o/r+s/
+refuses_part 'owner|-o' repo "${IN[@]}" -o/r
 refuses 2 repo --type issue "${IN[@]}" r
 refuses 2 repo --prefix '#' "${IN[@]}" r
 refuses 2 repo "${IN[@]}" a b
@@ -235,29 +262,30 @@ for owner in a a-b-c My-Org mona-cat_octo a_1 "$O39" "${O39%oo}_x"; do
   accepts "h.example|$owner|r" repo "h.example/$owner/r"
 done
 for owner in -a a- a--b a_ _a a_b_c a_b-c a-_b a.b 'a+b' "${O39}o" "${O39%o}_xx"; do
-  refuses 2 repo "h.example/$owner/r"
+  refuses_part "owner|$owner" repo "h.example/$owner/r"
 done
 for name in r -r .r r. a_b.c-d "$R100"; do
   accepts "h.example|o|$name" repo "h.example/o/$name"
 done
 for name in . .. "${R100}r" 'a+b' 'a@b'; do
-  refuses 2 repo "h.example/o/$name"
+  refuses_part "repo|$name" repo "h.example/o/$name"
 done
 LONG_HOST="$L63.$L63.$L63.${L63%hhhhhhhhhhhhh}x.com"
 for host in h h-1.example.com "$L63.example.com" "$LONG_HOST"; do
   accepts "$host|o|r" repo "$host/o/r"
 done
 for host in -h.example h-.example h..example h.example. .h.example h_x.example "${L63}h.example" "a$LONG_HOST"; do
-  refuses 2 repo "$host/o/r"
+  refuses_part "host|$host" repo "$host/o/r"
 done
 
 # A non-ASCII letter is refused under a UTF-8 locale as under C, in every
 # part.
 for locale in C en_US.UTF-8; do
-  for bad in h.example/caf$'\xc3\xa9'/r h.example/o/caf$'\xc3\xa9' caf$'\xc3\xa9'.example/o/r; do
-    rm -f "$SANDBOX/gh.calls"
+  for case in "h.example/caf"$'\xc3\xa9'"/r|owner|caf"$'\xc3\xa9' "h.example/o/caf"$'\xc3\xa9'"|repo|caf"$'\xc3\xa9' \
+    "caf"$'\xc3\xa9'".example/o/r|host|caf"$'\xc3\xa9'".example"; do
+    bad=${case%%|*}
     OUT=$(cd "$REPO" && LC_ALL=$locale PATH="$SANDBOX/bin:$PATH" /bin/bash "$REF" repo "$bad" 2>"$SANDBOX/stderr")
-    check "$?|$OUT|$(cat "$SANDBOX/stderr")" "2||" "LC_ALL=$locale: repo $bad is refused"
+    check "$?|$OUT|$(cat "$SANDBOX/stderr")" "2|part|${case#*|}|" "LC_ALL=$locale: repo $bad is refused"
   done
   OUT=$(cd "$REPO" && LC_ALL=$locale PATH="$SANDBOX/bin:$PATH" /bin/bash "$REF" name caf$'\xc3\xa9' 2>&1)
   check "$?|$OUT" "2|" "LC_ALL=$locale: name café is refused"
@@ -295,7 +323,14 @@ echo 1 >"$SANDBOX/gh.rc"
 refuses 3 item --type issue 7
 refuses 3 repo r
 rm "$SANDBOX/gh.rc"
+# A short form resolved through an origin whose repository has a refused
+# part names that part, or `shape` when gh's URL is no repository URL.
 echo https://github.com/acme/.. >"$SANDBOX/gh.url"
+refuses_part 'repo|..' item --type issue 7
+refuses_part 'repo|..' repo other/r
+echo https://github.com/ac_me_x/widgets >"$SANDBOX/gh.url"
+refuses_part 'owner|ac_me_x' repo r
+echo https://github.com/acme >"$SANDBOX/gh.url"
 refuses 2 item --type issue 7
 rm "$SANDBOX/gh.url"
 
@@ -358,6 +393,7 @@ refuses 2 origin --in h.example/o/r
 for case in "https://github.com/acme/..|.." "https://github.com/ac%20me/widgets|ac%20me" \
   "https://github.com/acme/widgets/extra|widgets/extra" "https://-h.example/acme/widgets|-h.example" \
   "https://github.com/acme|https://github.com/acme" "https://github.com/acme/|https://github.com/acme/" \
+  "https://github.com/acme/widgets//|widgets/" \
   "http://github.com/acme/widgets|http://github.com/acme/widgets"; do
   echo "${case%|*}" >"$SANDBOX/gh.url"
   ref origin

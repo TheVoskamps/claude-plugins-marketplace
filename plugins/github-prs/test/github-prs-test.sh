@@ -433,6 +433,21 @@ for owner in github-ref-context-a github-ref-context-b; do
 pr diff 7 --repo github.com/$owner/$owner" "reference owner/repo#N: $owner/$owner names that repository"
 done
 
+# The second parse, under the other placeholder context, exiting 2 or 3:
+# the verb still reports through the catalogue, with one line.
+for case in "2|pr-diff: \`#7\` is not a PR. Pass N, #N, repo#N, owner/repo#N, host/owner/repo#N, or https://host/owner/repo/pull/N." \
+  "3|pr-diff: github-ref item failed (exit 3); github-prs needs the github-tools plugin enabled"; do
+  new_case "ref-second-parse-${case%%|*}"
+  mkdir -p "$CASE/bin"
+  printf '#!/bin/sh\ncase "$*" in *context-b.invalid*) exit %s ;; esac\nexec "%s/github-ref" "$@"\n' \
+    "${case%%|*}" "$GITHUB_TOOLS_BIN" >"$CASE/bin/github-ref"
+  chmod +x "$CASE/bin/github-ref"
+  run pr-diff '#7'
+  check "$RC|$(printf '%s\n' "$ERR" | head -n 1)" "$([ "${case%%|*}" = 2 ] && echo 2 || echo 1)|${case#*|}" \
+    "reference: a second parse exiting ${case%%|*} is reported through the catalogue"
+  check "$(calls)" "" "reference: a second parse exiting ${case%%|*} makes no gh call"
+done
+
 new_case ref-repo
 echo acme/r >"$CASE/cur-repo"
 echo ghe.example.com >"$CASE/host"
@@ -465,6 +480,20 @@ check "$(calls)" "pr diff 7 --repo ghe.example.com/o2/r2" "reference PR URL: the
 new_case ref-url-slash
 run pr-diff 'https://ghe.example.com/o2/r2/pull/7/'
 check "$(calls)" "pr diff 7 --repo ghe.example.com/o2/r2" "reference PR URL: a trailing / is ignored"
+
+# At most one / between a repository and its #, the URL form's own trailing
+# / counting as that one.
+for ref in 'ghe.example.com/o2/r2/#7' 'https://ghe.example.com/o2/r2/#7'; do
+  new_case "ref-slash-$(printf '%s' "$ref" | tr -c 'A-Za-z0-9' '_')"
+  run pr-diff "$ref"
+  check "$(calls)" "pr diff 7 --repo ghe.example.com/o2/r2" "reference \`$ref\`: one / before the # is ignored"
+done
+for bad in 'ghe.example.com/o2/r2//#7' 'https://ghe.example.com/o2/r2//#7' 'https://ghe.example.com/o2/r2/pull/7//' \
+  'o2/r2//#7'; do
+  new_case "ref-slashes-$(printf '%s' "$bad" | tr -c 'A-Za-z0-9' '_')"
+  run pr-diff "$bad"
+  check "$RC:$(calls)" "2:" "reference \`$bad\`: two / are a usage error that calls no gh"
+done
 
 new_case ref-issue-url
 run pr-diff 'https://ghe.example.com/o2/r2/issues/7'
@@ -654,6 +683,15 @@ closing_case "a reference naming another repository closes nothing" \
 closing_case "a keyword inside a word, or with no space before the reference, closes nothing" \
   "$(printf 'prefix #20\nfix_bug.py\ncloses:#22\nReferences: #23')" "PR #7 closes no issues"
 closing_case "a reference running into a word closes nothing" 'Closes #24abc' "PR #7 closes no issues"
+closing_case "a reference ends where a word would" \
+  "$(printf 'Closes #25.\nFixes o/r#26, then\nResolves https://github.com/o/r/issues/27/x\n(closes #28)')" \
+  "PR #7 closes issues 25, 26, 27, 28"
+closing_case "every issue form github-ref takes counts" \
+  "$(printf 'Closes o/r/#29\nCloses https://github.com/o/r#30\nCloses https://github.com/o/r/issues/31/')" \
+  "PR #7 closes issues 29, 30, 31"
+closing_case "a reference github-ref refuses closes nothing" \
+  "$(printf 'Closes o/r//#32\nCloses https://github.com/o/r/pull/33\nCloses o/r+s#34\nCloses -o/r#35')" \
+  "PR #7 closes no issues"
 
 new_case closing-other-repo
 printf 'Closes #3\nCloses o2/r2#4\nCloses o/r#5\n' >"$CASE/body"

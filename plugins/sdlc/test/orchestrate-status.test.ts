@@ -949,7 +949,7 @@ for (const [label, plugins] of [
   ["a plugin list that fails", { exitCode: 1, stdout: "", stderr: "boom" }],
   ["a plugin list that is no JSON", { exitCode: 0, stdout: "nope", stderr: "" }],
 ] as const) {
-  test(`github-tools ${label}: the brief's PR read fails, is logged, records no spawn, and runs nothing`, async ($, on) => {
+  test(`github-tools ${label}: the brief's PR read fails and is logged, the spawn is recorded with no PR, and nothing runs`, async ($, on) => {
     const state = host(on);
     await $.session.start({ surface: "terminal", isInteractive: true, cwd: "/work" });
     state.plugins = plugins;
@@ -958,7 +958,8 @@ for (const [label, plugins] of [
     state.agents = [running("a1", "sdlc:theorem-based-pr-reviewer")];
     await spawn($, "sdlc:theorem-based-pr-reviewer", `Review ${PR}`);
     await turnEnd($, "a1");
-    expect(shown(state)).toBe("readiness · theorem-based-pr-reviewer");
+    // Recorded, and not taken for the seed brief, which names no PR: the read could not say.
+    expect(shown(state)).toBe("code loop r1 · theorem-based-pr-reviewer");
     expect(state.runs).toEqual([]);
     expect(state.finds).toEqual([]);
     expect(state.logs.filter((line) => line.includes("claude plugin list --json"))).toHaveLength(1);
@@ -1085,7 +1086,7 @@ for (const [label, answer, logged] of [
     "github-ref find --type pr printed `github.com|o|r`, not a reference",
   ],
 ] as const) {
-  test(`a github-ref find that ${label} is logged, and the spawn starts no run`, async () => {
+  test(`a github-ref find that ${label} is logged, and the spawn is recorded with no PR`, async () => {
     const state = direct();
     await state.hook("session.end", {});
     const lines: (string | undefined)[] = [];
@@ -1098,7 +1099,7 @@ for (const [label, answer, logged] of [
     );
     state.findAnswer = undefined;
     expect(state.logs.some((line) => line.includes(logged))).toBe(true);
-    expect(lines.filter((line) => line !== "")).toEqual([]);
+    expect(lines.filter((line) => line !== "")).toEqual(["code loop r1"]);
   });
 }
 

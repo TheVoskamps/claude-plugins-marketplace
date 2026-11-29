@@ -18,8 +18,9 @@
 #                                   item N in the context repository
 #   <repository>#N                  item N in that repository, <repository>
 #                                   being any repository reference below,
-#                                   the URL form included, optionally
-#                                   followed by one /
+#                                   the URL form included, with at most one
+#                                   / between it and the #, the URL form's
+#                                   own trailing / counting as that one
 #   https://host/owner/repo/issues/N
 #   https://host/owner/repo/pull/N  the URL's path segment states the type;
 #                                   a trailing / is ignored
@@ -84,12 +85,17 @@
 #      `name`. No part can contain `|`, and no field is ever omitted.
 #   2  the text or an argument is malformed, `item` or `find` has no
 #      --type, a URL names the other type, or `find` found no reference;
-#      nothing is printed and no gh call is made.
+#      no gh call is made. `item` and `repo` print one line saying why:
+#      `part|<kind>|<value>` when the text has a form's shape and its
+#      <kind> part, host, owner or repo, is <value>, which the part rules
+#      refuse; `shape` on every other refusal, an empty part and a
+#      malformed argument included. `find` and `name` print nothing.
 #      Also, for `origin` and for a short form resolved through it, the
 #      repository gh returned has a host, owner or name the part rules
-#      refuse. In that one case `origin` prints one line,
-#      <the URL gh returned>|<the refused part>; a short form prints
-#      nothing.
+#      refuse. `origin` then prints one line,
+#      <the URL gh returned>|<the refused part>, and a short form the
+#      line above for that part of the URL: `part|<kind>|<value>`, or
+#      `shape` when the URL is not https://host/owner/repo.
 #   3  the checkout's repository is needed and cannot be resolved: not in
 #      a git work tree, no `origin` remote, or gh cannot resolve its URL.
 #      Nothing is printed.
@@ -153,18 +159,20 @@ valid_host() {
   return 0
 }
 
-# split_repo <reference> -- split a repository reference into R_HOST,
-# R_OWNER and R_REPO, leaving empty each part it leaves out, and check
-# every part it names. Returns 1 on a malformed reference.
+# split_repo <reference> -- split a repository reference, with no
+# trailing / of its own, into R_HOST, R_OWNER and R_REPO, leaving empty
+# each part it leaves out, and check every part it names, host first.
+# Returns 1 on a malformed reference, with R_WHY the reason line exit 2
+# prints for it.
 split_repo() {
   local rest
   R_HOST=
   R_OWNER=
   R_REPO=
+  R_WHY=shape
   case "$1" in
     https://*)
       rest=${1#https://}
-      rest=${rest%/}
       case "$rest" in */*/*/*) return 1 ;; */*/*) ;; *) return 1 ;; esac
       ;;
     *://*) return 1 ;;
@@ -173,23 +181,38 @@ split_repo() {
       case "$rest" in */*/*/*) return 1 ;; esac
       ;;
   esac
+  case "$rest" in '' | /* | */ | *//*) return 1 ;; esac
   case "$rest" in
     */*/*)
       R_HOST=${rest%%/*}
       rest=${rest#*/}
       R_OWNER=${rest%/*}
       R_REPO=${rest#*/}
+      R_WHY="part|host|$R_HOST"
       valid_host "$R_HOST" || return 1
-      valid_owner "$R_OWNER" || return 1
       ;;
     */*)
       R_OWNER=${rest%/*}
       R_REPO=${rest#*/}
-      valid_owner "$R_OWNER" || return 1
       ;;
     *) R_REPO=$rest ;;
   esac
+  if [ -n "$R_OWNER" ]; then
+    R_WHY="part|owner|$R_OWNER"
+    valid_owner "$R_OWNER" || return 1
+  fi
+  R_WHY="part|repo|$R_REPO"
   valid_name "$R_REPO"
+}
+
+# refuse [<reason>] -- exit 2, printing <reason>, `shape` when none is
+# given, as the reason line of `item` and `repo`, and nothing for any
+# other subcommand.
+refuse() {
+  case "$sub" in
+    item | repo) printf '%s\n' "${1:-shape}" ;;
+  esac
+  exit 2
 }
 
 # ssh_hostname <host> -- the hostname ssh connects to for <host>, as
@@ -254,8 +277,8 @@ https_url() {
 
 # resolve_origin -- set O_HOST, O_OWNER and O_REPO to the checkout's
 # repository. Returns 3 when it cannot be resolved, and 2 when a part of
-# what gh returned is refused, with O_URL the URL gh returned and O_PART
-# the refused part.
+# what gh returned is refused, with O_URL the URL gh returned, O_PART the
+# refused part and O_WHY the reason line a short form prints for it.
 resolve_origin() {
   local url rest
   git rev-parse --is-inside-work-tree >/dev/null 2>&1 || return 3
@@ -266,6 +289,7 @@ resolve_origin() {
   rest=${O_URL#https://}
   rest=${rest%/}
   O_PART=$O_URL
+  O_WHY=shape
   case "$O_URL" in https://*) ;; *) return 2 ;; esac
   case "$rest" in */*/*) ;; *) return 2 ;; esac
   O_HOST=${rest%%/*}
@@ -273,16 +297,20 @@ resolve_origin() {
   O_OWNER=${rest%%/*}
   O_REPO=${rest#*/}
   O_PART=$O_HOST
+  O_WHY="part|host|$O_HOST"
   valid_host "$O_HOST" || return 2
   O_PART=$O_OWNER
+  O_WHY="part|owner|$O_OWNER"
   valid_owner "$O_OWNER" || return 2
   O_PART=$O_REPO
+  O_WHY="part|repo|$O_REPO"
   valid_name "$O_REPO" || return 2
 }
 
 # context -- set C_HOST, C_OWNER and C_REPO to the context repository:
-# --in's, or else the checkout's. Exits as resolve_origin returns, printing
-# nothing, when the checkout's cannot be used.
+# --in's, or else the checkout's. Exits as resolve_origin returns when the
+# checkout's cannot be used, printing on exit 2 the reason resolve_origin
+# set.
 context() {
   local rc=0
   if [ -n "$in_given" ]; then
@@ -292,6 +320,7 @@ context() {
     return
   fi
   resolve_origin || rc=$?
+  [ "$rc" -ne 2 ] || refuse "$O_WHY"
   [ "$rc" -eq 0 ] || exit "$rc"
   C_HOST=$O_HOST
   C_OWNER=$O_OWNER
@@ -345,12 +374,12 @@ text_given=
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --type | --in | --prefix)
-      [ "$#" -ge 2 ] || exit 2
+      [ "$#" -ge 2 ] || refuse
       case "$1" in
         --type) type=$2 type_given=1 ;;
         --in)
           in_given=$2
-          [ -n "$in_given" ] || exit 2
+          [ -n "$in_given" ] || refuse
           ;;
         --prefix) prefix=$2 prefix_given=1 ;;
       esac
@@ -359,7 +388,7 @@ while [ "$#" -gt 0 ]; do
       ;;
     --)
       shift
-      [ "$#" -le 1 ] && [ -z "$text_given" ] || exit 2
+      [ "$#" -le 1 ] && [ -z "$text_given" ] || refuse
       if [ "$#" -eq 1 ]; then
         text=$1
         text_given=1
@@ -367,7 +396,7 @@ while [ "$#" -gt 0 ]; do
       break
       ;;
     *)
-      [ -z "$text_given" ] || exit 2
+      [ -z "$text_given" ] || refuse
       text=$1
       text_given=1
       ;;
@@ -377,27 +406,27 @@ done
 
 case "$sub" in
   item)
-    [ -n "$text_given" ] && [ -n "$type_given" ] || exit 2
-    case "$type" in issue | pr) ;; *) exit 2 ;; esac
+    [ -n "$text_given" ] && [ -n "$type_given" ] || refuse
+    case "$type" in issue | pr) ;; *) refuse ;; esac
     ;;
   repo)
-    [ -n "$text_given" ] && [ -z "$type_given" ] && [ -z "$prefix_given" ] || exit 2
+    [ -n "$text_given" ] && [ -z "$type_given" ] && [ -z "$prefix_given" ] || refuse
     ;;
   name)
-    [ -n "$text_given" ] && [ -z "$type_given$prefix_given$in_given" ] || exit 2
-    valid_name "$text" || exit 2
+    [ -n "$text_given" ] && [ -z "$type_given$prefix_given$in_given" ] || refuse
+    valid_name "$text" || refuse
     exit 0
     ;;
   find)
-    [ -n "$type_given" ] && [ -z "$text_given$prefix_given$in_given" ] || exit 2
-    case "$type" in issue | pr) ;; *) exit 2 ;; esac
+    [ -n "$type_given" ] && [ -z "$text_given$prefix_given$in_given" ] || refuse
+    case "$type" in issue | pr) ;; *) refuse ;; esac
     text=$(cat)
-    line=$(find_ref "$text") || exit 2
+    line=$(find_ref "$text") || refuse
     printf '%s|%s\n' "$line" "$type"
     exit 0
     ;;
   origin)
-    [ -z "$text_given$type_given$prefix_given$in_given" ] || exit 2
+    [ -z "$text_given$type_given$prefix_given$in_given" ] || refuse
     rc=0
     resolve_origin || rc=$?
     case "$rc" in
@@ -406,19 +435,23 @@ case "$sub" in
     esac
     exit "$rc"
     ;;
-  *) exit 2 ;;
+  *) refuse ;;
 esac
 
+# A malformed --in is refused as `shape`, since a part reason names a part
+# of the text.
 if [ -n "$in_given" ]; then
-  case "$in_given" in *://* | */) exit 2 ;; */*/*) ;; *) exit 2 ;; esac
-  split_repo "$in_given" || exit 2
+  case "$in_given" in *://*) refuse ;; */*/*) ;; *) refuse ;; esac
+  split_repo "$in_given" || refuse
   R_IN_HOST=$R_HOST
   R_IN_OWNER=$R_OWNER
   R_IN_REPO=$R_REPO
 fi
 
 if [ "$sub" = repo ]; then
-  split_repo "$text" || exit 2
+  rest=$text
+  case "$rest" in https://*) rest=${rest%/} ;; esac
+  split_repo "$rest" || refuse "$R_WHY"
   fill
   printf '%s|%s|%s\n' "$R_HOST" "$R_OWNER" "$R_REPO"
   exit 0
@@ -445,29 +478,30 @@ if [ -n "$short" ]; then
 else
   case "$text" in
     *'#'*)
+      # The one / allowed before the #, which is the URL form's own
+      # trailing / too, so split_repo strips none.
       number=${text##*'#'}
-      is_number "$number" || exit 2
+      is_number "$number" || refuse
       rest=${text%'#'*}
       rest=${rest%/}
-      [ -n "$rest" ] || exit 2
-      split_repo "$rest" || exit 2
+      split_repo "$rest" || refuse "$R_WHY"
       ;;
     https://*)
       rest=${text#https://}
       rest=${rest%/}
-      case "$rest" in */*/*/*/*/*) exit 2 ;; */*/*/*/*) ;; *) exit 2 ;; esac
+      case "$rest" in */*/*/*/*/*) refuse ;; */*/*/*/*) ;; *) refuse ;; esac
       number=${rest##*/}
       rest=${rest%/*}
       kind=${rest##*/}
       rest=${rest%/*}
-      is_number "$number" || exit 2
+      is_number "$number" || refuse
       case "$kind:$type" in
         issues:issue | pull:pr) ;;
-        *) exit 2 ;;
+        *) refuse ;;
       esac
-      split_repo "https://$rest" || exit 2
+      split_repo "https://$rest" || refuse "$R_WHY"
       ;;
-    *) exit 2 ;;
+    *) refuse ;;
   esac
   fill
 fi
