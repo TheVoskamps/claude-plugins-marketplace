@@ -466,11 +466,15 @@ fi
 # not a record tags it: the members separated by spaces or commas, each
 # in any form `github-ref item --type issue` takes, a shorter form taking
 # its missing parts from the PR's repository. Each member is an issue in
-# the PR's repository, and is keyed on its number, as a record's tag is.
+# the PR's repository, compared case-insensitively since GitHub's host,
+# owner and repository names are, and is keyed on its number, as a
+# record's tag is.
 if [ "$mode" = dispose ]; then
   members=$(printf '%s\n' "$issues" |
     awk '{ gsub(/,/, " "); for (i = 1; i <= NF; i++) printf "%s\n", $i }')
   [ -n "$members" ] || die "--issues is required in --mode dispose"
+  repo_lower=$(printf '%s' "$repo_ref" | tr '[:upper:]' '[:lower:]' || exit) ||
+    die "tr failed lowercasing $repo_ref"
   bad_issue="--issues takes each issue as <n>, #<n>, <repo>#<n>, <owner>/<repo>#<n>, <host>/<owner>/<repo>#<n> or https://<host>/<owner>/<repo>/issues/<n>"
   issue_list=
   while IFS= read -r member; do
@@ -482,7 +486,9 @@ if [ "$mode" = dispose ]; then
       *) github_ref_failed "$rc" ;;
     esac
     IFS='|' read -r m_host m_owner m_repo m_number _ <<<"$line"
-    [ "$m_host/$m_owner/$m_repo" = "$repo_ref" ] ||
+    m_lower=$(printf '%s' "$m_host/$m_owner/$m_repo" | tr '[:upper:]' '[:lower:]' || exit) ||
+      die "tr failed lowercasing $m_host/$m_owner/$m_repo"
+    [ "$m_lower" = "$repo_lower" ] ||
       die "--issues names an issue outside the PR's repository, $repo_ref: $member"
     issue_list="$issue_list$m_number "
   done <<<"$members"

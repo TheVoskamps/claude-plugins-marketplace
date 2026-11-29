@@ -194,8 +194,8 @@ Your brief carries double-dash parameters, the same tokens from either
 caller:
 
 - `--pr <PR>` (required on every brief but the seed brief) — the pull
-  request, in any form `/github-prs:pr-view` accepts; the orchestrator
-  passes its canonical reference. With no `--pr` on a brief that is not
+  request, in any form `/github-prs:pr-view` accepts; both callers pass
+  its canonical reference. With no `--pr` on a brief that is not
   the seed brief, stop and report that your caller named no PR rather
   than guessing one.
 - `--issues <issue…>` (optional) — the issues this PR closes, each in
@@ -352,7 +352,10 @@ fails".
   skill that reads a PR body's closing lines; never scan the body
   yourself.
 - **Reconcile it** with `/git-tools:git-issues-from-branch <headRefName>
-  <claim…>`, the claim as its members' bare numbers, space-separated; never
+  <claim…>`, the claim as its members' bare numbers, space-separated,
+  each member's number the `number` field
+  `github-ref item --type issue --in <host>/<owner>/<repo> <member>`
+  prints, `<host>/<owner>/<repo>` being `<PR_REF>`'s repository; never
   parse a branch name or re-derive the resolution.
   **The set you review against is the resolved set it reports.**
 

@@ -40,7 +40,8 @@
 #     table, the state each row stamps, the severity derivation -- a
 #     class-underivable finding and a human override on a theorem --
 #     the verdicts with an unsettled theorem forcing BLOCKED and a member
-#     of --issues no record tags, every form of an --issues member and the
+#     of --issues no record tags, every form of an --issues member, one
+#     spelling the PR's repository in another letter case, and the
 #     refusal of one outside the PR's repository or naming a pull
 #     request, the refusal without --loop-exited, the
 #     round that spawned nothing, and a theorem the assessor rejected,
@@ -899,6 +900,11 @@ assert_contains "dispose: the refusal names the member" "--issues takes each iss
 run --mode dispose --round 1 --edits "$CASE/edits" --loop-exited --issues '1 h.example/o/other#2'
 assert_eq "dispose: an --issues member in another repository is refused" "2" "$RC"
 assert_contains "dispose: the refusal names the PR's repository" "outside the PR's repository, h.example/o/r" "$ERR"
+
+run --mode dispose --round 1 --edits "$CASE/edits" --loop-exited --issues '1 H.Example/O/R#2'
+assert_eq "dispose: an --issues member spelling the PR's repository in another letter case is taken" "0" "$RC"
+assert_eq "dispose: the case-variant member is keyed on its number" \
+  "1 2 3 4 5 overall" "$(printf '%s\n' "$OUT" | awk -F '\t' '$1 == "verdict" { printf "%s%s", sep, $2; sep = " " }')"
 
 run --mode dispose --round 1 --edits "$CASE/edits" --loop-exited --issues 'https://h.example/o/r/pull/2'
 assert_eq "dispose: an --issues member naming a pull request is refused" "2" "$RC"

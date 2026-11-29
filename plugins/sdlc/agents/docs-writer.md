@@ -42,8 +42,9 @@ Your brief is one of three kinds, and its first line says which.
 **A writing brief** — "has finished its code loop" — carries:
 
 - PR reference
-- The issue set the PR closes — one number for an ordinary PR, several
-  for a batch
+- The issue set the PR closes — one issue for an ordinary PR, several
+  for a batch, each as its canonical `<host>/<owner>/<repo>#<N>`
+  reference, on both kinds of brief that carry one
 - Branch name (`<branch-name>`) — you check this out before making changes
 - Optionally, the **deferred edits**: every `Deferred to docs-writer:`
   entry the implementing agents reported, verbatim. Absent or `none`
@@ -196,7 +197,8 @@ reviews it from there.
 
 1. Create the branch with
    `/git-tools:git-branch-create <N…> [<compound-slug>]`, the issue
-   numbers in the order your brief gives them, and the compound slug
+   numbers — each member's digits after its `#` — in the order your
+   brief gives them, and the compound slug
    when it names one. Note the branch name it reports as
    `<branch-name>`.
 2. Read each issue, per "Discovery", which has no diff and no PR body

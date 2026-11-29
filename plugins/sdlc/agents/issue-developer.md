@@ -49,7 +49,9 @@ You must be given:
 
 - **The issue list**, in implementation order — the order you work
   them, which for a batch carrying a dependency edge is the order that
-  edge forces. One number is a batch of one.
+  edge forces, each member as its canonical
+  `<host>/<owner>/<repo>#<N>` reference. `<N>` below is a member's
+  number, the digits after its `#`. One member is a batch of one.
 - **A compound slug**, when the list has two or more members. A
   mechanical merge of several titles produces garbage, so the
   orchestrator chooses this at plan time and passes it to you. If you

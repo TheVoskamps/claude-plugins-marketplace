@@ -225,8 +225,8 @@ raise none of them to the human: each is a documentation edit the
 class rules hand to `docs-writer`, not open work.
 
 ```text
-PR <PR_REF> for issues <link-prefix><issue_N1>,
-<link-prefix><issue_N2>, … has finished its code loop.
+PR <PR_REF> for issues <ISSUE_REF_1>, <ISSUE_REF_2>, … has finished
+its code loop.
 Branch: <branch-name>
 Deferred to docs-writer:
 <every collected entry, verbatim, one per line — or "none">
@@ -246,11 +246,11 @@ On a batch with no code to implement the first commit comes from the
 new-branch brief instead, which opens the PR as well:
 
 ```text
-You are writing the documentation for issues <link-prefix><N1>,
-<link-prefix><N2>, … in this repo, as one batch: one branch, one PR
+You are writing the documentation for issues <ISSUE_REF_1>,
+<ISSUE_REF_2>, … in this repo, as one batch: one branch, one PR
 closing all of them. No code loop runs for it.
 
-Implementation order: <N1>, <N2>, …
+Implementation order: <ISSUE_REF_1>, <ISSUE_REF_2>, …
 Compound slug for the branch name: <compound-slug>
 Documentation criteria:
 <each criterion, one per line, as `<member>: "<the bullet, verbatim>"`>

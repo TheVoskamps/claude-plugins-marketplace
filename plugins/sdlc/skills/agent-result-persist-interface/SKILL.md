@@ -79,7 +79,8 @@ harness names in its environment, at
 `<session-scratchpad>/pr<pr>-r<round>-<stage>-<theorem>-<agent>-report.md`,
 filling in the `--pr`, `--round`, `--stage`, `--theorem` and `--agent`
 values of its own `leave` call, `pr<pr>` spelled as the state directory
-spells it — the number after the `#` of `--pr`. Every child in a
+spells it — the PR's number, the `number` field
+`github-ref item --type pr <its --pr value>` prints. Every child in a
 fan-out shares that one scratchpad, so a name missing the stage, the
 theorem or the agent would let two concurrent children stage over each
 other's reports; theorem ids restart at `T1` on every PR, so a name
@@ -749,7 +750,8 @@ does not check that a quote is verbatim; the verifier does.
   required, is the issue set under review, its members separated by
   spaces or commas, each in any form `github-ref item --type issue`
   accepts, a form that leaves out parts taking them from the PR's
-  repository. A member in another repository is a usage error. It
+  repository. A member in another repository is a usage error; the
+  repositories are compared case-insensitively. It
   also takes `--edits`, `--from`, `--full` and `--loop-exited`, all
   optional.
   `--loop-exited` says the resume-pass loop has exited for the round.

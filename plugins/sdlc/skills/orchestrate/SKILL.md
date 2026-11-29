@@ -140,10 +140,21 @@ seed reviewer reported them — and record each at the link step.
 You will be given one or more issues as $ARGUMENTS, e.g.:
   "101, 102, 103, 104, 105, 106"
 
-Each is in any form `github-ref item --type issue` accepts, naming an
-issue in the checkout's `origin` repository. The run names each by its
-number, the fourth `|`-separated field `github-ref item --type issue
-<issue>` prints, from here on.
+Each is `N` or `#N`. This skill acts only on the repository Claude Code
+runs in, so it refuses every longer form — `repo#N`, `owner/repo#N`,
+`host/owner/repo#N`, a URL: say that it takes an issue only as `N` or
+`#N`, and stop before anything else runs. Resolve each issue once:
+
+```bash
+github-ref item --type issue <issue>
+```
+
+On a non-zero exit, say which issue could not be resolved, with the
+exit status, and stop. On exit 0 it prints
+`host|owner|repo|number|type`: the issue's `<N>` from here on is the
+`number` field, and its `<ISSUE_REF>` is `<host>/<owner>/<repo>#<N>`
+built from the fields. Every brief and agent flag the run passes on
+names an issue by its `<ISSUE_REF>`.
 
 If no issues are given, ask for them before proceeding.
 
@@ -279,10 +290,10 @@ Pass what the agent cannot derive:
 - **Decisions, sequencing, and scope rulings**, including an owner's
   ruling that some class of work is settled or out of scope for this
   run. These are the highest-value content a brief carries.
-- **The identifiers that name the work**: the batch's issue numbers in
-  implementation order, the compound slug (when the batch has two or
-  more members), branch name, PR reference, head SHA — whichever the task
-  needs.
+- **The identifiers that name the work**: the batch's issues, each by
+  its `<ISSUE_REF>`, in implementation order, the compound slug (when
+  the batch has two or more members), branch name, PR reference, head
+  SHA — whichever the task needs.
 - **Review findings to act on**, tagged with the member each came
   from. A pipeline finding is the case the cut half above does not
   reach, because the pipeline produced it and you did not: relaying
@@ -428,7 +439,7 @@ numbers an invocation left out is not one either: it offers nothing to
 choose between, and no issue exists yet to key a record on.
 
 Key a record on `--pr <PR_REF>`, or, before the batch's PR exists, on
-the batch's first member as `--issue <host>/<owner>/<repo>#<N>`. The
+the batch's first member as `--issue <ISSUE_REF>`. The
 primary clone holds the default branch, so a line on the PR branch is
 text no file there holds, cited as the decision-record file says.
 
@@ -474,7 +485,7 @@ named a tier, per "Overriding the generator tier", and nothing else —
 no PR, because none exists yet:
 
 ```text
---issues <issue_N1> <issue_N2> …
+--issues <ISSUE_REF_1> <ISSUE_REF_2> …
 --branch <default-issue-source-branch>
 
 Seed the theorem set per your agent definition. Report back the
@@ -546,10 +557,11 @@ a batch of one, the prompt below carries a single issue and no
 compound slug — the familiar single-issue spawn.
 
 ```text
-You are fixing issues <link-prefix><N1>, <link-prefix><N2>, … in this
-repo, as one batch: one branch, one PR closing all of them.
+You are fixing issues <ISSUE_REF_1>, <ISSUE_REF_2>, … in this repo, as
+one batch: one branch, one PR closing all of them.
 
-Implementation order (work them in this order): <N1>, <N2>, …
+Implementation order (work them in this order): <ISSUE_REF_1>,
+<ISSUE_REF_2>, …
 Compound slug for the branch name: <compound-slug>
 Why these are batched: <the criteria you applied>
 Approved resolving install: <command>, in <directory>
@@ -571,7 +583,7 @@ developer reads each issue itself and greps the repo it is about to
 edit.
 
 For a batch of one, drop the batch scaffolding: the opening line reads
-"You are fixing issue `<link-prefix><N>` in this repo", and the
+"You are fixing issue `<ISSUE_REF>` in this repo", and the
 `Implementation order`, `Compound slug`, and `Why these are batched`
 lines all go away. The `Approved resolving install` line goes in only
 for a batch whose resolving-install decision item the human approved
@@ -703,9 +715,8 @@ You run it yourself, as you run a style-fix round:
 
    ```text
    <!-- sdlc:fixer-brief -->
-   PR <PR_REF> for issues <link-prefix><issue_N1>,
-   <link-prefix><issue_N2>, … needs a rebase round: its base has moved
-   under paths it changes.
+   PR <PR_REF> for issues <ISSUE_REF_1>, <ISSUE_REF_2>, … needs a
+   rebase round: its base has moved under paths it changes.
    Branch: <branch-name>
 
    Overlapping files:
@@ -860,7 +871,7 @@ out, the reviewer falls back to reading the PR body itself, which is
 the standalone path rather than this one:
 
 ```text
---pr <PR_REF> --issues <issue_N1> <issue_N2> … --branch <branch-name>
+--pr <PR_REF> --issues <ISSUE_REF_1> <ISSUE_REF_2> … --branch <branch-name>
 --mode <code-and-instruction-markdown in the code loop, documentation in the documentation loop>
 
 Review this PR per your agent definition. Report back its verdicts,
@@ -1070,8 +1081,8 @@ resolves it lets the fix proceed with no question.
 
    ```text
    <!-- sdlc:fixer-brief -->
-   PR <PR_REF> for issues <link-prefix><issue_N1>,
-   <link-prefix><issue_N2>, … received review feedback.
+   PR <PR_REF> for issues <ISSUE_REF_1>, <ISSUE_REF_2>, … received
+   review feedback.
    Branch: <branch-name>
 
    Findings to address — all of them, including Low, each tagged with
