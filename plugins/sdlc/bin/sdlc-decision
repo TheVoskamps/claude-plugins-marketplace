@@ -15,7 +15,9 @@
 #   sdlc-decision print    (--pr <ref> | --issue <ref>)
 #   sdlc-decision pending  (--pr <ref> | --issue <ref>)
 #
-# <ref> is <host>/<owner>/<repo>#<n>. A PR's records are stored under
+# <ref> is the PR, or the issue, in any form `github-ref item` accepts
+# for its type, a form that leaves out parts taking them from the
+# checkout's `origin` repository. A PR's records are stored under
 # ${XDG_STATE_HOME:-$HOME/.local/state}/sdlc/<host>/<owner>/<repo>/pr<n>/decisions/,
 # an issue's under .../issue<n>/decisions/, one directory per record,
 # numbered from 1 in the order they were asked.
