@@ -42,17 +42,16 @@ what was meant.
 
 ## `<PR>`
 
-Resolve the PR once, its operand quoted, since an unquoted `#` starts a
-shell comment that drops it and every argument after it:
+Resolve the PR per the `sdlc:reference-resolution` skill, invoking it
+first, with:
 
 ```bash
 github-ref item --type pr '<PR>'
 ```
 
 On a non-zero exit, say the PR could not be resolved, with the exit
-status, and stop. On exit 0 it prints `host|owner|repo|number|type`,
-and `<PR_REF>` is `<host>/<owner>/<repo>#<number>` built from the
-fields. Run the script on it and relay its output as it stands:
+status, and stop. Run the script on its canonical reference,
+`<PR_REF>`, and relay its output as it stands:
 
 ```bash
 sdlc-orchestrate-cleanup --pr <PR_REF> [--stale-locks] [--review-state] [--dry-run]

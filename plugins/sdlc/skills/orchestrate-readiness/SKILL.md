@@ -236,7 +236,10 @@ at check time.
 
 ## The check
 
-Given the issue, `<N>` below:
+Given the issue, resolve it per the `sdlc:reference-resolution` skill,
+invoking it first when it is not preloaded, with
+`github-ref item --type issue '<issue>'`; `<N>` below is its number
+field.
 
 1. Fetch the body and the edges with `/issue-view <N>`.
 2. Run `sdlc-readiness-check <N> --allow-status <name>...`, which this
@@ -322,6 +325,7 @@ it writes the stamp, at the moment that skill names, with:
 sdlc-readiness-stamp write <N> --commit <graded commit> --file <path>...
 ```
 
+`<N>` the issue's number field, as in the check, and
 one `--file` per `Relied on:` path. Exit 3 is a refusal,
 printed on stdout; any other non-zero exit is a failure, its stderr the
 detail. Either one leaves the verdict `ready`: report what it printed

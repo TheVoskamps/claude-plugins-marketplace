@@ -143,23 +143,20 @@ You will be given one or more issues as $ARGUMENTS, e.g.:
 Each is `N` or `#N`. This skill acts only on the repository Claude Code
 runs in, so it refuses every longer form — `repo#N`, `owner/repo#N`,
 `host/owner/repo#N`, a URL: say that it takes an issue only as `N` or
-`#N`, and stop before anything else runs. Resolve each issue once,
-its operand quoted, since an unquoted `#` starts a shell comment that
-drops it and every argument after it:
+`#N`, and stop before anything else runs. Resolve each issue per the
+`sdlc:reference-resolution` skill, invoking it first, with:
 
 ```bash
 github-ref item --type issue '<issue>'
 ```
 
 On a non-zero exit, say which issue could not be resolved, with the
-exit status, and stop. On exit 0 it prints
-`host|owner|repo|number|type`: the issue's `<N>` from here on is the
-`number` field, and its `<ISSUE_REF>` is `<host>/<owner>/<repo>#<N>`
-built from the fields, which a script's `--issue` flag takes. Every
-brief the run writes names each issue as `#<N>` and the PR as `#<n>`,
-`<n>` being the PR's number, never by a longer reference: issue and PR
-numbers share one namespace per repository, and a receiver that needs
-the canonical reference runs `github-ref item` itself.
+exit status, and stop. The issue's `<N>` from here on is its number
+field, and its `<ISSUE_REF>` its canonical reference, which a script's
+`--issue` flag takes. Every brief the run writes names each issue as
+`#<N>` and the PR as `#<n>`, `<n>` being the PR's number field, never
+by a longer reference: issue and PR numbers share one namespace per
+repository.
 
 If no issues are given, ask for them before proceeding.
 
@@ -633,7 +630,7 @@ Before spawning the follow-up agents, make that file's link step for
 the PR the developer just reported: resolve its canonical reference,
 `<PR_REF>`, once, and pass the set the PR **actually closes** — for a
 batch that dropped a member, a subset of the branch's set. Every brief
-names the PR as `#<n>`, `<n>` the number after the `#` of `<PR_REF>`.
+names the PR as `#<n>`, `<n>` its number field.
 It and the branch name the developer
 reported are load-bearing, and that call is where a wrong PR surfaces
 cheaply. From the moment it returns, the PR body is frozen.

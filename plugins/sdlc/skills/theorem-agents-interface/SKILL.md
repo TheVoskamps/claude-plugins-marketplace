@@ -82,14 +82,10 @@ in the generator's record format, and by nothing on an empty list:
 
 - `--pr <PR>` — the pull request under review, in any form
   `github-ref item --type pr` accepts; the reviewer passes it as `#N`.
-  Absent on the issues-only brief. Resolve it once, before any command
-  names it, with `github-ref item --type pr '<the --pr value>'`, the
-  operand quoted: unquoted, the `#` of `#N` starts a shell comment
-  that drops it and every argument after it. On exit 0 it prints
-  `host|owner|repo|number|type`, and `<host>/<owner>/<repo>#<number>`
-  built from the fields is `<PR_REF>`, the reference every command an
-  agent runs names the PR by; on a non-zero exit, stop and report the
-  command and its exit.
+  Absent on the issues-only brief. Every theorem agent resolves it,
+  per the preloaded `sdlc:reference-resolution` skill, with
+  `github-ref item --type pr '<the --pr value>'`; `<PR_REF>` in a
+  theorem agent's file is its canonical reference.
 - `--branch <name>` — the PR's head branch, or on the issues-only
   brief and the assessor's seed brief the default issue source
   branch. Every theorem agent checks
@@ -112,8 +108,9 @@ in the generator's record format, and by nothing on an empty list:
 - `--claim <text>` — the generator's claim, verbatim from its record:
   the sentence a disprover tries to break, and the one a verifier
   re-reads as written rather than as the disprover restated it.
-- `--issues <#N…>` — each issue as `#N`, resolved before a command
-  names it as `--pr` is, with `--type issue`, to its `<ISSUE_REF>`;
+- `--issues <#N…>` — each issue as `#N`, resolved with
+  `github-ref item --type issue '<member>'`, `<ISSUE_REF>` being its
+  canonical reference;
   for a generator or the assessor, the whole issue set the PR is
   reviewed against — on the issues-only brief and the assessor's seed
   brief, the batch's resolved issue set; on every other brief, the set

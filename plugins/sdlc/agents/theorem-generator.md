@@ -12,6 +12,7 @@ skills:
   - issue-view
   - github-prs:pr-diff
   - github-prs:pr-view
+  - sdlc:reference-resolution
 ---
 
 # Theorem Generator

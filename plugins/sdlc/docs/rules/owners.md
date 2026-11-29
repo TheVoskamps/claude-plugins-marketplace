@@ -82,6 +82,7 @@ no row names is owned by the file its name points at.
 
 | Fact | Owner |
 | --- | --- |
+| How an issue or PR reference a skill or agent receives is resolved, and what every command after names it by | `skills/reference-resolution/SKILL.md` |
 | Which file classes an agent edits, checks or reviews | that agent's file under `agents/` |
 | Which file class a path falls in | the global Claude configuration, outside this repository |
 | An agent's `model:`, `effort:`, `tools:` and `isolation:` | that agent's frontmatter; `isolation: worktree` on every agent but the loop agents, which declare none, and `Glob` and `Grep` kept wherever the line lists them |

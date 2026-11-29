@@ -13,6 +13,7 @@ skills:
   - git-tools:git-branch-sync
   - sdlc:pr-read-cli-interface
   - sdlc:orchestrate-readiness
+  - sdlc:reference-resolution
 ---
 
 # Issue Fixer
@@ -65,21 +66,11 @@ from its issue.
 
 ### Resolve each reference once
 
-The spawn prompt names the PR, and the brief each issue, as `#<N>`.
-Unquoted in a shell command, `#` starts a comment that drops it and
-every argument after it, so resolve the PR before step 1, and each
-issue before a command first names it, with its operand quoted:
-
-```bash
-github-ref item --type pr '<PR>'
-github-ref item --type issue '<issue>'
-```
-
-On a non-zero exit, stop and report the command and its exit. On exit
-0 it prints `host|owner|repo|number|type`, and
-`<host>/<owner>/<repo>#<number>` built from the fields is the reference
-every command after names the item by: `<PR_REF>` for the PR,
-`<ISSUE_REF>` for an issue.
+Resolve the PR before step 1, and each issue before a command first
+names it, per the preloaded `sdlc:reference-resolution` skill, with
+`github-ref item --type pr '<PR>'` and
+`github-ref item --type issue '<issue>'`; `<PR_REF>` and `<ISSUE_REF>`
+below are their canonical references.
 
 ## Workflow
 

@@ -45,19 +45,17 @@ human overrides, and neither is something this skill computes.
    positional token, ask the user which PR to review before
    proceeding.
 
-   Resolve the PR once, before step 2, its operand quoted, since an
-   unquoted `#` starts a shell comment that drops it and every argument
-   after it:
+   Resolve the PR before step 2, per the `sdlc:reference-resolution`
+   skill, invoking it first, with:
 
    ```bash
    github-ref item --type pr '<PR>'
    ```
 
    On a non-zero exit, say the PR could not be resolved, with the exit
-   status, and stop. On exit 0 it prints `host|owner|repo|number|type`,
-   and `<PR_REF>` is `<host>/<owner>/<repo>#<number>` built from the
-   fields: every script call below names the PR by it, and the brief
-   names it as `#<number>`.
+   status, and stop. `<PR_REF>` below is its canonical reference, which
+   every script call names the PR by, and `<number>` its number field,
+   which the brief names it by as `#<number>`.
 
 2. **Take round `R` before you spawn.** Take `R` from
    `sdlc-pr-round <PR_REF>`, per the `sdlc:pr-read-cli-interface`

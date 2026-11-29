@@ -8,8 +8,7 @@ and the summary that closes the run.
 
 After the last PR's monitor loop ends, or its ready flip under
 `merge-wait: skip`, and before you write the summary, run the cleanup
-once for each PR the run merged, `<n>` being the number after the `#`
-of its `<PR_REF>`:
+once for each PR the run merged, `<n>` being its number field:
 
 ```text
 /sdlc:orchestrate-cleanup <n>

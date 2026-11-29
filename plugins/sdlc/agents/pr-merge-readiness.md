@@ -10,6 +10,7 @@ skills:
   - github-prs:pr-comment
   - git-tools:git-branch-sync
   - sdlc:agent-result-persist-interface
+  - sdlc:reference-resolution
 ---
 
 # PR Merge Readiness
@@ -85,19 +86,10 @@ You must be given:
 Ask for the PR reference or the branch if either is missing. A ruling is
 absent on the first spawn, and that is not a gap.
 
-Resolve the PR once, before anything runs, with its operand quoted:
-unquoted in a shell command, the `#` of `#<N>` starts a comment that
-drops it and every argument after it.
-
-```bash
-github-ref item --type pr '<PR>'
-```
-
-On a non-zero exit, return with the command and its exit as the
-question. On exit 0 it prints `host|owner|repo|number|type`:
-`<number>` is the `number` field, and `<PR_REF>` is
-`<host>/<owner>/<repo>#<number>` built from the fields, the reference
-every command in this file names the PR by.
+Resolve the PR before anything runs, per the preloaded
+`sdlc:reference-resolution` skill, with
+`github-ref item --type pr '<PR>'`; `<PR_REF>` in this file is its
+canonical reference, and `<number>` its number field.
 
 ## The loop
 

@@ -7,6 +7,7 @@ effort: low
 skills:
   - github-prs:pr-view
   - github-prs:pr-ready-to-merge
+  - sdlc:reference-resolution
 ---
 
 # PR Monitor
@@ -40,18 +41,10 @@ You must be given:
 
 Ask if any is missing.
 
-Resolve the PR once, before anything runs, with its operand quoted:
-unquoted in a shell command, the `#` of `#<N>` starts a comment that
-drops it and every argument after it.
-
-```bash
-github-ref item --type pr '<PR>'
-```
-
-On a non-zero exit, report the command and its exit as the script's
-error. On exit 0 it prints `host|owner|repo|number|type`, and
-`<PR_REF>` is `<host>/<owner>/<repo>#<number>` built from the fields,
-the reference every command below names the PR by.
+Resolve the PR before anything runs, per the preloaded
+`sdlc:reference-resolution` skill, with
+`github-ref item --type pr '<PR>'`; `<PR_REF>` below is its canonical
+reference.
 
 ## The loop
 

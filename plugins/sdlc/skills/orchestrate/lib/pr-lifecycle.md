@@ -12,19 +12,18 @@ the close-out.
 
 The developer is `docs-writer` for a batch with no code to implement,
 which skips the round-0 write below. First resolve the PR the developer
-reported, by its URL, to its canonical reference, once:
+reported, by its URL, per the `sdlc:reference-resolution` skill:
 
-```text
-/github-prs:pr-view <PR URL> --ref
+```bash
+github-ref item --type pr '<PR URL>'
 ```
 
-What it prints, `<host>/<owner>/<repo>#<n>`, is `<PR_REF>`: every
-`github-prs` verb and `sdlc-agent-result-persist --pr` call takes it as
-it stands, and every brief you write from here on names the PR as
-`#<n>`. Never resolve the repository yourself.
+`<PR_REF>` from here on is its canonical reference, and `<n>` its
+number field, which every brief you write names the PR by as `#<n>`.
 
 Then, before spawning the follow-up agents, call
-`/github-prs:pr-link-issue <PR_REF> <issues>`, passing the set
+`/github-prs:pr-link-issue <PR_REF> <N…>`, passing the `<N>` of each
+issue in the set
 the PR **actually closes** — for a batch that dropped a member, a
 subset of the branch's set. It is an idempotent safety-net that
 normally no-ops, and running it unconditionally guarantees every
@@ -47,7 +46,7 @@ key the path on. Write the file with the Write tool to
 <session-scratchpad>/pr<N>-round0-records.md
 ```
 
-where `<N>` is the number after the `#` of `<PR_REF>` and
+where `<N>` is the PR's number field, `<n>` above, and
 `<session-scratchpad>` is the scratchpad directory the harness names in
 your environment, then hand it to the script with `--from`:
 

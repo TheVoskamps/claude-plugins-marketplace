@@ -25,17 +25,15 @@ ask which PR before running anything.
 
 ## Process
 
-1. Resolve the PR once, its operand quoted, since an unquoted `#`
-   starts a shell comment that drops it and every argument after it:
+1. Resolve the PR per the `sdlc:reference-resolution` skill, invoking
+   it first, with:
 
    ```bash
    github-ref item --type pr '<PR>'
    ```
 
    On a non-zero exit, say the PR could not be resolved, with the exit
-   status, and stop. On exit 0 it prints
-   `host|owner|repo|number|type`, and `<PR_REF>` is
-   `<host>/<owner>/<repo>#<number>` built from the fields.
+   status, and stop. `<PR_REF>` below is its canonical reference.
 
 2. Run the script on `<PR_REF>`, spelled as a bare name:
 

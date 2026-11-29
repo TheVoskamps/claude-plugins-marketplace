@@ -45,19 +45,18 @@ each key's name means its resolved value.
 Exactly one issue per invocation, as `N` or `#N`. This skill acts only
 on the repository Claude Code runs in, so it refuses every longer form
 — `repo#N`, `owner/repo#N`, `host/owner/repo#N`, a URL: say that it
-takes an issue only as `N` or `#N`, and stop. Resolve the issue once,
-before anything reads it, its operand quoted, since an unquoted `#`
-starts a shell comment that drops it and every argument after it:
+takes an issue only as `N` or `#N`, and stop. Resolve the issue before
+anything reads it, per the `sdlc:reference-resolution` skill, invoking
+it first, with:
 
 ```bash
 github-ref item --type issue '<issue>'
 ```
 
 On a non-zero exit, say the issue could not be resolved, with the exit
-status, and stop. On exit 0 it prints `host|owner|repo|number|type`:
-`<N>` below is the `number` field, and `<ISSUE_REF>` is
-`<host>/<owner>/<repo>#<N>` built from the fields, the reference every
-record key and flag this skill passes on names the issue by.
+status, and stop. `<N>` below is its number field, and `<ISSUE_REF>`,
+which every record key and flag this skill passes on names the issue
+by, its canonical reference.
 
 Once the config is resolved, if
 `$ARGUMENTS` is empty, ask which issue to groom before proceeding;

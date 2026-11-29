@@ -10,6 +10,7 @@ skills:
   - sdlc:theorem-agents-interface
   - sdlc:orchestrate-readiness
   - issue-view
+  - sdlc:reference-resolution
 ---
 
 # Theorem Assessor

@@ -79,8 +79,8 @@ harness names in its environment, at
 `<session-scratchpad>/pr<pr>-r<round>-<stage>-<theorem>-<agent>-report.md`,
 filling in the `--pr`, `--round`, `--stage`, `--theorem` and `--agent`
 values of its own `leave` call, `pr<pr>` spelled as the state directory
-spells it — the PR's number, the `number` field
-`github-ref item --type pr '<its --pr value>'` prints. Every child in a
+spells it — the PR's number field, from its resolve per the
+`sdlc:reference-resolution` skill. Every child in a
 fan-out shares that one scratchpad, so a name missing the stage, the
 theorem or the agent would let two concurrent children stage over each
 other's reports; theorem ids restart at `T1` on every PR, so a name
@@ -121,10 +121,9 @@ repository instead, and
 repository. `print-records` selects the round itself, so `--round` is
 optional there and bounds that selection rather than naming a round.
 
-- `--pr <PR>` — the PR. Pass the canonical reference built from the
-  fields `github-ref item --type pr` prints for the PR you were given,
-  never a `#N` as it stands, which an unquoted shell word turns into a
-  comment; never resolve the repository any other way. Any form
+- `--pr <PR>` — the PR. Pass its canonical reference, from its resolve
+  per the `sdlc:reference-resolution` skill; never resolve the
+  repository any other way. Any form
   `github-ref item --type pr` accepts is taken, and a form that leaves
   out parts takes them from the checkout's `origin` repository; the
   state is keyed on the canonical reference either way. A reference

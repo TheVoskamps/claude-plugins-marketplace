@@ -9,6 +9,7 @@ skills:
   - sdlc:theorem-agents-interface
   - sdlc:agent-result-persist-interface
   - github-prs:pr-diff
+  - sdlc:reference-resolution
 ---
 
 # Theorem Disprover

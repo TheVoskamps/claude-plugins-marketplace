@@ -14,6 +14,7 @@ skills:
   - git-tools:git-branch-create
   - git-tools:git-branch-sync
   - sdlc:pr-read-cli-interface
+  - sdlc:reference-resolution
 ---
 
 # Docs Writer
@@ -75,21 +76,11 @@ written for them.
 
 ## Resolve each reference once
 
-A brief names the PR and each issue as `#<N>`. Unquoted in a shell
-command, `#` starts a comment that drops it and every argument after
-it, so resolve each before a command first names it, with its operand
-quoted:
-
-```bash
-github-ref item --type pr '<PR>'
-github-ref item --type issue '<issue>'
-```
-
-On a non-zero exit, stop and report the command and its exit. On exit
-0 it prints `host|owner|repo|number|type`, and
-`<host>/<owner>/<repo>#<number>` built from the fields is the reference
-every command after names the item by: `<PR_REF>` for the PR,
-`<ISSUE_REF>` for an issue.
+Resolve the PR and each issue before a command first names it, per the
+preloaded `sdlc:reference-resolution` skill, with
+`github-ref item --type pr '<PR>'` and
+`github-ref item --type issue '<issue>'`; `<PR_REF>` and `<ISSUE_REF>`
+below are their canonical references.
 
 ## Setup
 
@@ -211,8 +202,8 @@ documentation, and open the PR yourself, and the documentation loop
 reviews it from there.
 
 1. Create the branch with
-   `/git-tools:git-branch-create <N…> [<compound-slug>]`, the issue
-   numbers — each member's digits after its `#` — in the order your
+   `/git-tools:git-branch-create <N…> [<compound-slug>]`, each
+   member's number field, from its `--type issue` resolve, in the order your
    brief gives them, and the compound slug
    when it names one. Note the branch name it reports as
    `<branch-name>`.

@@ -15,6 +15,7 @@ skills:
   - issue-view
   - sdlc:agent-result-persist-interface
   - sdlc:pr-read-cli-interface
+  - sdlc:reference-resolution
 ---
 
 # Theorem-Based PR Reviewer
@@ -95,13 +96,11 @@ sdlc-agent-result-persist --mode agent \
 ```
 
 **Resolve the two identifying values at the top of the round, and again
-on every resume**:
-`github-ref item --type pr '<PR>'`, its operand quoted because an
-unquoted `#` starts a shell comment that drops it and every argument
-after it, prints `host|owner|repo|number|type`, and `<PR_REF>` is
-`<host>/<owner>/<repo>#<number>` built from the fields, the reference
-every command below names the PR by — each brief you write names the
-PR as `#<n>` instead, `<n>` the `number` field — and
+on every resume**: the PR, per the preloaded
+`sdlc:reference-resolution` skill, with
+`github-ref item --type pr '<PR>'` — `<PR_REF>` below is its canonical
+reference, and each brief you write names the PR as `#<n>`, `<n>` its
+number field — and
 `sdlc-pr-round <PR_REF>` the round number every `--round` below
 carries, per the preloaded `sdlc:pr-read-cli-interface` skill. Your
 review lands only at "Post one review", so the number holds across the
@@ -199,7 +198,7 @@ Your brief carries double-dash parameters, the same tokens from either
 caller:
 
 - `--pr <PR>` (required on every brief but the seed brief) — the pull
-  request, in any form `/github-prs:pr-view` accepts; both callers pass
+  request, in any form `github-ref item --type pr` accepts; both callers pass
   it as `#N`. With no `--pr` on a brief that is not
   the seed brief, stop and report that your caller named no PR rather
   than guessing one.
@@ -210,7 +209,7 @@ caller:
   **claim**, not the answer: "Identify the issue set" reconciles it
   against the branch, and takes it from the PR body when absent — the
   standalone path. On the seed brief it is the batch's resolved issue
-  set, taken as it stands.
+  set, never reconciled.
 - `--branch <name>` (optional) — the PR's head branch. Absent, "Identify
   the issue set" reads it from GitHub. On the seed brief it is the
   repo's default issue source branch.
@@ -259,10 +258,11 @@ every path it composes is keyed on a PR, and none exists — so there is
 no round log, no resume loop and no wait command, and you post no
 review.
 
-1. **Read each member issue** of `--issues` via
-   `/issue-view <ISSUE_REF>`, `<ISSUE_REF>` built from the fields
-   `github-ref item --type issue '<member>'` prints, as `<PR_REF>` is
-   built, its operand quoted for the same reason.
+1. **Resolve each member** of `--issues`, per the preloaded
+   `sdlc:reference-resolution` skill, with
+   `github-ref item --type issue '<member>'`, and **read it** via
+   `/issue-view <ISSUE_REF>`, `<ISSUE_REF>` its canonical reference;
+   `<N1>`, `<N2>` … below are the members' number fields.
 2. **Pick the tier** by "Pick the generator tier", its complexity and
    extent signals read against the issue bodies rather than a delta.
    `--generator-effort`, when passed, still wins outright, and the cap
@@ -361,12 +361,11 @@ fails".
   skill that reads a PR body's closing lines; never scan the body
   yourself.
 - **Reconcile it** with `/git-tools:git-issues-from-branch <headRefName>
-  <claim…>`, the claim as its members' bare numbers, space-separated,
-  each member's number the `number` field
-  `github-ref item --type issue --in <host>/<owner>/<repo> '<member>'`
-  prints, its operand quoted as the PR's is, `<host>/<owner>/<repo>`
-  being `<PR_REF>`'s repository; never parse a branch name or re-derive
-  the resolution.
+  <claim…>`, the claim as its members' number fields, space-separated,
+  each resolved with
+  `github-ref item --type issue --in <host>/<owner>/<repo> '<member>'`,
+  `<host>/<owner>/<repo>` being `<PR_REF>`'s repository; never parse a
+  branch name or re-derive the resolution.
   **The set you review against is the resolved set it reports.**
 
 The lists it reports alongside are **closing-line corrections**, not

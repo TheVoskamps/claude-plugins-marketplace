@@ -9,6 +9,7 @@ memory: project
 skills:
   - github-prs:pr-diff
   - git-tools:git-branch-sync
+  - sdlc:reference-resolution
 ---
 
 # Code Documenter
@@ -61,18 +62,10 @@ You must be given:
 
 If either is missing, ask before proceeding.
 
-Resolve the PR once, before anything runs, with its operand quoted:
-unquoted in a shell command, the `#` of `#<N>` starts a comment that
-drops it and every argument after it.
-
-```bash
-github-ref item --type pr '<PR>'
-```
-
-On a non-zero exit, stop and report the command and its exit. On exit
-0 it prints `host|owner|repo|number|type`, and `<PR_REF>` is
-`<host>/<owner>/<repo>#<number>` built from the fields, the reference
-every command below names the PR by.
+Resolve the PR before anything runs, per the preloaded
+`sdlc:reference-resolution` skill, with
+`github-ref item --type pr '<PR>'`; `<PR_REF>` below is its canonical
+reference.
 
 You work from the **PR diff** alone. You read no issue and no
 documentation file — what the comments must say is settled by the code
