@@ -53,21 +53,27 @@ if [ -z "$cut" ]; then
   # generator's spawn record and, under seed-review: accept-recommended, a
   # seed-review record, both written after the PR opened. A round
   # from 1 has no log when no reviewer of it got as far as writing one;
-  # sdlc-agent-result-persist says so, and any other failure is one.
+  # sdlc-agent-result-persist exits 3 for that, and any other failure is
+  # one. It also exits 3 when it refuses state at both layout paths, so
+  # --mode rounds, which has no absent outcome and lays the state out as
+  # print does, runs first and fails on any non-zero exit; past it, an exit
+  # 3 from print can only be the absent log.
   prev=$((round - 1))
   rc=0
   log=
-  [ "$prev" -eq 0 ] ||
+  if [ "$prev" -ne 0 ]; then
+    sdlc-agent-result-persist --mode rounds --pr "$SP_REF" >/dev/null ||
+      sp_fail 1 "sdlc-agent-result-persist --mode rounds failed"
     log=$(sdlc-agent-result-persist --mode print --pr "$SP_REF" --round "$prev" 2>&1 || exit) || rc=$?
-  if [ "$rc" -ne 0 ]; then
-    case "$log" in
-      *"no round log at "*) log= ;;
-      *)
-        printf '%s\n' "$log" >&2
-        sp_fail 1 "sdlc-agent-result-persist --mode print --round $prev failed (exit $rc)"
-        ;;
-    esac
   fi
+  case "$rc" in
+    0) ;;
+    3) log= ;;
+    *)
+      printf '%s\n' "$log" >&2
+      sp_fail 1 "sdlc-agent-result-persist --mode print --round $prev failed (exit $rc)"
+      ;;
+  esac
   cut=$(awk '{
       for (i = 1; i <= NF; i++)
         if ($i ~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]Z$/ && $i > m) m = $i

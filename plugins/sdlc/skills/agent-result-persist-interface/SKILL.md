@@ -93,11 +93,11 @@ round's child stages at.
 If Write refuses because a file already exists at that path, Read it,
 then Write again.
 
-- A `--from` path that is not an existing file is refused, non-zero,
-  with a message naming the path, before anything is written.
-- A `--from` file that exists but cannot be read is refused, non-zero,
-  with a message naming that file.
-- An empty payload is refused either way by `review` and by `leave`,
+- A `--from` path that is not an existing file is a usage error, exit
+  2, with a message naming the path, before anything is written.
+- A `--from` file that exists but cannot be read exits 1, with a
+  message naming that file.
+- An empty payload is refused, exit 3, either way by `review` and by `leave`,
   the per-theorem report mode. With no `--from`, empty stdin gets
   `--mode <mode> takes the <noun> on stdin, and nothing arrived`; an
   empty `--from` file gets a message naming that file. `records` takes
@@ -239,7 +239,7 @@ part of the path sits at `sdlc/<owner>/<repo>/`. Every run, of every
 mode but `repos`, first moves that directory to `sdlc/<host>/<owner>/<repo>/`,
 host from `--pr` or from `list`'s repository, and writes its
 `repo.yml`; no mode reads the old path afterwards. A run that finds
-state at both paths refuses, non-zero, naming both, and moves nothing.
+state at both paths is refused, exit 3, naming both, and moves nothing.
 
 **Nothing here is deleted but by `--mode delete`, and the only call of
 it that deletes is `sdlc-orchestrate-cleanup --review-state`'s, which
@@ -273,7 +273,7 @@ derive.
     round's, so the call writes nothing and exits zero.
   - **An `anchor` naming the same head SHA and another type** — the
     round is the other loop's, and nothing moved under it, so the call
-    is refused, non-zero, naming both types, and writes nothing.
+    is refused, exit 3, naming both types, and writes nothing.
   - **An `anchor` naming a different head SHA** — the records describe
     a tree that no longer exists, so the round's whole directory is
     renamed to `round<round>.voided-<instant>` — kept as the evidence
@@ -294,7 +294,7 @@ derive.
   `--value`, which is required and must be `accept-recommended`. It is
   the orchestrator's once, at `--round 0`, when that config value
   applied the seed assessment's recommendations with no human step, and
-  it is refused, non-zero, writing nothing, at any other round. A
+  it is a usage error, exit 2, writing nothing, at any other round. A
   reader that finds the record attributes the seed's rulings to those
   recommendations, never to the human.
 - **`enter`** — appends one `enter` record for `--theorem` in
@@ -320,17 +320,17 @@ derive.
   and a child killed mid-write would leave that fragment there for
   good. The rename is what makes the file appear complete or not at
   all, and the `-<pid>` suffix is what keeps two writers from staging
-  over each other. A refused report — empty, a `--from` file that
-  could not be read, a result-file path carrying whitespace, a
-  `THEOREM:` mismatch, or an id or count-line refusal below — leaves
+  over each other. A report whose `--from` file could not be read, and
+  a refused one — empty, a result-file path carrying whitespace, a
+  `THEOREM:` mismatch, or an id or count-line refusal below — leave
   nothing behind:
-  the staging file is removed before the call exits non-zero, and no
-  `leave` record is appended.
+  the staging file is removed before the call exits — 1 for the
+  failed read, 3 for each refusal — and no `leave` record is appended.
 
   With `--stage disprove` or `--stage verify`, the report must answer
   the theorem it is filed under. The first line of the report that
   starts `THEOREM:` names that theorem, and the call is refused,
-  non-zero, when no such line names one or when it names a theorem
+  exit 3, when no such line names one or when it names a theorem
   other than `--theorem`; the message names the `--theorem` value and,
   on a mismatch, the one the report named. A result file is named for
   `--theorem`, and its existence settles that theorem, so a report
@@ -345,7 +345,7 @@ derive.
   line, in order, and each is held to the rule the carry form holds a
   new record to: a new id a carried record — one `print-records --round
   <round>` would print — already holds, or one that is not the next id
-  in sequence, is refused, non-zero, with a message naming that id and
+  in sequence, is refused, exit 3, with a message naming that id and
   the expected next one. The call is refused as `print-records` would
   be, too, when a round above `--round` holds records.
 
@@ -353,7 +353,7 @@ derive.
   <m>, semantic <s>`, where `<m>` and `<s>` are the numbers of
   `settle-mode: mechanical` and `settle-mode: semantic` lines above any
   `RETIREMENTS` line. A list whose last non-blank line is not of that
-  shape, or whose counts do not match, is refused, non-zero, storing
+  shape, or whose counts do not match, is refused, exit 3, storing
   nothing, with a message naming the line and the counts its records
   hold.
 
@@ -363,7 +363,7 @@ derive.
   number of candidate blocks — each opening on a line holding nothing
   but `T<n>` — above any `ADDS` line and `<m>` the number of blocks
   below it. An assessment whose last non-blank line is not of that
-  shape, or whose counts do not match, is refused, non-zero, storing
+  shape, or whose counts do not match, is refused, exit 3, storing
   nothing, with a message naming the line and the counts its blocks
   hold. An empty assessment is still refused as empty, so an assessor
   that wrote nothing is never read as one that found nothing; one that
@@ -382,7 +382,7 @@ derive.
   a child off. It writes one whether or not it `TaskStop`ped that
   child — a predecessor instance's child is never its to stop, and the
   record is what says the child was written off either way.
-  `--agent-id` is required: without it the call exits non-zero and
+  `--agent-id` is required: without it the call exits 2 and
   appends nothing, since a record naming only the theorem would write
   off whichever child the theorem had when it landed, a replacement
   included.
@@ -392,7 +392,7 @@ derive.
   from a `leave` still in flight is **skipped**, so a report reaches a
   reader whole or not at all, and so are the round's `records` and
   `review` files, which are the round's own output rather than any
-  child's report. Exits non-zero when the log
+  child's report. Exits 3 when the log
   does not exist, which means neither the round's `anchor` call nor any
   child's `enter` has run — the fresh-round case the reviewer branches
   on before spawning anything.
@@ -403,7 +403,7 @@ derive.
   naming the definition whose result file settles the theorem —
   `theorem-generator`, `theorem-assessor`, `theorem-disprover` or
   `counterexample-verifier`. "What the reader derives" below states
-  what in flight means. Exits non-zero when the log does not exist, as
+  what in flight means. Exits 3 when the log does not exist, as
   `print` does.
 - **`wait`** — blocks until a child in `--stage` settles or runs out of
   time, then exits zero. `--stage` and `--deadline-minutes` are required.
@@ -489,8 +489,9 @@ derive.
   round from 1 on stamps a `state` on every record, so the result must
   hold one on each.
 
-  Each of these is refused, non-zero, writing nothing and creating no
-  round directory, with a message naming the offending line or id:
+  Each of these is refused, writing nothing and creating no round
+  directory, with a message naming the offending line or id — exit 2 for
+  the last, a usage error, and exit 3 for every other:
 
   - an edit line that is not three tab-separated parts;
   - an edit naming an id no carried record has;
@@ -518,7 +519,7 @@ derive.
   anchor names, and `<n>` need not hold records itself: a round under
   way passes its own number, so it reads the round it carries from even
   when an earlier instance of it already stored this round's records.
-  With `--round <n>` it exits non-zero, printing no records, when any
+  With `--round <n>` it exits 3, printing no records, when any
   round **above** `<n>` holds a records file — the condition `--carry`
   refuses on, decided by the same code — so a stale `--round` fails at
   this read rather than at the carry that follows it. Without
@@ -528,17 +529,16 @@ derive.
   round it selected, so a reader that needs the rest of that round's
   state — its `anchor` line's head SHA, its review file — has the number
   to ask for it with; the records follow from the second line on. Exits
-  non-zero when no round it considers holds a records file — a PR whose
+  3 when no round it considers holds a records file — a PR whose
   round 1 has no round-0 seed to read, or a first documentation round —
   naming the type it selected by.
 - **`print-round-records`** — writes the named round's records file
   to stdout, byte for byte, with no `round <n>` line in front: the
   caller named the round. It is the read for a caller that walks every
   round rather than carrying the most recent one forward, and it
-  creates nothing. Exits non-zero when that round holds no records
-  file.
+  creates nothing. Exits 3 when that round holds no records file.
 - **`print-review`** — writes the named round's review file to stdout.
-  Exits non-zero when that round holds none.
+  Exits 3 when that round holds none.
 - **`print-root`** — writes the PR's state root to stdout as two lines,
   each with its trailing `/`: first expanded, then as the signpost "The
   paths" describes, with `<host>`, `<owner>`, `<repo>` and `<pr>` filled
@@ -621,7 +621,7 @@ derive.
   **`delete` is the only mode that deletes stored state.** The one
   thing any other mode removes is its own staging file, when `leave` or
   `review` refuses its payload as empty, when `leave`, `records` or
-  `review` refuses a `--from` file that could not be read, or `leave`
+  `review` fails to read its `--from` file, or when `leave`
   refuses a report whose `THEOREM:` line does not name `--theorem`, a
   theorem list whose ids do not continue the carried records, or a
   theorem list or an assessment whose count line is missing or wrong;
@@ -630,8 +630,28 @@ derive.
 The script stamps every record's time itself: the writer owns when the
 record was made.
 
-A refusal and a malformed call both exit non-zero, so the status says
-only that the call did nothing. The message says which.
+### Exit statuses
+
+Every mode exits 0 when it did what it says, and otherwise one of
+three statuses, each with a message on stderr:
+
+- **1** — a command the script ran failed, one it did not handle
+  included, such as a read of a `--from` file that cannot be read or a
+  failed write; the message names the command or the path.
+- **2** — a usage error, and nothing was read: an unknown mode or flag,
+  a missing required flag, a flag or operand the mode refuses, a
+  malformed value, a `--pr`, repository or `--issues` member
+  `github-ref` refuses or that names another repository, a `--from` or
+  `--edits` path naming no file, or an `--out` path `summary` cannot
+  write to.
+- **3** — the mode's own negative outcome: a read that finds nothing,
+  a payload, carry or call the mode refuses on what it read, or, in
+  every mode but `repos`, the repository's state at both its old-layout
+  and its current path. This file names each case where it describes
+  the behavior that refuses.
+
+Exit 3 says the call did nothing; its message says which outcome it
+is.
 
 ### The derivation modes
 
@@ -795,7 +815,7 @@ does not check that a quote is verbatim; the verifier does.
   underivable, and a `severity-override` on the record,
   case-insensitively one of the four severities, replaces it. Nothing
   else adjusts it. An override that is none of the four is refused,
-  exit 2, on a theorem whose finding it would grade.
+  exit 3, on a theorem whose finding it would grade.
 
   | Consequence class | Severity |
   | --- | --- |
@@ -820,16 +840,15 @@ does not check that a quote is verbatim; the verifier does.
   `records` and `review` files, and prints it as Markdown and nothing
   else. It takes the two identifying flags and an optional
   `--out <path>`, under which it writes the body to that path and prints
-  nothing. It exits
-  non-zero, printing nothing, when the round lacks either file or the
-  review lacks a section it copies.
+  nothing. It exits 3, printing nothing, when the round lacks either
+  file or the review lacks a section it copies.
 
   The bytes `--out` writes are the bytes the mode prints without it. The
   body is rendered whole, then replaces whatever file is at the path, so
   a refused or failed render leaves the path untouched. An empty path, a
   path that is a directory, and one whose parent directory is missing
-  are each refused, non-zero; no directory is created. Every other mode
-  refuses `--out`, non-zero.
+  are each a usage error, exit 2; no directory is created. Every other
+  mode refuses `--out`, exit 2.
 
   The body is an index into the round's state
   directory, never a copy of the argued review. In order:

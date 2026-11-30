@@ -28,14 +28,19 @@ readonly PROGRAM=${0##*/}
 readonly TAB=$'\t'
 readonly NL=$'\n'
 
+# Exit statuses, the ones the sourced file names for every script that
+# reports through it, but 3: the script has no negative outcome, since a
+# source it finds missing is named in the report.
+#   0  the report was written
+#   1  a command the script ran failed; the line names it
+#   2  a usage error; nothing was read
 die() {
   printf '%s: %s\n' "$PROGRAM" "$1" >&2
-  exit 2
+  exit 1
 }
 
-# A command that fails where the script does not handle it dies like
-# every other failure here, naming the command, and never exits with the
-# tool's own status; this replaces the trap the sourced file installs,
+# A command that fails where the script does not handle it dies, exit 1,
+# naming the command, and never exits with the tool's own status; this replaces the trap the sourced file installs,
 # keeping its `set -E`. A substitution whose failure the script handles
 # ends in `|| exit` inside it, so the trap stays quiet in the
 # substitution's own shell.
@@ -70,7 +75,18 @@ command -v sdlc-agent-result-persist >/dev/null 2>&1 ||
 # canonical <host>/<owner>/<repo>#<n> built from them. The host is what
 # every gh api call below names: gh sends a host-less one to its own
 # default host.
-pr_view_ref=$(pr-view "$1" --ref || exit) || die "pr-view could not resolve the PR: $1"
+rc=0
+pr_view_ref=$(pr-view "$1" --ref || exit) || rc=$?
+case "$rc" in
+  0) ;;
+  # pr-view's own usage error: the call is fixed, so it refused the PR.
+  2)
+    printf '%s: pr-view refuses the PR: %s\n' "$PROGRAM" "$1" >&2
+    usage >&2
+    exit 2
+    ;;
+  *) die "pr-view could not resolve the PR: $1 (exit $rc)" ;;
+esac
 rc=0
 parts=$(github-ref item --type pr -- "$pr_view_ref" || exit) || rc=$?
 case "$rc" in
@@ -92,19 +108,45 @@ persist() {
   sdlc-agent-result-persist --pr "$ref" "$@"
 }
 
+# Persist exits 3 for an absent read and for its refusal of state at both
+# layout paths alike. --mode rounds has no absent outcome and lays the
+# state out as every read below does, so it runs first and any non-zero
+# exit of it dies; past it, an exit 3 from a read can only be an absent one.
+persist --mode rounds >/dev/null ||
+  die "\`sdlc-agent-result-persist --pr $ref --mode rounds\` failed (exit $?)"
+
+# persist_found <status> <persist args...>: whether a persist read that
+# exited <status> found what it reads: 0 yes, and 3, the round log or
+# records it reads being absent, no. Any other status dies naming the
+# call. Called in the script's own shell, never in a substitution, so the
+# die ends the script.
+persist_found() {
+  local rc=$1
+  shift
+  case "$rc" in
+    0) return 0 ;;
+    3) return 1 ;;
+  esac
+  die "\`sdlc-agent-result-persist --pr $ref $*\` failed (exit $rc)"
+}
+
 # ---------------------------------------------------------------------------
 # Review rounds. print-records names the highest round holding records, so
 # every round up to it is expected to have a log; past it, the walk stops at
 # the first round with none, which is the round not yet opened.
 
-top=$(persist --mode print-records 2>/dev/null | sed -n '1s/^round //p' || exit) || top=
+rc=0
+top=$(persist --mode print-records 2>/dev/null | sed -n '1s/^round //p' || exit) || rc=$?
+persist_found "$rc" --mode print-records || top=
 [ -n "$top" ] || top=0
 
 # Each line is "<round><TAB><log line>", the log line as print wrote it.
 round_logs=
 n=1
 while :; do
-  if log=$(persist --mode print --round "$n" 2>/dev/null || exit); then
+  rc=0
+  log=$(persist --mode print --round "$n" 2>/dev/null || exit) || rc=$?
+  if persist_found "$rc" --mode print --round "$n"; then
     round_logs="$round_logs$(printf '%s\n' "$log" | awk -v r="$n" '{print r "\t" $0}')$NL"
   elif [ "$n" -le "$top" ]; then
     note_missing "round $n log: \`sdlc-agent-result-persist --mode print --round $n\` found none; no row for round $n"
@@ -123,10 +165,16 @@ fi
 # has no round 0 at all, so a missing round-0 log is named only when
 # round 0 holds the seed's records.
 seed_log=
-if log=$(persist --mode print --round 0 2>/dev/null || exit); then
+rc=0
+log=$(persist --mode print --round 0 2>/dev/null || exit) || rc=$?
+if persist_found "$rc" --mode print --round 0; then
   seed_log="$(printf '%s\n' "$log" | awk '{print "0\t" $0}')$NL"
-elif persist --mode print-round-records --round 0 >/dev/null 2>&1; then
-  note_missing "round 0 log: \`sdlc-agent-result-persist --mode print --round 0\` found none; no generator tier for the seed"
+else
+  rc=0
+  persist --mode print-round-records --round 0 >/dev/null 2>&1 || rc=$?
+  if persist_found "$rc" --mode print-round-records --round 0; then
+    note_missing "round 0 log: \`sdlc-agent-result-persist --mode print --round 0\` found none; no generator tier for the seed"
+  fi
 fi
 
 # ---------------------------------------------------------------------------
@@ -515,10 +563,10 @@ wait_for() {
 }
 
 # The theorem records of round $1, as `--mode print-round-records`
-# prints them; fails when that print fails. Every caller tests it as a
-# condition, so the `|| exit` makes a failure a condition the ERR trap
-# stays quiet on. Called only as a command substitution, whose own shell
-# the exit leaves.
+# prints them, exiting with its status. Called only as a command
+# substitution, whose own shell the exit leaves, and whose status every
+# caller hands to persist_found; the `|| exit` keeps the ERR trap quiet
+# on a failure the caller handles.
 records_of() {
   persist --mode print-round-records --round "$1" 2>/dev/null || exit
 }
@@ -546,9 +594,10 @@ quote() {
 # One ruled theorem. $1 round, $2 id, $3 the resolution's lead-in, $4 the
 # resolution's verbatim text.
 theorem_block() {
-  local r=$1 id=$2 recs claim dp vp sev
+  local r=$1 id=$2 recs claim dp vp sev rc=0
   printf '#### %s, round %s\n\n' "$id" "$r"
-  if recs=$(records_of "$r"); then
+  recs=$(records_of "$r") || rc=$?
+  if persist_found "$rc" --mode print-round-records --round "$r"; then
     claim=$(record_lines "$recs" "$id" claim)
     if [ -n "$claim" ]; then
       printf "**Theorem.** From round %s's records:\n\n" "$r"
@@ -639,11 +688,18 @@ fi
 # evidence each seed ruling quotes.
 seed_review=$(printf '%s' "$seed_log" | awk -F'\t' '{split($2, f, " ")} f[1] == "seed-review" {print $2; exit}')
 seed_recs=
-if [ -n "$seed_review" ]; then
-  seed_recs=$(records_of 0) || {
+seed_found=
+if [ -n "$seed_review" ] || [ -n "$agents" ]; then
+  rc=0
+  seed_recs=$(records_of 0) || rc=$?
+  if persist_found "$rc" --mode print-round-records --round 0; then
+    seed_found=1
+  else
     seed_recs=
-    note_missing "round 0 records: \`sdlc-agent-result-persist --mode print-round-records --round 0\` found none; no seed ruling listed"
-  }
+  fi
+fi
+if [ -n "$seed_review" ] && [ -z "$seed_found" ]; then
+  note_missing "round 0 records: \`sdlc-agent-result-persist --mode print-round-records --round 0\` found none; no seed ruling listed"
 fi
 
 # The seed ruling, on a seed no seed-review record marks: the wait
@@ -654,7 +710,7 @@ fi
 # from the report of the seed assessor the orchestrator spawned itself,
 # or with none spawned before the developer, of the seed generator.
 seed_wait=
-if [ -z "$seed_review" ] && [ -n "$agents" ] && seed_recs=$(records_of 0); then
+if [ -z "$seed_review" ] && [ -n "$agents" ] && [ -n "$seed_found" ]; then
   dev_start=$(printf '%s\n' "$agents" | awk -F'\t' '$3 == "issue-developer" {print $1; exit}')
   seed_end=$(printf '%s\n' "$agents" | awk -F'\t' -v dev="$dev_start" '
     $3 == "theorem-based-pr-reviewer" && rev == "" && (dev == "" || $1 < dev) {rev = $2}

@@ -308,19 +308,19 @@ new_case leave-generate-count
 must --mode anchor --round 1 --head-sha aaa --round-type code-and-instruction-markdown
 as_child G --mode enter --round 1 --theorem list --stage generate
 generate_leave T1 "claim: a" "issues: #1" "settle-mode: mechanical" "pointers: a.md"
-assert_eq "leave: a generator's list with no COUNT: line is refused" "2" "$RC"
+assert_eq "leave: a generator's list with no COUNT: line is refused" "3" "$RC"
 assert_contains "leave: the refusal names the missing count line" \
   "does not end with a line COUNT: mechanical <m>, semantic <s>" "$ERR"
 assert_eq "leave: a list refused for its count stores nothing" "none" "$(no_result)"
 generate_leave T1 "claim: a" "issues: #1" "settle-mode: mechanical" "pointers: a.md" "" \
   T2 "claim: b" "issues: #1" "settle-mode: semantic" "pointers: a.md" "" "COUNT: mechanical 2, semantic 0"
-assert_eq "leave: a COUNT: line that does not match the settle modes is refused" "2" "$RC"
+assert_eq "leave: a COUNT: line that does not match the settle modes is refused" "3" "$RC"
 assert_contains "leave: the refusal names the line and the records' counts" \
   '"COUNT: mechanical 2, semantic 0", and its records hold mechanical 1, semantic 1' "$ERR"
 assert_eq "leave: a list refused for a wrong count stores nothing" "none" "$(no_result)"
 generate_leave T1 "claim: a" "issues: #1" "settle-mode: mechanical" "pointers: a.md" "" \
   "COUNT: mechanical 1, semantic 0" "" RETIREMENTS "T9 — removed by the delta."
-assert_eq "leave: a COUNT: line followed by RETIREMENTS is refused" "2" "$RC"
+assert_eq "leave: a COUNT: line followed by RETIREMENTS is refused" "3" "$RC"
 generate_leave T1 "claim: a" "issues: #1" "settle-mode: mechanical" "pointers: a.md" "" \
   T2 "claim: b" "issues: #1" "settle-mode: semantic" "pointers: a.md" "" \
   RETIREMENTS "T9 — removed by the delta." "" "COUNT: mechanical 1, semantic 1"
@@ -344,8 +344,8 @@ for marker in carried_file settle-mode:; do
     --mode leave --round 1 --theorem list --stage generate --agent theorem-generator --from "$CASE/r" 2>"$CASE/err" </dev/null)
   RC=$?
   ERR=$(cat "$CASE/err")
-  assert_eq "leave: a failed awk read of the list ($marker) is refused" "2" "$RC"
-  assert_contains "leave: the refusal says the report could not be read ($marker)" "could not read the" "$ERR"
+  assert_eq "leave: a failed awk read of the list ($marker) exits 1" "1" "$RC"
+  assert_contains "leave: the failure says the report could not be read ($marker)" "could not read the" "$ERR"
   assert_eq "leave: a failed awk read of the list ($marker) leaves no staging file" "" "$(ls -A "$CASE/tmp")"
   assert_eq "leave: a failed awk read of the list ($marker) stores nothing" "none" "$(no_result)"
 done
@@ -368,7 +368,7 @@ assert_eq "next: an assessor in flight keeps the assess arm" "assess" "$(first_l
 assert_contains "next: the assessor in flight names its agent id" "assess${TAB}list${TAB}in-flight${TAB}S${TAB}" "$(rest)"
 : >"$CASE/empty"
 run --mode leave --round 1 --theorem list --stage assess --agent theorem-assessor --from "$CASE/empty"
-assert_eq "leave: an empty assessment is refused" "2" "$RC"
+assert_eq "leave: an empty assessment is refused" "3" "$RC"
 report "$CASE/r" "T1" "action: accept" "reason: it tests the criterion" "" "COUNT: candidates 1, adds 0"
 as_child S --mode leave --round 1 --theorem list --stage assess --agent theorem-assessor --from "$CASE/r"
 assert_eq "leave: an assessment needs no THEOREM: line and prints its result file" \
@@ -405,17 +405,17 @@ leave G list generate theorem-generator
 as_child S --mode enter --round 1 --theorem list --stage assess
 : >"$CASE/empty"
 run --mode leave --round 1 --theorem list --stage assess --agent theorem-assessor --from "$CASE/empty"
-assert_eq "leave: an empty assessment is refused even though a count line could be zero" "2" "$RC"
+assert_eq "leave: an empty assessment is refused even though a count line could be zero" "3" "$RC"
 assert_contains "leave: the empty assessment's refusal names the empty payload" "is empty" "$ERR"
 assert_eq "leave: an empty assessment stores nothing" "none" "$(no_assessment)"
 assess_leave T1 "action: accept" "reason: it tests the criterion"
-assert_eq "leave: an assessment with no COUNT: line is refused" "2" "$RC"
+assert_eq "leave: an assessment with no COUNT: line is refused" "3" "$RC"
 assert_contains "leave: the refusal names the missing assessment count line" \
   "does not end with a line COUNT: candidates <n>, adds <m>" "$ERR"
 assert_eq "leave: an assessment refused for its count stores nothing" "none" "$(no_assessment)"
 assess_leave T1 "action: accept" "reason: it tests the criterion" "" ADDS "claim: c" "issues: #1" \
   "settle-mode: semantic" "pointers: a.md" "reason: uncovered" "" "COUNT: candidates 1, adds 2"
-assert_eq "leave: a COUNT: line that does not match the blocks is refused" "2" "$RC"
+assert_eq "leave: a COUNT: line that does not match the blocks is refused" "3" "$RC"
 assert_contains "leave: the refusal names the line and the blocks' counts" \
   '"COUNT: candidates 1, adds 2", and its blocks hold candidates 1, adds 1' "$ERR"
 assert_eq "leave: an assessment refused for a wrong count stores nothing" "none" "$(no_assessment)"
@@ -796,7 +796,7 @@ run --mode dispose --round 1 --from "$CASE/new-rejected" --issues 1
 assert_lacks "dispose: a default round gives an assessor-rejected theorem no row" "T5${TAB}" "$OUT"
 printf 'T9\tstate\tretired\n' >"$CASE/bad-edits"
 run --mode next --round 1 --edits "$CASE/bad-edits"
-assert_eq "next: an edit naming no carried record is refused" "2" "$RC"
+assert_eq "next: an edit naming no carried record is refused" "3" "$RC"
 assert_contains "next: the refusal names the edit" "names T9, which no carried record has" "$ERR"
 
 # --- dispose: every row, the severities and the verdicts -------------------
@@ -855,7 +855,7 @@ assert_eq "dispose: without --issues it is refused" "2" "$RC"
 assert_contains "dispose: the refusal names --issues" "--issues is required in --mode dispose" "$ERR"
 
 run --mode dispose --round 1 --edits "$CASE/edits" --issues "1 2 3 4 5"
-assert_eq "dispose: without --loop-exited a theorem with no result file for its stage exits non-zero" "3" "$RC"
+assert_eq "dispose: without --loop-exited a theorem with no result file for its stage exits 3" "3" "$RC"
 assert_eq "dispose: without --loop-exited no row and no verdict is printed" "" "$OUT"
 assert_contains "dispose: the refusal names the theorem missing its verifier" "T8 (verify)" "$ERR"
 assert_contains "dispose: the refusal names the theorem missing its disprover" "T10 (disprove)" "$ERR"
@@ -911,7 +911,7 @@ assert_eq "dispose: an --issues member naming a pull request is refused" "2" "$R
 
 printf 'T3\tseverity-override\tsevere\n' >"$CASE/bad-edits"
 run --mode dispose --round 1 --edits "$CASE/bad-edits" --loop-exited --issues 1
-assert_eq "dispose: an override that is no severity is refused" "2" "$RC"
+assert_eq "dispose: an override that is no severity is refused" "3" "$RC"
 assert_contains "dispose: the refusal names the override" "the severity-override of T3 is severe" "$ERR"
 
 new_case dispose-approved
@@ -1094,14 +1094,14 @@ same() {
   fi
 }
 
-# refused_out <what> <needle>: the last run was refused, naming <needle>,
-# printed nothing, and left the sentinel file at $CASE/out/kept and
-# nothing else in $CASE/out.
+# refused_out <status> <what> <needle>: the last run exited <status>,
+# naming <needle>, printed nothing, and left the sentinel file at
+# $CASE/out/kept and nothing else in $CASE/out.
 refused_out() {
-  assert_eq "summary --out: $1 exits 2 with no stdout" "2:" "$RC:$OUT"
-  assert_contains "summary --out: $1 says why" "$2" "$ERR"
-  assert_eq "summary --out: $1 leaves the file at the path unchanged" "sentinel" "$(cat "$CASE/out/kept")"
-  assert_eq "summary --out: $1 leaves nothing else behind" "kept" "$(ls -A "$CASE/out")"
+  assert_eq "summary --out: $2 exits $1 with no stdout" "$1:" "$RC:$OUT"
+  assert_contains "summary --out: $2 says why" "$3" "$ERR"
+  assert_eq "summary --out: $2 leaves the file at the path unchanged" "sentinel" "$(cat "$CASE/out/kept")"
+  assert_eq "summary --out: $2 leaves nothing else behind" "kept" "$(ls -A "$CASE/out")"
 }
 
 "$PERSIST" --pr "$PR" --mode summary --round 2 >"$CASE/printed" </dev/null ||
@@ -1119,25 +1119,25 @@ same "summary --out: replaces an existing file" "$CASE/printed" "$CASE/out/kept"
 printf 'sentinel\n' >"$CASE/out/kept"
 
 run --mode summary --round 2 --out "$CASE/out/absent/summary"
-refused_out "a missing parent directory" "$CASE/out/absent/summary"
+refused_out 2 "a missing parent directory" "$CASE/out/absent/summary"
 run --mode summary --round 2 --out "$CASE/out"
-refused_out "a directory" "$CASE/out"
+refused_out 2 "a directory" "$CASE/out"
 run --mode summary --round 2 --out ""
-refused_out "an empty value" "--out"
+refused_out 2 "an empty value" "--out"
 for mode in anchor spawn enter leave return stopped print print-in-flight wait records review \
   print-records print-round-records print-review print-root agent print-agents rounds progress \
   delete next dispose seed-review; do
   run --mode "$mode" --out "$CASE/out/kept"
-  refused_out "--mode $mode" "--out is not accepted in --mode $mode"
+  refused_out 2 "--mode $mode" "--out is not accepted in --mode $mode"
 done
 OUT=$("$PERSIST" --mode list o/r --out "$CASE/out/kept" 2>"$CASE/err" </dev/null)
 RC=$?
 ERR=$(cat "$CASE/err")
-refused_out "--mode list" "--out is not accepted in --mode list"
+refused_out 2 "--mode list" "--out is not accepted in --mode list"
 OUT=$("$PERSIST" --mode repos --out "$CASE/out/kept" 2>"$CASE/err" </dev/null)
 RC=$?
 ERR=$(cat "$CASE/err")
-refused_out "--mode repos" "--out is not accepted in --mode repos"
+refused_out 2 "--mode repos" "--out is not accepted in --mode repos"
 
 # An awk that prints part of the body and then fails, and a cp that fails,
 # each ahead of the real one on PATH for one call.
@@ -1156,17 +1156,17 @@ EOF
 printf '#!/usr/bin/env bash\nexit 1\n' >"$CASE/bin-cp/cp"
 chmod +x "$CASE/bin-awk/awk" "$CASE/bin-cp/cp"
 PATH="$CASE/bin-awk:$PATH" run --mode summary --round 2 --out "$CASE/out/kept"
-refused_out "a failed render" "awk broke"
+refused_out 1 "a failed render" "awk broke"
 PATH="$CASE/bin-cp:$PATH" run --mode summary --round 2 --out "$CASE/out/kept"
-refused_out "a failed staging" "could not stage $CASE/out/kept"
+refused_out 1 "a failed staging" "could not stage $CASE/out/kept"
 
 sed '/^## Overall verdict/,/^Fix/d' "$CASE/review" >"$CASE/short-review"
 must --mode review --round 2 --from "$CASE/short-review"
 run --mode summary --round 2
-assert_eq "summary: a review missing a copied section is refused" "2" "$RC"
+assert_eq "summary: a review missing a copied section is refused" "3" "$RC"
 assert_contains "summary: the refusal names the section" '"## Overall verdict"' "$ERR"
 run --mode summary --round 2 --out "$CASE/out/kept"
-refused_out "a refused render" '"## Overall verdict"'
+refused_out 3 "a refused render" '"## Overall verdict"'
 
 # --- rounds ----------------------------------------------------------------
 

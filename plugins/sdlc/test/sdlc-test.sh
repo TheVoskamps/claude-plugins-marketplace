@@ -185,7 +185,7 @@ check "$(round_records 0)" "$SEED" "seed carry: round 0's records are left as th
 new_case seed-unstamped
 seed_round 0 "$SEED"
 persist --mode records --round 1 --carry
-check "$RC" "2" "seed carry: a seed record left without state is refused"
+check "$RC" "3" "seed carry: a seed record left without state is refused"
 check_contains "$ERR" "without a state: T1" "seed carry: the refusal names the unstamped id"
 check "$(round_records 1)" "" "seed carry: a refused carry writes nothing"
 check "$([ -d "$XDG_STATE_HOME/sdlc/h.example/o/r/pr7/round1" ] && echo made || echo absent)" "absent" \
@@ -280,15 +280,16 @@ state: retired" "minted: the result holds the carried records, then the new ones
 
 # --- refusals ----------------------------------------------------------
 
-# refused <label> <expected message fragment> <args...>: runs a carry
-# into round 2 over a stored round 1 and checks it was refused, said
-# why, and wrote nothing.
+# refused <status> <label> <expected message fragment> <args...>: runs a
+# carry into round 2 over a stored round 1 and checks it exited <status>,
+# said why, and wrote nothing.
 refused() {
-  label=$1
-  fragment=$2
-  shift 2
+  status=$1
+  label=$2
+  fragment=$3
+  shift 3
   persist --mode records --round 2 "$@"
-  check "$RC" "2" "refusal: $label exits non-zero"
+  check "$RC" "$status" "refusal: $label exits $status"
   check_contains "$ERR" "$fragment" "refusal: $label names the offending line"
   check "$(round_records 2)" "" "refusal: $label writes nothing"
 }
@@ -298,51 +299,51 @@ seed_round 0 "$SEED"
 seed_round 1 "$ROUND1"
 
 printf 'T9\tstate\tretired\n' >"$CASE/edits"
-refused "an edit to an id no record has" "names T9, which no carried record has" \
+refused 3 "an edit to an id no record has" "names T9, which no carried record has" \
   --carry --edits "$CASE/edits"
 
 printf 'T1\tclaim\tsomething else\n' >"$CASE/edits"
-refused "an edit to a field outside the four" "names field claim" \
+refused 3 "an edit to a field outside the four" "names field claim" \
   --carry --edits "$CASE/edits"
 
 printf 'T1\tstate\tsurvived\n' >"$CASE/edits"
-refused "a state outside the three" "sets state survived" \
+refused 3 "a state outside the three" "sets state survived" \
   --carry --edits "$CASE/edits"
 
 printf 'T1\tstate\tretired\nT1\tstate\tunsettled\n' >"$CASE/edits"
-refused "a second edit to the same field" "edits state of T1 a second time: T1${TAB}state${TAB}unsettled" \
+refused 3 "a second edit to the same field" "edits state of T1 a second time: T1${TAB}state${TAB}unsettled" \
   --carry --edits "$CASE/edits"
 
 printf 'T1 state retired\n' >"$CASE/edits"
-refused "an edit line without tabs" "line 1 is not <id><tab><field><tab><value>" \
+refused 3 "an edit line without tabs" "line 1 is not <id><tab><field><tab><value>" \
   --carry --edits "$CASE/edits"
 
 printf 'T2\nclaim: reused\nissues: #1\nsettle-mode: semantic\npointers: x\nstate: disproved\n' >"$CASE/new"
-refused "a new record with a carried id" "the new record T2 has an id a carried record already holds" \
+refused 3 "a new record with a carried id" "the new record T2 has an id a carried record already holds" \
   --carry --from "$CASE/new"
 
 printf 'T4\nclaim: skipped\nissues: #1\nsettle-mode: semantic\npointers: x\nstate: disproved\n' >"$CASE/new"
-refused "a new record skipping an id" "the new record T4 is not the next id in sequence, which is T3" \
+refused 3 "a new record skipping an id" "the new record T4 is not the next id in sequence, which is T3" \
   --carry --from "$CASE/new"
 
 printf 'T3\nclaim: unstamped\nissues: #1\nsettle-mode: semantic\npointers: x\n' >"$CASE/new"
-refused "a new record without state" "without a state: T3" \
+refused 3 "a new record without state" "without a state: T3" \
   --carry --from "$CASE/new"
 
 printf 'T1\tstate\tretired\n' >"$CASE/edits"
-refused "--edits without --carry" "--edits is accepted only with --carry" \
+refused 2 "--edits without --carry" "--edits is accepted only with --carry" \
   --edits "$CASE/edits" --from "$CASE/edits"
 
 new_case no-carried-round
 persist --mode records --round 1 --carry
-check "$RC" "2" "refusal: --carry with no carried round exits non-zero"
+check "$RC" "3" "refusal: --carry with no carried round exits 3"
 check_contains "$ERR" "found no round below --round 1 under" "refusal: --carry with no carried round says so"
 check "$(round_records 1)" "" "refusal: --carry with no carried round writes nothing"
 
 new_case no-round-below
 seed_round 1 "$ROUND1"
 persist --mode records --round 1 --carry
-check "$RC" "2" "refusal: --carry with records only at --round exits non-zero"
+check "$RC" "3" "refusal: --carry with records only at --round exits 3"
 check_contains "$ERR" "found no round below --round 1" "refusal: --carry with records only at --round says so"
 check "$(round_records 1)" "$ROUND1" "refusal: --carry with records only at --round leaves them as they were"
 
@@ -384,7 +385,7 @@ seed_round 0 "$SEED"
 seed_round 1 "$ROUND1"
 seed_round 2 "$ROUND1"
 persist --mode records --round 1 --carry
-check "$RC" "2" "refusal: carrying below a round holding records exits non-zero"
+check "$RC" "3" "refusal: carrying below a round holding records exits 3"
 check_contains "$ERR" "--mode records --carry --round 1 refused: round 2, above it, holds a records file" \
   "refusal: carrying below a round holding records names both rounds"
 check "$(round_records 1)" "$ROUND1" "refusal: carrying below a round holding records leaves its records as they were"
@@ -422,7 +423,7 @@ check "$(printf '%s\n' "$OUT" | sed -n 1p)" "round 1" "print-records: --round ne
 new_case print-records-none-below
 seed_round 0 "$SEED"
 print_records --round 0
-check "$RC" "2" "print-records: no round below --round exits non-zero"
+check "$RC" "3" "print-records: no round below --round exits 3"
 check_contains "$ERR" "no round below --round 0" "print-records: no round below --round says so"
 
 new_case print-records-above-round
@@ -430,7 +431,7 @@ seed_round 0 "$SEED"
 seed_round 1 "$ROUND1"
 seed_round 2 "$ROUND1"
 print_records --round 1
-check "$RC" "2" "print-records: a round above --round holding records exits non-zero"
+check "$RC" "3" "print-records: a round above --round holding records exits 3"
 check "$OUT" "" "print-records: a round above --round holding records prints no records"
 check_contains "$ERR" "--mode print-records --round 1 refused: round 2, above it, holds a records file" \
   "print-records: a round above --round holding records names both rounds"
@@ -527,7 +528,7 @@ export XDG_STATE_HOME="$CASE/state root"
 as_child G --mode enter --round 1 --theorem list --stage generate
 printf 'no new theorems\nCOUNT: mechanical 0, semantic 0\n' >"$CASE/report"
 as_child G --mode leave --round 1 --theorem list --stage generate --agent theorem-generator --from "$CASE/report"
-check "$RC:$OUT" "2:" "leave: a result path carrying whitespace is refused"
+check "$RC:$OUT" "3:" "leave: a result path carrying whitespace is refused"
 check_contains "$ERR" "carries whitespace" "leave: the refusal names the whitespace"
 check "$([ -e "$XDG_STATE_HOME/sdlc/h.example/o/r/pr7/round1/list-theorem-generator" ] && echo written || echo none)" "none" \
   "leave: a refused leave writes no result file"
@@ -611,7 +612,7 @@ new_case generate-collides
 seed_round 1 "$SEVENTEEN"
 theorem_list 1 2 >"$CASE/list"
 as_child G --mode leave --round 2 --theorem list --stage generate --agent theorem-generator --from "$CASE/list"
-check "$RC:$OUT" "2:" "generate ids: a list opening at T1 over records holding T1 to T17 is refused"
+check "$RC:$OUT" "3:" "generate ids: a list opening at T1 over records holding T1 to T17 is refused"
 check_contains "$ERR" "the new record T1 has an id a carried record already holds; the next id in sequence is T18" \
   "generate ids: the refusal names the colliding id and the expected next id"
 check "$([ -e "$XDG_STATE_HOME/sdlc/h.example/o/r/pr7/round2/list-theorem-generator" ] && echo written || echo none)" "none" \
@@ -630,14 +631,14 @@ seed_round 1 "$SEVENTEEN"
 printf 'T18\nclaim: a\nissues: #1\nsettle-mode: semantic\npointers: a.md\n\nT20\nclaim: b\nissues: #1\nsettle-mode: semantic\npointers: a.md\n\nCOUNT: mechanical 0, semantic 2\n' \
   >"$CASE/list"
 as_child G --mode leave --round 2 --theorem list --stage generate --agent theorem-generator --from "$CASE/list"
-check "$RC" "2" "generate ids: a list skipping an id is refused"
+check "$RC" "3" "generate ids: a list skipping an id is refused"
 check_contains "$ERR" "the new record T20 is not the next id in sequence, which is T19" \
   "generate ids: the refusal names the out-of-sequence id and the expected next id"
 
 new_case generate-round0
 theorem_list 2 3 >"$CASE/list"
 as_child G --mode leave --round 0 --theorem list --stage generate --agent theorem-generator --from "$CASE/list"
-check "$RC" "2" "generate ids: a round-0 list opening at T2 is refused"
+check "$RC" "3" "generate ids: a round-0 list opening at T2 is refused"
 check_contains "$ERR" "the new record T2 is not the next id in sequence, which is T1" \
   "generate ids: a round-0 list must open at T1"
 
@@ -661,7 +662,7 @@ check "$(round_log 1 | awk '$1 == "anchor" {print $3, $4}')" "abc documentation"
 OUT=$("$PERSIST" --pr 'h.example/o/r#7' --mode print --round 1 2>/dev/null </dev/null)
 check "$(printf '%s\n' "$OUT" | tail -n 1)" "round-type documentation" "round type: print ends with the round's type"
 persist --mode anchor --round 1 --head-sha abc --round-type code-and-instruction-markdown
-check "$RC" "2" "round type: re-anchoring the same head as another type is refused"
+check "$RC" "3" "round type: re-anchoring the same head as another type is refused"
 check_contains "$ERR" "the round is anchored as documentation, not code-and-instruction-markdown" \
   "round type: the refusal names both types"
 check "$(round_log 1 | grep -c '^anchor')" "1" "round type: a refused re-anchor writes nothing"
@@ -689,12 +690,12 @@ anchor 1 code-and-instruction-markdown
 seed_round 1 "$SEVENTEEN"
 anchor 2 documentation
 print_records --round 2
-check "$RC" "2" "round type: a first documentation round carries no code records"
+check "$RC" "3" "round type: a first documentation round carries no code records"
 check_contains "$ERR" "no round below --round 2 under" "round type: the refusal says no round below holds records"
 check_contains "$ERR" "of type documentation" "round type: the refusal names the round's type"
 theorem_list 1 2 >"$CASE/list"
 as_child G --mode leave --round 2 --theorem list --stage generate --agent theorem-generator --from "$CASE/list"
-check_contains "$RC:$ERR" "2:" "round type: a first documentation round's list opening at T1 is refused"
+check_contains "$RC:$ERR" "3:" "round type: a first documentation round's list opening at T1 is refused"
 check_contains "$ERR" "is not the next id in sequence, which is T18" \
   "round type: the expected id is above the highest id of the other type"
 theorem_list 18 18 >"$CASE/list"
@@ -722,7 +723,7 @@ $DOC_T18" "round type: a documentation round carries the documentation round bel
 printf 'T18\tstate\tretired\nT18\tstate-detail\tsurvived\n' >"$CASE/edits"
 printf 'T19\nclaim: a\nissues: #1\nsettle-mode: semantic\npointers: README.md\nstate: retired\n' >"$CASE/new"
 persist --mode records --round 4 --carry --edits "$CASE/edits" --from "$CASE/new"
-check "$RC" "2" "round type: a new record taking an id the other type holds is refused"
+check "$RC" "3" "round type: a new record taking an id the other type holds is refused"
 check_contains "$ERR" "the new record T19 is not the next id in sequence, which is T20" \
   "round type: the carry expects the id above the highest of either type"
 printf 'T20\nclaim: a\nissues: #1\nsettle-mode: semantic\npointers: README.md\nstate: retired\n' >"$CASE/new"
@@ -777,11 +778,11 @@ new_case records-from-unreadable
 printf 'T1\n' >"$CASE/locked"
 chmod 000 "$CASE/locked"
 if [ -r "$CASE/locked" ]; then
-  echo "SKIP  records: an unreadable --from file is refused (the file stays readable to this user)"
+  echo "SKIP  records: an unreadable --from file exits 1 (the file stays readable to this user)"
 else
   persist --mode records --round 1 --from "$CASE/locked"
-  check_contains "$RC:$ERR" "2:" "records: an unreadable --from file is refused"
-  check_contains "$ERR" "$CASE/locked could not be read" "records: the refusal names the file"
+  check_contains "$RC:$ERR" "1:" "records: an unreadable --from file exits 1"
+  check_contains "$ERR" "$CASE/locked could not be read" "records: the failure names the file"
   check "$([ -f "$XDG_STATE_HOME/sdlc/h.example/o/r/pr7/round1/records" ] && echo stored || echo none)" "none" \
     "records: an unreadable --from file stores no records"
 fi
@@ -790,11 +791,11 @@ chmod 600 "$CASE/locked"
 new_case empty-review
 : >"$CASE/empty"
 persist --mode review --round 1 --from "$CASE/empty"
-check "$RC" "2" "empty review: an empty --from file is refused"
+check "$RC" "3" "empty review: an empty --from file is refused"
 check_contains "$ERR" "--mode review takes the review from --from, and $CASE/empty is empty" \
   "empty review: the refusal names the file"
 persist --mode review --round 1
-check "$RC" "2" "empty review: nothing on stdin is refused"
+check "$RC" "3" "empty review: nothing on stdin is refused"
 check_contains "$ERR" "--mode review takes the review on stdin, and nothing arrived" \
   "empty review: the refusal says nothing arrived"
 check "$([ -e "$XDG_STATE_HOME/sdlc/h.example/o/r/pr7/round1/review" ] && echo stored || echo none)" "none" \
@@ -804,7 +805,7 @@ check "$([ -e "$XDG_STATE_HOME/sdlc/h.example/o/r/pr7/round1/review" ] && echo s
 # <theorem> at <stage> and checks it is refused with nothing stored.
 empty_report() {
   as_child A --mode leave --round 1 --theorem "$3" --stage "$1" --agent "$2" --from "$CASE/empty"
-  check "$RC:$OUT" "2:" "empty report: an empty $1 report is refused"
+  check "$RC:$OUT" "3:" "empty report: an empty $1 report is refused"
   check_contains "$ERR" "--mode leave takes the report from --from, and $CASE/empty is empty" \
     "empty report: the $1 refusal names the file"
   check "$([ -e "$XDG_STATE_HOME/sdlc/h.example/o/r/pr7/round1/$3-$2" ] && echo stored || echo none)" "none" \
@@ -850,7 +851,7 @@ check "$(printf '%s\n' "$OUT" | sed -n 1p)" "$XDG_STATE_HOME/sdlc/h.example/o/r/
 new_case pr-short-no-origin
 mkdir -p "$CASE/plain"
 OUT=$(cd "$CASE/plain" && "$PERSIST" --pr 7 --round 1 --mode print 2>"$CASE/err" </dev/null)
-check "$?" "2" "refusal: a short --pr outside a checkout is refused"
+check "$?" "1" "refusal: a short --pr outside a checkout exits 1"
 check_contains "$(cat "$CASE/err")" "github-ref resolves no repository from the checkout's origin remote" \
   "refusal: a short --pr outside a checkout says the current repository cannot be resolved"
 
@@ -912,7 +913,9 @@ check "$OUT" "h.example/o/r#7" "migration: list moves old-layout state and lists
 migrate_case migrate-conflict
 mkdir -p "$XDG_STATE_HOME/sdlc/h.example/o/r"
 "$PERSIST" --mode list h.example/o/r >/dev/null 2>"$CASE/err" </dev/null
-check "$?" "2" "migration: state at both paths is refused"
+check "$?" "3" "migration: state at both paths exits 3"
+check "$(grep -c "is at both $XDG_STATE_HOME/sdlc/o/r and $XDG_STATE_HOME/sdlc/h.example/o/r" "$CASE/err")" "1" \
+  "migration: the refusal names both paths"
 check "$([ -e "$XDG_STATE_HOME/sdlc/o/r/pr7/round0/records" ] && echo kept || echo moved)" "kept" \
   "migration: a refused move leaves the old state where it was"
 
@@ -988,7 +991,7 @@ mkdir -p "$CASE/fakebin"
 printf '#!/bin/sh\nexit 1\n' >"$CASE/fakebin/mv"
 chmod +x "$CASE/fakebin/mv"
 PATH="$CASE/fakebin:$PATH" "$PERSIST" --mode list h.example/o/r >/dev/null 2>"$CASE/err" </dev/null
-check "$?" "2" "migration: a failed move is refused"
+check "$?" "1" "migration: a failed move exits 1"
 check "$([ -e "$XDG_STATE_HOME/sdlc/h.example" ] && echo left || echo removed)" "removed" \
   "migration: a failed move leaves no empty <host> directory"
 check "$([ -e "$XDG_STATE_HOME/sdlc/o/r/pr7/round0/records" ] && echo kept || echo moved)" "kept" \
@@ -1107,7 +1110,7 @@ done
 # The checkout's repository with a refused part, named or filled in.
 printf '#!/bin/sh\necho "$*" >>"%s/calls"\necho https://gh.example/ac+me/r\n' "$CASE" >"$CASE/bin/gh"
 list
-check "$RC:$ERR" "2:sdlc-agent-result-persist: github-ref refuses 'ac+me' in the current repository, https://gh.example/ac+me/r" \
+check "$RC:$ERR" "1:sdlc-agent-result-persist: github-ref refuses 'ac+me' in the current repository, https://gh.example/ac+me/r" \
   "list: no operand beside a refused origin names the origin's URL and its refused part"
 for case in "other|$(part '--mode list' owner ac+me other)" "o/r+s|$(part '--mode list' repo r+s o/r+s)"; do
   list "${case%%|*}"
@@ -1138,7 +1141,7 @@ check "$RC" "2" "list: --pr is refused"
 list_case list-gh-fails
 printf '#!/bin/sh\necho "gh: no remote" >&2\nexit 1\n' >"$CASE/bin/gh"
 list r
-check "$RC" "2" "list: a current repository gh cannot resolve is refused"
+check "$RC" "1" "list: a current repository gh cannot resolve exits 1"
 check_contains "$ERR" "github-ref resolves no repository from the checkout's origin remote" "list: the refusal names the lookup"
 
 # --- sdlc-orchestrate-analysis's PR ----------------------------------------
@@ -2011,7 +2014,7 @@ new_case persist-unhandled
 printf 'not a directory\n' >"$CASE/state-file"
 XDG_STATE_HOME="$CASE/state-file" "$PERSIST" --pr 'h.example/o/r#7' --mode anchor --round 1 --head-sha abc \
   --round-type code-and-instruction-markdown >/dev/null 2>"$CASE/err" </dev/null
-check "$?" "2" "persist: an unwritable state root exits 2, not mkdir's status"
+check "$?" "1" "persist: an unwritable state root exits 1, as an unhandled failure does"
 check_contains "$(cat "$CASE/err")" "sdlc-agent-result-persist: \`mkdir -p \"\$dir\"\` failed (exit 1)" \
   "persist: the message names the failed command"
 
@@ -2023,8 +2026,48 @@ printf '#!/bin/sh\nexit 9\n' >"$CASE/bin/sort"
 link_persist "$CASE/bin"
 chmod +x "$CASE/bin/pr-view" "$CASE/bin/gh" "$CASE/bin/sort"
 PATH="$CASE/bin:$PATH" "$TEST_DIR/../bin/sdlc-orchestrate-analysis" 7 >/dev/null 2>"$CASE/err" </dev/null
-check "$?" "2" "analysis: a failing sort exits 2, not sort's 9"
+check "$?" "1" "analysis: a failing sort exits 1, not sort's 9"
 check_contains "$(cat "$CASE/err")" "failed (exit 9)" "analysis: the message names the failed command's status"
+
+# A persist read exiting 3 is a source found missing; any other failure
+# of one is the script's.
+new_case analysis-persist-status
+mkdir -p "$CASE/bin"
+printf '#!/bin/sh\necho "h.example/o/r#7"\n' >"$CASE/bin/pr-view"
+printf '#!/bin/sh\nexit 1\n' >"$CASE/bin/gh"
+printf '#!/bin/sh\ncase "$*" in *"--mode rounds"*) exit 0 ;; esac\nexit 3\n' >"$CASE/bin/sdlc-agent-result-persist"
+chmod +x "$CASE/bin/pr-view" "$CASE/bin/gh" "$CASE/bin/sdlc-agent-result-persist"
+OUT=$(PATH="$CASE/bin:$PATH" "$TEST_DIR/../bin/sdlc-orchestrate-analysis" 7 2>"$CASE/err" </dev/null)
+check "$?" "0" "analysis: persist reads exiting 3 exit 0"
+check_contains "$OUT" "every round log: no round of PR #7 has one" "analysis: a round log read exiting 3 is reported missing"
+printf '#!/bin/sh\ncase "$*" in *"--mode rounds"*) exit 0 ;; *"--mode print --round 1"*) exit 2 ;; esac\nexit 3\n' \
+  >"$CASE/bin/sdlc-agent-result-persist"
+PATH="$CASE/bin:$PATH" "$TEST_DIR/../bin/sdlc-orchestrate-analysis" 7 >/dev/null 2>"$CASE/err" </dev/null
+check "$?" "1" "analysis: a round log read failing otherwise exits 1"
+check_contains "$(cat "$CASE/err")" "\`sdlc-agent-result-persist --pr h.example/o/r#7 --mode print --round 1\` failed (exit 2)" \
+  "analysis: the message names the persist call"
+printf '#!/bin/sh\ncase "$*" in *"--mode rounds"*) exit 0 ;; *print-round-records*) exit 1 ;; esac\nexit 3\n' \
+  >"$CASE/bin/sdlc-agent-result-persist"
+PATH="$CASE/bin:$PATH" "$TEST_DIR/../bin/sdlc-orchestrate-analysis" 7 >/dev/null 2>"$CASE/err" </dev/null
+check "$?" "1" "analysis: a records read failing otherwise exits 1"
+check_contains "$(cat "$CASE/err")" "--mode print-round-records --round 0\` failed (exit 1)" \
+  "analysis: the message names the records read"
+
+# State at both layout paths is refused with exit 3 by every persist mode,
+# and that refusal is a failure here, never a source found missing.
+new_case analysis-both-paths
+mkdir -p "$CASE/bin" "$XDG_STATE_HOME/sdlc/o/r/pr7/round0" "$XDG_STATE_HOME/sdlc/h.example/o/r"
+printf '%s\n' "$SEED" >"$XDG_STATE_HOME/sdlc/o/r/pr7/round0/records"
+printf '#!/bin/sh\necho "h.example/o/r#7"\n' >"$CASE/bin/pr-view"
+printf '#!/bin/sh\nexit 1\n' >"$CASE/bin/gh"
+link_persist "$CASE/bin"
+chmod +x "$CASE/bin/pr-view" "$CASE/bin/gh"
+OUT=$(PATH="$CASE/bin:$PATH" "$TEST_DIR/../bin/sdlc-orchestrate-analysis" 7 2>"$CASE/err" </dev/null)
+check "$?:$OUT" "1:" "analysis: state at both layout paths exits 1 and writes no report"
+check_contains "$(cat "$CASE/err")" "is at both $XDG_STATE_HOME/sdlc/o/r and $XDG_STATE_HOME/sdlc/h.example/o/r" \
+  "analysis: persist's refusal reaches stderr"
+check_contains "$(cat "$CASE/err")" "\`sdlc-agent-result-persist --pr h.example/o/r#7 --mode rounds\` failed (exit 3)" \
+  "analysis: the message names the persist call"
 
 # --- sdlc's PR reads -------------------------------------------------------
 # A stub gh serves a case's pr.json for every `gh pr view` and records the
@@ -2184,6 +2227,15 @@ pr_read sdlc-pr-round 'h.example/o/r#7'
 check "$RC:$OUT" "1:" "pr-round: a failed review read exits 1"
 check_contains "$ERR" "sdlc-pr-round: sdlc-agent-result-persist --mode print-review --round 1 failed (exit 2)" \
   "pr-round: the script's line names the review read"
+# The status alone tells an absent review from a failed read.
+printf '#!/bin/sh\ncase "$*" in *print-review*) echo "stub persist: no round review at x" >&2; exit 1 ;; esac\nexec "%s" "$@"\n' \
+  "$PERSIST" >"$CASE/bin/sdlc-agent-result-persist"
+pr_read sdlc-pr-round 'h.example/o/r#7'
+check "$RC:$OUT" "1:" "pr-round: a review read exiting 1 fails, whatever its message says"
+printf '#!/bin/sh\ncase "$*" in *print-review*) echo "stub persist: absent" >&2; exit 3 ;; esac\nexec "%s" "$@"\n' \
+  "$PERSIST" >"$CASE/bin/sdlc-agent-result-persist"
+pr_read sdlc-pr-round 'h.example/o/r#7'
+check "$RC:$OUT" "0:2" "pr-round: a review read exiting 3 is an absent review, whatever its message says"
 
 pr_case round-refs '{"reviews": []}'
 for bad in 'h.example/o/r/x#7' 'h.example/o/..#7' 'h.example/o/r#' 'https://h.example/o/r/issues/7'; do
@@ -2350,6 +2402,33 @@ pr_read sdlc-pr-adjustments --pr 'h.example/o/r#7' --round 2
 check "$OUT" "--- comment 2026-01-02T00:00:00Z ---
 after the PR opened
 $ADJUSTMENT" "pr-adjustments: an empty log below cuts at the PR's createdAt"
+
+# The status alone tells an absent log from a failed read.
+pr_case adjust-log-status "$(adjust_json '[]' 'after the PR opened')"
+printf '#!/bin/sh\ncase "$*" in *"--mode rounds"*) exit 0 ;; esac\necho "stub persist: absent" >&2\nexit 3\n' \
+  >"$CASE/bin/sdlc-agent-result-persist"
+pr_read sdlc-pr-adjustments --pr 'h.example/o/r#7' --round 2
+check "$RC" "0" "pr-adjustments: a log read exiting 3 is an absent log, whatever its message says"
+check "$OUT" "--- comment 2026-01-02T00:00:00Z ---
+after the PR opened
+$ADJUSTMENT" "pr-adjustments: an absent log below cuts at the PR's createdAt"
+printf '#!/bin/sh\ncase "$*" in *"--mode rounds"*) exit 0 ;; esac\necho "stub persist: no round log at x" >&2\nexit 1\n' \
+  >"$CASE/bin/sdlc-agent-result-persist"
+pr_read sdlc-pr-adjustments --pr 'h.example/o/r#7' --round 2
+check "$RC:$OUT" "1:" "pr-adjustments: a log read exiting 1 fails, whatever its message says"
+check_contains "$ERR" "sdlc-agent-result-persist --mode print --round 1 failed (exit 1)" \
+  "pr-adjustments: the script's line names the log read"
+
+# State at both layout paths is refused with exit 3 by every persist mode,
+# and that refusal is a failure here, never an absent log.
+pr_case adjust-both-paths "$(adjust_json '[]' 'after the PR opened')"
+mkdir -p "$XDG_STATE_HOME/sdlc/o/r/pr7/round1" "$XDG_STATE_HOME/sdlc/h.example/o/r"
+printf 'anchor 2026-01-02T06:00:00Z abc\n' >"$XDG_STATE_HOME/sdlc/o/r/pr7/round1/log"
+pr_read sdlc-pr-adjustments --pr 'h.example/o/r#7' --round 2
+check "$RC:$OUT" "1:" "pr-adjustments: state at both layout paths fails"
+check_contains "$ERR" "is at both $XDG_STATE_HOME/sdlc/o/r and $XDG_STATE_HOME/sdlc/h.example/o/r" \
+  "pr-adjustments: persist's refusal reaches stderr"
+check_contains "$ERR" "sdlc-agent-result-persist --mode rounds failed" "pr-adjustments: the script's line names the persist call"
 
 pr_case adjust-usage "$(adjust_json '[]' 'x')"
 for args in "--pr h.example/o/r#7" "--round 2" "--pr h.example/o/r#7 --round 0" "--pr h.example/o/r#7 --round two" \
