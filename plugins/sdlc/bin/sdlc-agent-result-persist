@@ -28,6 +28,32 @@
 #
 # The contract this implements — modes, flags, paths, line grammar — is
 # plugins/sdlc/skills/agent-result-persist-interface/SKILL.md.
+#
+# Exit statuses, the ones the file sourced below names for every script
+# that reports through it:
+#   0  the mode did what it says
+#   1  a command the script ran failed; the line names it
+#   2  a usage error; nothing was read
+#   3  the script's own negative outcome, one of:
+#      - a read that finds nothing: print or print-in-flight with no
+#        round log, print-records with no round holding records,
+#        print-round-records or print-review with no such file, and
+#        summary with no records or no review file;
+#      - a refused payload: an empty one in leave or review, and in leave
+#        a result-file path carrying whitespace, a THEOREM: line missing
+#        or naming another theorem, a generator's new id the sequence
+#        refuses, or a count line missing or wrong;
+#      - a refused carry: a carried record, edit or new record the carry
+#        form refuses, in records --carry and in the records next and dispose read; in
+#        records --carry alone, a record left without a state or no round
+#        below holding records of the round's type; and a round above
+#        --round holding records, in each of those and in a generator's
+#        leave and print-records --round;
+#      - anchor naming the round's head under another type;
+#      - dispose with a live theorem that has no result file for its
+#        stage and no --loop-exited, or a severity-override that is no
+#        severity;
+#      - summary over a review lacking a section it copies.
 set -euo pipefail
 # For the review-round marker --mode summary writes, and the state
 # root's repository layout.
@@ -36,9 +62,20 @@ set -euo pipefail
 
 readonly PROGRAM=${0##*/}
 
+# die, usage_error and refuse each print their one argument, prefixed
+# with the script's name, and exit 1, 2 and 3, the statuses the header
+# names.
 die() {
   printf '%s: %s\n' "$PROGRAM" "$1" >&2
+  exit 1
+}
+usage_error() {
+  printf '%s: %s\n' "$PROGRAM" "$1" >&2
   exit 2
+}
+refuse() {
+  printf '%s: %s\n' "$PROGRAM" "$1" >&2
+  exit 3
 }
 
 # A command that fails where the script does not handle it dies like
@@ -107,7 +144,7 @@ while [ "$#" -gt 0 ]; do
   esac
   case "$flag" in
     --mode | --pr | --round | --head-sha | --round-type | --theorem | --stage | --agent | --model | --effort | --agent-id | --tokens | --tools | --ms | --from | --edits | --deadline-minutes | --issues | --value | --out)
-      [ "$#" -ge 2 ] || die "$flag needs a value"
+      [ "$#" -ge 2 ] || usage_error "$flag needs a value"
       value=$2
       shift 2
       ;;
@@ -131,7 +168,7 @@ while [ "$#" -gt 0 ]; do
       exit 0
       ;;
     -*)
-      die "unknown argument: $flag"
+      usage_error "unknown argument: $flag"
       ;;
     *)
       operand=$flag
@@ -168,8 +205,8 @@ case "$mode" in
   anchor | spawn | enter | leave | return | stopped | print | print-in-flight | wait) ;;
   records | review | print-records | print-round-records | print-review | print-root) ;;
   agent | print-agents | rounds | progress | list | delete | repos | next | dispose | summary | seed-review) ;;
-  '') die "--mode is required" ;;
-  *) die "unknown --mode: $mode" ;;
+  '') usage_error "--mode is required" ;;
+  *) usage_error "unknown --mode: $mode" ;;
 esac
 
 # repos reads across every repository the state root holds, so it takes
@@ -178,7 +215,7 @@ esac
 # empty value is refused like any other.
 if [ "$mode" = repos ]; then
   for given in $given_flags; do
-    die "$given is not accepted in --mode repos"
+    usage_error "$given is not accepted in --mode repos"
   done
 fi
 
@@ -188,10 +225,10 @@ fi
 # rename in install_whole would land inside it.
 case "$given_flags " in
   *' --out '*)
-    [ "$mode" = summary ] || die "--out is not accepted in --mode $mode: $out"
-    [ -n "$out" ] || die "--out needs a path"
-    [ ! -d "$out" ] || die "--out names a directory: $out"
-    [ -d "$(dirname -- "$out")" ] || die "--out names a path whose parent directory does not exist: $out"
+    [ "$mode" = summary ] || usage_error "--out is not accepted in --mode $mode: $out"
+    [ -n "$out" ] || usage_error "--out needs a path"
+    [ ! -d "$out" ] || usage_error "--out names a directory: $out"
+    [ -d "$(dirname -- "$out")" ] || usage_error "--out names a path whose parent directory does not exist: $out"
     ;;
 esac
 
@@ -206,30 +243,30 @@ readonly state_root_form="\${XDG_STATE_HOME:-\$HOME/.local/state}/sdlc"
 if [ -n "$full" ]; then
   case "$mode" in
     next | dispose) ;;
-    *) die "--full is not accepted in --mode $mode" ;;
+    *) usage_error "--full is not accepted in --mode $mode" ;;
   esac
 fi
 if [ "$mode" = wait ] && [ -z "$deadline_minutes" ]; then
-  die "--deadline-minutes is required in --mode wait"
+  usage_error "--deadline-minutes is required in --mode wait"
 fi
 if [ -n "$deadline_minutes" ]; then
   case "$mode" in
     next | wait) ;;
-    *) die "--deadline-minutes is not accepted in --mode $mode: $deadline_minutes" ;;
+    *) usage_error "--deadline-minutes is not accepted in --mode $mode: $deadline_minutes" ;;
   esac
   case "$deadline_minutes" in
-    *[!0-9]*) die "--deadline-minutes must be a number: $deadline_minutes" ;;
+    *[!0-9]*) usage_error "--deadline-minutes must be a number: $deadline_minutes" ;;
   esac
 fi
 if [ -n "$loop_exited" ] && [ "$mode" != dispose ]; then
-  die "--loop-exited is not accepted in --mode $mode"
+  usage_error "--loop-exited is not accepted in --mode $mode"
 fi
 
 # An operand names a repository, which list alone takes in that form:
 # every other mode is named by its PR, and repos by nothing.
 if [ "$operands" -gt 0 ]; then
-  [ "$mode" = list ] || die "--mode $mode takes no operand: $operand"
-  [ "$operands" -eq 1 ] || die "--mode list takes at most one repository"
+  [ "$mode" = list ] || usage_error "--mode $mode takes no operand: $operand"
+  [ "$operands" -eq 1 ] || usage_error "--mode list takes at most one repository"
 fi
 
 # The repository a reference names is the directory its state lives in,
@@ -248,11 +285,11 @@ github_ref_failed() {
   die "github-ref failed (exit $1); sdlc needs the github-tools plugin enabled"
 }
 
-# refuse_ref <flag> <operand> <reason line> <form message>: die for an
-# operand `github-ref item` or `repo` exited 2 on, by its reason line
-# alone: naming the refused part and its value for a `part` line, and
-# with <form message> for `shape`. A `part` line can name a part of the
-# checkout's repository that a shorter form takes in.
+# refuse_ref <flag> <operand> <reason line> <form message>: the usage
+# error for an operand `github-ref item` or `repo` exited 2 on, by its
+# reason line alone: naming the refused part and its value for a `part`
+# line, and with <form message> for `shape`. A `part` line can name a
+# part of the checkout's repository that a shorter form takes in.
 refuse_ref() {
   local kind value
   case "$3" in
@@ -260,9 +297,9 @@ refuse_ref() {
       kind=${3#part|}
       value=${kind#*|}
       kind=${kind%%|*}
-      die "$1 names a repository whose $kind github-ref refuses, '$value': $2"
+      usage_error "$1 names a repository whose $kind github-ref refuses, '$value': $2"
       ;;
-    *) die "$4" ;;
+    *) usage_error "$4" ;;
   esac
 }
 
@@ -275,7 +312,7 @@ refuse_ref() {
 # itself, as `github-ref origin` resolves it.
 rc=0
 if [ "$mode" = list ]; then
-  [ -z "$pr_ref" ] || die "--pr is not accepted in --mode list: $pr_ref"
+  [ -z "$pr_ref" ] || usage_error "--pr is not accepted in --mode list: $pr_ref"
   bad_operand="--mode list takes ((<host>/)<owner>/)<repo> or https://<host>/<owner>/<repo>: $operand"
   if [ -z "$operand" ]; then
     line=$(github-ref origin || exit) || rc=$?
@@ -283,7 +320,8 @@ if [ "$mode" = list ]; then
     line=$(github-ref repo -- "$operand" || exit) || rc=$?
   fi
   # With no operand, exit 2 is `origin`'s: its line is the URL gh returned
-  # and the refused part, split at the first `|`.
+  # and the refused part, split at the first `|`. The caller named
+  # nothing there, so it is no usage error.
   case "$rc" in
     0) ;;
     2)
@@ -296,7 +334,7 @@ if [ "$mode" = list ]; then
   esac
   IFS='|' read -r host owner repo <<<"$line"
 elif [ "$mode" != repos ]; then
-  [ -n "$pr_ref" ] || die "--pr is required"
+  [ -n "$pr_ref" ] || usage_error "--pr is required"
   bad_pr="--pr takes <n>, #<n>, <repo>#<n>, <owner>/<repo>#<n>, <host>/<owner>/<repo>#<n> or https://<host>/<owner>/<repo>/pull/<n>: $pr_ref"
   line=$(github-ref item --type pr -- "$pr_ref" || exit) || rc=$?
   case "$rc" in
@@ -319,16 +357,16 @@ fi
 # rather than naming the round.
 case "$mode" in
   delete | list | print-root | agent | print-agents | rounds | progress | repos)
-    [ -z "$round" ] || die "--round is not accepted in --mode $mode: $round"
+    [ -z "$round" ] || usage_error "--round is not accepted in --mode $mode: $round"
     ;;
   print-records)
     ;;
   *)
-    [ -n "$round" ] || die "--round is required"
+    [ -n "$round" ] || usage_error "--round is required"
     ;;
 esac
 case "$round" in
-  *[!0-9]*) die "--round must be a number: $round" ;;
+  *[!0-9]*) usage_error "--round must be a number: $round" ;;
 esac
 
 # Every column of every record is whitespace-separated, so a value
@@ -336,28 +374,28 @@ esac
 # desynchronise the reader's derivation from the writer's intent.
 single_token() {
   case "$2" in
-    *[!A-Za-z0-9._:-]*) die "--$1 must be a single token: $2" ;;
+    *[!A-Za-z0-9._:-]*) usage_error "--$1 must be a single token: $2" ;;
   esac
 }
 
 case "$mode" in
   spawn | enter | leave | return | stopped)
-    [ -n "$theorem" ] || die "--theorem is required in --mode $mode"
+    [ -n "$theorem" ] || usage_error "--theorem is required in --mode $mode"
     single_token theorem "$theorem"
     # A result file is named <theorem>-<agent> and --mode print splits
     # it back apart at the first dash, so the theorem id carries none
     # and the agent name is free to.
     case "$theorem" in
-      *-*) die "--theorem must carry no dash: $theorem" ;;
+      *-*) usage_error "--theorem must carry no dash: $theorem" ;;
     esac
     ;;
 esac
 case "$mode" in
   spawn | enter | leave | return | stopped | print-in-flight | wait)
-    [ -n "$stage" ] || die "--stage is required in --mode $mode"
+    [ -n "$stage" ] || usage_error "--stage is required in --mode $mode"
     case "$stage" in
       generate | assess | disprove | verify) ;;
-      *) die "--stage must be generate, assess, disprove or verify: $stage" ;;
+      *) usage_error "--stage must be generate, assess, disprove or verify: $stage" ;;
     esac
     ;;
 esac
@@ -367,7 +405,7 @@ esac
 # looks for.
 case "$mode" in
   spawn | leave | print-in-flight | agent)
-    [ -n "$agent" ] || die "--agent is required in --mode $mode"
+    [ -n "$agent" ] || usage_error "--agent is required in --mode $mode"
     single_token agent "$agent"
     ;;
 esac
@@ -376,7 +414,7 @@ if [ "$mode" = spawn ]; then
   for pair in "model:$model" "effort:$effort"; do
     name=${pair%%:*}
     given=${pair#*:}
-    [ -n "$given" ] || die "--$name is required in --mode spawn"
+    [ -n "$given" ] || usage_error "--$name is required in --mode spawn"
     single_token "$name" "$given"
   done
 fi
@@ -390,15 +428,15 @@ fi
 # agent-<agent-id>, which is what the cleanup removes.
 case "$mode" in
   return | stopped | agent)
-    [ -n "$agent_id" ] || die "--agent-id is required in --mode $mode"
+    [ -n "$agent_id" ] || usage_error "--agent-id is required in --mode $mode"
     single_token agent-id "$agent_id"
     ;;
 esac
 
 if [ "$mode" = anchor ]; then
-  [ -n "$head_sha" ] || die "--head-sha is required in --mode anchor"
+  [ -n "$head_sha" ] || usage_error "--head-sha is required in --mode anchor"
   single_token head-sha "$head_sha"
-  [ -n "$round_type" ] || die "--round-type is required in --mode anchor"
+  [ -n "$round_type" ] || usage_error "--round-type is required in --mode anchor"
 fi
 if [ "$mode" = next ] && [ -n "$head_sha" ]; then
   single_token head-sha "$head_sha"
@@ -409,12 +447,12 @@ fi
 # one value. A seed the human ruled on, or one accepted as emitted, gets
 # no record.
 if [ "$mode" = seed-review ]; then
-  [ "$round" = 0 ] || die "--mode seed-review is accepted only at --round 0: $round"
-  [ -n "$value_flag" ] || die "--value is required in --mode seed-review"
+  [ "$round" = 0 ] || usage_error "--mode seed-review is accepted only at --round 0: $round"
+  [ -n "$value_flag" ] || usage_error "--value is required in --mode seed-review"
   [ "$value_flag" = accept-recommended ] ||
-    die "--value must be accept-recommended in --mode seed-review: $value_flag"
+    usage_error "--value must be accept-recommended in --mode seed-review: $value_flag"
 elif [ -n "$value_flag" ]; then
-  die "--value is not accepted in --mode $mode: $value_flag"
+  usage_error "--value is not accepted in --mode $mode: $value_flag"
 fi
 
 # A round's type is the class of file it reviews, fixed by its anchor.
@@ -426,13 +464,13 @@ if [ -n "$round_type" ]; then
   case "$mode" in
     anchor) ;;
     print-records)
-      [ -z "$round" ] || die "--round-type is not accepted with --round in --mode print-records: the anchor of round $round names its type"
+      [ -z "$round" ] || usage_error "--round-type is not accepted with --round in --mode print-records: the anchor of round $round names its type"
       ;;
-    *) die "--round-type is not accepted in --mode $mode: $round_type" ;;
+    *) usage_error "--round-type is not accepted in --mode $mode: $round_type" ;;
   esac
   case "$round_type" in
     code-and-instruction-markdown | documentation) ;;
-    *) die "--round-type must be code-and-instruction-markdown or documentation: $round_type" ;;
+    *) usage_error "--round-type must be code-and-instruction-markdown or documentation: $round_type" ;;
   esac
 fi
 
@@ -443,23 +481,23 @@ fi
 if [ -n "$from" ]; then
   case "$mode" in
     leave | records | review | next | dispose) ;;
-    *) die "--from is not accepted in --mode $mode: $from" ;;
+    *) usage_error "--from is not accepted in --mode $mode: $from" ;;
   esac
-  [ -f "$from" ] || die "--from names no file: $from"
+  [ -f "$from" ] || usage_error "--from names no file: $from"
 fi
 
 # --carry is the records form that builds the round's file itself.
 # --edits is that form's input, and next's and dispose's adjustments to
 # the carried records.
 if [ -n "$carry" ] && [ "$mode" != records ]; then
-  die "--carry is not accepted in --mode $mode"
+  usage_error "--carry is not accepted in --mode $mode"
 fi
 if [ -n "$edits" ]; then
   case "$mode" in
     next | dispose) ;;
-    *) [ -n "$carry" ] || die "--edits is accepted only with --carry, or in --mode next or dispose: $edits" ;;
+    *) [ -n "$carry" ] || usage_error "--edits is accepted only with --carry, or in --mode next or dispose: $edits" ;;
   esac
-  [ -f "$edits" ] || die "--edits names no file: $edits"
+  [ -f "$edits" ] || usage_error "--edits names no file: $edits"
 fi
 
 # --issues is the issue set dispose gives a verdict line each, whether or
@@ -472,7 +510,7 @@ fi
 if [ "$mode" = dispose ]; then
   members=$(printf '%s\n' "$issues" |
     awk '{ gsub(/,/, " "); for (i = 1; i <= NF; i++) printf "%s\n", $i }')
-  [ -n "$members" ] || die "--issues is required in --mode dispose"
+  [ -n "$members" ] || usage_error "--issues is required in --mode dispose"
   repo_lower=$(printf '%s' "$repo_ref" | tr '[:upper:]' '[:lower:]' || exit) ||
     die "tr failed lowercasing $repo_ref"
   bad_issue="--issues takes each issue as <n>, #<n>, <repo>#<n>, <owner>/<repo>#<n>, <host>/<owner>/<repo>#<n> or https://<host>/<owner>/<repo>/issues/<n>"
@@ -489,11 +527,11 @@ if [ "$mode" = dispose ]; then
     m_lower=$(printf '%s' "$m_host/$m_owner/$m_repo" | tr '[:upper:]' '[:lower:]' || exit) ||
       die "tr failed lowercasing $m_host/$m_owner/$m_repo"
     [ "$m_lower" = "$repo_lower" ] ||
-      die "--issues names an issue outside the PR's repository, $repo_ref: $member"
+      usage_error "--issues names an issue outside the PR's repository, $repo_ref: $member"
     issue_list="$issue_list$m_number "
   done <<<"$members"
 elif [ -n "$issues" ]; then
-  die "--issues is not accepted in --mode $mode: $issues"
+  usage_error "--issues is not accepted in --mode $mode: $issues"
 fi
 
 for pair in "tokens:$tokens" "tools:$tools" "ms:$ms"; do
@@ -501,7 +539,7 @@ for pair in "tokens:$tokens" "tools:$tools" "ms:$ms"; do
   given=${pair#*:}
   [ -n "$given" ] || continue
   case "$given" in
-    *[!0-9]*) die "--$name must be a number: $given" ;;
+    *[!0-9]*) usage_error "--$name must be a number: $given" ;;
   esac
 done
 
@@ -544,7 +582,7 @@ readonly agents_file="$pr_dir/agents"
 # leaves neither the file nor the record behind.
 if [ "$mode" = leave ]; then
   case "$result_file" in
-    *[[:space:]]*) die "--mode leave records the result file's path as one column, and $result_file carries whitespace" ;;
+    *[[:space:]]*) refuse "--mode leave records the result file's path as one column, and $result_file carries whitespace" ;;
   esac
 fi
 
@@ -553,18 +591,18 @@ now() {
 }
 
 # write_repo_yml writes this repository's repo.yml, per the layout the
-# sourced file holds, into a directory that lacks one. A failure exits 2,
+# sourced file holds, into a directory that lacks one. A failure exits 1,
 # as die does, below the message the sourced function printed.
 write_repo_yml() {
-  sp_write_repo_yml "$repo_dir" "$host" "$owner" "$repo" || exit 2
+  sp_write_repo_yml "$repo_dir" "$host" "$owner" "$repo" || exit 1
 }
 
 # State written before the host was part of the path moves to this
 # repository's directory, host from the repository github-ref parsed,
-# before any mode reads or writes. A failure exits 2, as write_repo_yml's
-# does.
+# before any mode reads or writes. A failure, state at both paths
+# included, exits 1, as write_repo_yml's does.
 migrate_old_layout() {
-  sp_migrate_old_layout "$state_root" "$host" "$owner" "$repo" || exit 2
+  sp_migrate_old_layout "$state_root" "$host" "$owner" "$repo" || exit 1
 }
 
 # The harness names an isolation: worktree worktree agent-<agent-id>,
@@ -646,9 +684,9 @@ install_whole() {
 refuse_empty_payload() {
   [ -s "$1" ] && return 0
   if [ -n "$from" ]; then
-    die "--mode $mode takes the $2 from --from, and $from is empty"
+    refuse "--mode $mode takes the $2 from --from, and $from is empty"
   fi
-  die "--mode $mode takes the $2 on stdin, and nothing arrived"
+  refuse "--mode $mode takes the $2 on stdin, and nothing arrived"
 }
 
 # A disprover's or verifier's report names the theorem it answers on its
@@ -668,11 +706,11 @@ check_report_theorem() {
     }' "$1")
   if [ -z "$answered" ]; then
     rm -f -- "$1"
-    die "--mode leave --stage $stage stores a report for --theorem $theorem, and the report has no THEOREM: line naming one"
+    refuse "--mode leave --stage $stage stores a report for --theorem $theorem, and the report has no THEOREM: line naming one"
   fi
   if [ "$answered" != "$theorem" ]; then
     rm -f -- "$1"
-    die "--mode leave --stage $stage was given --theorem $theorem, and the report's THEOREM: line names $answered"
+    refuse "--mode leave --stage $stage was given --theorem $theorem, and the report's THEOREM: line names $answered"
   fi
 }
 
@@ -732,7 +770,7 @@ check_report_ids() {
   }
   if [ -n "$refusal" ]; then
     rm -f -- "$1"
-    die "--mode leave --stage generate --round $round refused: $refusal"
+    refuse "--mode leave --stage generate --round $round refused: $refusal"
   fi
 }
 
@@ -753,7 +791,7 @@ check_report_count() {
   esac
   if [ -n "$refusal" ]; then
     rm -f -- "$1"
-    die "--mode leave --stage $stage --round $round refused: $refusal"
+    refuse "--mode leave --stage $stage --round $round refused: $refusal"
   fi
 }
 
@@ -882,7 +920,7 @@ latest_records_round() {
 records_below_round() {
   latest_records_round "$round" "$(round_type_of "$dir")"
   [ -z "$above_round" ] ||
-    die "--mode $mode${carry:+ --carry} --round $round refused: round $above_round, above it, holds a records file"
+    refuse "--mode $mode${carry:+ --carry} --round $round refused: round $above_round, above it, holds a records file"
 }
 
 # The carry form: the carried records with the edits applied, then the
@@ -893,7 +931,8 @@ records_below_round() {
 # carried records file, the edits file, the new-records file and the id
 # floor records_below_round set, the edits and new-records files each
 # possibly empty. Every refusal is decided before the first record is
-# printed, and exits 2 with its message on stderr. Only a round-0 seed
+# printed, and exits 3 with its message on stderr; any other non-zero
+# exit is awk's own failure. Only a round-0 seed
 # may hold a record without a state, so a result for round 1 or later
 # that leaves one unstamped is refused — unless the fifth argument is
 # "unstamped", which next and dispose pass: they read the round's records
@@ -904,7 +943,7 @@ build_carried_records() {
     function refuse(msg) {
       printf "%s: %s\n", prog, msg | "cat 1>&2"
       failed = 1
-      exit 2
+      exit 3
     }
     BEGIN {
       canon[1] = "state"; canon[2] = "state-detail"
@@ -959,7 +998,7 @@ build_carried_records() {
       lines[cur, ++count[cur]] = $0
     }
     END {
-      if (failed) exit 2
+      if (failed) exit 3
       last = id_base() + added
       for (n = 1; n <= last; n++) {
         if (!(n in present)) continue
@@ -1017,8 +1056,18 @@ load_round_records() {
   records_below_round
   carried_file=/dev/null
   [ -z "$best" ] || carried_file=$best/records
+  status=0
   build_carried_records "$carried_file" "${edits:-/dev/null}" "${from:-/dev/null}" "$id_floor" unstamped \
-    >"$work/records" || exit 2
+    >"$work/records" || status=$?
+  [ "$status" -eq 0 ] || awk_failed "$status" "building the round's records"
+}
+
+# awk_failed <status> <what>: exits for an awk program that refuses with
+# exit 3, its message already printed: 3 for that refusal, and 1 naming
+# <what> for any other status, awk's own failure.
+awk_failed() {
+  [ "$1" -ne 3 ] || exit 3
+  die "$2 failed (exit $1)"
 }
 
 # The in-flight derivation print-in-flight, next and wait share, as awk
@@ -1346,7 +1395,7 @@ readonly wait_poll_seconds=2
 # record tags; no row at all on a round whose log holds no spawn and no
 # enter. Without loop_exited, a live theorem with no result file for its
 # stage makes it print nothing, name each such theorem and stage on
-# stderr, and exit 3. An override that is no severity exits 2. minted is
+# stderr, and exit 3. An override that is no severity exits 3 too. minted is
 # the space-separated ids of the records --from holds.
 readonly dispose_prog='
   function sev_rank(s) { return s == "Critical" ? 4 : s == "High" ? 3 : s == "Medium" ? 2 : s == "Low" ? 1 : 0 }
@@ -1357,7 +1406,7 @@ readonly dispose_prog='
   }
   # override(t): the theorem record'"'"'s severity-override, spelled as a
   # severity, or empty when it has none. An override that is no severity
-  # is refused on stderr, setting failed and exiting 2.
+  # is refused on stderr, setting failed and exiting 3.
   function override(t,    o) {
     o = tolower(trim(rec[t, "severity-override"]))
     if (o == "") return ""
@@ -1368,7 +1417,7 @@ readonly dispose_prog='
     printf "%s: the severity-override of %s is %s, which is not Critical, High, Medium or Low\n", \
       prog, t, rec[t, "severity-override"] | "cat 1>&2"
     failed = 1
-    exit 2
+    exit 3
   }
   # severity(t, cls): the severity class_sev gives the class, High for
   # class-underivable, replaced by the override on the theorem when it
@@ -1394,7 +1443,7 @@ readonly dispose_prog='
   }
   function verdict(b, n) { return b ? "BLOCKED" : n ? "NEEDS_CHANGES" : "APPROVED" }
   END {
-    if (failed) exit 2
+    if (failed) exit 3
     derive_live()
     split(minted, minted_list, " ")
     for (i in minted_list) minted_id[minted_list[i]] = 1
@@ -1429,7 +1478,7 @@ readonly dispose_prog='
           }
         }
       }
-      if (disp ~ /^finding/) { sev = severity(t, cls); if (failed) exit 2 }
+      if (disp ~ /^finding/) { sev = severity(t, cls); if (failed) exit 3 }
       row[t] = 1; rdisp[t] = disp; rcls[t] = cls; rsev[t] = sev
       rows[++nrows] = t
     }
@@ -1485,7 +1534,7 @@ readonly dispose_prog='
       else if (s == "disproved" && match(d, /^finding [0-9]+, (Critical|High|Medium|Low)/)) {
         sev = substr(d, 1, RLENGTH); sub(/.*, /, "", sev)
         o = override(t)
-        if (failed) exit 2
+        if (failed) exit 3
         contribute(t, o != "" ? o : sev, 0)
       }
     }
@@ -1506,7 +1555,7 @@ summary_prog() {
   cat <<'AWK'
   function trim(s) { sub(/^[ \t\r]+/, "", s); sub(/[ \t\r]+$/, "", s); return s }
   function chomp(s) { sub(/[ \t\r\n]+$/, "", s); return s }
-  function refuse(msg) { printf "%s: %s\n", prog, msg | "cat 1>&2"; failed = 1; exit 2 }
+  function refuse(msg) { printf "%s: %s\n", prog, msg | "cat 1>&2"; failed = 1; exit 3 }
   # text(s, d): a state and its state-detail as a theorem line spells
   # them, "unattacked" standing for no state and the detail left out
   # where there is none.
@@ -1542,7 +1591,7 @@ summary_prog() {
     next
   }
   END {
-    if (failed) exit 2
+    if (failed) exit 3
     split("Verdicts|Review method|Overall verdict|Closing-line corrections", need, "|")
     for (i = 1; i <= 4; i++)
       if (!(need[i] in body)) refuse("the review of round " round " has no \"## " need[i] "\" section")
@@ -1634,7 +1683,7 @@ case "$mode" in
       # The same head under another type is not this round: its records
       # answer the other loop's questions, and voiding them would discard
       # a round nothing moved.
-      die "--mode anchor --round $round refused: the round is anchored as $(round_type_of "$dir"), not $round_type"
+      refuse "--mode anchor --round $round refused: the round is anchored as $(round_type_of "$dir"), not $round_type"
     fi
     # An anchor already naming this head and type is this same round's:
     # the call writes nothing and says so by exiting zero.
@@ -1760,7 +1809,7 @@ case "$mode" in
     ;;
   print-in-flight)
     # In flight as flight_lib derives it, with --agent's result files.
-    [ -e "$file" ] || die "no round log at $file"
+    [ -e "$file" ] || refuse "no round log at $file"
     make_work
     list_results "$dir" >"$work/results"
     awk -v stage="$stage" -v agent="$agent" -v results_file="$work/results" "$(flight_lib)"'
@@ -1804,7 +1853,7 @@ case "$mode" in
     done
     ;;
   print)
-    [ -e "$file" ] || die "no round log at $file"
+    [ -e "$file" ] || refuse "no round log at $file"
     cat -- "$file"
     # Every result file present, synthesized from the directory at read
     # time rather than stored: a report written by a child whose leave
@@ -1832,14 +1881,16 @@ case "$mode" in
       # output.
       records_below_round
       [ -n "$best" ] ||
-        die "--carry found no round below --round $round under $pr_dir holding a records file of type $(round_type_of "$dir")"
+        refuse "--carry found no round below --round $round under $pr_dir holding a records file of type $(round_type_of "$dir")"
       # The new records may be empty. The result is built beside them
       # and installed into the round's directory only once nothing
       # refused it.
       make_work
       read_payload "$work/new" "new records"
+      status=0
       build_carried_records "$best/records" "${edits:-/dev/null}" "$work/new" "$id_floor" >"$work/records" ||
-        exit 2
+        status=$?
+      [ "$status" -eq 0 ] || awk_failed "$status" "building the carried records"
       make_dir
       install_whole "$work/records" "$records_file"
     fi
@@ -1862,20 +1913,20 @@ case "$mode" in
     if [ -n "$round" ]; then
       records_below_round
       [ -n "$best" ] ||
-        die "no round below --round $round under $pr_dir holds a records file of type $(round_type_of "$dir")"
+        refuse "no round below --round $round under $pr_dir holds a records file of type $(round_type_of "$dir")"
     else
       latest_records_round "" "$round_type"
-      [ -n "$best" ] || die "no round under $pr_dir holds a records file${round_type:+ of type $round_type}"
+      [ -n "$best" ] || refuse "no round under $pr_dir holds a records file${round_type:+ of type $round_type}"
     fi
     printf 'round %s\n' "$best_round"
     cat -- "$best/records"
     ;;
   print-round-records)
-    [ -e "$records_file" ] || die "no round records at $records_file"
+    [ -e "$records_file" ] || refuse "no round records at $records_file"
     cat -- "$records_file"
     ;;
   print-review)
-    [ -e "$review_file" ] || die "no round review at $review_file"
+    [ -e "$review_file" ] || refuse "no round review at $review_file"
     cat -- "$review_file"
     ;;
   print-root)
@@ -1913,8 +1964,10 @@ case "$mode" in
     fi
     make_work
     load_round_records
+    status=0
     derive "$next_prog" -v head="$head_sha" -v deadline="$deadline_minutes" -v now="$(date -u +%s)" ||
-      exit 2
+      status=$?
+    [ "$status" -eq 0 ] || die "deriving the arm of round $round failed (exit $status)"
     ;;
   dispose)
     make_work
@@ -1929,17 +1982,13 @@ case "$mode" in
     status=0
     derive "$dispose_prog" -v loop_exited="$loop_exited" -v round="$round" -v members="$issue_list" \
       -v minted="$minted" || status=$?
-    # 3 is a theorem with no result file for its stage, named on stderr;
-    # any other failure is a refusal.
-    case "$status" in
-      0) ;;
-      3) exit 3 ;;
-      *) exit 2 ;;
-    esac
+    # 3 is a theorem with no result file for its stage, or an override
+    # that is no severity, each named on stderr.
+    [ "$status" -eq 0 ] || awk_failed "$status" "disposing of round $round"
     ;;
   summary)
-    [ -e "$records_file" ] || die "no round records at $records_file"
-    [ -e "$review_file" ] || die "no round review at $review_file"
+    [ -e "$records_file" ] || refuse "no round records at $records_file"
+    [ -e "$review_file" ] || refuse "no round review at $review_file"
     latest_records_round "$round" "$(round_type_of "$dir")"
     prev_file=/dev/null
     [ -z "$best" ] || prev_file=$best/records
@@ -1955,11 +2004,13 @@ case "$mode" in
         printf '%s %s %s\n' "$n" "$t" "${found##*/}"
       done
     done >"$work/results"
+    status=0
     awk -v prog="$PROGRAM" -v round="$round" -v review_file="$review_file" \
       -v records_file="$records_file" -v prev_file="$prev_file" -v results_file="$work/results" \
       -v root="$state_root_form/$host/$owner/$repo/pr$pr/" -v marker="$(sp_review_round_marker "$round")" \
       "$(summary_prog)" "$review_file" "$records_file" "$prev_file" "$work/results" >"$work/summary" ||
-      exit 2
+      status=$?
+    [ "$status" -eq 0 ] || awk_failed "$status" "rendering the summary of round $round"
     if [ -n "$out" ]; then
       install_whole "$work/summary" "$out"
     else

@@ -11,8 +11,7 @@
 # holds the state root's repository layout, which sdlc-agent-result-persist
 # and sdlc-decision both write under.
 # sdlc-agent-result-persist takes only the marker and the layout: its
-# own ERR trap replaces this file's, and its exits are its own. Runs
-# under the bash 3.2 macOS ships.
+# own ERR trap replaces this file's. Runs under the bash 3.2 macOS ships.
 #
 # Exit statuses, shared by the scripts that report through it:
 #   0  the script did what it says

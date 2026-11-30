@@ -23,9 +23,8 @@ or state file. Kernel: the README roster changes in the same PR.
   `github-prs` verb that has one; an executable under `bin/` may call
   `gh` itself.
 - Every executable under `bin/` turns a failure in a command it did not
-  handle into its own documented failure status, with a line naming the
-  command, never the tool's own status: exit 1, or exit 2 for
-  `sdlc-agent-result-persist` and the time report. Only
+  handle into exit 1, with a line naming the command, never the tool's
+  own status. Only
   `sdlc-agent-result-persist` and `sdlc-decision`, with the layout
   functions in `bin/lib/sdlc-pr-common.sh`, compose a state path; every
   other executable reaches state through the paths

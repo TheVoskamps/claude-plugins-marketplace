@@ -185,19 +185,16 @@ add_file() {
   printf '%s\t%s\t%s\n' "$pieces" "$1" "$2" >>"$work/manifest"
 }
 
-# read_state <absent message> <persist args...>: runs persist into
-# $work/out. Returns 1 when it fails saying <absent message>, the file
-# being absent; any other failure is the script's. Each <absent message>
-# below is a fragment of the error sdlc-agent-result-persist dies with
-# when that file is absent, so it changes with that script's wording.
+# read_state <persist args...>: runs persist into $work/out. Returns 1
+# when it exits 3, the file it reads being absent; any other failure is
+# the script's.
 read_state() {
-  local absent=$1 rc=0
-  shift
+  local rc=0
   persist "$@" >"$work/out" 2>"$work/err" || rc=$?
-  [ "$rc" -ne 0 ] || return 0
-  if grep -q -- "$absent" "$work/err"; then
-    return 1
-  fi
+  case "$rc" in
+    0) return 0 ;;
+    3) return 1 ;;
+  esac
   cat -- "$work/err" >&2
   sp_fail 1 "sdlc-agent-result-persist $* failed (exit $rc)"
 }
@@ -220,7 +217,7 @@ done
 # alone post as 0-0.
 records_rounds=
 for round_type in code-and-instruction-markdown documentation; do
-  if read_state ' holds a records file' --mode print-records --round-type "$round_type"; then
+  if read_state --mode print-records --round-type "$round_type"; then
     records_round=$(sed -n '1s/^round //p' "$work/out")
     above_covered "$records_round" || continue
     [ -z "$latest" ] || [ "$records_round" -le "$latest" ] || continue
@@ -235,7 +232,7 @@ done
 # number with no log, at the start or between two rounds, ends nothing.
 for round in $rounds; do
   above_covered "$round" || continue
-  read_state 'no round log at ' --mode print --round "$round" ||
+  read_state --mode print --round "$round" ||
     sp_fail 1 "round $round, which sdlc-agent-result-persist --mode rounds listed, has no round log"
   : >"$work/lists"
   : >"$work/children"
@@ -275,7 +272,7 @@ for round in $rounds; do
     add_file "$relative" "$path"
   done <"$work/sorted"
 
-  if read_state 'no round review at ' --mode print-review --round "$round"; then
+  if read_state --mode print-review --round "$round"; then
     cp -- "$work/out" "$work/review-$round"
     new_piece
     add_file "round$round/review" "$work/review-$round"

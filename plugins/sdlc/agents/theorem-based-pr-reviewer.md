@@ -161,10 +161,8 @@ resume-pass loop, the deadline arm and the write-off record.
 
 ### When a call fails
 
-A refusal and a malformed call both exit non-zero, so read the message
-rather than the status. **A message naming a flag** means the call you
-built is malformed and the script wrote nothing — a `--pr` that
-`github-ref` refuses is the one to expect. Repair
+**Exit 2** means the call you built is malformed and the script wrote
+nothing — a `--pr` that `github-ref` refuses is the one to expect. Repair
 the flag and call again; when you cannot, report the message verbatim
 and stop. **Never report a malformed call as an in-progress status**: it
 would send your caller to the stalled-fan-out escalation while the
@@ -814,9 +812,10 @@ sdlc-agent-result-persist --mode dispose \
 Its rows give each live theorem's disposition, class, severity and
 stamps, and its verdict lines the per-issue and overall verdicts. Write
 the argued review from them and the result files behind them,
-transcribing, never re-deriving or re-grading. An exit 3 names a
-theorem with no result file for its stage: the loop has not exited, so
-return to `next`'s arm.
+transcribing, never re-deriving or re-grading. An exit 3 whose message
+names theorems with no result file for their stage means the loop has
+not exited, so return to `next`'s arm; any other exit 3 is a refusal:
+report the command and its message verbatim and stop.
 
 **Once `dispose` has exited 0**, read
 `skills/lib/theorem-based-pr-reviewer/review-body.md`: it holds the
