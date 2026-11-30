@@ -18,7 +18,8 @@ if [ -z "$parent_id" ]; then
 fi
 child_id=$(iss_jq .id)
 child_url=$(iss_jq .url)
-pref=$(iss_ref_nwo "$OP_HOST" "$(iss_jq .parent.repository.nameWithOwner)" "$(iss_jq .parent.number)")
+parent_nwo=$(iss_jq .parent.repository.nameWithOwner)
+pref=$(iss_ref_nwo "$OP_HOST" "$parent_nwo" "$(iss_jq .parent.number)")
 
-iss_remove_sub_issue "$OP_HOST" "$OP_OWNER" "$OP_REPO" "$OP_NUMBER" "$child_id" "$parent_id" "$cref" "$pref"
+iss_remove_sub_issue "$OP_HOST" "$OP_OWNER" "$OP_REPO" "$OP_NUMBER" "$child_id" "$parent_id" "$cref" "$pref" "$parent_nwo"
 printf 'Removed issue %s as a sub-issue of %s.\n%s\n' "$cref" "$pref" "$child_url"

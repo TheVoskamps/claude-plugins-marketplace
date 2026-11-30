@@ -27,5 +27,5 @@ fi
 child_id=$(iss_jq .id)
 parent_url=$(iss_jq .parent.url)
 
-iss_remove_sub_issue "$OP_HOST" "$OP_OWNER" "$OP_REPO" "$OP_NUMBER" "$child_id" "$parent_id" "$cref" "$pref"
+iss_remove_sub_issue "$OP_HOST" "$OP_OWNER" "$OP_REPO" "$OP_NUMBER" "$child_id" "$parent_id" "$cref" "$pref" "$parent_nwo"
 printf 'Removed issue %s as a sub-issue of %s.\n%s\n' "$cref" "$pref" "$parent_url"

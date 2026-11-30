@@ -1046,11 +1046,18 @@ iss_issue_body() {
   printf '%s' "$json" | jq -j '.body // ""'
 }
 
-# iss_gql <host> <gh api graphql args...>: a GraphQL call; sets ISS_GQL_OUT
-# and ISS_GQL_ERR. Returns gh's exit status.
+# iss_gql <host> <owner> <repo> <gh api graphql args...>: a GraphQL call; sets
+# ISS_GQL_OUT and ISS_GQL_ERR. Returns gh's exit status. The call always
+# carries -f owner=<owner>, and -f repo=<repo> when <repo> is non-empty, so a
+# reader of it can tell which org and repository it acts on even when the
+# query names nodes by ID alone; a query declaring $owner or $repo receives
+# these values, so no caller passes either field itself. GitHub accepts a
+# variable the query does not declare.
 iss_gql() {
   local host=$1 errf rc
-  shift
+  set -- "$@" -f owner="$2"
+  [ -z "$3" ] || set -- "$@" -f repo="$3"
+  shift 3
   errf=$(mktemp "${TMPDIR:-/tmp}/issues-gql.XXXXXX")
   if [ -n "$host" ]; then
     ISS_GQL_OUT=$(gh api --hostname "$host" graphql "$@" 2>"$errf")
@@ -1088,7 +1095,7 @@ iss_try_lookup() {
     issueOrPullRequest(number: \$number) { __typename ... on Issue { $5 } }
   }
 }"
-  if ! iss_gql "$1" -f query="$doc" -f owner="$2" -f repo="$3" -F number="$4"; then
+  if ! iss_gql "$1" "$2" "$3" -f query="$doc" -F number="$4"; then
     if [ "$(printf '%s' "$ISS_GQL_OUT" | jq -r '.data.repository.issueOrPullRequest == null' 2>/dev/null)" = true ]; then
       return 1
     fi
@@ -1115,7 +1122,7 @@ iss_page_rest() {
 }"
     while [ "$(iss_jq --arg c "$conn" ".[\$c].pageInfo.hasNextPage")" = true ]; do
       cursor=$(iss_jq --arg c "$conn" ".[\$c].pageInfo.endCursor")
-      iss_gql "$1" -f query="$doc" -f owner="$2" -f repo="$3" -F number="$4" -f after="$cursor" || iss_gql_fail
+      iss_gql "$1" "$2" "$3" -f query="$doc" -F number="$4" -f after="$cursor" || iss_gql_fail
       page=$(printf '%s' "$ISS_GQL_OUT" | jq -c --arg c "$conn" '.data.repository.issue[$c] // empty')
       [ -n "$page" ] || iss_die "the next page of \`$conn\` on issue \`$ref\` came back empty"
       ISS_ISSUE=$(printf '%s' "$ISS_ISSUE" |
@@ -1129,7 +1136,7 @@ iss_page_rest() {
     item=$(iss_jq --argjson i "$i" ".projectItems.nodes[\$i].id")
     while [ "$(iss_jq --argjson i "$i" ".projectItems.nodes[\$i].fieldValues.pageInfo.hasNextPage")" = true ]; do
       cursor=$(iss_jq --argjson i "$i" ".projectItems.nodes[\$i].fieldValues.pageInfo.endCursor")
-      iss_gql "$1" -f query="$doc" -f item="$item" -f after="$cursor" || iss_gql_fail
+      iss_gql "$1" "$2" "$3" -f query="$doc" -f item="$item" -f after="$cursor" || iss_gql_fail
       page=$(printf '%s' "$ISS_GQL_OUT" | jq -c '.data.node.fieldValues // empty')
       [ -n "$page" ] || iss_die "the next page of a project item's field values on issue \`$ref\` came back empty"
       ISS_ISSUE=$(printf '%s' "$ISS_ISSUE" | jq -c --argjson i "$i" --argjson p "$page" \
@@ -1350,7 +1357,7 @@ readonly ISS_BOARD_RETRIES=5 ISS_BOARD_RETRY_WAIT=5
 # shows the item, and on any other failure of the add.
 iss_project_add() {
   local host=$1 owner=$2 repo=$3 number=$4 issue_id=$5 add_err i
-  if iss_gql "$host" -f query="$ISS_DOC_ADD_PROJECT_ITEM" -f projectId="$(iss_cfg_get project-id)" \
+  if iss_gql "$host" "$owner" "$repo" -f query="$ISS_DOC_ADD_PROJECT_ITEM" -f projectId="$(iss_cfg_get project-id)" \
     -f contentId="$issue_id"; then
     ISS_PROJECT_ITEM=$(printf '%s' "$ISS_GQL_OUT" | jq -r '.data.addProjectV2ItemById.item.id')
     return 0
@@ -1464,11 +1471,11 @@ iss_slot_write() {
         item=$ISS_PROJECT_ITEM
       fi
       if [ "$kind" = number ]; then
-        iss_gql "$host" -f query="$ISS_DOC_SET_NUMBER" -f projectId="$(iss_cfg_get project-id)" \
+        iss_gql "$host" "$owner" "$repo" -f query="$ISS_DOC_SET_NUMBER" -f projectId="$(iss_cfg_get project-id)" \
           -f itemId="$item" -f fieldId="$fid" -F value="$SLOT_VALUE"
       else
         oid=$(iss_cfg_get fields "$slot" options "$SLOT_VALUE")
-        iss_gql "$host" -f query="$ISS_DOC_SET_SINGLE_SELECT" -f projectId="$(iss_cfg_get project-id)" \
+        iss_gql "$host" "$owner" "$repo" -f query="$ISS_DOC_SET_SINGLE_SELECT" -f projectId="$(iss_cfg_get project-id)" \
           -f itemId="$item" -f fieldId="$fid" -f optionId="$oid"
       fi || {
         iss_is_stale_id_error && iss_err_stale_project_field "$fid" "$(iss_cfg_get project-id)"
@@ -1478,7 +1485,7 @@ iss_slot_write() {
     issue-field)
       fid=$(iss_cfg_get fields "$slot" field-id)
       oid=$(iss_cfg_get fields "$slot" options "$SLOT_VALUE")
-      iss_gql "$host" -f query="$ISS_DOC_SET_ISSUE_FIELD" -f issueId="$issue_id" -f fieldId="$fid" \
+      iss_gql "$host" "$owner" "$repo" -f query="$ISS_DOC_SET_ISSUE_FIELD" -f issueId="$issue_id" -f fieldId="$fid" \
         -f optionId="$oid" || {
         iss_is_stale_id_error &&
           iss_err_stale_issue_field "$(iss_cfg_get fields "$slot" field-name)" "$fid" \
@@ -1560,7 +1567,7 @@ iss_set_slot_verb() {
 # <type-name>: set the issue type, then re-read it and abort when the re-read
 # does not show it.
 iss_type_write() {
-  iss_gql "$1" -f query="$ISS_DOC_SET_TYPE" -f issueId="$5" -f issueTypeId="$6" || iss_gql_fail
+  iss_gql "$1" "$2" "$3" -f query="$ISS_DOC_SET_TYPE" -f issueId="$5" -f issueTypeId="$6" || iss_gql_fail
   iss_lookup "$1" "$2" "$3" "$4" "issueType { id name }"
   [ "$(iss_jq '.issueType.id // empty')" = "$6" ] ||
     iss_err_write_not_landed type "$(iss_ref "$1" "$2" "$3" "$4")" "$7" "$(iss_jq '.issueType.name // "(none)"')"
@@ -1614,7 +1621,7 @@ iss_blocked_by_edge() {
     return 1
   fi
   if [ "$action" = add ]; then doc=$ISS_DOC_ADD_BLOCKED_BY; else doc=$ISS_DOC_REMOVE_BLOCKED_BY; fi
-  iss_gql "$bh" -f query="$doc" -f issueId="$blocked_id" -f blockingIssueId="$blocker_id" || iss_gql_fail
+  iss_gql "$bh" "$bo" "$br" -f query="$doc" -f issueId="$blocked_id" -f blockingIssueId="$blocker_id" || iss_gql_fail
   if [ "$side" = blocked ]; then
     iss_lookup "$bh" "$bo" "$br" "$bn" "$side_sel"
     sref=$EDGE_BLOCKED
@@ -1664,7 +1671,7 @@ iss_add_sub_issue() {
     cur_nwo=$(iss_jq .parent.repository.nameWithOwner)
     iss_die "issue \`$cref\` already has parent \`$(iss_ref_nwo "$ch" "$cur_nwo" "$cur_num")\`; remove it first with \`/issue-unset-parent $cref\` before setting a new parent"
   fi
-  iss_gql "$ch" -f query="$ISS_DOC_ADD_SUB_ISSUE" -f parentId="$parent_id" -f childId="$child_id" || iss_gql_fail
+  iss_gql "$ch" "$po" "$pr" -f query="$ISS_DOC_ADD_SUB_ISSUE" -f parentId="$parent_id" -f childId="$child_id" || iss_gql_fail
   iss_lookup "$ch" "$co" "$cr" "$cn" "$ISS_SEL_PARENT"
   cur_id=$(iss_jq '.parent.id // empty')
   [ "$cur_id" = "$parent_id" ] || iss_err_write_not_landed "the parent" "$cref" "$pref" "${cur_id:-(none)}"
@@ -1672,11 +1679,11 @@ iss_add_sub_issue() {
 }
 
 # iss_remove_sub_issue <host> <owner> <repo> <child-number> <child-id>
-# <parent-id> <child-ref> <parent-ref>: remove the edge, then re-read the
-# child and abort when it still has that parent.
+# <parent-id> <child-ref> <parent-ref> <parent-owner>/<parent-repo>: remove
+# the edge, then re-read the child and abort when it still has that parent.
 iss_remove_sub_issue() {
   local cur_id
-  iss_gql "$1" -f query="$ISS_DOC_REMOVE_SUB_ISSUE" -f parentId="$6" -f childId="$5" || iss_gql_fail
+  iss_gql "$1" "${9%%/*}" "${9#*/}" -f query="$ISS_DOC_REMOVE_SUB_ISSUE" -f parentId="$6" -f childId="$5" || iss_gql_fail
   iss_lookup "$1" "$2" "$3" "$4" "$ISS_SEL_PARENT"
   cur_id=$(iss_jq '.parent.id // empty')
   [ "$cur_id" != "$6" ] || iss_err_write_not_landed "the parent" "$7" "(none)" "$8"
@@ -1752,37 +1759,38 @@ iss_node_not_found() {
   [ "$(printf '%s' "$ISS_GQL_OUT" | jq -r 'any(.errors[]?; .type == "NOT_FOUND" and .path == ["node"])' 2>/dev/null)" = true ]
 }
 
-# iss_board_field_key <host> <project-id> <field-id>: print the key the board's
-# filter grammar names the field by: its name on the board, lowercased, each
-# space a "-". GitHub's items(query:) matches such a key without regard to
-# case, and matches no item on the name spelled with its spaces, quoted or not.
-# Aborts when the call fails or the field no longer resolves. Callers run it in
-# a command substitution and exit on a non-zero status, which is an abort
-# already reported on stderr.
+# iss_board_field_key <host> <board-owner> <project-id> <field-id>: print the
+# key the board's filter grammar names the field by: its name on the board,
+# lowercased, each space a "-". GitHub's items(query:) matches such a key
+# without regard to case, and matches no item on the name spelled with its
+# spaces, quoted or not. Aborts when the call fails or the field no longer
+# resolves. Callers run it in a command substitution and exit on a non-zero
+# status, which is an abort already reported on stderr.
 iss_board_field_key() {
   local name
-  if ! iss_gql "$1" -f query="$ISS_DOC_BOARD_FIELD" -f field="$3"; then
-    iss_node_not_found && iss_err_stale_project_field "$3" "$2"
+  if ! iss_gql "$1" "$2" '' -f query="$ISS_DOC_BOARD_FIELD" -f field="$4"; then
+    iss_node_not_found && iss_err_stale_project_field "$4" "$3"
     iss_gql_fail
   fi
   name=$(printf '%s' "$ISS_GQL_OUT" | jq -r '.data.node.name // empty')
-  [ -n "$name" ] || iss_err_stale_project_field "$3" "$2"
+  [ -n "$name" ] || iss_err_stale_project_field "$4" "$3"
   printf '%s' "$name" | jq -Rr 'ascii_downcase | gsub(" "; "-")'
 }
 
-# iss_board_nodes <host> <project-id> <doc> <connection> [<gh args...>]: run
-# <doc> against the board, page its <connection> to the end, and set
-# ISS_BOARD_NODES to every node, in the order the pages return them, as one
-# JSON array. Aborts when a call fails or the board does not resolve.
+# iss_board_nodes <host> <board-owner> <project-id> <doc> <connection>
+# [<gh args...>]: run <doc> against the board, page its <connection> to the
+# end, and set ISS_BOARD_NODES to every node, in the order the pages return
+# them, as one JSON array. Aborts when a call fails or the board does not
+# resolve.
 iss_board_nodes() {
-  local host=$1 project=$2 doc=$3 conn=$4 page cursor=
-  shift 4
+  local host=$1 owner=$2 project=$3 doc=$4 conn=$5 page cursor=
+  shift 5
   ISS_BOARD_NODES=[]
   while :; do
     if [ -n "$cursor" ]; then
-      iss_gql "$host" -f query="$doc" -f project="$project" "$@" -f after="$cursor"
+      iss_gql "$host" "$owner" '' -f query="$doc" -f project="$project" "$@" -f after="$cursor"
     else
-      iss_gql "$host" -f query="$doc" -f project="$project" "$@"
+      iss_gql "$host" "$owner" '' -f query="$doc" -f project="$project" "$@"
     fi || {
       iss_node_not_found && iss_err_stale_project "$project" "$host"
       iss_gql_fail
@@ -1804,7 +1812,7 @@ iss_board_nodes() {
 # such board exists or a call fails.
 iss_board_by_number() {
   local host=$1 owner=$2 number=$3 page cursor=
-  if ! iss_gql "$host" -f query="$(iss_doc_discover_project)" -f owner="$owner" -F number="$number"; then
+  if ! iss_gql "$host" "$owner" '' -f query="$(iss_doc_discover_project)" -F number="$number"; then
     [ "$(printf '%s' "$ISS_GQL_OUT" | jq -r 'any(.errors[]?; .type == "NOT_FOUND")' 2>/dev/null)" != true ] ||
       iss_err_no_board "$host" "$owner" "$number"
     iss_gql_fail
@@ -1814,9 +1822,9 @@ iss_board_by_number() {
   ISS_BOARD_FIELDS=[]
   while :; do
     if [ -n "$cursor" ]; then
-      iss_gql "$host" -f query="$(iss_doc_discover_fields)" -f owner="$owner" -F number="$number" -f after="$cursor"
+      iss_gql "$host" "$owner" '' -f query="$(iss_doc_discover_fields)" -F number="$number" -f after="$cursor"
     else
-      iss_gql "$host" -f query="$(iss_doc_discover_fields)" -f owner="$owner" -F number="$number"
+      iss_gql "$host" "$owner" '' -f query="$(iss_doc_discover_fields)" -F number="$number"
     fi || iss_gql_fail
     page=$(printf '%s' "$ISS_GQL_OUT" | jq -c '.data.repositoryOwner.projectV2.fields // empty')
     [ -n "$page" ] || iss_die "the fields of project \`$number\` of \`$owner\` came back empty"
@@ -1826,21 +1834,23 @@ iss_board_by_number() {
   done
 }
 
-# iss_board_views <host> <project-id>: set ISS_BOARD_NODES to every view of
-# the board, as a JSON array of { number, name, filter, sortByFields }.
+# iss_board_views <host> <board-owner> <project-id>: set ISS_BOARD_NODES to
+# every view of the board, as a JSON array of { number, name, filter,
+# sortByFields }.
 iss_board_views() {
-  iss_board_nodes "$1" "$2" "$(iss_doc_board_views)" views
+  iss_board_nodes "$1" "$2" "$3" "$(iss_doc_board_views)" views
 }
 
-# iss_board_items <host> <project-id> <query>: set ISS_BOARD_ITEMS to the
-# board's items that <query> selects, in the order the items connection
-# returns them, as a JSON array of issue objects shaped as iss_lookup leaves
-# ISS_ISSUE, so iss_slot_read reads them: the item's content, with the item
-# itself as its one project item. An item whose content or field values run
-# past one page is read again whole with iss_lookup, so no list is truncated.
+# iss_board_items <host> <board-owner> <project-id> <query>: set
+# ISS_BOARD_ITEMS to the board's items that <query> selects, in the order the
+# items connection returns them, as a JSON array of issue objects shaped as
+# iss_lookup leaves ISS_ISSUE, so iss_slot_read reads them: the item's content,
+# with the item itself as its one project item. An item whose content or field
+# values run past one page is read again whole with iss_lookup, so no list is
+# truncated.
 iss_board_items() {
-  local host=$1 project=$2 i nwo number
-  iss_board_nodes "$host" "$project" "$(iss_doc_board_items)" items -f search="$3"
+  local host=$1 project=$3 i nwo number
+  iss_board_nodes "$host" "$2" "$project" "$(iss_doc_board_items)" items -f search="$4"
   ISS_BOARD_ITEMS=$(printf '%s' "$ISS_BOARD_NODES" | jq -c --arg p "$project" \
     '[.[] | . as $it | ($it.content // {}) + {projectItems: {nodes: [{id: $it.id, project: {id: $p}, fieldValues: $it.fieldValues}]}}]')
   for i in $(printf '%s' "$ISS_BOARD_ITEMS" | jq -r '
