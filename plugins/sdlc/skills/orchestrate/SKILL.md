@@ -424,13 +424,6 @@ rule means for one.
   never travels to the final report, and no observation becomes a
   follow-up issue on your initiative.
 
-Every spawn's hand-back is first checked for the failed-resolve report
-the `sdlc:reference-resolution` skill states, which opens with
-`Unresolved reference:`. That report is handled per "When a teammate
-escalates" before any outcome arm a step lists for the spawn is read,
-so no arm takes it for a completed run, a pass with no findings, a
-terminal state or a run still in progress.
-
 ### Putting a decision to the human
 
 You put a decision to the human — any question that asks the human to

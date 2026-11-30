@@ -327,8 +327,7 @@ first spawn>
 Drive the PR to a merge-ready state per your agent definition. Report
 back the state you reached, the question you stopped on — its state
 and cause, with the gate's report verbatim — or that a documentation
-loop is needed, with the fixer's entries that need it, or a failed
-resolve, per your sdlc:reference-resolution skill; any ruling this
+loop is needed, with the fixer's entries that need it; any ruling this
 brief carried that went unconsumed — by the gate's report, with what
 the gate reported instead, or by the fixer's rebase on whatever state
 its brief named, as the fixer reported it — quoted; every issue-fixer
@@ -338,9 +337,8 @@ it named; and every spawn record that failed, with the CLI's message.
 
 ## The close-out
 
-Reached only when `pr-merge-readiness` returns with a terminal state;
-every other return, a failed resolve included, is read per
-`skills/orchestrate/SKILL.md`. The close-out is linear:
+Reached only when `pr-merge-readiness` returns with a terminal state,
+and linear:
 
 1. **Spawn `pr-finalizer` to post the run's detail and amend the PR
    body.** The PR carries none of a round's argued detail while the
@@ -443,6 +441,5 @@ Retry wait after a recoverable poll failure: <merge-poll-error-retry-seconds> se
 Recoverable poll failures retried in a row: <merge-poll-error-max-retries>
 
 Watch the PR per your agent definition. Report back which outcome
-ended your loop and the state your last poll found, or a failed
-resolve, per your sdlc:reference-resolution skill.
+ended your loop and the state your last poll found.
 ```
