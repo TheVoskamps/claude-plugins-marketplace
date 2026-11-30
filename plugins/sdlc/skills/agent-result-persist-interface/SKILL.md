@@ -320,12 +320,12 @@ derive.
   and a child killed mid-write would leave that fragment there for
   good. The rename is what makes the file appear complete or not at
   all, and the `-<pid>` suffix is what keeps two writers from staging
-  over each other. A refused report — empty, a `--from` file that
-  could not be read, a result-file path carrying whitespace, a
-  `THEOREM:` mismatch, or an id or count-line refusal below — leaves
+  over each other. A report whose `--from` file could not be read, and
+  a refused one — empty, a result-file path carrying whitespace, a
+  `THEOREM:` mismatch, or an id or count-line refusal below — leave
   nothing behind:
   the staging file is removed before the call exits — 1 for the
-  unreadable file, 3 for the rest — and no `leave` record is appended.
+  failed read, 3 for each refusal — and no `leave` record is appended.
 
   With `--stage disprove` or `--stage verify`, the report must answer
   the theorem it is filed under. The first line of the report that
@@ -621,7 +621,7 @@ derive.
   **`delete` is the only mode that deletes stored state.** The one
   thing any other mode removes is its own staging file, when `leave` or
   `review` refuses its payload as empty, when `leave`, `records` or
-  `review` refuses a `--from` file that could not be read, or `leave`
+  `review` fails to read its `--from` file, or when `leave`
   refuses a report whose `THEOREM:` line does not name `--theorem`, a
   theorem list whose ids do not continue the carried records, or a
   theorem list or an assessment whose count line is missing or wrong;
@@ -637,8 +637,7 @@ three statuses, each with a message on stderr:
 
 - **1** — a command the script ran failed, one it did not handle
   included, such as a read of a `--from` file that cannot be read or a
-  failed write, or the state root cannot be laid out, as with state at
-  both layout paths; the message names the command or the path.
+  failed write; the message names the command or the path.
 - **2** — a usage error, and nothing was read: an unknown mode or flag,
   a missing required flag, a flag or operand the mode refuses, a
   malformed value, a `--pr`, repository or `--issues` member
@@ -646,8 +645,10 @@ three statuses, each with a message on stderr:
   `--edits` path naming no file, or an `--out` path `summary` cannot
   write to.
 - **3** — the mode's own negative outcome: a read that finds nothing,
-  or a payload, carry or call the mode refuses on what it read. This
-  file names each case where it describes the behavior that refuses.
+  a payload, carry or call the mode refuses on what it read, or, in
+  every mode but `repos`, the repository's state at both its old-layout
+  and its current path. This file names each case where it describes
+  the behavior that refuses.
 
 Exit 3 says the call did nothing; its message says which outcome it
 is.

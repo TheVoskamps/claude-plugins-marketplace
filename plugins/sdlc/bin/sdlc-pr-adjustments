@@ -54,12 +54,18 @@ if [ -z "$cut" ]; then
   # seed-review record, both written after the PR opened. A round
   # from 1 has no log when no reviewer of it got as far as writing one;
   # sdlc-agent-result-persist exits 3 for that, and any other failure is
-  # one.
+  # one. It also exits 3 when it refuses state at both layout paths, so
+  # --mode rounds, which has no absent outcome and lays the state out as
+  # print does, runs first and fails on any non-zero exit; past it, an exit
+  # 3 from print can only be the absent log.
   prev=$((round - 1))
   rc=0
   log=
-  [ "$prev" -eq 0 ] ||
+  if [ "$prev" -ne 0 ]; then
+    sdlc-agent-result-persist --mode rounds --pr "$SP_REF" >/dev/null ||
+      sp_fail 1 "sdlc-agent-result-persist --mode rounds failed"
     log=$(sdlc-agent-result-persist --mode print --pr "$SP_REF" --round "$prev" 2>&1 || exit) || rc=$?
+  fi
   case "$rc" in
     0) ;;
     3) log= ;;

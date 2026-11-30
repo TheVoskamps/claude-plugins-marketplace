@@ -109,6 +109,13 @@ persist() {
   sdlc-agent-result-persist --pr "$ref" "$@"
 }
 
+# Persist exits 3 for an absent read and for its refusal of state at both
+# layout paths alike. --mode rounds has no absent outcome and lays the
+# state out as every read below does, so it runs first and any non-zero
+# exit of it dies; past it, an exit 3 from a read can only be an absent one.
+persist --mode rounds >/dev/null ||
+  die "\`sdlc-agent-result-persist --pr $ref --mode rounds\` failed (exit $?)"
+
 # persist_found <status> <persist args...>: whether a persist read that
 # exited <status> found what it reads: 0 yes, and 3, the round log or
 # records it reads being absent, no. Any other status dies naming the

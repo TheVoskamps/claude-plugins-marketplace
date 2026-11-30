@@ -778,7 +778,7 @@ new_case records-from-unreadable
 printf 'T1\n' >"$CASE/locked"
 chmod 000 "$CASE/locked"
 if [ -r "$CASE/locked" ]; then
-  echo "SKIP  records: an unreadable --from file is refused (the file stays readable to this user)"
+  echo "SKIP  records: an unreadable --from file exits 1 (the file stays readable to this user)"
 else
   persist --mode records --round 1 --from "$CASE/locked"
   check_contains "$RC:$ERR" "1:" "records: an unreadable --from file exits 1"
@@ -2035,21 +2035,39 @@ new_case analysis-persist-status
 mkdir -p "$CASE/bin"
 printf '#!/bin/sh\necho "h.example/o/r#7"\n' >"$CASE/bin/pr-view"
 printf '#!/bin/sh\nexit 1\n' >"$CASE/bin/gh"
-printf '#!/bin/sh\nexit 3\n' >"$CASE/bin/sdlc-agent-result-persist"
+printf '#!/bin/sh\ncase "$*" in *"--mode rounds"*) exit 0 ;; esac\nexit 3\n' >"$CASE/bin/sdlc-agent-result-persist"
 chmod +x "$CASE/bin/pr-view" "$CASE/bin/gh" "$CASE/bin/sdlc-agent-result-persist"
 OUT=$(PATH="$CASE/bin:$PATH" "$TEST_DIR/../bin/sdlc-orchestrate-analysis" 7 2>"$CASE/err" </dev/null)
 check "$?" "0" "analysis: persist reads exiting 3 exit 0"
 check_contains "$OUT" "every round log: no round of PR #7 has one" "analysis: a round log read exiting 3 is reported missing"
-printf '#!/bin/sh\ncase "$*" in *"--mode print --round 1"*) exit 2 ;; esac\nexit 3\n' >"$CASE/bin/sdlc-agent-result-persist"
+printf '#!/bin/sh\ncase "$*" in *"--mode rounds"*) exit 0 ;; *"--mode print --round 1"*) exit 2 ;; esac\nexit 3\n' \
+  >"$CASE/bin/sdlc-agent-result-persist"
 PATH="$CASE/bin:$PATH" "$TEST_DIR/../bin/sdlc-orchestrate-analysis" 7 >/dev/null 2>"$CASE/err" </dev/null
 check "$?" "1" "analysis: a round log read failing otherwise exits 1"
 check_contains "$(cat "$CASE/err")" "\`sdlc-agent-result-persist --pr h.example/o/r#7 --mode print --round 1\` failed (exit 2)" \
   "analysis: the message names the persist call"
-printf '#!/bin/sh\ncase "$*" in *print-round-records*) exit 1 ;; esac\nexit 3\n' >"$CASE/bin/sdlc-agent-result-persist"
+printf '#!/bin/sh\ncase "$*" in *"--mode rounds"*) exit 0 ;; *print-round-records*) exit 1 ;; esac\nexit 3\n' \
+  >"$CASE/bin/sdlc-agent-result-persist"
 PATH="$CASE/bin:$PATH" "$TEST_DIR/../bin/sdlc-orchestrate-analysis" 7 >/dev/null 2>"$CASE/err" </dev/null
 check "$?" "1" "analysis: a records read failing otherwise exits 1"
 check_contains "$(cat "$CASE/err")" "--mode print-round-records --round 0\` failed (exit 1)" \
   "analysis: the message names the records read"
+
+# State at both layout paths is refused with exit 3 by every persist mode,
+# and that refusal is a failure here, never a source found missing.
+new_case analysis-both-paths
+mkdir -p "$CASE/bin" "$XDG_STATE_HOME/sdlc/o/r/pr7/round0" "$XDG_STATE_HOME/sdlc/h.example/o/r"
+printf '%s\n' "$SEED" >"$XDG_STATE_HOME/sdlc/o/r/pr7/round0/records"
+printf '#!/bin/sh\necho "h.example/o/r#7"\n' >"$CASE/bin/pr-view"
+printf '#!/bin/sh\nexit 1\n' >"$CASE/bin/gh"
+link_persist "$CASE/bin"
+chmod +x "$CASE/bin/pr-view" "$CASE/bin/gh"
+OUT=$(PATH="$CASE/bin:$PATH" "$TEST_DIR/../bin/sdlc-orchestrate-analysis" 7 2>"$CASE/err" </dev/null)
+check "$?:$OUT" "1:" "analysis: state at both layout paths exits 1 and writes no report"
+check_contains "$(cat "$CASE/err")" "is at both $XDG_STATE_HOME/sdlc/o/r and $XDG_STATE_HOME/sdlc/h.example/o/r" \
+  "analysis: persist's refusal reaches stderr"
+check_contains "$(cat "$CASE/err")" "\`sdlc-agent-result-persist --pr h.example/o/r#7 --mode rounds\` failed (exit 3)" \
+  "analysis: the message names the persist call"
 
 # --- sdlc's PR reads -------------------------------------------------------
 # A stub gh serves a case's pr.json for every `gh pr view` and records the
@@ -2387,17 +2405,30 @@ $ADJUSTMENT" "pr-adjustments: an empty log below cuts at the PR's createdAt"
 
 # The status alone tells an absent log from a failed read.
 pr_case adjust-log-status "$(adjust_json '[]' 'after the PR opened')"
-printf '#!/bin/sh\necho "stub persist: absent" >&2\nexit 3\n' >"$CASE/bin/sdlc-agent-result-persist"
+printf '#!/bin/sh\ncase "$*" in *"--mode rounds"*) exit 0 ;; esac\necho "stub persist: absent" >&2\nexit 3\n' \
+  >"$CASE/bin/sdlc-agent-result-persist"
 pr_read sdlc-pr-adjustments --pr 'h.example/o/r#7' --round 2
 check "$RC" "0" "pr-adjustments: a log read exiting 3 is an absent log, whatever its message says"
 check "$OUT" "--- comment 2026-01-02T00:00:00Z ---
 after the PR opened
 $ADJUSTMENT" "pr-adjustments: an absent log below cuts at the PR's createdAt"
-printf '#!/bin/sh\necho "stub persist: no round log at x" >&2\nexit 1\n' >"$CASE/bin/sdlc-agent-result-persist"
+printf '#!/bin/sh\ncase "$*" in *"--mode rounds"*) exit 0 ;; esac\necho "stub persist: no round log at x" >&2\nexit 1\n' \
+  >"$CASE/bin/sdlc-agent-result-persist"
 pr_read sdlc-pr-adjustments --pr 'h.example/o/r#7' --round 2
 check "$RC:$OUT" "1:" "pr-adjustments: a log read exiting 1 fails, whatever its message says"
 check_contains "$ERR" "sdlc-agent-result-persist --mode print --round 1 failed (exit 1)" \
   "pr-adjustments: the script's line names the log read"
+
+# State at both layout paths is refused with exit 3 by every persist mode,
+# and that refusal is a failure here, never an absent log.
+pr_case adjust-both-paths "$(adjust_json '[]' 'after the PR opened')"
+mkdir -p "$XDG_STATE_HOME/sdlc/o/r/pr7/round1" "$XDG_STATE_HOME/sdlc/h.example/o/r"
+printf 'anchor 2026-01-02T06:00:00Z abc\n' >"$XDG_STATE_HOME/sdlc/o/r/pr7/round1/log"
+pr_read sdlc-pr-adjustments --pr 'h.example/o/r#7' --round 2
+check "$RC:$OUT" "1:" "pr-adjustments: state at both layout paths fails"
+check_contains "$ERR" "is at both $XDG_STATE_HOME/sdlc/o/r and $XDG_STATE_HOME/sdlc/h.example/o/r" \
+  "pr-adjustments: persist's refusal reaches stderr"
+check_contains "$ERR" "sdlc-agent-result-persist --mode rounds failed" "pr-adjustments: the script's line names the persist call"
 
 pr_case adjust-usage "$(adjust_json '[]' 'x')"
 for args in "--pr h.example/o/r#7" "--round 2" "--pr h.example/o/r#7 --round 0" "--pr h.example/o/r#7 --round two" \
