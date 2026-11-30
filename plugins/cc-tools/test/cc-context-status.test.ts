@@ -61,6 +61,7 @@ function shown(state: Host): string | undefined {
   return state.lines.at(-1);
 }
 
+/** Ends a turn in the main conversation, or in `agentId`'s, resolving to what the hooks return. */
 function turnEnd($, agentId?: string) {
   return $.turn.complete({
     turnId: "t",
@@ -92,6 +93,7 @@ function figures(tokensBefore?: number, tokensAfter?: number): Compacted {
   };
 }
 
+/** Runs `/cc-context-status` with `args`, resolving to the command's answer. */
 function run($, args: string) {
   return $.command.run({ command: COMMAND, args });
 }
