@@ -290,6 +290,40 @@ identities:
       app-id: 1
       private-key: k.pem
   "github.com/acme\n": user'
+invalid "default-role contributor
+ is defined by no identity" \
+  "a default-role ending in a newline exits 4" \
+  'schema-version: 1
+default-role: "contributor\n"
+identities:
+  github.com/acme:
+    contributor:
+      app-id: 1
+      private-key: k.pem'
+invalid "agent-roles.sdlc:pr-approver names approver
+, which no identity defines" \
+  "an agent-roles role ending in a newline exits 4" \
+  'schema-version: 1
+default-role: contributor
+agent-roles:
+  sdlc:pr-approver: "approver\n"
+identities:
+  github.com/acme:
+    contributor:
+      app-id: 1
+      private-key: k.pem
+    approver:
+      app-id: 2
+      private-key: k.pem'
+invalid "identities.github.com/acme/x is neither a role map nor user" "an entry of user ending in a newline exits 4" \
+  'schema-version: 1
+default-role: contributor
+identities:
+  github.com/acme:
+    contributor:
+      app-id: 1
+      private-key: k.pem
+  github.com/acme/x: "user\n"'
 for key in github.com github.com/-acme bad_host/acme github.com/acme/widgets/x github.com/acme/..; do
   invalid "identities key $key is not <host>/<owner> or <host>/<owner>/<repo>" \
     "the identities key $key exits 4 naming it" \
@@ -379,6 +413,11 @@ else
     "an unreadable key file exits 1 naming it"
 fi
 chmod 600 "$CONFIG_DIR/widgets-contributor.pem"
+config "$(printf '%s\n' "$GOOD_CONFIG" | sed 's/^      private-key: widgets-contributor.pem$/      private-key: "widgets-contributor.pem\\n"/')"
+mint github.com acme special
+check "$RC|$OUT|$ERR|$CALLS" "1||gh-cc-id-app-token-mint: the private key $CONFIG_DIR/widgets-contributor.pem
+ is missing|" "a private-key ending in a newline names no key file and exits 1"
+config "$GOOD_CONFIG"
 mint github.com acme notinstalled
 check "$RC|$OUT|$ERR" "1||gh-cc-id-app-token-mint: the App 1111111 is not installed on github.com/acme/notinstalled" \
   "an App not installed on the repository exits 1"

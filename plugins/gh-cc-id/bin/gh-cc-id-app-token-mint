@@ -109,6 +109,16 @@ query() {
   yq eval "$1" "$config" 2>/dev/null
 }
 
+# query_value <expression> -- set VALUE to the expression's value over the
+# config, keeping the value's own trailing newlines. The x stops command
+# substitution from stripping them along with the one yq prints after every
+# value, so a value such as "contributor\n" is never read as contributor.
+query_value() {
+  VALUE=$(query "$1"; printf x)
+  VALUE=${VALUE%x}
+  VALUE=${VALUE%$'\n'}
+}
+
 # json <expression> -- the expression's value over the JSON on stdin.
 json() {
   yq eval "$1" - 2>/dev/null
@@ -125,7 +135,8 @@ schema=$(query '.["schema-version"]')
   bad "schema-version $schema is lower than $SCHEMA_PIN, the lowest this reader understands"
 
 [ "$(query '.["default-role"] | tag')" = '!!str' ] || bad "default-role is absent or not a string"
-default_role=$(query '.["default-role"]')
+query_value '.["default-role"]'
+default_role=$VALUE
 
 case "$(query '.identities | tag')" in
   '!!map') ;;
@@ -144,11 +155,8 @@ defined=
 count=$(query '.identities | length')
 i=0
 while [ "$i" -lt "$count" ]; do
-  # The x keeps a key's own trailing newline from being stripped with the
-  # one yq prints after every value.
-  key=$(query ".identities | to_entries | .[$i].key"; printf x)
-  key=${key%x}
-  key=${key%$'\n'}
+  query_value ".identities | to_entries | .[$i].key"
+  key=$VALUE
   # A <host>/<owner> key is checked as the repository <host>/<owner>/x,
   # since github-ref checks a host and an owner only alongside a name.
   case "$key" in
@@ -162,7 +170,8 @@ while [ "$i" -lt "$count" ]; do
   entry=".identities | to_entries | .[$i].value"
   case "$(query "$entry | tag")" in
     '!!str')
-      [ "$(query "$entry")" = user ] || bad "identities.$key is neither a role map nor user"
+      query_value "$entry"
+      [ "$VALUE" = user ] || bad "identities.$key is neither a role map nor user"
       ;;
     '!!map')
       [ "$(query "[$entry | keys | .[] | select(. != \"contributor\" and . != \"approver\")] | length")" = 0 ] ||
@@ -191,7 +200,8 @@ is_defined "$default_role" || bad "default-role $default_role is defined by no i
 count=$(query '.["agent-roles"] | length')
 i=0
 while [ "$i" -lt "$count" ]; do
-  role=$(query ".[\"agent-roles\"] | to_entries | .[$i].value")
+  query_value ".[\"agent-roles\"] | to_entries | .[$i].value"
+  role=$VALUE
   is_defined "$role" ||
     bad "agent-roles.$(query ".[\"agent-roles\"] | to_entries | .[$i].key") names $role, which no identity defines"
   i=$((i + 1))
@@ -248,7 +258,8 @@ app=".identities[strenv(K)][strenv(R)]"
 [ "$(K=$entry_key R=$role query "$app | .[\"private-key\"] | tag")" = '!!str' ] ||
   die 1 "identities.$entry_key.$role has no private-key"
 app_id=$(K=$entry_key R=$role query "$app | .[\"app-id\"]")
-key_file=$config_dir/$(K=$entry_key R=$role query "$app | .[\"private-key\"]")
+K=$entry_key R=$role query_value "$app | .[\"private-key\"]"
+key_file=$config_dir/$VALUE
 [ -f "$key_file" ] || die 1 "the private key $key_file is missing"
 [ -r "$key_file" ] || die 1 "the private key $key_file is unreadable"
 
