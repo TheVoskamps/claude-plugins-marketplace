@@ -1,5 +1,55 @@
 # sdlc changelog
 
+## 0.110.0 — 2026-11-30
+
+`sdlc-agent-result-persist` and `sdlc-orchestrate-analysis` exit by the
+statuses every other sdlc executable uses, so a caller tells a read
+that found nothing from a read that failed by the status alone. Both
+used to exit 2 for every failure, and `sdlc-agent-result-persist` kept 3
+for a `dispose` that found a theorem with no result file. A script that
+branches on either one's exit 2 needs the new meanings:
+
+- **0** — the script did what it says.
+- **1** — a command the script ran failed, and the message names it: a
+  failed write, a `--from` file that exists but cannot be read, a
+  repository `github-ref` cannot resolve from the checkout's `origin`.
+- **2** — a usage error, and nothing was read: an unknown mode or flag,
+  a missing required flag, a flag or operand the mode does not take, a
+  malformed value, a `--from` or `--edits` path naming no file.
+- **3** — `sdlc-agent-result-persist`'s own negative outcome, and the
+  message says which:
+  - a read that finds nothing — `print` or `print-in-flight` with no
+    round log, `print-records`, `print-round-records` or `print-review`
+    with no such file, `summary` with no records or no review;
+  - a refusal — an empty or malformed payload in `leave` or `review`, a
+    carry `records --carry`, `next` or `dispose` refuses, an `anchor`
+    naming the round's head under another type, a `summary` over a
+    review lacking a section it copies;
+  - the repository's state sitting at both its old-layout path and its
+    current one, in every mode but `repos`.
+
+`sdlc-orchestrate-analysis` has no negative outcome of its own, so it
+exits 0, 1 or 2 and never 3; a PR `pr-view` refuses is its usage error.
+
+Exit 3 from `--mode dispose` no longer means only a theorem with no
+result file for its stage: a refused carry and a `severity-override`
+that is no severity exit 3 as well, so read the message to tell them
+apart.
+
+The time report used to read any failed `sdlc-agent-result-persist`
+read as a missing round log or records file, and listed it under what
+it could not find. It now lists a source as missing only when the read
+exits 3, and on any other failure stops and exits 1 naming the call.
+State at both layout paths is such a failure, in the time
+report and in `sdlc-pr-adjustments` alike: each exits 1 with the
+message naming both paths, and neither treats it as a missing log or
+records file.
+
+`sdlc-pr-round`, `sdlc-pr-adjustments` and
+`sdlc-pr-post-theorem-records` tell an absent review, round log or
+records file by that exit 3, and no longer by the wording of the
+message.
+
 ## 0.109.0 — 2026-11-29
 
 The readiness bar item "Sandbox fit" is now "In-repo work only", so a
