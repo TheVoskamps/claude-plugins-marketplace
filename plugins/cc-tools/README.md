@@ -4,7 +4,8 @@ Tools for running Claude Code itself: launch a session named after the
 repo it runs in, under a named account when you keep more than one,
 with settings layers for this machine, that account, the repo's owner
 and the repo itself merged on top of your global ones; load the global
-rules a session should be working under; and
+rules a session should be working under; see how full the session's
+context is and what each compaction did to it; and
 find out what changed in the harness and in the issues you track.
 
 ## Why you would want it
@@ -33,6 +34,13 @@ Each of these gets worse the longer you leave it:
   that are not expanded for a model reading it with a file tool, so
   "the rules are loaded" is an assumption, not a fact. There is a skill
   that makes it a fact.
+- **A compaction happens out of sight.** The conversation is replaced
+  by a summary and nothing on screen says how much it held before or
+  holds after. A status line command of your own cannot say either: it
+  is handed the context figures but no compaction event, so it can only
+  guess one from a drop between two refreshes and never learns the
+  figure before it. The context status entry is told of each compaction
+  as it happens, with both figures.
 - **Claude Code moves faster than you can read its changelog.** Most
   of what ships does not touch any subject you are actually following,
   and the bug you filed six months ago may have quietly closed.
@@ -308,6 +316,54 @@ that has this plugin enabled, so a skill or an agent of any plugin can
 find per-account files by running it; `~/.claude` spelled out is the
 wrong directory under `--as`.
 
+### Watching context use and compaction
+
+Every session with this plugin enabled gets a status entry, beside
+whatever status line you have configured:
+
+```text
+ctx 84k/200k (42%) · compacted auto 182k→31k · precomputed 150k→28k
+```
+
+Token figures are in thousands, rounded. The parts are joined by ` · `,
+and a part with nothing to show is left out, so the entry is absent
+altogether until one of them has something:
+
+- **Context** — the tokens the main conversation holds, the size of its
+  context window, and the percent of the window in use as Claude Code
+  reports it. It reads `ctx 84k/200k`, with no percent, while Claude
+  Code reports none, and is left out before the session's first
+  response and whenever the figures cannot be read.
+- **Compaction** — the main conversation's latest compaction: what
+  triggered it — `manual`, `auto` or `plugin` — and the tokens before
+  and after, with `-` for a figure Claude Code did not give. It is left
+  out until the session's first compaction.
+- **Precompute** — the latest compaction Claude Code prepared ahead of
+  need, with the tokens it ran over and the tokens it would leave. A
+  precompute replaces nothing in the conversation: Claude Code keeps
+  the result for the next compaction, which uses it only if the
+  conversation still holds what the precompute ran over. So this part
+  is a forecast, and the next compaction to complete drops it, whether
+  or not that compaction used it. A precompute that lacks either figure
+  leaves the part as it was.
+
+A compaction or precompute that Claude Code skipped changes no part,
+and neither does anything a subagent does: the entry describes the main
+conversation only.
+
+The entry is redrawn when a turn of the main conversation ends and
+when a compaction or precompute of it completes, so during a long turn
+the context part still shows the figures from the end of the turn
+before.
+
+`/cc-context-status [on|off]` turns the entry off and on for the
+session: `off` clears it, `on` draws it again, and no argument flips
+it. Each answers with the state it left, `context status entry: on` or
+`context status entry: off`; any other argument changes nothing and is
+answered with a usage line. While the entry is off the plugin goes on
+following compactions, so turning it back on shows the latest figures.
+The entry is on at the start of every session.
+
 ### Loading the global rules
 
 `/cc-tools:cc-all` runs `claude-home` and reads the `CLAUDE.md` in the
@@ -368,6 +424,10 @@ takes its own yes. Decline everything and no topic changes.
   whitelist does, and nothing here writes it. `cr-account-remove`
   deletes symlinks only, never a real file, a real directory or the
   account directory itself.
+- **The context status entry does not touch your status line.** It is
+  an entry of its own beside it, and the plugin reads and writes no
+  settings file for it. Nothing remembers that you turned it off,
+  either: the next session starts with it on.
 - **It does not decide what your rules should say.** `cc-all` loads
   the config directory's `CLAUDE.md`; authoring it is yours.
 - **The topics list is hand-maintained.** Past the starter set that
