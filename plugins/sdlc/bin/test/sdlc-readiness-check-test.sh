@@ -12,7 +12,11 @@
 # the repo root,
 # start with '-', or name a glob, a directory, a FIFO or the root
 # itself, symlinks that stay inside the root and symlinks that lead out
-# of it, a [no-match] path absent from the tree, a hostile ERE,
+# of it, a [no-match] path absent from the tree, a hostile ERE, the
+# line a [no-match-multiline] match starts on and its `.` stopping at a
+# newline unless the regex sets (?s), a pattern grep or perl rejects
+# under each pattern key, a Perl code group, a file the executed keys
+# cannot read,
 # fenced blocks and a wrapped bullet, every malformed line under
 # `### Mechanical`, a failing bullet under each of the two acceptance
 # sections and one under an ungraded `## Acceptance`, the mechanical gaps
@@ -32,7 +36,7 @@
 # stub `gh` leaves one too, so a case also shows nothing was written to
 # the tracker.
 #
-# Needs bash, git, the POSIX utilities,
+# Needs bash, git, perl, the POSIX utilities,
 # plugins/git-tools/bin/git-issue-branch and
 # plugins/github-tools/bin/github-ref in the same checkout. Reaches no
 # network.
@@ -293,6 +297,11 @@ run "## Code and instruction Markdown acceptance
 - [version-bumped] demo
 - [no-match] \\beval\\b in src/a.sh
 - [no-match] nothing-matches-this in src/b.sh src/new.sh
+- [no-match-multiline] keep\\n\\s*nothing in src/a.sh src/new.sh
+- [match] ^keep\$ in src/a.sh
+- [match] nothing-matches-this in src/a.sh src/new.sh
+- [match-multiline] keep\\neval in src/a.sh
+- [match-multiline] nothing-matches-this in tests/t.sh
 
 ### Semantic
 
@@ -351,6 +360,52 @@ check_contains "$OUT" 'src/c.sh:1, src/c.sh:3' "no-match: every site in a file i
 check_lines "$OUT" 2 "no-match: a delete-tagged file's site is covered"
 rm -f "$REPO/src/c.sh" "$REPO/src/d.sh"
 
+# --- [no-match-multiline] names the line each match starts on --------
+
+printf 'one\nfoo\nbar\nfoo\nbar\n' >"$REPO/src/m.sh"
+printf 'foo\nbar\n' >"$REPO/src/d.sh"
+run "## Code and instruction Markdown acceptance
+
+### Mechanical
+
+- [no-match-multiline] foo\\nbar in src/m.sh
+- [no-match-multiline] (?s)one.*bar in src/m.sh
+- [no-match-multiline] one.*bar in src/m.sh
+- [no-match-multiline] foo\\nbar in src/d.sh
+- [no-match-multiline] foo in src/missing.sh
+
+## Files affected (floor)
+
+- \`src/d.sh\` (delete)"
+check "$RC" 3 "no-match-multiline: exit 3"
+check_lines "$OUT" 3 "no-match-multiline: a delete-tagged file's site is covered, and '.' stops at a newline with no (?s)"
+check_contains "$OUT" 'No unanswered design decisions: Mechanical bullet "- [no-match-multiline] foo\nbar in src/m.sh" matches in a file the files-affected section does not list as update or delete: src/m.sh:2, src/m.sh:4' \
+  "no-match-multiline: each match is named by the line it starts on"
+check_contains "$OUT" '"- [no-match-multiline] (?s)one.*bar in src/m.sh" matches in a file the files-affected section does not list as update or delete: src/m.sh:1' \
+  "no-match-multiline: an inline (?s) lets '.' cross lines"
+check_contains "$OUT" '"- [no-match-multiline] foo in src/missing.sh" names a file absent from the tree that the files-affected section does not list as new: src/missing.sh; nothing was run' \
+  "no-match-multiline: an unlisted absent path is a gap"
+rm -f "$REPO/src/m.sh" "$REPO/src/d.sh"
+
+# --- the presence pattern keys fail on an unlisted path, unmatched ----
+
+run "## Code and instruction Markdown acceptance
+
+### Mechanical
+
+- [match] keep in src/a.sh src/b.sh
+- [match-multiline] keep\\neval in src/b.sh
+
+## Files affected (floor)
+
+- \`src/a.sh\` (update)"
+check "$RC" 3 "presence pattern keys: exit 3"
+check_lines "$OUT" 2 "presence pattern keys: one gap per bullet"
+check_contains "$OUT" 'Acceptance criteria: Mechanical bullet "- [match] keep in src/a.sh src/b.sh" names a file the files-affected section does not list: src/b.sh' \
+  "presence pattern keys: [match] names only the unlisted path"
+check_contains "$OUT" '"- [match-multiline] keep\neval in src/b.sh" names a file the files-affected section does not list: src/b.sh' \
+  "presence pattern keys: [match-multiline] gap"
+
 # --- [no-match] on a path absent from the tree ----------------------
 
 run "## Code and instruction Markdown acceptance
@@ -400,10 +455,15 @@ run "## Code and instruction Markdown acceptance
 - [no-match] eval
 - [no-match] in src/a.sh
 - [version-bumped] ../demo
+- [match] eval
+- [match-multiline] in src/a.sh
 
 $FILES_ALL"
 check "$RC" 3 "malformed: exit 3"
-check_lines "$OUT" 6 "malformed: one gap per bullet"
+check_lines "$OUT" 8 "malformed: one gap per bullet"
+check_contains "$OUT" "\"- [match] eval\" is malformed: [match] takes '<ERE> in <path>...'" "malformed: [match] without 'in'"
+check_contains "$OUT" "\"- [match-multiline] in src/a.sh\" is malformed: [match-multiline] takes '<regex> in <path>...'" \
+  "malformed: [match-multiline] with no regex"
 check_contains "$OUT" '"- [max-lines] src/a.sh many" is malformed for [max-lines]' "malformed: a non-integer line count"
 check_contains "$OUT" '"- [no-match] eval" is malformed' "malformed: [no-match] without 'in'"
 check_contains "$OUT" '"- [version-bumped] ../demo" is malformed for [version-bumped]' "malformed: a plugin name that is a path"
@@ -425,6 +485,9 @@ run "## Code and instruction Markdown acceptance
 - [no-match] eval in src
 - [no-match] eval in fifo
 - [exists] .
+- [match] eval in ../outside/secret
+- [match-multiline] eval in link
+- [no-match-multiline] eval in ldir/secret
 
 ## Files affected (floor)
 
@@ -432,7 +495,13 @@ run "## Code and instruction Markdown acceptance
 - \`link\` (update)
 - \`fifo\` (update)"
 check "$RC" 3 "paths: exit 3"
-check_lines "$OUT" 11 "paths: one gap per bullet"
+check_lines "$OUT" 14 "paths: one gap per bullet"
+check_contains "$OUT" '"- [match] eval in ../outside/secret" names a path outside the repo root: ../outside/secret; nothing was checked' \
+  "paths: [match] refuses a path out of the root even when listed"
+check_contains "$OUT" '"- [match-multiline] eval in link" names a path outside the repo root: link; nothing was checked' \
+  "paths: [match-multiline] refuses a symlink out of the root even when listed"
+check_contains "$OUT" '"- [no-match-multiline] eval in ldir/secret" names a path outside the repo root: ldir/secret; nothing was run' \
+  "paths: [no-match-multiline] refuses a symlinked directory out of the root"
 check_contains "$OUT" '"- [exists] ../outside/secret" names a path outside the repo root: ../outside/secret; nothing was checked' "paths: '..' out of the root is refused even when listed"
 check_contains "$OUT" '"- [no-match] eval in src/../../outside/secret" names a path outside the repo root' "paths: '..' after a component is refused"
 check_contains "$OUT" "names a path outside the repo root: $SANDBOX/outside/secret; nothing was run" "paths: an absolute path is refused"
@@ -491,6 +560,56 @@ run "## Code and instruction Markdown acceptance
 $FILES_ALL"
 check "$RC" 3 "invalid ERE: exit 3"
 check_contains "$OUT" '"- [no-match] ( in src/a.sh" has an ERE grep rejects' "invalid ERE: a gap"
+
+run "## Code and instruction Markdown acceptance
+
+### Mechanical
+
+- [no-match] ( in src/new.sh
+- [match] ( in src/a.sh
+- [match-multiline] ( in src/a.sh
+- [no-match-multiline] ( in src/a.sh
+- [no-match-multiline] (?{ system('touch $SANDBOX/pwned15') }) in src/a.sh
+- [match-multiline] (?{ system('touch $SANDBOX/pwned16') }) in src/a.sh
+
+$FILES_ALL"
+check "$RC" 3 "rejected patterns: exit 3"
+check_lines "$OUT" 6 "rejected patterns: one gap per bullet"
+check_contains "$OUT" '"- [no-match] ( in src/new.sh" has an ERE grep rejects: ' \
+  "rejected patterns: [no-match] is checked when its only file is absent"
+check_contains "$OUT" '"- [match] ( in src/a.sh" has an ERE grep rejects: ' "rejected patterns: [match]"
+check_contains "$OUT" '"- [match-multiline] ( in src/a.sh" has a regex perl rejects: Unmatched ( in regex' \
+  "rejected patterns: [match-multiline] quotes perl's first error line"
+check_contains "$OUT" '"- [no-match-multiline] ( in src/a.sh" has a regex perl rejects: Unmatched ( in regex' \
+  "rejected patterns: [no-match-multiline] quotes perl's first error line"
+check_contains "$OUT" "\"- [no-match-multiline] (?{ system('touch $SANDBOX/pwned15') }) in src/a.sh\" has a regex perl rejects: Eval-group not allowed at runtime" \
+  "rejected patterns: a Perl code group is refused, not run"
+no_marker "rejected patterns"
+
+# --- a file the pattern tool cannot read is a failure, not a gap ------
+
+printf 'eval w\n' >"$REPO/src/locked.sh"
+chmod 000 "$REPO/src/locked.sh"
+if [ -r "$REPO/src/locked.sh" ]; then
+  echo "SKIP  unreadable file: a failed match is exit 1 (the file stays readable to this user)"
+else
+  for key in no-match no-match-multiline; do
+    run "## Code and instruction Markdown acceptance
+
+### Mechanical
+
+- [$key] eval in src/locked.sh
+
+## Files affected (floor)
+
+- \`src/locked.sh\` (update)"
+    check "$RC:$OUT" "1:" "unreadable file: [$key] exits 1 and prints no gap"
+    check_contains "$(cat "$SANDBOX/err")" "could not match \"- [$key] eval in src/locked.sh\" against src/locked.sh: " \
+      "unreadable file: [$key] names the failed match"
+  done
+fi
+chmod 600 "$REPO/src/locked.sh"
+rm -f "$REPO/src/locked.sh"
 
 # --- the grammar: fences, wrapped bullets, sections -------------------
 
