@@ -2128,6 +2128,11 @@ scanning_review() {
 human_review() {
   printf '{"submittedAt": "2026-01-%02dT00:00:00Z", "body": "## Verdicts are mine to give\\nLooks good."}' "$1"
 }
+# An independent pass's review carries its marker beside both headings a
+# legacy pipeline review has, and is not a pipeline review.
+independent_review() {
+  printf '{"submittedAt": "2026-01-%02dT00:00:00Z", "body": "COMMENTED\\n\\nPASS\\n\\n<!-- sdlc:independent-review 1 1:code-review -->\\n\\n## Verdicts\\n\\n## Review method"}' "$1"
+}
 
 # logs <round>...: gives each round a log. posted <round>...: gives each
 # round a log and a review file.
@@ -2214,6 +2219,11 @@ pr_case round-human "$(reviews "$(legacy_review 1)" "$(human_review 2)" "$(legac
 posted 1 2
 pr_read sdlc-pr-round 'h.example/o/r#7'
 check "$RC:$OUT" "0:3" "pr-round: a human review with neither stamp nor headings does not shift the number"
+
+pr_case round-independent "$(reviews "$(legacy_review 1)" "$(independent_review 2)" "$(legacy_review 3)")"
+posted 1 2
+pr_read sdlc-pr-round 'h.example/o/r#7'
+check "$RC:$OUT" "0:3" "pr-round: an independent pass's review carrying both headings does not shift the number"
 
 pr_case round-state-fails "$(reviews "$(legacy_review 1)")"
 posted 1

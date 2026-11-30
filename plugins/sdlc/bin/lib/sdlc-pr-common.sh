@@ -237,7 +237,9 @@ sp_pr_view() {
 # review's stamp lines name, or null when it carries none, and
 # `pipeline_review`, whether the review is one a review round posted: a
 # stamped one, or, from before the stamp existed, one whose body has both
-# a `## Verdicts` line and a `## Review method` line. Call it as
+# a `## Verdicts` line and a `## Review method` line and no independent-
+# review marker line, which an independent pass's review can carry beside
+# both headings. Call it as
 # `jq "$(sp_jq_prelude)"'<filter>'`.
 sp_jq_prelude() {
   printf '%s' 'def first_line: (split("\n") | .[0] // "") | rtrimstr("\r"); '
@@ -252,7 +254,8 @@ sp_jq_prelude() {
   printf '%s' " as \$independent_review | "
   printf '%s' "def review_round: [body_lines[] | capture(\$review_round).n | tonumber] | max; "
   printf '%s' 'def pipeline_review: review_round != null'
-  printf '%s' ' or (body_lines | index(["## Verdicts"]) != null and index(["## Review method"]) != null); '
+  printf '%s' " or (body_lines | (any(.[]; test(\$independent_review)) | not)"
+  printf '%s' ' and index(["## Verdicts"]) != null and index(["## Review method"]) != null); '
 }
 
 # sp_jq_string <text> -- print <text> as a jq string literal.

@@ -284,9 +284,9 @@ Your report carries:
 
 - **The outcome** — one of:
   - `State: CLEAN`, `State: UNSTABLE`, or `State: BLOCKED
-    (review-only)` — the loop left on a terminal state, and the
-    close-out may proceed. A state a ruling had you proceed as is
-    reported as that state, with the gate's own state beside it.
+    (review-only)` — the loop left on a terminal state. A state a
+    ruling had you proceed as is reported as that state, with the
+    gate's own state beside it.
   - `Question:` followed by the state the loop stopped on and its
     cause, as "A carried ruling answers only the question it was
     asked" defines it, then the gate's report verbatim — and, for

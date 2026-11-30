@@ -62,7 +62,8 @@ To start the sequential queue, reply: "continue with <link-prefix>103"
 
 The `Independent Pass` cell is the PR's last pass as `print-pass`
 printed it: the pass's verdict, then each reviewer with its verdict,
-`MISSING` included. It reads `off` when `independent-review` is `off`.
+a reviewer with no result included. It reads `off` when
+`independent-review` is `off`.
 
 Under `merge-wait: skip`, every PR the run flipped ready goes under
 **Ready, not monitored** rather than **Merged**: it is ready and

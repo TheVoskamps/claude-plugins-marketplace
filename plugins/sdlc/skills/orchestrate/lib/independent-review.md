@@ -20,10 +20,9 @@ Read the PR's head with
 sdlc-final-review-persist print-pass --pr <PR_REF> --head-sha <headRefOid>
 ```
 
-Exit 0 is a pass on that head: it is the outcome, and no reviewer runs.
-Exit 3 is no such pass: run the steps below. On any other exit, raise
-its stderr verbatim as a **Needs Your Attention** row and go on to the
-close-out.
+A pass on that head is the outcome, and no reviewer runs. With no such
+pass, run the steps below. On a failure, raise its stderr verbatim as a
+**Needs Your Attention** row and go on to the close-out.
 
 ## Run the pass
 

@@ -48,7 +48,9 @@ its body, any line, is the stamp `<!-- sdlc:review-round <n> -->` that
 `sdlc-agent-result-persist --mode summary` writes, naming round `<n>`.
 A review with no stamp is a pipeline review only when its body has both
 a line exactly `## Verdicts` and a line exactly `## Review method`, as
-a review posted before the stamp existed does.
+a review posted before the stamp existed does, and no line that is the
+marker `<!-- sdlc:independent-review <k> <position>:<entry> -->` an
+independent pass's reviewer writes.
 
 ### `sdlc-pr-round <PR_REF>`
 

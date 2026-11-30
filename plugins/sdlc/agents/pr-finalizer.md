@@ -233,9 +233,8 @@ into a brief.
    sdlc-final-review-persist print-pass --pr <PR_REF>
    ```
 
-   Exit 3 means the PR has no pass, and the section's independent-pass
-   part is left out. Any other non-zero exit is a failure — stop and
-   report the command and its output verbatim.
+   With no such pass, the section's independent-pass part is left out.
+   On a failure, stop and report the command and its output verbatim.
 
 3. **Read what changed in response.** The commits on the branch are
    the record of it. Take the base branch from
@@ -465,8 +464,8 @@ The rest of the section belongs to no type, and carries:
   or a previous one did. A round's detail is in the chain whose rounds
   take it in; never point a reader at local state for it.
 - **The independent pass** — the latest pass's reviewers, each with its
-  verdict, as step 2's `print-pass` printed them, `MISSING` included,
-  and the pass's verdict. The detail is on each reviewer's posted
+  verdict, as step 2's `print-pass` printed them, a reviewer with no
+  result included, and the pass's verdict. The detail is on each reviewer's posted
   review. Leave the part out when the PR has no pass.
 - **The merge-readiness remedies** — each a rebase unless the ruling,
   the orchestrator's or the human's, named another, and the change it

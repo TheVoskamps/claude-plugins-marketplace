@@ -264,8 +264,8 @@ below, and none of the process that follows.
    ```
 
    - `Return: refused: <reason>` — relay the reason: nothing was posted.
-   - A hand-back with no `Return:` line, or a pass whose reviewer prints
-     `MISSING` — report the review as not finished with no review
+   - A hand-back with no `Return:` line, or a pass whose reviewer has
+     no result — report the review as not finished with no review
      posted, and offer to re-spawn the reviewer on the same pass.
    - Otherwise relay the verdict `print-pass` printed and the detail
      `print-detail` printed, and say the review is posted on the PR.

@@ -77,6 +77,7 @@ type Phase =
   | "seed"
   | "develop"
   | "merge readiness"
+  | "independent review"
   | "finalizer"
   | "monitor"
   | "cleanup";
@@ -88,6 +89,7 @@ const SPAWN_PHASES = new Map<string, Phase>([
   ["issue-fixer", "code loop"],
   ["docs-writer", "doc loop"],
   ["pr-merge-readiness", "merge readiness"],
+  ["skill-pr-reviewer", "independent review"],
   ["pr-finalizer", "finalizer"],
   ["pr-monitor", "monitor"],
 ]);

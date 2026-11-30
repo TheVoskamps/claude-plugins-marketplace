@@ -111,7 +111,8 @@ under `agents/` owns:
   **only** agent that edits a PR body
 - `pr-monitor` — polls one ready PR until it merges. Its report says
   the PR is merged, or closed without merging, or has gone `BEHIND` or
-  `DIRTY` — `pr-merge-readiness` runs again, then `pr-monitor` again —
+  `DIRTY` — `pr-merge-readiness` runs again, then the independent pass
+  and the close-out, then `pr-monitor` again —
   or its polls found no change for long enough that it asks whether to
   keep waiting, or its polling script failed and it hands back the
   error. It spawns nothing and leaves nothing on the branch
@@ -1513,7 +1514,8 @@ are none.
    - **Merged** — the PR's stages are done; start the next
      PR's, or the post-merge tail when this was the last.
    - **`BEHIND` or `DIRTY`** — spawn `pr-merge-readiness` again as in
-     step 1, run step 2 on its terminal state, then `pr-monitor` again.
+     step 1, run step 2 on its terminal state, then step 3, then
+     `pr-monitor` again.
    - **Closed without merging**, or **no change after its poll
      bound** — the second is a decision whether to keep waiting, per
      "Putting a decision to the human", whose options are to keep
