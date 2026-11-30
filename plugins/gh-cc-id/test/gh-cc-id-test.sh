@@ -253,6 +253,43 @@ identities:
     contributor:
       app-id: 1
       private-key: k.pem'
+invalid "default-role contributor approver is defined by no identity" \
+  "a default-role of two defined roles exits 4" \
+  'schema-version: 1
+default-role: contributor approver
+identities:
+  github.com/acme:
+    contributor:
+      app-id: 1
+      private-key: k.pem
+    approver:
+      app-id: 2
+      private-key: k.pem'
+invalid "agent-roles.sdlc:pr-approver names contributor approver, which no identity defines" \
+  "an agent-roles role of two defined roles exits 4" \
+  'schema-version: 1
+default-role: contributor
+agent-roles:
+  sdlc:pr-approver: contributor approver
+identities:
+  github.com/acme:
+    contributor:
+      app-id: 1
+      private-key: k.pem
+    approver:
+      app-id: 2
+      private-key: k.pem'
+invalid "identities key github.com/acme
+ is not <host>/<owner> or <host>/<owner>/<repo>" \
+  "an identities key ending in a newline exits 4" \
+  'schema-version: 1
+default-role: contributor
+identities:
+  github.com/acme:
+    contributor:
+      app-id: 1
+      private-key: k.pem
+  "github.com/acme\n": user'
 for key in github.com github.com/-acme bad_host/acme github.com/acme/widgets/x github.com/acme/..; do
   invalid "identities key $key is not <host>/<owner> or <host>/<owner>/<repo>" \
     "the identities key $key exits 4 naming it" \
