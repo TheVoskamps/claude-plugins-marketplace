@@ -80,10 +80,10 @@ identities:
       private-key: mobilize-contributor.pem
 ```
 
-- **`schema-version`** is required. It is an unquoted decimal integer,
-  `1` or higher; `1` is the lowest version the mint command
-  understands. YAML's other integer notations, such as `0x10`, `0o7`
-  and `1_000`, are refused.
+- **`schema-version`** is required. It is an unquoted decimal integer
+  from `1`, the lowest version the mint command understands, to
+  `9223372036854775807`, the largest it can compare. YAML's other
+  integer notations, such as `0x10`, `0o7` and `1_000`, are refused.
 - **`default-role`** is required. It is `contributor` or `approver`,
   and the role every call gets unless a marker says otherwise.
 - **`identities`** maps a `<host>/<owner>` or `<host>/<owner>/<repo>`
@@ -98,11 +98,13 @@ identities:
   repository opts out of its owner's Apps.
 - **A role** is `contributor`, for pushes, pull requests, issues,
   comments and comment-only reviews, or `approver`, for approving
-  reviews. Its value is a map naming an App by `app-id`, an unquoted
-  integer, and `private-key`, a string holding a path relative to the
-  config directory. Those two are read only when a token is minted for
-  that role, so a wrong one fails that mint and leaves the config
-  valid.
+  reviews. Its value is a map naming an App by `app-id` and
+  `private-key`. `app-id` is an unquoted decimal integer from `1` to
+  `9223372036854775807`, with no leading zero, and `private-key` is a
+  string holding a path relative to the config directory. Those two
+  are read only when a token is minted for that role, so a wrong one,
+  a larger `app-id` included, fails that mint with exit 1 and leaves
+  the config valid.
 - **`agent-roles`** is optional. It maps an agent type, in the
   `<plugin>:<agent>` form a hook event's `agent_type` carries, to the
   role its pull-request calls get. The mint command checks each role
@@ -121,8 +123,9 @@ The config is invalid, and the mint command exits 4, when:
 
 - it is absent, unreadable, not one YAML document, or not a map;
 - `schema-version` is absent, lower than `1`, or not an unquoted
-  decimal integer, which a hex, octal or `_`-grouped one is not, nor
-  one too large for 64 bits;
+  decimal integer, which a hex, octal or `_`-grouped one is not, or
+  above `9223372036854775807`, which stderr reports as too large to
+  compare;
 - `default-role` is absent or not a string;
 - `identities` or `agent-roles` is given a value that is not a map;
 - an `identities` key is not `<host>/<owner>` or
@@ -158,7 +161,8 @@ user"; exit 1 means "stop". A caller that treated a failed mint as
 A mint fails, with exit 1, when:
 
 - the entry that applies defines no App for the chosen role, or that
-  App lacks an unquoted integer `app-id` or a string `private-key`;
+  App's `app-id` or `private-key` is absent or not as the config
+  section describes;
 - the key file is missing or unreadable, or `openssl` cannot sign with
   it;
 - the App is not installed on the repository;
@@ -191,7 +195,8 @@ writes or removes one.
 A marker is ignored, and the default role used, when it is malformed,
 has expired, or names a role the entry that applies does not define.
 It is malformed unless `role` is `contributor` or `approver` and
-`expires-at` is written in decimal digits alone, and fits in 64 bits:
+`expires-at` is written in decimal digits alone, and is no larger
+than `9223372036854775807`:
 a sign, a decimal point, or a hex, octal or `_`-grouped notation makes
 it malformed, and so does a `role` or `expires-at` value that ends in
 a newline. It has expired once the time is `expires-at` or later.
