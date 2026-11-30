@@ -4,7 +4,7 @@
 
 The plugin's shell scripts are reformatted to the repo's shell style,
 with no behavior change. The scripts `/gh-create-identity-app` deploys
-differ from the ones an earlier run left only in whitespace and in one
+differ from the ones an earlier run left only in formatting and in one
 added `shellcheck` comment in `init-repo.sh`, so a re-run reports them
 as `updated` and what they do stays the same.
 
