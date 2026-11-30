@@ -331,7 +331,7 @@ gql_scope() {
     | [.[] | select(startswith("owner=") or startswith("repo="))] | join(" ")' "$CASE_DIR/gh.log" | tail -n 1
 }
 
-# The GraphQL calls gql_audit has read, and those that failed it.
+# The GraphQL calls gql_audit has read, and the cases it has failed.
 GQL_CALLS=0
 GQL_BAD=0
 
