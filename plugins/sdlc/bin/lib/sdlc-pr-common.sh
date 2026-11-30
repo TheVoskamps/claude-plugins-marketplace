@@ -3,13 +3,14 @@
 # sdlc-pr-common.sh -- sourced by the sdlc scripts that read a PR's
 # reviews and comments, by sdlc-pr-post-theorem-records, which posts the
 # review detail, by sdlc-agent-result-persist, which writes the
-# review-round marker, and by sdlc-decision, which puts a decision to the
-# human. It spells the markers sdlc writes, parses the
+# review-round marker, by sdlc-decision, which puts a decision to the
+# human, and by sdlc-final-review-persist, which stores the independent
+# passes. It spells the markers sdlc writes, parses the
 # PR or issue reference those scripts take, makes the one `gh` read
 # they share, and holds the failure exits, so a marker, a reference and
 # an exit status mean the same thing in every one of them. It also
-# holds the state root's repository layout, which sdlc-agent-result-persist
-# and sdlc-decision both write under.
+# holds the state root's repository layout, which sdlc-agent-result-persist,
+# sdlc-decision and sdlc-final-review-persist write under.
 # sdlc-agent-result-persist takes only the marker and the layout: its
 # own ERR trap replaces this file's. Runs under the bash 3.2 macOS ships.
 #
@@ -54,6 +55,13 @@ SP_REVIEW_ROUND_MARKER_RE='^<!-- sdlc:review-round (?<n>[0-9]+) -->$'
 sp_review_round_marker() {
   printf '<!-- sdlc:review-round %s -->' "$1"
 }
+
+# A line of the body skill-pr-reviewer posts for one reviewer of an
+# independent pass, <!-- sdlc:independent-review <k> <position>:<entry> -->,
+# naming the pass and the reviewer, as a jq regex capturing them as
+# `pass` and `reviewer`. It need not be the body's first line:
+# pr-review-submit puts a verdict line above it.
+SP_INDEPENDENT_REVIEW_MARKER_RE='^<!-- sdlc:independent-review (?<pass>[0-9]+) (?<reviewer>[0-9]+:[^ ]+) -->$'
 
 # sp_fail <status> <message> -- print <message>, prefixed with the
 # script's name, and exit with <status>.
@@ -222,7 +230,8 @@ sp_pr_view() {
 # starts with. It defines `first_line`, a comment body's first line
 # without the trailing carriage return a body posted from GitHub's web
 # form carries, and `body_lines`, a body's lines each without it, and
-# binds the markers above as $brief, $records and $review_round. Over a
+# binds the markers above as $brief, $records, $review_round and
+# $independent_review. Over a
 # review it defines `review_round`, the highest round the
 # review's stamp lines name, or null when it carries none, and
 # `pipeline_review`, whether the review is one a review round posted: a
@@ -238,6 +247,8 @@ sp_jq_prelude() {
   printf '%s' " as \$records | "
   sp_jq_string "$SP_REVIEW_ROUND_MARKER_RE"
   printf '%s' " as \$review_round | "
+  sp_jq_string "$SP_INDEPENDENT_REVIEW_MARKER_RE"
+  printf '%s' " as \$independent_review | "
   printf '%s' "def review_round: [body_lines[] | capture(\$review_round).n | tonumber] | max; "
   printf '%s' 'def pipeline_review: review_round != null'
   printf '%s' ' or (body_lines | index(["## Verdicts"]) != null and index(["## Review method"]) != null); '

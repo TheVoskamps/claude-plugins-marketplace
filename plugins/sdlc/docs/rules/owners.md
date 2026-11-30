@@ -61,6 +61,7 @@ no row names is owned by the file its name points at.
 | The argued review's sections, the finding format, and the calls that store and post it | `skills/lib/theorem-based-pr-reviewer/review-body.md` |
 | The resume loop, the deadline arm and its figure, and the running `wait` | `skills/lib/theorem-based-pr-reviewer/resume.md` |
 | The contract of `bin/sdlc-agent-result-persist`: its modes, paths, record grammar, derivation tables, the carry form, the `leave` checks, a child's hand-back, and how a payload is staged | `skills/agent-result-persist-interface/SKILL.md` |
+| The contract of `bin/sdlc-final-review-persist`: its modes, paths, output grammar, the pass verdict, and the exit statuses | `skills/final-review-persist-interface/SKILL.md` |
 | What a brief parameter, a `--mode` and a consequence class mean, and which brief the generator and the assessor each receive | `skills/theorem-agents-interface/SKILL.md` |
 | The seed reviewer's spawn, the order the seed is shown in, and the ruling set | `skills/orchestrate/SKILL.md` |
 | The round-0 write, and the documentation-loop briefs | `skills/orchestrate/lib/pr-lifecycle.md` |
@@ -72,7 +73,7 @@ no row names is owned by the file its name points at.
 
 | Fact | Owner |
 | --- | --- |
-| The state root's repository layout, and the fixer-brief, detail-chunk and review-round markers | `bin/lib/sdlc-pr-common.sh` |
+| The state root's repository layout, and the fixer-brief, detail-chunk, review-round and independent-review markers | `bin/lib/sdlc-pr-common.sh` |
 | What the PR-read CLIs take, print and exit with, which reviews are pipeline reviews, and what makes a chain complete | `skills/pr-read-cli-interface/SKILL.md` |
 | Which rounds and records a detail chain holds, in what order, and how a piece is split | `bin/sdlc-pr-post-theorem-records` |
 | What a detail-post report means for the final section, which body claims are checked, and how a closing-line correction is applied | `agents/pr-finalizer.md` |

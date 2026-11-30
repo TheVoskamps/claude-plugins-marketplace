@@ -29,15 +29,15 @@ post-merge tail has run, deliver a summary:
 ## Issue Fix Summary
 
 ### Merged
-| Batch | Issues | PR | Review Verdict | Review Rounds | Style-fix Rounds | In-loop Rebases | Readiness Remedies | Doc Changes |
-|-------|--------|----|-----------------|---------------|------------------|-----------------|--------------------|-------------|
-| A | <link-prefix>101 | <PR1> | Approved | 1 code, 1 documentation | 0 | 0 | 0 | README.md — documents the new flag |
-| B | <link-prefix>106, <link-prefix>104 | <PR2> | Approved (both) | 2 code (fixed high on 104), 1 documentation | 1 | 1 | 1 (BEHIND, rebased) | docs/api.md — records the changed endpoint |
+| Batch | Issues | PR | Review Verdict | Review Rounds | Style-fix Rounds | In-loop Rebases | Readiness Remedies | Independent Pass | Doc Changes |
+|-------|--------|----|-----------------|---------------|------------------|-----------------|--------------------|------------------|-------------|
+| A | <link-prefix>101 | <PR1> | Approved | 1 code, 1 documentation | 0 | 0 | 0 | PASS (1:code-review:high PASS) | README.md — documents the new flag |
+| B | <link-prefix>106, <link-prefix>104 | <PR2> | Approved (both) | 2 code (fixed high on 104), 1 documentation | 1 | 1 | 1 (BEHIND, rebased) | FAIL (1:code-review:high FAIL, 2:security-review PASS) | docs/api.md — records the changed endpoint |
 
 ### Ready, not monitored
-| Batch | Issues | PR | Review Verdict | Review Rounds | Style-fix Rounds | In-loop Rebases | Readiness Remedies | Doc Changes |
-|-------|--------|----|-----------------|---------------|------------------|-----------------|--------------------|-------------|
-| E | <link-prefix>107 | <PR4> | Approved | 1 code, 1 documentation | 0 | 0 | 0 | none |
+| Batch | Issues | PR | Review Verdict | Review Rounds | Style-fix Rounds | In-loop Rebases | Readiness Remedies | Independent Pass | Doc Changes |
+|-------|--------|----|-----------------|---------------|------------------|-----------------|--------------------|------------------|-------------|
+| E | <link-prefix>107 | <PR4> | Approved | 1 code, 1 documentation | 0 | 0 | 0 | off | none |
 
 ### Left Draft
 | Batch | Issues | PR | Review Verdict | Review Rounds | Human's Pick |
@@ -59,6 +59,10 @@ nothing itself.
 
 To start the sequential queue, reply: "continue with <link-prefix>103"
 ```
+
+The `Independent Pass` cell is the PR's last pass as `print-pass`
+printed it: the pass's verdict, then each reviewer with its verdict,
+`MISSING` included. It reads `off` when `independent-review` is `off`.
 
 Under `merge-wait: skip`, every PR the run flipped ready goes under
 **Ready, not monitored** rather than **Merged**: it is ready and
