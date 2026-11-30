@@ -913,7 +913,9 @@ check "$OUT" "h.example/o/r#7" "migration: list moves old-layout state and lists
 migrate_case migrate-conflict
 mkdir -p "$XDG_STATE_HOME/sdlc/h.example/o/r"
 "$PERSIST" --mode list h.example/o/r >/dev/null 2>"$CASE/err" </dev/null
-check "$?" "1" "migration: state at both paths exits 1"
+check "$?" "3" "migration: state at both paths exits 3"
+check "$(grep -c "is at both $XDG_STATE_HOME/sdlc/o/r and $XDG_STATE_HOME/sdlc/h.example/o/r" "$CASE/err")" "1" \
+  "migration: the refusal names both paths"
 check "$([ -e "$XDG_STATE_HOME/sdlc/o/r/pr7/round0/records" ] && echo kept || echo moved)" "kept" \
   "migration: a refused move leaves the old state where it was"
 

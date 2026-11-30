@@ -118,7 +118,9 @@ sp_err_not_ref() {
 # file rather than from its path. Each layout function that can fail,
 # sp_write_repo_yml and sp_migrate_old_layout, prints its message,
 # prefixed with the script's name, and returns 1, for the caller to exit
-# with its own failure status.
+# with its own failure status; sp_migrate_old_layout returns 3 instead
+# when it finds state at both paths, for a caller that refuses that case
+# by a status of its own.
 
 # sp_state_error <message> -- print a layout function's failure message.
 sp_state_error() {
@@ -170,7 +172,7 @@ sp_migrate_old_layout() {
   sp_is_old_layout "$old" || return 0
   if [ -e "$new" ]; then
     sp_state_error "state for $2/$3/$4 is at both $old and $new; move one aside before running again"
-    return 1
+    return 3
   fi
   if ! mkdir -p -- "${new%/*}"; then
     sp_state_error "could not create ${new%/*}"

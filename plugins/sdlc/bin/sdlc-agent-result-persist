@@ -53,7 +53,9 @@
 #      - dispose with a live theorem that has no result file for its
 #        stage and no --loop-exited, or a severity-override that is no
 #        severity;
-#      - summary over a review lacking a section it copies.
+#      - summary over a review lacking a section it copies;
+#      - any mode but repos finding the repository's state at both its
+#        old-layout and its current path.
 set -euo pipefail
 # For the review-round marker --mode summary writes, and the state
 # root's repository layout.
@@ -599,10 +601,13 @@ write_repo_yml() {
 
 # State written before the host was part of the path moves to this
 # repository's directory, host from the repository github-ref parsed,
-# before any mode reads or writes. A failure, state at both paths
-# included, exits 1, as write_repo_yml's does.
+# before any mode reads or writes. State at both paths is refused, exit 3;
+# any other failure exits 1, as write_repo_yml's does.
 migrate_old_layout() {
-  sp_migrate_old_layout "$state_root" "$host" "$owner" "$repo" || exit 1
+  local status=0
+  sp_migrate_old_layout "$state_root" "$host" "$owner" "$repo" || status=$?
+  [ "$status" -ne 3 ] || exit 3
+  [ "$status" -eq 0 ] || exit 1
 }
 
 # The harness names an isolation: worktree worktree agent-<agent-id>,

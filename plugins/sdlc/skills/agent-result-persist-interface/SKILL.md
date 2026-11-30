@@ -239,7 +239,7 @@ part of the path sits at `sdlc/<owner>/<repo>/`. Every run, of every
 mode but `repos`, first moves that directory to `sdlc/<host>/<owner>/<repo>/`,
 host from `--pr` or from `list`'s repository, and writes its
 `repo.yml`; no mode reads the old path afterwards. A run that finds
-state at both paths exits 1, naming both, and moves nothing.
+state at both paths is refused, exit 3, naming both, and moves nothing.
 
 **Nothing here is deleted but by `--mode delete`, and the only call of
 it that deletes is `sdlc-orchestrate-cleanup --review-state`'s, which
