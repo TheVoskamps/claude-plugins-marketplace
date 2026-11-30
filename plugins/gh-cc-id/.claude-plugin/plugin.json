@@ -1,7 +1,7 @@
 {
   "name": "gh-cc-id",
   "description": "GitHub identity for Claude Code: mint GitHub App installation tokens from a per-machine config keyed by host, owner, repository and role. Bundles the gh-cc-id-app-token-mint command, the gh-cc-id-app-git-credential-helper git credential helper, and the gh-create-identity-app provisioning skill.",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "author": { "name": "Edwin Voskamp", "email": "edwin.global-claude-plugins-marketplace@thevoskam.ps" },
   "dependencies": ["github-tools"]
 }
