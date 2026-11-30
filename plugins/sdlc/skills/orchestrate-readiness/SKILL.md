@@ -187,14 +187,18 @@ other line, a fenced block's opening included, is a gap. Every
 `### Mechanical` bullet opens with a check key followed by its
 arguments, and never carries a command. A path is a repo-relative
 literal with no whitespace and no glob. A path the script cannot check
-as one location inside the repo root — under `[no-match]`, as one file
-to read — is refused, and the bullet's gap line says why. The keys:
+as one location inside the repo root — under a prohibition key, as one
+file to read — is refused, and the bullet's gap line says why. The
+keys:
 
 - `[no-match] <ERE> in <path>…` — no line of any named file matches
-  the ERE. A named path absent from the tree at check time passes only
-  when the files-affected section lists it as `new`, and is a gap
-  otherwise; grep is not run on such a path, so the ERE is checked only
-  against the named files that exist.
+  the ERE.
+- `[no-match-multiline] <regex> in <path>…` — the regex matches nowhere
+  in the whole content of any named file.
+- `[match] <ERE> in <path>…` — at least one line of each named file
+  matches the ERE.
+- `[match-multiline] <regex> in <path>…` — the regex matches somewhere
+  in the whole content of each named file.
 - `[exists] <path>` — the path exists.
 - `[executable] <path>` — the path is an executable file.
 - `[version-bumped] <plugin>` — `version` in
@@ -208,17 +212,33 @@ to read — is refused, and the bullet's gap line says why. The keys:
 - `[test-passes] <path>` — a test script inside the repo exits zero
   when run with `bash`.
 
+An ERE is matched with `grep -E`, one line at a time. A multiline key's
+regex is a Perl regex that `perl -0777` applies to the whole file, with
+the `m` and `s` modifiers off unless the regex sets them inline; the
+keys use `perl` because macOS `grep` has no `-P`.
+
 `sdlc-readiness-check` grades the `### Mechanical` bullets of both
 acceptance sections against the tree at check time, by the same keys
-and rules in each. `[no-match]` is the one prohibition key, and the
-only key it executes: each site it reports is covered only when its file is listed
-in the files-affected section with the tag `update` or `delete`. Every
-other key is presence-shaped and never executed, since it fails before
+and rules in each. `[no-match]` and `[no-match-multiline]` are the
+prohibition keys, and the only keys it executes: each site one reports
+— a line, and for `[no-match-multiline]` the line a match starts on —
+is covered only when its file is listed in the files-affected section
+with the tag `update` or `delete`. A named path absent from the tree at
+check time passes only when the files-affected section lists it as
+`new`, and is a gap otherwise; neither key is run on such a path. Every
+other key, `[match]` and `[match-multiline]` included, is
+presence-shaped and never executed, since it fails before
 implementation by design: it passes when each path it names — for
 `[version-bumped]`, the plugin's `plugin.json` — is listed in the
 files-affected section, whatever the tag. A bullet with no key, a key
 outside this list, or a line under `### Mechanical` that is not a
 bullet is a gap, and nothing is executed for it.
+
+Each of the four pattern keys has its pattern syntax-checked at check
+time: an ERE with `grep -E`, a multiline regex with `perl`, each
+compiled against empty input and never, for a presence key, against a
+file in the tree. A pattern the tool rejects is a gap, and its gap line
+quotes the first line of the tool's error.
 
 ### The files-affected section
 
