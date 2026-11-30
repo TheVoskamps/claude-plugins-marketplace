@@ -267,8 +267,10 @@ type Direct = {
   logs: string[];
   /** Whether `$.ui.log` throws instead of recording its line. */
   isLogBroken: boolean;
-  /** A reason `$.session.usage` throws with. */
-  usageError: string;
+  /** The value `$.session.usage` throws. */
+  usageError: unknown;
+  /** A value for `$.ui.status` to throw, or `undefined` for it to return. */
+  statusError?: unknown;
   /**
    * Runs the first hook the module registered on `event` with `e`, its `next` resolving to
    * `{ text: "turn stub" }`.
@@ -295,12 +297,14 @@ function direct(): Direct {
   const $ = {
     session: {
       usage: async () => {
-        throw new Error(state.usageError);
+        throw state.usageError;
       },
     },
     command: { register: async () => undefined },
     ui: {
-      status: () => undefined,
+      status: () => {
+        if (state.statusError !== undefined) throw state.statusError;
+      },
       log: (text: string) => {
         if (state.isLogBroken) throw new Error("no log");
         state.logs.push(text);
@@ -327,4 +331,31 @@ test("a line whose write threw is written ahead of the next line", async () => {
   await state.hook("turn.complete", {});
   const mine = state.logs.filter((line) => line.endsWith("first") || line.endsWith("second"));
   expect(mine.map((line) => line.split(": ").at(-1))).toEqual(["first", "second"]);
+});
+
+test("a clear that throws when the entry is turned off reaches no caller", async () => {
+  const state = direct();
+  state.statusError = new Error("no status");
+  expect(await state.hook("command.run", { command: COMMAND, args: "off" })).toEqual({
+    text: "context status entry: off",
+  });
+  expect(state.logs.some((line) => line.endsWith("no status"))).toBe(true);
+  state.statusError = undefined;
+  await state.hook("command.run", { command: COMMAND, args: "on" });
+});
+
+test("a usage read throwing a value with no string form logs a line saying so", async () => {
+  const state = direct();
+  state.usageError = Object.create(null);
+  expect(await state.hook("turn.complete", {})).toEqual({ text: "turn stub" });
+  expect(state.logs.at(-1)).toBe(
+    `${COMMAND}: the context use was not read: a thrown value with no string form`,
+  );
+});
+
+test("a hook's work throwing a value with no string form reaches no caller", async () => {
+  const state = direct();
+  state.statusError = Object.create(null);
+  expect(await state.hook("turn.complete", {})).toEqual({ text: "turn stub" });
+  expect(state.logs.at(-1)).toBe(`${COMMAND}: a thrown value with no string form`);
 });

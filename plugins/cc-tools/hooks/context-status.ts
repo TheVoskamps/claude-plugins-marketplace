@@ -30,6 +30,8 @@ const ARROW = "→";
 const ABSENT = "-";
 // The most lines `writeLog` keeps waiting for a write that does not throw; older ones are dropped.
 const MAX_UNWRITTEN = 20;
+// What `errorText` gives for a thrown value that cannot be turned into a string.
+const NO_TEXT = "a thrown value with no string form";
 
 /** `$.session.usage()`'s `context`: `tokens` is absent before the first response. */
 type Context = { tokens?: number; window: number; percent?: number };
@@ -127,9 +129,9 @@ async function guard($: Mods, work: () => Promise<void>): Promise<void> {
 function writeLog($: Mods, text: string): void {
   unwritten.push(text);
   if (unwritten.length > MAX_UNWRITTEN) unwritten.splice(0, unwritten.length - MAX_UNWRITTEN);
-  while (unwritten.length > 0) {
+  for (let line = unwritten[0]; line !== undefined; line = unwritten[0]) {
     try {
-      $.ui.log(unwritten[0], { to: "debug" });
+      $.ui.log(line, { to: "debug" });
     } catch {
       // A failed write has no log to report it in, so the line waits for the next write.
       return;
@@ -179,7 +181,7 @@ async function toggle($: Mods, args: string): Promise<string> {
   if (isOn) {
     await guard($, () => redraw($));
   } else {
-    $.ui.status(undefined);
+    await guard($, async () => $.ui.status(undefined));
   }
   return `context status entry: ${isOn ? "on" : "off"}`;
 }
@@ -240,7 +242,15 @@ function thousands(n: number): string {
   return `${Math.round(n / 1000)}k`;
 }
 
-/** An `Error`'s message, or any other thrown value as a string. */
+/**
+ * An `Error`'s message, or any other thrown value as a string. It never throws: a value whose
+ * conversion to a string throws gives `NO_TEXT`.
+ */
 function errorText(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
+  try {
+    return String(err instanceof Error ? err.message : err);
+  } catch {
+    // The value's own conversion failed, and there is nothing else of it to show.
+    return NO_TEXT;
+  }
 }
