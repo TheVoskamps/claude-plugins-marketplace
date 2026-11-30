@@ -140,10 +140,10 @@ below. stderr gives the config's path and then the message shown.
 | The file cannot be read. | `cannot read the config file` |
 | It is not YAML, or holds more than one document. | `malformed YAML, or not one document` |
 | Its top level is not a map, as in an empty file. | `malformed: the top level is not a map` |
-| `schema-version` is absent, empty, or not an integer, as `"1"`, `1.0` and `-0` are not, or is above `18446744073709551615` or below `-9223372036854775808`. | `schema-version is absent or not an integer` |
-| `schema-version` is an integer in another notation: a leading zero as in `01`, a plus sign as in `+1`, or a hex, octal, binary or `_`-grouped one such as `0x10`, `0o7`, `0b1` and `1_000`. | `schema-version <value> is not a decimal integer` |
-| `schema-version` is `0`, or a negative decimal integer with no leading zero, down to `-9223372036854775808`. | `schema-version <value> is lower than 1, the lowest this reader understands` |
-| `schema-version` is from `9223372036854775808` to `18446744073709551615`. | `schema-version <value> is too large for this reader to compare` |
+| `schema-version` is absent or empty, or is written without the `!!int` tag and is not an integer: `"1"`, `1.0` and `-0` are not, nor is a number above `18446744073709551615` or below `-9223372036854775808`. | `schema-version is absent or not an integer` |
+| `schema-version` is an integer in another notation: a leading zero as in `01`, a plus sign as in `+1`, or a hex, octal, binary or `_`-grouped one such as `0x10`, `0o7`, `0b1` and `1_000`. So is any other value under the `!!int` tag that is not decimal digits with an optional minus sign, such as `!!int "1.0"` or `!!int ""`. | `schema-version <value> is not a decimal integer` |
+| `schema-version` is `0`, or a negative decimal integer with no leading zero, down to `-9223372036854775808`, or is `-0` under the `!!int` tag. | `schema-version <value> is lower than 1, the lowest this reader understands` |
+| `schema-version` is from `9223372036854775808` to `18446744073709551615`, or under the `!!int` tag is a decimal integer with no leading zero above that range or below `-9223372036854775808`. | `schema-version <value> is too large for this reader to compare` |
 | `default-role` is absent, empty, or not a string. | `default-role is absent or not a string` |
 | `identities` has a value that is neither a map nor empty. | `identities is not a map` |
 | `agent-roles` has a value that is neither a map nor empty. | `agent-roles is not a map` |
@@ -164,8 +164,8 @@ low.
 
 | Case | Message |
 | --- | --- |
-| `app-id` is absent, empty, or not an integer in the form above: `0`, `01`, `+1`, `-1`, `0x10`, `0o7`, `1_000`, `"1111111"` and `1.0` are all refused, and so is a value above `18446744073709551615`. | `identities.<key>.<role> has no decimal integer app-id` |
-| `app-id` is from `9223372036854775808` to `18446744073709551615`. | `identities.<key>.<role> app-id <value> is too large for this reader` |
+| `app-id` is absent, empty, or not an integer in the form above: `0`, `01`, `+1`, `-1`, `0x10`, `0o7`, `1_000`, `"1111111"` and `1.0` are all refused, and so is a value above `18446744073709551615` written without the `!!int` tag. | `identities.<key>.<role> has no decimal integer app-id` |
+| `app-id` is from `9223372036854775808` to `18446744073709551615`, or under the `!!int` tag is a decimal integer with no leading zero above that range. | `identities.<key>.<role> app-id <value> is too large for this reader` |
 | `private-key` is absent, empty, or not a string. | `identities.<key>.<role> has no private-key` |
 | No file is at the path, or a directory is. | `the private key <path> is missing` |
 | The file cannot be read. | `the private key <path> is unreadable` |
