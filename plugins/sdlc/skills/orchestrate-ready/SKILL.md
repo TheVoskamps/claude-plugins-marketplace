@@ -153,7 +153,7 @@ a side-effect issue — is an approval, not a decision.
    another repository, a remote backend, a third-party service. A gap
    whose repair lies in one is put to no one; step 4's rewrite states in
    one sentence what the change assumes of that system, and grooming
-   continues. A "Sandbox fit" gap is handled the same way: the
+   continues. An "In-repo work only" gap is handled the same way: the
    out-of-repo work it names leaves the body for that assumption, with
    no decision record, and filing the work where it lands is step 5's
    offer, an approval rather than a decision.
@@ -296,8 +296,8 @@ a side-effect issue — is an approval, not a decision.
 
 5. **Create side-effect issues only on an explicit yes, per issue.**
    Where the discussion establishes work that belongs in another repo,
-   and for the out-of-repo work a "Sandbox fit" gap took out of the
-   body, per step 3, name it, show the user the title and body you
+   and for the out-of-repo work an "In-repo work only" gap took out of
+   the body, per step 3, name it, show the user the title and body you
    would file, and file it only after they say yes to that specific
    issue. One yes covers
    one issue; it does not carry to the next. Each field the user named

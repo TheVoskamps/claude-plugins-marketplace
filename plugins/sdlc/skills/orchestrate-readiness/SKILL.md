@@ -44,9 +44,10 @@ can trigger that stop. The items:
   structural contract a downstream consumer depends on — is settled in
   the body. It fails on a decision the body poses as a question or
   leaves implicit; the gap line names the decision.
-- **Sandbox fit**. The implementer's sandbox is this repo, and it would
-  have to stop on anything else. It fails on a sentence asking for work
-  that lands outside this repo.
+- **In-repo work only**. The body asks only for changes an implementer
+  makes inside this repository. It fails on a sentence asking for a
+  deploy, an action in a cloud account or another repository, or a
+  manual step; the gap line quotes that sentence.
 - **Dependency posture**. The issue's `blockedBy`/`blocking` edges
   describe reality. Read the edges themselves; never infer sequencing
   or independence from issue titles. It fails on a dependency the body
