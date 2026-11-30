@@ -80,36 +80,46 @@ identities:
       private-key: mobilize-contributor.pem
 ```
 
-- **`schema-version`** is required. It is an unquoted decimal integer
-  from `1`, the lowest version the mint command understands, to
-  `9223372036854775807`, the largest it can compare. YAML's other
-  integer notations, such as `0x10`, `0o7` and `1_000`, are refused.
-- **`default-role`** is required. It is `contributor` or `approver`,
-  and the role every call gets unless a marker says otherwise.
+- **`schema-version`** is required. It is a YAML integer written in
+  decimal digits alone, with no sign and no leading zero, from `1`,
+  the lowest version the mint command understands, to
+  `9223372036854775807`, the largest it can compare. A quoted number,
+  such as `"1"`, is a string and not an integer, unless it carries
+  YAML's `!!int` tag.
+- **`default-role`** is required. It is the string `contributor` or
+  `approver`, in lower case, and a role some `identities` entry
+  defines. It is the role every call gets unless a marker says
+  otherwise.
 - **`identities`** maps a `<host>/<owner>` or `<host>/<owner>/<repo>`
   key to an entry. For a repository, its `<host>/<owner>/<repo>` entry
   applies when there is one, and otherwise its `<host>/<owner>` entry.
   A repository entry replaces its owner's entry whole: roles are never
   merged across the two, so `some-repo` above has no approver. Keys
-  match exactly, case included.
-- **An entry** is a map of roles to Apps, or the word `user`, in
+  match exactly, case included. Some entry has to define
+  `default-role`, so a config whose `identities` is absent, empty, or
+  holds only `user` entries is invalid.
+- **An entry** is a map of roles to Apps, or the string `user`, in
   lower case. `user` means calls on that owner or repository run as
   you, with no App, exactly as when no entry applies. It is how one
-  repository opts out of its owner's Apps.
+  repository opts out of its owner's Apps. A role map may leave a role
+  out, or be empty; a mint in a role it leaves out fails with exit 1.
 - **A role** is `contributor`, for pushes, pull requests, issues,
   comments and comment-only reviews, or `approver`, for approving
   reviews. Its value is a map naming an App by `app-id` and
-  `private-key`. `app-id` is an unquoted decimal integer from `1` to
-  `9223372036854775807`, with no leading zero, and `private-key` is a
-  string holding a path relative to the config directory. Those two
-  are read only when a token is minted for that role, so a wrong one,
-  a larger `app-id` included, fails that mint with exit 1 and leaves
-  the config valid.
-- **`agent-roles`** is optional. It maps an agent type, in the
-  `<plugin>:<agent>` form a hook event's `agent_type` carries, to the
-  role its pull-request calls get. The mint command checks each role
-  the map names, checks no agent type, and does not read the map to
-  choose a role.
+  `private-key`.
+- **`app-id`** is an integer in the form `schema-version` takes, from
+  `1` to `9223372036854775807`.
+- **`private-key`** is a string holding the key file's path. The path
+  is always taken relative to the config directory: a leading `/` or
+  `~` is part of the path, not a way out of that directory.
+- **`agent-roles`** is optional, and may be empty. It maps an agent
+  type, in the `<plugin>:<agent>` form a hook event's `agent_type`
+  carries, to the role its pull-request calls get. Each value has to
+  be a role some `identities` entry defines. The mint command checks
+  no agent type, and does not read the map to choose a role.
+
+A key the list above does not name is ignored, at the top level and
+beside `app-id`.
 
 The config does not say whether an App is shared by an organization or
 belongs to one person. It names whichever App this machine uses for
@@ -119,22 +129,46 @@ No installation ID is stored. The mint command looks the installation
 up for each repository, so installing the App on another repository
 needs no config change.
 
-The config is invalid, and the mint command exits 4, when:
+### What makes the config invalid
 
-- it is absent, unreadable, not one YAML document, or not a map;
-- `schema-version` is absent, lower than `1`, or not an unquoted
-  decimal integer, which a hex, octal or `_`-grouped one is not, or
-  above `9223372036854775807`, which stderr reports as too large to
-  compare;
-- `default-role` is absent or not a string;
-- `identities` or `agent-roles` is given a value that is not a map;
-- an `identities` key is not `<host>/<owner>` or
-  `<host>/<owner>/<repo>` as `github-ref` accepts them;
-- an entry is neither a role map nor `user`, names a role other than
-  `contributor` and `approver`, or gives a role a value that is not a
-  map;
-- `default-role`, or a role `agent-roles` names, is defined by no
-  identity, as it is when `identities` is absent.
+The config is invalid, and the mint command exits 4, in each case
+below. stderr gives the config's path and then the message shown.
+
+| Case | Message |
+| --- | --- |
+| The file is absent. | `no config file` |
+| The file cannot be read. | `cannot read the config file` |
+| It is not YAML, or holds more than one document. | `malformed YAML, or not one document` |
+| Its top level is not a map, as in an empty file. | `malformed: the top level is not a map` |
+| `schema-version` is absent, empty, or not an integer, as `"1"`, `1.0` and `-0` are not, or is above `18446744073709551615` or below `-9223372036854775808`. | `schema-version is absent or not an integer` |
+| `schema-version` is an integer in another notation: a leading zero as in `01`, a plus sign as in `+1`, or a hex, octal, binary or `_`-grouped one such as `0x10`, `0o7`, `0b1` and `1_000`. | `schema-version <value> is not a decimal integer` |
+| `schema-version` is `0`, or a negative decimal integer with no leading zero, down to `-9223372036854775808`. | `schema-version <value> is lower than 1, the lowest this reader understands` |
+| `schema-version` is from `9223372036854775808` to `18446744073709551615`. | `schema-version <value> is too large for this reader to compare` |
+| `default-role` is absent, empty, or not a string. | `default-role is absent or not a string` |
+| `identities` has a value that is neither a map nor empty. | `identities is not a map` |
+| `agent-roles` has a value that is neither a map nor empty. | `agent-roles is not a map` |
+| An `identities` key is not `<host>/<owner>` or `<host>/<owner>/<repo>` as `github-ref` accepts them. | `identities key <key> is not <host>/<owner> or <host>/<owner>/<repo>` |
+| An entry is neither a map nor `user`: `User`, another string, an empty value or a list. | `identities.<key> is neither a role map nor user` |
+| An entry names a role other than `contributor` and `approver`. | `identities.<key> is neither a role map nor user: a role is contributor or approver` |
+| An entry gives a role a value that is not a map, an empty value included. | `identities.<key> is neither a role map nor user: a role's value is not a map` |
+| `default-role` is a string no entry defines as a role, `Contributor` included. | `default-role <value> is defined by no identity` |
+| An `agent-roles` value is anything but a role some entry defines. | `agent-roles.<agent type> names <value>, which no identity defines` |
+
+### What is checked only at a mint
+
+`app-id` and `private-key` are read only when a token is minted for
+their role, so a wrong one leaves the config valid and fails that mint
+with exit 1. A cached token that is still good is printed before
+either is read, so a wrong one can go unnoticed until that token runs
+low.
+
+| Case | Message |
+| --- | --- |
+| `app-id` is absent, empty, or not an integer in the form above: `0`, `01`, `+1`, `-1`, `0x10`, `0o7`, `1_000`, `"1111111"` and `1.0` are all refused, and so is a value above `18446744073709551615`. | `identities.<key>.<role> has no decimal integer app-id` |
+| `app-id` is from `9223372036854775808` to `18446744073709551615`. | `identities.<key>.<role> app-id <value> is too large for this reader` |
+| `private-key` is absent, empty, or not a string. | `identities.<key>.<role> has no private-key` |
+| No file is at the path, or a directory is. | `the private key <path> is missing` |
+| The file cannot be read. | `the private key <path> is unreadable` |
 
 ## The mint command
 
@@ -194,12 +228,14 @@ writes or removes one.
 
 A marker is ignored, and the default role used, when it is malformed,
 has expired, or names a role the entry that applies does not define.
-It is malformed unless `role` is `contributor` or `approver` and
-`expires-at` is written in decimal digits alone, and is no larger
-than `9223372036854775807`:
-a sign, a decimal point, or a hex, octal or `_`-grouped notation makes
-it malformed, and so does a `role` or `expires-at` value that ends in
-a newline. It has expired once the time is `expires-at` or later.
+It is malformed unless it is one YAML map in which `role` is
+`contributor` or `approver`, in lower case, and `expires-at` is
+written in decimal digits alone, quoted or not, and is no larger than
+`9223372036854775807`. Leading zeros are allowed there. A sign, a
+decimal point, an exponent, or a hex, octal or `_`-grouped notation
+makes it malformed, and so does a `role` or `expires-at` value that
+ends in a newline. Any other key in the map is ignored. It has expired
+once the time is `expires-at` or later.
 
 ### Where it calls, and what it keeps
 
