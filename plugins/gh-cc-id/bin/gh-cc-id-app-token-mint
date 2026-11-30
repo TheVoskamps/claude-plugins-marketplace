@@ -1,0 +1,323 @@
+#!/usr/bin/env bash
+#
+# gh-cc-id-app-token-mint -- print a GitHub App installation token for a
+# repository, from the App the per-machine config names for its host, owner
+# or repository, and role. Runs under the bash 3.2 macOS ships. Needs
+# mikefarah yq v4 or higher, github-ref (the github-tools plugin), openssl
+# and curl on PATH.
+#
+# Usage: gh-cc-id-app-token-mint <host> <owner> <repo> [<pr-number>]
+#
+# The config is ${XDG_CONFIG_HOME:-$HOME/.config}/gh-cc-id/config.yml:
+#
+#   schema-version: 1
+#   default-role: contributor
+#   agent-roles:
+#     <plugin>:<agent>: <role>
+#   identities:
+#     <host>/<owner>:              # or <host>/<owner>/<repo>
+#       <role>:
+#         app-id: <App ID>
+#         private-key: <path relative to the config directory>
+#     <host>/<owner>/<repo>: user
+#
+# A role is `contributor` or `approver`. The <host>/<owner>/<repo> entry
+# applies to that repository when there is one, and otherwise the
+# <host>/<owner> entry; keys match exactly, case included. An entry of
+# `user`, or no entry, means no App.
+#
+# The role is default-role, unless <pr-number> is given and a live marker
+# for that pull request names a role the applying entry defines. A marker
+# is the file markers/<host>/<owner>/<repo>/pr<n> under the state directory
+# below, a YAML map:
+#
+#   role: <role>
+#   expires-at: <unix time, in seconds>
+#
+# A marker that is malformed, has expired, or names a role the entry does
+# not define is ignored. Nothing here writes one.
+#
+# Tokens are cached under ${XDG_STATE_HOME:-$HOME/.local/state}/gh-cc-id/,
+# one file of mode 600 per applying entry and role, and a cached token with
+# more than five minutes left is printed with no network call.
+#
+# Exit status:
+#   0  the token is on stdout, and nothing else is
+#   1  an App entry applies and the mint failed, or yq, github-ref, openssl
+#      or curl is missing; stderr names the cause
+#   2  a usage error, or a host, owner or repository github-ref's part rules
+#      refuse; no network call is made
+#   3  no App here: no entry applies, or the applying entry is `user`
+#   4  the config is absent, malformed, or fails validation; stderr names
+#      the path, and the key where one is at fault
+# Nothing printed on stderr ever carries a token or a JWT.
+
+set -uo pipefail
+
+readonly PROG=gh-cc-id-app-token-mint
+readonly SCHEMA_PIN=1
+readonly ROLES="contributor approver"
+
+# die <status> <message> -- print <message> on stderr and exit <status>.
+die() {
+  printf '%s: %s\n' "$PROG" "$2" >&2
+  exit "$1"
+}
+
+usage() {
+  die 2 "usage: $PROG <host> <owner> <repo> [<pr-number>]"
+}
+
+[ "$#" -eq 3 ] || [ "$#" -eq 4 ] || usage
+host=$1 owner=$2 repo=$3 pr=${4-}
+if [ "$#" -eq 4 ]; then
+  case "$pr" in
+    '' | 0* | *[!0123456789]*) usage ;;
+  esac
+fi
+
+command -v github-ref >/dev/null 2>&1 || die 1 "github-ref is not on PATH; enable the github-tools plugin"
+
+# Each argument is one part, so a / inside one would shift the parts
+# github-ref sees.
+for part in "$host" "$owner" "$repo"; do
+  case "$part" in
+    '' | */*) usage ;;
+  esac
+done
+github-ref repo -- "$host/$owner/$repo" >/dev/null 2>&1 ||
+  die 2 "github-ref refuses the repository $host/$owner/$repo"
+
+command -v yq >/dev/null 2>&1 || die 1 "yq is not on PATH; mikefarah yq v4 or higher is needed"
+yq_version=$(yq --version 2>&1)
+[[ $yq_version =~ mikefarah/yq.*version\ v?([4-9]|[1-9][0-9]+)\. ]] ||
+  die 1 "the yq on PATH is not mikefarah yq v4 or higher: $yq_version"
+
+config_dir=${XDG_CONFIG_HOME:-$HOME/.config}/gh-cc-id
+config=$config_dir/config.yml
+state_dir=${XDG_STATE_HOME:-$HOME/.local/state}/gh-cc-id
+
+# bad <message> -- exit 4 naming the config.
+bad() {
+  die 4 "$config: $1"
+}
+
+# query <expression> -- the expression's value over the config, empty when
+# yq cannot evaluate it. The config is known to parse before the first call.
+query() {
+  yq eval "$1" "$config" 2>/dev/null
+}
+
+# json <expression> -- the expression's value over the JSON on stdin.
+json() {
+  yq eval "$1" - 2>/dev/null
+}
+
+[ -f "$config" ] || bad "no config file"
+[ -r "$config" ] || bad "cannot read the config file"
+[ "$(yq eval-all '[.] | length' "$config" 2>/dev/null)" = 1 ] || bad "malformed YAML, or not one document"
+[ "$(query tag)" = '!!map' ] || bad "malformed: the top level is not a map"
+
+[ "$(query '.["schema-version"] | tag')" = '!!int' ] || bad "schema-version is absent or not an integer"
+schema=$(query '.["schema-version"]')
+[ "$schema" -ge "$SCHEMA_PIN" ] 2>/dev/null ||
+  bad "schema-version $schema is lower than $SCHEMA_PIN, the lowest this reader understands"
+
+[ "$(query '.["default-role"] | tag')" = '!!str' ] || bad "default-role is absent or not a string"
+default_role=$(query '.["default-role"]')
+
+case "$(query '.identities | tag')" in
+  '!!map') ;;
+  '!!null') ;;
+  *) bad "identities is not a map" ;;
+esac
+case "$(query '.["agent-roles"] | tag')" in
+  '!!map' | '!!null') ;;
+  *) bad "agent-roles is not a map" ;;
+esac
+
+# Every entry is read by its index, so no key is ever spliced into a yq
+# expression.
+defined=" "
+count=$(query '.identities | length')
+i=0
+while [ "$i" -lt "$count" ]; do
+  key=$(query ".identities | to_entries | .[$i].key")
+  # A <host>/<owner> key is checked as the repository <host>/<owner>/x,
+  # since github-ref checks a host and an owner only alongside a name.
+  case "$key" in
+    */*/*/* | *$'\n'*) bad "identities key $key is not <host>/<owner> or <host>/<owner>/<repo>" ;;
+    */*/*) ref=$key ;;
+    */*) ref=$key/x ;;
+    *) bad "identities key $key is not <host>/<owner> or <host>/<owner>/<repo>" ;;
+  esac
+  github-ref repo -- "$ref" >/dev/null 2>&1 ||
+    bad "identities key $key is not <host>/<owner> or <host>/<owner>/<repo>"
+  entry=".identities | to_entries | .[$i].value"
+  case "$(query "$entry | tag")" in
+    '!!str')
+      [ "$(query "$entry")" = user ] || bad "identities.$key is neither a role map nor user"
+      ;;
+    '!!map')
+      [ "$(query "[$entry | keys | .[] | select(. != \"contributor\" and . != \"approver\")] | length")" = 0 ] ||
+        bad "identities.$key is neither a role map nor user: a role is contributor or approver"
+      [ "$(query "[$entry | .[] | tag | select(. != \"!!map\")] | length")" = 0 ] ||
+        bad "identities.$key is neither a role map nor user: a role's value is not a map"
+      for role in $ROLES; do
+        [ "$(query "$entry | has(\"$role\")")" = true ] && defined="$defined$role "
+      done
+      ;;
+    *) bad "identities.$key is neither a role map nor user" ;;
+  esac
+  i=$((i + 1))
+done
+
+case "$defined" in
+  *" $default_role "*) ;;
+  *) bad "default-role $default_role is defined by no identity" ;;
+esac
+count=$(query '.["agent-roles"] | length')
+i=0
+while [ "$i" -lt "$count" ]; do
+  role=$(query ".[\"agent-roles\"] | to_entries | .[$i].value")
+  case "$defined" in
+    *" $role "*) ;;
+    *) bad "agent-roles.$(query ".[\"agent-roles\"] | to_entries | .[$i].key") names $role, which no identity defines" ;;
+  esac
+  i=$((i + 1))
+done
+
+# The applying entry. strenv keeps the key out of the expression's text.
+entry_key=$host/$owner/$repo
+[ "$(K=$entry_key query '.identities | has(strenv(K))')" = true ] || entry_key=$host/$owner
+[ "$(K=$entry_key query '.identities | has(strenv(K))')" = true ] || exit 3
+[ "$(K=$entry_key query '.identities[strenv(K)] | tag')" = '!!map' ] || exit 3
+
+# has_role <role> -- whether the applying entry defines <role>.
+has_role() {
+  [ "$(K=$entry_key R=$1 query '.identities[strenv(K)] | has(strenv(R))')" = true ]
+}
+
+now=$(date +%s)
+role=$default_role
+if [ -n "$pr" ]; then
+  marker=$state_dir/markers/$host/$owner/$repo/pr$pr
+  if [ -f "$marker" ]; then
+    m_role=$(yq eval '.role' "$marker" 2>/dev/null)
+    m_expiry=$(yq eval '.["expires-at"]' "$marker" 2>/dev/null)
+    case "$m_role" in contributor | approver) ;; *) m_role= ;; esac
+    case "$m_expiry" in '' | *[!0123456789]*) m_role= ;; esac
+    if [ -n "$m_role" ] && [ "$m_expiry" -gt "$now" ] && has_role "$m_role"; then
+      role=$m_role
+    fi
+  fi
+fi
+
+has_role "$role" || die 1 "identities.$entry_key defines no App for the role $role"
+
+# An owner entry's cache file is @<role> beside its repositories'
+# directories; no repository name can begin with @.
+cache=$state_dir/cache/$entry_key/@$role
+if [ -f "$cache" ]; then
+  c_token=$(yq eval '.token' "$cache" 2>/dev/null)
+  c_expiry=$(yq eval '.["expires-at"]' "$cache" 2>/dev/null)
+  case "$c_expiry" in
+    '' | *[!0123456789]*) ;;
+    *)
+      if [ -n "$c_token" ] && [ "$c_token" != null ] && [ $((c_expiry - now)) -gt 300 ]; then
+        printf '%s\n' "$c_token"
+        exit 0
+      fi
+      ;;
+  esac
+fi
+
+app=".identities[strenv(K)][strenv(R)]"
+[ "$(K=$entry_key R=$role query "$app | .[\"app-id\"] | tag")" = '!!int' ] ||
+  die 1 "identities.$entry_key.$role has no integer app-id"
+[ "$(K=$entry_key R=$role query "$app | .[\"private-key\"] | tag")" = '!!str' ] ||
+  die 1 "identities.$entry_key.$role has no private-key"
+app_id=$(K=$entry_key R=$role query "$app | .[\"app-id\"]")
+key_file=$config_dir/$(K=$entry_key R=$role query "$app | .[\"private-key\"]")
+[ -f "$key_file" ] || die 1 "the private key $key_file is missing"
+[ -r "$key_file" ] || die 1 "the private key $key_file is unreadable"
+
+case "$host" in
+  github.com) api=https://api.github.com ;;
+  *.ghe.com)
+    case "${host%.ghe.com}" in
+      *.*) die 1 "no API base is known for the host $host" ;;
+    esac
+    api=https://api.$host
+    ;;
+  *) die 1 "no API base is known for the host $host" ;;
+esac
+
+command -v openssl >/dev/null 2>&1 || die 1 "openssl is not on PATH"
+command -v curl >/dev/null 2>&1 || die 1 "curl is not on PATH"
+
+b64url() {
+  openssl base64 -A | tr '+/' '-_' | tr -d '='
+}
+
+header=$(printf '{"alg":"RS256","typ":"JWT"}' | b64url)
+payload=$(printf '{"iat":%d,"exp":%d,"iss":"%s"}' $((now - 60)) $((now + 540)) "$app_id" | b64url)
+sig=$(printf '%s.%s' "$header" "$payload" | openssl dgst -sha256 -sign "$key_file" 2>/dev/null | b64url)
+[ -n "$sig" ] || die 1 "openssl could not sign with the private key $key_file"
+jwt=$header.$payload.$sig
+
+# api_call <method> <path> -- call the API with the JWT, leaving the body in
+# BODY and the HTTP status in STATUS. The JWT travels on curl's stdin, so it
+# never appears in an argument list.
+api_call() {
+  local out
+  out=$(printf 'header = "Authorization: Bearer %s"\n' "$jwt" |
+    curl -sS -K - -X "$1" \
+      -H "Accept: application/vnd.github+json" \
+      -H "X-GitHub-Api-Version: 2022-11-28" \
+      -w '\n%{http_code}' "$api$2" 2>/dev/null) ||
+    die 1 "the API call $1 $api$2 failed"
+  STATUS=${out##*$'\n'}
+  BODY=${out%$'\n'*}
+}
+
+# api_message -- GitHub's error message from BODY, never the body itself.
+api_message() {
+  printf '%s' "$BODY" | json '.message // ""'
+}
+
+api_call GET "/repos/$owner/$repo/installation"
+case "$STATUS" in
+  200) ;;
+  404) die 1 "the App $app_id is not installed on $host/$owner/$repo" ;;
+  *) die 1 "GET /repos/$owner/$repo/installation answered $STATUS: $(api_message)" ;;
+esac
+installation=$(printf '%s' "$BODY" | json '.id')
+case "$installation" in
+  '' | *[!0123456789]*) die 1 "GET /repos/$owner/$repo/installation answered no installation id" ;;
+esac
+
+api_call POST "/app/installations/$installation/access_tokens"
+[ "$STATUS" = 201 ] ||
+  die 1 "POST /app/installations/$installation/access_tokens answered $STATUS: $(api_message)"
+token=$(printf '%s' "$BODY" | json '.token // ""')
+expires_at=$(printf '%s' "$BODY" | json '.expires_at // ""')
+[ -n "$token" ] || die 1 "POST /app/installations/$installation/access_tokens answered no token"
+expiry=$(date -j -u -f '%Y-%m-%dT%H:%M:%SZ' "$expires_at" +%s 2>/dev/null ||
+  date -u -d "$expires_at" +%s 2>/dev/null)
+case "$expiry" in
+  '' | *[!0123456789]*) die 1 "the token's expiry $expires_at is not a UTC time" ;;
+esac
+
+# The cache is written to a temporary file and renamed, so a reader never
+# sees a partial one; a failed write leaves the token printable all the same.
+(
+  umask 077
+  mkdir -p "${cache%/*}" &&
+    tmp=$(mktemp "${cache%/*}/.@$role.XXXXXX") &&
+    printf 'token: %s\nexpires-at: %s\ninstallation-id: %s\n' "$token" "$expiry" "$installation" >"$tmp" &&
+    chmod 600 "$tmp" &&
+    mv -f "$tmp" "$cache"
+) 2>/dev/null || printf '%s: could not write the cache %s\n' "$PROG" "$cache" >&2
+
+printf '%s\n' "$token"

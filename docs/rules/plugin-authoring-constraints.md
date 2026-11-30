@@ -59,19 +59,13 @@ revision moves them.
    maintained, and the lib-as-skill pattern is strictly better.
 
 7. **A plugin's `bin/` directory is added to PATH when the plugin is
-   enabled.** Executables a plugin ships under `bin/` (e.g.
-   `${CLAUDE_PLUGIN_ROOT}/bin/gh_wrapper`) become callable by their bare
-   name once the plugin is enabled, and remain callable by their full
-   `${CLAUDE_PLUGIN_ROOT}/bin/<name>` path regardless. First
-   demonstrated by the `github-claude-identity` plugin, which ships
-   `gh_wrapper` and `git_wrapper` this way. Keep such binaries
+   enabled.** An executable a plugin ships under `bin/` is callable by
+   its bare name once the plugin is enabled, and by
+   `${CLAUDE_PLUGIN_ROOT}/bin/<name>` regardless. Keep such binaries
    secret-free — they travel with the plugin (and any public mirror),
    so anything secret-bearing must stay in an un-mirrored per-machine
-   location instead. The `claude-vm` plugin's `bin/claude-vm`
-   preflight launcher (issue #51) is a second instance of the same
-   pattern: it runs as the bare `claude-vm` command and forwards to
-   `payload/claude-vm.sh`. A bare-name call needs an allow rule keyed
-   on that spelling in the caller's own settings — no plugin here ships
+   location instead. A bare-name call needs an allow rule keyed on that
+   spelling in the caller's own settings — no plugin here ships
    permission rules — or an unattended call becomes a prompt nobody is
    there to answer.
 
