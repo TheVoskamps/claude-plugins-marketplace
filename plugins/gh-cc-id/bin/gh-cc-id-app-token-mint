@@ -143,6 +143,9 @@ json() {
 
 [ "$(query '.["schema-version"] | tag')" = '!!int' ] || bad "schema-version is absent or not an integer"
 schema=$(query '.["schema-version"]')
+# The !!int tag also admits hex, octal and _-grouped notation, which -ge
+# cannot compare.
+[[ $schema =~ ^-?(0|[1-9][0-9]*)$ ]] || bad "schema-version $schema is not a decimal integer"
 [ "$schema" -ge "$SCHEMA_PIN" ] 2>/dev/null ||
   bad "schema-version $schema is lower than $SCHEMA_PIN, the lowest this reader understands"
 
@@ -241,7 +244,9 @@ if [ -n "$pr" ]; then
     m_expiry=$VALUE
     case "$m_role" in contributor | approver) ;; *) m_role= ;; esac
     case "$m_expiry" in '' | *[!0123456789]*) m_role= ;; esac
-    if [ -n "$m_role" ] && [ "$m_expiry" -gt "$now" ] && has_role "$m_role"; then
+    # An expires-at too large for test's arithmetic fails the comparison,
+    # and its complaint is silenced, so such a marker is ignored quietly.
+    if [ -n "$m_role" ] && [ "$m_expiry" -gt "$now" ] 2>/dev/null && has_role "$m_role"; then
       role=$m_role
     fi
   fi
@@ -268,10 +273,15 @@ fi
 
 app=".identities[strenv(K)][strenv(R)]"
 [ "$(K=$entry_key R=$role query "$app | .[\"app-id\"] | tag")" = '!!int' ] ||
-  die 1 "identities.$entry_key.$role has no integer app-id"
+  die 1 "identities.$entry_key.$role has no decimal integer app-id"
+app_id=$(K=$entry_key R=$role query "$app | .[\"app-id\"]")
+# The !!int tag also admits hex, octal and _-grouped notation, which would
+# reach the JWT's iss as written.
+case "$app_id" in
+  '' | 0* | *[!0123456789]*) die 1 "identities.$entry_key.$role has no decimal integer app-id" ;;
+esac
 [ "$(K=$entry_key R=$role query "$app | .[\"private-key\"] | tag")" = '!!str' ] ||
   die 1 "identities.$entry_key.$role has no private-key"
-app_id=$(K=$entry_key R=$role query "$app | .[\"app-id\"]")
 K=$entry_key R=$role query_value "$app | .[\"private-key\"]"
 key_file=$config_dir/$VALUE
 [ -f "$key_file" ] || die 1 "the private key $key_file is missing"

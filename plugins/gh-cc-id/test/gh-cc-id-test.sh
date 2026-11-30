@@ -227,6 +227,11 @@ invalid "schema-version is absent or not an integer" "no schema-version exits 4"
 invalid "schema-version 0 is lower than 1, the lowest this reader understands" "schema-version 0 exits 4" \
   "schema-version: 0
 $(printf '%s\n' "$GOOD_CONFIG" | tail -n +2)"
+for schema in 0x10 0o7 1_000; do
+  invalid "schema-version $schema is not a decimal integer" "schema-version $schema exits 4 as not decimal" \
+    "schema-version: $schema
+$(printf '%s\n' "$GOOD_CONFIG" | tail -n +2)"
+done
 invalid "default-role is absent or not a string" "no default-role exits 4" \
   'schema-version: 1
 identities:
@@ -417,6 +422,13 @@ config "$(printf '%s\n' "$GOOD_CONFIG" | sed 's/^      private-key: widgets-cont
 mint github.com acme special
 check "$RC|$OUT|$ERR|$CALLS" "1||gh-cc-id-app-token-mint: the private key $CONFIG_DIR/widgets-contributor.pem
  is missing|" "a private-key ending in a newline names no key file and exits 1"
+for app_id in 0x10 0o7 1_000; do
+  config "$(printf '%s\n' "$GOOD_CONFIG" | sed "s/^      app-id: 4444444\$/      app-id: $app_id/")"
+  mint github.com acme special
+  check "$RC|$OUT|$ERR|$CALLS" \
+    "1||gh-cc-id-app-token-mint: identities.github.com/acme/special.contributor has no decimal integer app-id|" \
+    "an app-id of $app_id exits 1 naming app-id, with no API call"
+done
 config "$GOOD_CONFIG"
 mint github.com acme notinstalled
 check "$RC|$OUT|$ERR" "1||gh-cc-id-app-token-mint: the App 1111111 is not installed on github.com/acme/notinstalled" \
@@ -462,6 +474,10 @@ fresh
 marker acme widgets 7 approver "\"$((NOW + 3600))\\n\""
 mint github.com acme widgets 7
 check "$RC|$OUT" "0|ghs_1111111_51" "a marker whose expires-at ends in a newline is ignored"
+fresh
+marker acme widgets 7 approver 99999999999999999999
+mint github.com acme widgets 7
+check "$RC|$OUT|$ERR" "0|ghs_1111111_51|" "a marker whose expires-at is too large to compare is ignored, with nothing on stderr"
 
 # --- cache ------------------------------------------------------------------
 fresh
