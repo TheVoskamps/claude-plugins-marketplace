@@ -28,7 +28,8 @@ The executables:
   canonical `host/owner/repo#N`. A form that leaves out parts takes
   them from the checkout's `origin` repository, and state is keyed on
   the canonical reference either way, so a short form and its full form
-  name the same state. The usage messages list the forms.
+  name the same state. An executable that parses the reference itself
+  lists the forms when it refuses one for its shape.
 - `sdlc-decision --issue` takes an issue URL.
 - `sdlc-readiness-check` and `sdlc-readiness-stamp` take every issue
   form, and exit 2 on an issue outside the checkout's `origin`
@@ -82,9 +83,10 @@ Inside a run:
 
 The status line:
 
-- A spawned agent is filed under the PR its brief names with `--pr`, or
-  with a `PR #N` that opens the brief. An issue number in a brief names
-  no PR, so a brief that names only issues, the seed reviewer's
+- A spawned agent is filed under the PR its brief names with `--pr N`
+  or `--pr #N`, or with a `PR #N` that opens the brief. An issue number
+  in a brief names no PR, and neither does a `--pr` operand in a longer
+  form, so a brief that names only issues, the seed reviewer's
   included, is no longer recorded under a PR.
 - The hook resolves the repository once per session, by running
   `github-ref origin` in the directory the session started in.

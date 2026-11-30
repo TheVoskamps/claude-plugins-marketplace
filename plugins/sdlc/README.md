@@ -602,7 +602,10 @@ Repository names are compared ignoring case in all of them.
 
 An executable that reaches a `github-ref` call with no `github-ref` on
 `PATH` exits with an error. `sdlc-orchestrate-cleanup` reaches one
-under `--pr` and under `--review-state`, and under neither otherwise.
+under `--pr` and under `--review-state`, and fails there without it.
+`--all` without `--review-state` runs to the end without it, but keeps
+every issue branch: `issue-view` needs `github-ref` to report an
+issue's state, and an issue whose state is unread counts as open.
 
 | Executable | Purpose |
 | --- | --- |

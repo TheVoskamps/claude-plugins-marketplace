@@ -18,12 +18,16 @@ with it.
   alias reaches, so a checkout cloned through one works.
 - A checkout with no `origin` remote has no current repository, as a
   directory outside any checkout has none. A verb that takes an issue
-  operand stops there, saying that it could not resolve the current
-  repository from `origin`, whatever form the operand has, `repo#N` and
-  a full `host/owner/repo#N` alike. `/issue-create`,
-  `/issue-field-options` and `/issue-list` given a leading `<repo>`
-  still run there: `owner/repo` goes to `gh`'s default host, and a bare
-  `repo` is a usage error, as is `/issue-create`'s `--parent repo#N`.
+  operand runs in neither, whatever form the operand has, `repo#N` and
+  a full `host/owner/repo#N` alike. In a checkout with no `origin`,
+  once its operand and the repo-config it reads pass their checks, it
+  stops saying that it could not resolve the current repository from
+  `origin`. Outside any checkout it stops before it looks at the
+  operand, saying that it is not inside a git working tree.
+  `/issue-create`, `/issue-field-options` and `/issue-list` given a
+  leading `<repo>` still run in both: `owner/repo` goes to `gh`'s
+  default host, and a bare `repo` is a usage error, as is
+  `/issue-create`'s `--parent repo#N`.
 - An owner may carry one `_` and an alphanumeric suffix, as an
   enterprise-managed user's name does, and an owner ending in a hyphen
   is refused. A repository named `.` or `..` is refused.
