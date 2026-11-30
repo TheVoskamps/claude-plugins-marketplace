@@ -137,10 +137,27 @@ seed reviewer reported them — and record each at the link step.
 
 ## Invocation
 
-You will be given one or more issue numbers as $ARGUMENTS, e.g.:
+You will be given one or more issues as $ARGUMENTS, e.g.:
   "101, 102, 103, 104, 105, 106"
 
-If no issue numbers are given, ask for them before proceeding.
+Each is `N` or `#N`. This skill acts only on the repository Claude Code
+runs in, so it refuses every longer form — `repo#N`, `owner/repo#N`,
+`host/owner/repo#N`, a URL: say that it takes an issue only as `N` or
+`#N`, and stop before anything else runs. Resolve each issue per the
+`sdlc:reference-resolution` skill, invoking it first, with:
+
+```bash
+github-ref item --type issue '<issue>'
+```
+
+The issue's `<N>` from here on is its number
+field, and its `<ISSUE_REF>` its canonical reference, which a script's
+`--issue` flag takes. Every brief the run writes names each issue as
+`#<N>` and the PR as `#<n>`, `<n>` being the PR's number field, never
+by a longer reference: issue and PR numbers share one namespace per
+repository.
+
+If no issues are given, ask for them before proceeding.
 
 ---
 
@@ -274,10 +291,10 @@ Pass what the agent cannot derive:
 - **Decisions, sequencing, and scope rulings**, including an owner's
   ruling that some class of work is settled or out of scope for this
   run. These are the highest-value content a brief carries.
-- **The identifiers that name the work**: the batch's issue numbers in
-  implementation order, the compound slug (when the batch has two or
-  more members), branch name, PR reference, head SHA — whichever the task
-  needs.
+- **The identifiers that name the work**: the batch's issues, each as
+  `#<N>`, in implementation order, the compound slug (when the batch
+  has two or more members), branch name, the PR as `#<n>`, head SHA —
+  whichever the task needs.
 - **Review findings to act on**, tagged with the member each came
   from. A pipeline finding is the case the cut half above does not
   reach, because the pipeline produced it and you did not: relaying
@@ -423,7 +440,7 @@ numbers an invocation left out is not one either: it offers nothing to
 choose between, and no issue exists yet to key a record on.
 
 Key a record on `--pr <PR_REF>`, or, before the batch's PR exists, on
-the batch's first member as `--issue <host>/<owner>/<repo>#<N>`. The
+the batch's first member as `--issue <ISSUE_REF>`. The
 primary clone holds the default branch, so a line on the PR branch is
 text no file there holds, cited as the decision-record file says.
 
@@ -469,7 +486,7 @@ named a tier, per "Overriding the generator tier", and nothing else —
 no PR, because none exists yet:
 
 ```text
---issues <issue_N1> <issue_N2> …
+--issues #<N1> #<N2> …
 --branch <default-issue-source-branch>
 
 Seed the theorem set per your agent definition. Report back the
@@ -541,10 +558,10 @@ a batch of one, the prompt below carries a single issue and no
 compound slug — the familiar single-issue spawn.
 
 ```text
-You are fixing issues <link-prefix><N1>, <link-prefix><N2>, … in this
-repo, as one batch: one branch, one PR closing all of them.
+You are fixing issues #<N1>, #<N2>, … in this repo, as one batch: one
+branch, one PR closing all of them.
 
-Implementation order (work them in this order): <N1>, <N2>, …
+Implementation order (work them in this order): #<N1>, #<N2>, …
 Compound slug for the branch name: <compound-slug>
 Why these are batched: <the criteria you applied>
 Approved resolving install: <command>, in <directory>
@@ -566,7 +583,7 @@ developer reads each issue itself and greps the repo it is about to
 edit.
 
 For a batch of one, drop the batch scaffolding: the opening line reads
-"You are fixing issue `<link-prefix><N>` in this repo", and the
+"You are fixing issue `#<N>` in this repo", and the
 `Implementation order`, `Compound slug`, and `Why these are batched`
 lines all go away. The `Approved resolving install` line goes in only
 for a batch whose resolving-install decision item the human approved
@@ -612,7 +629,8 @@ Before spawning the follow-up agents, make that file's link step for
 the PR the developer just reported: resolve its canonical reference,
 `<PR_REF>`, once, and pass the set the PR **actually closes** — for a
 batch that dropped a member, a subset of the branch's set. Every brief
-names the PR by `<PR_REF>`. It and the branch name the developer
+names the PR as `#<n>`, `<n>` its number field.
+It and the branch name the developer
 reported are load-bearing, and that call is where a wrong PR surfaces
 cheaply. From the moment it returns, the PR body is frozen.
 
@@ -698,9 +716,8 @@ You run it yourself, as you run a style-fix round:
 
    ```text
    <!-- sdlc:fixer-brief -->
-   PR <PR_REF> for issues <link-prefix><issue_N1>,
-   <link-prefix><issue_N2>, … needs a rebase round: its base has moved
-   under paths it changes.
+   PR #<n> for issues #<N1>, #<N2>, … needs a rebase round: its base
+   has moved under paths it changes.
    Branch: <branch-name>
 
    Overlapping files:
@@ -763,7 +780,7 @@ The same prompt serves every round, and no issue set is passed: the
 agent works from the PR diff and reads no issue:
 
 ```text
-PR <PR_REF> has new commits on it.
+PR #<n> has new commits on it.
 Branch: <branch-name>
 
 Document the code and instruction Markdown per your agent definition.
@@ -774,7 +791,7 @@ Report back the files you touched and the commit you pushed.
 `code-documenter` has returned:
 
 ```text
-PR <PR_REF> has new commits on it.
+PR #<n> has new commits on it.
 Branch: <branch-name>
 --mode code-and-instruction-markdown
 
@@ -855,7 +872,7 @@ out, the reviewer falls back to reading the PR body itself, which is
 the standalone path rather than this one:
 
 ```text
---pr <PR_REF> --issues <issue_N1> <issue_N2> … --branch <branch-name>
+--pr #<n> --issues #<N1> #<N2> … --branch <branch-name>
 --mode <code-and-instruction-markdown in the code loop, documentation in the documentation loop>
 
 Review this PR per your agent definition. Report back its verdicts,
@@ -1065,8 +1082,7 @@ resolves it lets the fix proceed with no question.
 
    ```text
    <!-- sdlc:fixer-brief -->
-   PR <PR_REF> for issues <link-prefix><issue_N1>,
-   <link-prefix><issue_N2>, … received review feedback.
+   PR #<n> for issues #<N1>, #<N2>, … received review feedback.
    Branch: <branch-name>
 
    Findings to address — all of them, including Low, each tagged with
@@ -1149,7 +1165,7 @@ resolves it lets the fix proceed with no question.
    The spawn prompt then restates none of it:
 
    ```text
-   PR <PR_REF> has a fixer brief waiting on it.
+   PR #<n> has a fixer brief waiting on it.
 
    Edit code and instruction Markdown, and no documentation;
    docs-writer writes the PR's documentation after the code loop,
@@ -1497,11 +1513,11 @@ are none.
      quoting the error verbatim and the state the last poll found, if
      any poll ran.
 
-   A hand-back that carries neither an outcome above nor the script's
-   error is not a report: `pr-monitor` ends a turn while its polling
-   task still runs, and that task resumes it. Read it as a monitor
-   still in progress, spawn no other `pr-monitor` on that PR, and wait
-   for that agent's next hand-back.
+   A hand-back that carries none of the above is not a report:
+   `pr-monitor` ends a turn while its polling task still runs, and that
+   task resumes it. Read it as a monitor still in progress, spawn no
+   other `pr-monitor` on that PR, and wait for that agent's next
+   hand-back.
 
 **One PR goes through these stages at a time.** When more than one
 PR's documentation loop has ended, take them in the order the loops

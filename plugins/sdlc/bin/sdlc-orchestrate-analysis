@@ -61,28 +61,27 @@ esac
 command -v jq >/dev/null 2>&1 || die "jq is required and is not on PATH"
 command -v gh >/dev/null 2>&1 || die "gh is required and is not on PATH"
 command -v pr-view >/dev/null 2>&1 || die "pr-view is required and is not on PATH"
+command -v github-ref >/dev/null 2>&1 || die "github-ref is required and is not on PATH"
 command -v sdlc-agent-result-persist >/dev/null 2>&1 ||
   die "sdlc-agent-result-persist is required and is not on PATH"
 
-# The PR in any form pr-view accepts, resolved once to its canonical
-# <host>/<owner>/<repo>#<n>. The host is what every gh api call below
-# names: gh sends a host-less one to its own default host.
-ref=$(pr-view "$1" --ref || exit) || die "pr-view could not resolve the PR: $1"
-case "$ref" in
-  ?*/?*/?*'#'*) ;;
-  *) die "pr-view --ref reported a reference that is not <host>/<owner>/<repo>#<n>: $ref" ;;
+# The PR in any form pr-view accepts, resolved once to its reference,
+# which github-ref parses into its parts; the script works on the
+# canonical <host>/<owner>/<repo>#<n> built from them. The host is what
+# every gh api call below names: gh sends a host-less one to its own
+# default host.
+pr_view_ref=$(pr-view "$1" --ref || exit) || die "pr-view could not resolve the PR: $1"
+rc=0
+parts=$(github-ref item --type pr -- "$pr_view_ref" || exit) || rc=$?
+case "$rc" in
+  0) ;;
+  2) die "pr-view --ref reported a reference github-ref refuses: $pr_view_ref" ;;
+  3) die "pr-view --ref reported a reference that leaves out its repository, and the checkout's origin resolves to none: $pr_view_ref" ;;
+  *) die "github-ref failed (exit $rc); sdlc needs the github-tools plugin enabled" ;;
 esac
-pr=${ref##*'#'}
-nwo=${ref%'#'*}
-case "$nwo:$pr" in
-  */*/*/*:* | *//*:* | /*:* | *: | *:*[!0-9]*)
-    die "pr-view --ref reported a reference that is not <host>/<owner>/<repo>#<n>: $ref"
-    ;;
-esac
-host=${nwo%%/*}
-owner=${nwo#*/}
-owner=${owner%/*}
-repo=${nwo##*/}
+IFS='|' read -r host owner repo pr _ <<<"$parts"
+nwo=$host/$owner/$repo
+ref=$nwo#$pr
 
 missing=
 note_missing() {
@@ -890,13 +889,21 @@ else
     done
   fi
   if urls=$(pr-view "$ref" --json closingIssuesReferences --jq '.closingIssuesReferences[].url' 2>/dev/null || exit); then
+    # A URL github-ref refuses names no issue to read, and is reported.
     while IFS= read -r url; do
-      case "$url" in
-        https://?*/?*/?*/issues/[1-9]*) ;;
-        *) continue ;;
+      [ -n "$url" ] || continue
+      rc=0
+      parts=$(github-ref item --type issue -- "$url" || exit) || rc=$?
+      case "$rc" in
+        0) ;;
+        2)
+          note_missing "a closing issue of PR #$pr: github-ref refuses its URL, \`$url\`; its decision records are not counted"
+          continue
+          ;;
+        *) die "github-ref failed (exit $rc); sdlc needs the github-tools plugin enabled" ;;
       esac
-      at=${url#https://}
-      issue_refs="$issue_refs${at%/issues/*}#${at##*/issues/}$NL"
+      IFS='|' read -r i_host i_owner i_repo i_n _ <<<"$parts"
+      issue_refs="$issue_refs$i_host/$i_owner/$i_repo#$i_n$NL"
     done <<EOF
 $urls
 EOF

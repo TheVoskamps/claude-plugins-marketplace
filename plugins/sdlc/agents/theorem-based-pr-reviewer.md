@@ -15,6 +15,7 @@ skills:
   - issue-view
   - sdlc:agent-result-persist-interface
   - sdlc:pr-read-cli-interface
+  - sdlc:reference-resolution
 ---
 
 # Theorem-Based PR Reviewer
@@ -95,8 +96,11 @@ sdlc-agent-result-persist --mode agent \
 ```
 
 **Resolve the two identifying values at the top of the round, and again
-on every resume**: `/github-prs:pr-view <PR> --ref` prints `<PR_REF>`,
-the canonical reference every `--pr` below carries, and
+on every resume**: the PR, per the preloaded
+`sdlc:reference-resolution` skill, with
+`github-ref item --type pr '<PR>'` — `<PR_REF>` below is its canonical
+reference, and each brief you write names the PR as `#<n>`, `<n>` its
+number field — and
 `sdlc-pr-round <PR_REF>` the round number every `--round` below
 carries, per the preloaded `sdlc:pr-read-cli-interface` skill. Your
 review lands only at "Post one review", so the number holds across the
@@ -159,8 +163,8 @@ resume-pass loop, the deadline arm and the write-off record.
 
 A refusal and a malformed call both exit non-zero, so read the message
 rather than the status. **A message naming a flag** means the call you
-built is malformed and the script wrote nothing — a `--pr` that is not
-`<PR_REF>` as `pr-view --ref` printed it is the one to expect. Repair
+built is malformed and the script wrote nothing — a `--pr` that
+`github-ref` refuses is the one to expect. Repair
 the flag and call again; when you cannot, report the message verbatim
 and stop. **Never report a malformed call as an in-progress status**: it
 would send your caller to the stalled-fan-out escalation while the
@@ -194,16 +198,18 @@ Your brief carries double-dash parameters, the same tokens from either
 caller:
 
 - `--pr <PR>` (required on every brief but the seed brief) — the pull
-  request, in any form `/github-prs:pr-view` accepts; the orchestrator
-  passes its canonical reference. With no `--pr` on a brief that is not
+  request, in any form `github-ref item --type pr` accepts; both callers pass
+  it as `#N`. With no `--pr` on a brief that is not
   the seed brief, stop and report that your caller named no PR rather
   than guessing one.
-- `--issues <N…>` (optional) — the issue numbers this PR closes, each
-  as `N` or `#N`, space-separated. This is the
+- `--issues <issue…>` (optional) — the issues this PR closes, each in
+  any form `github-ref item --type issue` accepts, naming an issue in
+  the PR's repository, space-separated; the orchestrator passes each as
+  `#N`. This is the
   **claim**, not the answer: "Identify the issue set" reconciles it
   against the branch, and takes it from the PR body when absent — the
   standalone path. On the seed brief it is the batch's resolved issue
-  set, taken as it stands.
+  set, never reconciled.
 - `--branch <name>` (optional) — the PR's head branch. Absent, "Identify
   the issue set" reads it from GitHub. On the seed brief it is the
   repo's default issue source branch.
@@ -252,7 +258,11 @@ every path it composes is keyed on a PR, and none exists — so there is
 no round log, no resume loop and no wait command, and you post no
 review.
 
-1. **Read each member issue** of `--issues` via `/issue-view <N>`.
+1. **Resolve each member** of `--issues`, per the preloaded
+   `sdlc:reference-resolution` skill, with
+   `github-ref item --type issue '<member>'`, and **read it** via
+   `/issue-view <ISSUE_REF>`, `<ISSUE_REF>` its canonical reference;
+   `<N1>`, `<N2>` … below are the members' number fields.
 2. **Pick the tier** by "Pick the generator tier", its complexity and
    extent signals read against the issue bodies rather than a delta.
    `--generator-effort`, when passed, still wins outright, and the cap
@@ -263,7 +273,7 @@ review.
    defines:
 
    ```text
-   --issues <issue_N1> <issue_N2> …
+   --issues #<N1> #<N2> …
    --branch <the seed brief's --branch>
 
    Generate the theorem list per your agent definition, and report it
@@ -279,7 +289,7 @@ review.
    frontmatter's, never the generator's:
 
    ```text
-   --issues <issue_N1> <issue_N2> …
+   --issues #<N1> #<N2> …
    --branch <the seed brief's --branch>
    --mode code-and-instruction-markdown
 
@@ -311,7 +321,7 @@ quotes its name.
 ### Read the PR's shape
 
 ```text
-/github-prs:pr-view <PR> --json headRefName,headRefOid,baseRefName,body,changedFiles,additions,deletions
+/github-prs:pr-view <PR_REF> --json headRefName,headRefOid,baseRefName,body,changedFiles,additions,deletions
 /github-prs:pr-files <PR_REF>
 ```
 
@@ -347,12 +357,15 @@ fails".
 ### Identify the issue set
 
 - **Your claim** is `--issues` when supplied. Run standalone on a bare
-  `--pr`, take it from `/github-prs:pr-closing-issues <PR>`, the one
+  `--pr`, take it from `/github-prs:pr-closing-issues <PR_REF>`, the one
   skill that reads a PR body's closing lines; never scan the body
   yourself.
 - **Reconcile it** with `/git-tools:git-issues-from-branch <headRefName>
-  <claim…>`, the claim as bare issue numbers, space-separated; never
-  parse a branch name or re-derive the resolution.
+  <claim…>`, the claim as its members' number fields, space-separated,
+  each resolved with
+  `github-ref item --type issue --in <host>/<owner>/<repo> '<member>'`,
+  `<host>/<owner>/<repo>` being `<PR_REF>`'s repository; never parse a
+  branch name or re-derive the resolution.
   **The set you review against is the resolved set it reports.**
 
 The lists it reports alongside are **closing-line corrections**, not
@@ -565,8 +578,8 @@ the issue set", not the caller's claim. On a **fallback round** that
 read no records, the brief is the whole PR:
 
 ```text
---pr <PR_REF>
---issues <resolved_N1> <resolved_N2> …
+--pr #<n>
+--issues #<resolved_N1> #<resolved_N2> …
 --branch <headRefName>
 --round <this round's number>
 --mode <your --mode>
@@ -585,8 +598,8 @@ brief adds the delta commits, and the generator reads the carried
 records out of state itself:
 
 ```text
---pr <PR_REF>
---issues <resolved_N1> <resolved_N2> …
+--pr #<n>
+--issues #<resolved_N1> #<resolved_N2> …
 --branch <headRefName>
 --delta-commits <the oids the rev-list in "Carry the previous round's theorems forward" returned, space-separated>
 --round <this round's number>
@@ -733,13 +746,13 @@ definition's frontmatter default. Each brief is one theorem and nothing
 more:
 
 ```text
---pr <PR_REF>
+--pr #<n>
 --branch <headRefName>
 --head-sha <headRefOid>
 --fetched yes
 --theorem T<k>
 --claim <the claim, verbatim from the generator's record>
---issues <the member(s) the theorem is tagged to>
+--issues <the member(s) the theorem is tagged to, each as `#N`>
 --settle-mode <mechanical|semantic>
 --pointers <the generator's pointers, verbatim>
 --round <this round's number>
@@ -758,7 +771,7 @@ REMOVED with the claim's subject, why the claim does not require the PR
 to add or keep it, and the search that came back empty. Nothing else.
 ```
 
-Pass `--pr` and `--round` unchanged from the anchor call, or the
+Pass `--pr` as `#<n>` and `--round` unchanged from the anchor call, or the
 child's records land in a round you never read; pass `--fetched yes`
 only when `sdlc:theorem-agents-interface`'s meaning for it holds, and
 `--head-sha` only beside it. Never merge two theorems into one brief or

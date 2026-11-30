@@ -5,7 +5,7 @@
 # review detail, by sdlc-agent-result-persist, which writes the
 # review-round marker, and by sdlc-decision, which puts a decision to the
 # human. It spells the markers sdlc writes, parses the
-# canonical PR reference those scripts take, makes the one `gh` read
+# PR or issue reference those scripts take, makes the one `gh` read
 # they share, and holds the failure exits, so a marker, a reference and
 # an exit status mean the same thing in every one of them. It also
 # holds the state root's repository layout, which sdlc-agent-result-persist
@@ -81,47 +81,36 @@ sp_usage_error() {
 set -E
 trap 'sp_fail 1 "\`$BASH_COMMAND\` failed (exit $?)"' ERR
 
-# sp_parse_pr <ref> -- parse the canonical reference
-# <host>/<owner>/<repo>#<n> that `/github-prs:pr-view <PR> --ref` prints,
-# setting SP_REF to it whole, SP_REPO to <host>/<owner>/<repo> and SP_PR
-# to <n>. Any other form is a usage error: a reference without its host
-# names a different repository on every host.
+# sp_parse_pr <ref> [issue] -- parse a PR reference, or an issue
+# reference when the second argument is `issue`, in any form
+# `github-ref item` accepts for that type, setting SP_REF to the canonical
+# <host>/<owner>/<repo>#<n>, SP_REPO to <host>/<owner>/<repo> and SP_PR to
+# <n>. github-ref, which the github-tools plugin puts on PATH, parses it,
+# checks each part and takes a part the reference leaves out from the
+# checkout's origin repository, so a short form and its full form set the
+# same values. A reference it refuses is a usage error, and one whose
+# missing parts the checkout cannot supply exits 1.
 sp_parse_pr() {
-  local repo n rest segment
-  repo=${1%'#'*}
-  n=${1##*'#'}
-  case "$1" in
-    *'#'*) ;;
-    *) sp_err_not_pr_ref "$1" ;;
+  local type=${2:-pr} line rc=0 host owner repo n
+  line=$(github-ref item --type "$type" -- "$1" || exit) || rc=$?
+  case "$rc" in
+    0) ;;
+    2) sp_err_not_ref "$1" "$type" ;;
+    3) sp_fail 1 "\`$1\` leaves out its repository, and the checkout's origin resolves to none" ;;
+    *) sp_fail 1 "github-ref item failed (exit $rc); sdlc needs the github-tools plugin enabled" ;;
   esac
-  case "$n" in
-    '' | *[!0-9]*) sp_err_not_pr_ref "$1" ;;
-  esac
-  case "$repo" in
-    */*/*/* | *//* | /* | */) sp_err_not_pr_ref "$1" ;;
-    ?*/?*/?*) ;;
-    *) sp_err_not_pr_ref "$1" ;;
-  esac
-  rest=$repo
-  while [ -n "$rest" ]; do
-    segment=${rest%%/*}
-    case "$segment" in
-      *[!A-Za-z0-9._-]* | . | ..) sp_err_not_pr_ref "$1" ;;
-    esac
-    case "$rest" in
-      */*) rest=${rest#*/} ;;
-      *) rest= ;;
-    esac
-  done
-  SP_REF=$1
-  SP_REPO=$repo
+  IFS='|' read -r host owner repo n _ <<<"$line"
+  SP_REF=$host/$owner/$repo#$n
+  SP_REPO=$host/$owner/$repo
   SP_PR=$n
 }
 
-# sp_err_not_pr_ref <ref> -- the usage error for a reference sp_parse_pr
-# refuses.
-sp_err_not_pr_ref() {
-  sp_usage_error "\`$1\` is not a PR reference. Pass <host>/<owner>/<repo>#<n>, as \`pr-view <PR> --ref\` prints it."
+# sp_err_not_ref <ref> <type> -- the usage error for a reference
+# sp_parse_pr refuses.
+sp_err_not_ref() {
+  local what="a PR" url=pull
+  [ "$2" = pr ] || what="an issue" url=issues
+  sp_usage_error "\`$1\` is not $what reference. Pass <n>, #<n>, <repo>#<n>, <owner>/<repo>#<n>, <host>/<owner>/<repo>#<n> or https://<host>/<owner>/<repo>/$url/<n>."
 }
 
 # The state root's repository layout. A repository's state directory is

@@ -9,6 +9,7 @@ skills:
   - sdlc:theorem-agents-interface
   - sdlc:agent-result-persist-interface
   - github-prs:pr-diff
+  - sdlc:reference-resolution
 ---
 
 # Counterexample Verifier
@@ -103,7 +104,7 @@ calls in a subagent context.
 
    ```bash
    sdlc-agent-result-persist --mode enter \
-     --pr <PR> --round <round> --theorem <theorem> --stage verify
+     --pr <PR_REF> --round <round> --theorem <theorem> --stage verify
    ```
 
    Your spawn and your start can be minutes apart, and the reviewer's
@@ -168,7 +169,7 @@ calls in a subagent context.
    `fatal: '<branch>' is already used by worktree at '…'` (exit 128)
    in every verifier but the first.
 
-3. **Fetch the diff** via `/github-prs:pr-diff <PR>` if the
+3. **Fetch the diff** via `/github-prs:pr-diff <PR_REF>` if the
    counterexample's consequence turns on what the PR changed. A quote
    check against the head tree usually does not need it.
 
@@ -207,7 +208,7 @@ calls in a subagent context.
 
    ```bash
    sdlc-agent-result-persist --mode leave \
-     --pr <PR> --round <round> --theorem <theorem> --stage verify \
+     --pr <PR_REF> --round <round> --theorem <theorem> --stage verify \
      --agent counterexample-verifier \
      --from <staging-file>
    ```

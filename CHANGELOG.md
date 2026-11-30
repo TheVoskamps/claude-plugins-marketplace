@@ -3,6 +3,10 @@
 Each plugin has its own `CHANGELOG.md`. This file records plugins added
 to, delisted from, or retired from the marketplace.
 
+## 2026-11-29
+
+- Added `github-tools`.
+
 ## 2026-11-27
 
 - Added `memory-tools`.

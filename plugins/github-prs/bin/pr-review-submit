@@ -87,7 +87,7 @@ fi
 wanted="$line
 
 $text"
-gp_resolve_host
+gp_resolve_repo
 
 reviews_path=$(gp_repo_path "pulls/$GP_PR/reviews") || exit $?
 # The id of the newest review on the PR, whoever left it, or nothing.

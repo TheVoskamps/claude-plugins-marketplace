@@ -14,6 +14,7 @@ skills:
   - git-tools:git-branch-create
   - git-tools:git-branch-sync
   - sdlc:pr-read-cli-interface
+  - sdlc:reference-resolution
 ---
 
 # Docs Writer
@@ -42,8 +43,8 @@ Your brief is one of three kinds, and its first line says which.
 **A writing brief** — "has finished its code loop" — carries:
 
 - PR reference
-- The issue set the PR closes — one number for an ordinary PR, several
-  for a batch
+- The issue set the PR closes — one issue for an ordinary PR, several
+  for a batch, each as `#<N>`, on both kinds of brief that carry one
 - Branch name (`<branch-name>`) — you check this out before making changes
 - Optionally, the **deferred edits**: every `Deferred to docs-writer:`
   entry the implementing agents reported, verbatim. Absent or `none`
@@ -73,6 +74,14 @@ mode over your commit, and posts their findings back to you as a fixer
 brief. The human reads your report before the loop's end, so it is
 written for them.
 
+## Resolve each reference once
+
+Resolve the PR and each issue before a command first names it, per the
+preloaded `sdlc:reference-resolution` skill, with
+`github-ref item --type pr '<PR>'` and
+`github-ref item --type issue '<issue>'`; `<PR_REF>` and `<ISSUE_REF>`
+below are their canonical references.
+
 ## Setup
 
 On a writing brief, and on a fixer-brief address with the branch the
@@ -88,9 +97,9 @@ stderr.
 
 ## Discovery
 
-1. Read each issue in the set via `/issue-view <N>`.
-2. Read the PR body: `/github-prs:pr-view <PR_number> --json body --jq .body`.
-3. Fetch the PR diff via `/github-prs:pr-diff <PR_number>`.
+1. Read each issue in the set via `/issue-view <ISSUE_REF>`.
+2. Read the PR body: `/github-prs:pr-view <PR_REF> --json body --jq .body`.
+3. Fetch the PR diff via `/github-prs:pr-diff <PR_REF>`.
 4. Read the documentation that covers the changed code, and the changed
    code itself where you need it to understand what changed and why.
 
@@ -142,9 +151,7 @@ drop the enforcement story.
 
 On a fixer-brief address, the brief is the PR's **most recent**
 comment. Read it with the preloaded `sdlc:pr-read-cli-interface`
-skill's script, `<PR_REF>` the PR's canonical reference —
-`/github-prs:pr-view <PR> --ref` prints it when your spawn prompt gave
-another form:
+skill's script:
 
 ```bash
 sdlc-fixer-brief <PR_REF>
@@ -195,8 +202,9 @@ documentation, and open the PR yourself, and the documentation loop
 reviews it from there.
 
 1. Create the branch with
-   `/git-tools:git-branch-create <N…> [<compound-slug>]`, the issue
-   numbers in the order your brief gives them, and the compound slug
+   `/git-tools:git-branch-create <N…> [<compound-slug>]`, each
+   member's number field, from its `--type issue` resolve, in the order your
+   brief gives them, and the compound slug
    when it names one. Note the branch name it reports as
    `<branch-name>`.
 2. Read each issue, per "Discovery", which has no diff and no PR body
@@ -209,7 +217,8 @@ reviews it from there.
    ```
 
 4. Open the PR as a draft with
-   `/github-prs:pr-create <N…> <branch-name>`, passing every member,
+   `/github-prs:pr-create <N…> <branch-name>`, passing every member's
+   number as step 1 does,
    with a summary of the documentation as it stands.
 
 Then clean up and report per "Output", adding the PR

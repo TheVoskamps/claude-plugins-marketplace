@@ -28,8 +28,7 @@ with a lightweight **inline** parse of just the fields below — the
 sandbox, and the orchestrator needs only:
 
 - `issue-link-prefix` (string, e.g. `"#"` for GitHub or `"SET-"` for
-  Jira) — used in spawn-prompt templates (`<link-prefix>101`) and the
-  final-report tables.
+  Jira) — used in the plan and final-report tables (`<link-prefix>101`).
 - The optional `github-project:` block (GitHub) or the Jira `status`
   slot — read only for the status-slot gate every issue-status
   transition applies; both degrade to warn-and-skip when absent.

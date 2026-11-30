@@ -16,6 +16,7 @@ usage() {
 
 [ "$#" -eq 1 ] || gp_err_one_pr
 gp_parse_pr "$1"
+gp_resolve_repo
 
 # One read yields a header line -- state, mergeable, mergeStateStatus,
 # reviewDecision -- then one line per status check that is running (R)

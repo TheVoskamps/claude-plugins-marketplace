@@ -52,6 +52,7 @@ fi
 if [ -n "$ref" ] && [ -n "$fields" ]; then
   gp_err_ref_alone
 fi
+gp_resolve_repo
 
 if [ -n "$ref" ]; then
   gp_pr view --json number,url --jq "$ref_jq"

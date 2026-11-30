@@ -13,6 +13,7 @@ skills:
   - git-tools:git-branch-sync
   - sdlc:pr-read-cli-interface
   - sdlc:orchestrate-readiness
+  - sdlc:reference-resolution
 ---
 
 # Issue Fixer
@@ -63,13 +64,19 @@ per-finding tags tell you which issue's acceptance criteria a finding
 is measured against — use them when a finding's intent is only clear
 from its issue.
 
+### Resolve each reference once
+
+Resolve the PR before step 1, and each issue before a command first
+names it, per the preloaded `sdlc:reference-resolution` skill, with
+`github-ref item --type pr '<PR>'` and
+`github-ref item --type issue '<issue>'`; `<PR_REF>` and `<ISSUE_REF>`
+below are their canonical references.
+
 ## Workflow
 
 1. Read the fixer brief off the PR. It is the PR's **most recent**
    comment, and the preloaded `sdlc:pr-read-cli-interface` skill states
-   how the script tells one from any other comment, with `<PR_REF>` the
-   PR's canonical reference — `/github-prs:pr-view <PR> --ref` prints
-   it when your spawn prompt gave another form:
+   how the script tells one from any other comment:
 
    ```bash
    sdlc-fixer-brief <PR_REF>
@@ -147,7 +154,7 @@ from its issue.
    `gh issue view`, once per member you need context on:
 
    ```text
-   /issue-view <Issue_number>
+   /issue-view <ISSUE_REF>
    ```
 
    `/issue-view` dispatches on the `issues:` tracker value — GitHub via
@@ -156,7 +163,7 @@ from its issue.
    regardless of tracker.
 
 4. Fetch the full PR diff for context via `/github-prs:pr-diff
-   <PR_number>` (preloaded via the `skills:` frontmatter above).
+   <PR_REF>` (preloaded via the `skills:` frontmatter above).
 
 5. Read the affected files before making changes.
 
@@ -293,7 +300,7 @@ findings. Take the head and base branches from the PR; on a rebase
 brief, `<branch-name>` means the head:
 
 ```text
-/github-prs:pr-view <PR_number> --json headRefName,baseRefName
+/github-prs:pr-view <PR_REF> --json headRefName,baseRefName
 ```
 
 ### The rebase-round brief

@@ -80,10 +80,12 @@ in the generator's record format, and by nothing on an empty list:
 
 ## The brief parameters
 
-- `--pr <host>/<owner>/<repo>#<N>` — the pull request under review, by
-  its canonical reference: its repository, host included, then its
-  number. Every `github-prs` verb takes it as it stands. Absent on the
-  issues-only brief.
+- `--pr <PR>` — the pull request under review, in any form
+  `github-ref item --type pr` accepts; the reviewer passes it as `#N`.
+  Absent on the issues-only brief. Every theorem agent resolves it,
+  per the preloaded `sdlc:reference-resolution` skill, with
+  `github-ref item --type pr '<the --pr value>'`; `<PR_REF>` in a
+  theorem agent's file is its canonical reference.
 - `--branch <name>` — the PR's head branch, or on the issues-only
   brief and the assessor's seed brief the default issue source
   branch. Every theorem agent checks
@@ -106,10 +108,13 @@ in the generator's record format, and by nothing on an empty list:
 - `--claim <text>` — the generator's claim, verbatim from its record:
   the sentence a disprover tries to break, and the one a verifier
   re-reads as written rather than as the disprover restated it.
-- `--issues <N…>` — for a generator or the assessor, the whole issue
-  set the PR is reviewed against — on the issues-only brief and the
-  assessor's seed brief, the batch's resolved issue set; on every other
-  brief, the set the pipeline
+- `--issues <#N…>` — each issue as `#N`, resolved with
+  `github-ref item --type issue '<member>'`, `<ISSUE_REF>` being its
+  canonical reference;
+  for a generator or the assessor, the whole issue set the PR is
+  reviewed against — on the issues-only brief and the assessor's seed
+  brief, the batch's resolved issue set; on every other brief, the set
+  the pipeline
   already resolved, so the generator neither re-derives it, parses the
   branch name, nor adds or removes a member; for a disprover or a
   verifier, the member issue(s) the theorem is tagged to, which is
@@ -159,7 +164,7 @@ in the generator's record format, and by nothing on an empty list:
 **every** theorem agent receives them, the generator and the assessor
 included — on every brief but the issues-only one and the assessor's
 seed brief, which have no PR to key a path on, the seed brief carrying
-`--mode` alone. Each passes `--pr` and `--round`
+`--mode` alone. Each passes `<PR_REF>` and `--round`
 straight back — alongside its own stage and its own definition's
 name — to
 `sdlc-agent-result-persist`, per

@@ -9,6 +9,7 @@ memory: project
 skills:
   - github-prs:pr-diff
   - git-tools:git-branch-sync
+  - sdlc:reference-resolution
 ---
 
 # Style Checker
@@ -52,6 +53,11 @@ You must be given:
 If the PR reference or the branch is missing, ask before proceeding. A
 brief with no `--mode` is a `code-and-instruction-markdown` check.
 
+Resolve the PR before anything runs, per the preloaded
+`sdlc:reference-resolution` skill, with
+`github-ref item --type pr '<PR>'`; `<PR_REF>` below is its canonical
+reference.
+
 ## You change nothing
 
 You commit nothing, push nothing, post nothing, and edit no tracked
@@ -70,7 +76,7 @@ On a non-zero exit, stop and report it, quoting its stderr.
 
 ## Check
 
-Fetch the diff via `/github-prs:pr-diff <PR_number>`. Which files the
+Fetch the diff via `/github-prs:pr-diff <PR_REF>`. Which files the
 diff touched you read is set by `--mode`, and nothing they link to is
 read either: a file the diff did not touch is outside your scope.
 

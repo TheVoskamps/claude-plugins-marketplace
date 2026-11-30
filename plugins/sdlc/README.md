@@ -33,9 +33,9 @@ has.
 ## What you need first
 
 - Claude Code with this plugin enabled. Its dependencies, the `issues`,
-  `git-tools`, `github-prs` and `cc-tools` plugins, are installed and
-  enabled with it; `issues` has to be 0.20.0 or later and `cc-tools`
-  0.12.0 or later.
+  `git-tools`, `github-prs`, `cc-tools` and `github-tools` plugins, are
+  installed and enabled with it; `issues` has to be 0.20.0 or later and
+  `cc-tools` 0.12.0 or later.
 - A repository whose pull requests are on GitHub. Every PR is opened,
   read, reviewed and commented on through `github-prs`, which works
   through `gh`.
@@ -65,6 +65,11 @@ the issue's status set to Ready, or to Todo on a board with no Ready.
 
 `/sdlc:orchestrate` takes one or more issues and runs unattended
 except where it has something for you to decide.
+
+Both take an issue as `N` or `#N` and nothing longer. A run works in
+the repository Claude Code was started in, which is the one the
+checkout's `origin` remote names, so `owner/repo#N` or an issue URL is
+refused rather than read as an issue somewhere else.
 
 Nothing has to be configured first: with no config file a run uses the
 defaults listed under "Configuration". To change one, run
@@ -515,6 +520,12 @@ The verbs you run:
 | `/sdlc:sdlc-config-repo` | Create or update the shared repo config. Interactive. |
 | `/sdlc:sdlc-config-user` | Create or update your repo user config, and keep it gitignored. Interactive. |
 
+A verb that takes an `<issue>` or a `<PR>` takes it as `N` or `#N`.
+Each acts only on the repository Claude Code runs in, and refuses every
+longer form, `repo#N`, `owner/repo#N`, `host/owner/repo#N` and a URL
+alike, saying that it takes the item only as `N` or `#N`. Issue and PR
+numbers share one sequence in a repository, so `#N` names one item.
+
 The skills the plugin's own agents and skills load, which are absent
 from the `/` menu:
 
@@ -524,6 +535,7 @@ from the `/` menu:
 | `sdlc:theorem-agents-interface` | What the parameters of a theorem agent's brief mean, and the classes a finding's consequence falls into. |
 | `sdlc:agent-result-persist-interface` | What `sdlc-agent-result-persist` does: its modes, flags, paths and record grammar. |
 | `sdlc:pr-read-cli-interface` | What the PR-read executables take, print and exit with. |
+| `sdlc:reference-resolution` | The rule for an issue or PR reference a skill or agent receives: resolve it once with `github-ref item`, then name the item by its canonical reference, `host/owner/repo#N`, or by its number alone. |
 
 ## Agents
 
@@ -564,6 +576,37 @@ which then holds for the whole batch.
 
 Each is callable by bare name once the plugin is enabled.
 
+An executable that takes a PR or an issue, as an operand or as `--pr`,
+`--issue` or `--issues`, takes it in any form `github-ref item`
+accepts for that type: `N`, `#N`, `repo#N`, `owner/repo#N`,
+`host/owner/repo#N` or the item's URL. A form that leaves out parts
+takes them from the checkout's `origin` repository, and the executable
+works on the canonical `host/owner/repo#N` either way, so a short form
+and its full form name the same state. A reference `github-ref`
+refuses is a usage error in an executable that parses it itself; one
+that hands its PR to `pr-view` reports the refusal as a failed
+`pr-view` call. Narrower than that:
+
+- `sdlc-readiness-check` and `sdlc-readiness-stamp` grade this
+  checkout's tree, so each refuses an issue outside the `origin`
+  repository. Under a Jira tracker `sdlc-readiness-stamp` answers
+  before it reads the issue argument, and checks neither its form nor
+  its repository.
+- `sdlc-agent-result-persist --mode dispose` takes what an `--issues`
+  member leaves out from the PR's repository, and refuses a member
+  outside it.
+- `sdlc-orchestrate-cleanup` refuses a PR outside the `origin`
+  repository.
+
+Repository names are compared ignoring case in all of them.
+
+An executable that reaches a `github-ref` call with no `github-ref` on
+`PATH` exits with an error. `sdlc-orchestrate-cleanup` reaches one
+under `--pr` and under `--review-state`, and fails there without it.
+`--all` without `--review-state` runs to the end without it, but keeps
+every issue branch: `issue-view` needs `github-ref` to report an
+issue's state, and an issue whose state is unread counts as open.
+
 | Executable | Purpose |
 | --- | --- |
 | `sdlc-agent-result-persist` | Writes and reads the review pipeline's state, and derives from it where a round stands, each theorem's disposition and severity, the verdicts and the posted review. |
@@ -587,6 +630,21 @@ Each is callable by bare name once the plugin is enabled.
 | --- | --- |
 | `orchestrate-status` | Draws the status line of an `/sdlc:orchestrate` run under the prompt, and registers `/orchestrate-status [on\|off]`, which hides or restores the line and with no argument flips it. |
 | `reload-after-compact` | After a compaction, in an orchestrate run or outside one, appends one message holding the full text of the skills the conversation invoked and of the rule files it read, within `reload-after-compact-token-budget`, replacing any earlier such message. The message shows as one summary line. |
+
+`orchestrate-status` files each agent it sees spawned under the PR the
+agent's brief names: the brief's `--pr` operand, as `N` or `#N`, or a
+`PR #N` the brief opens with. An issue number elsewhere in a brief
+names no PR, so a brief that names only issues, the seed reviewer's
+included, is recorded under none. The PR's repository is the
+checkout's, which the hook resolves once per session by running
+`github-ref origin` in the session's working directory.
+
+A process a hook starts has no plugin directory on its `PATH`, so the
+hook reads where the enabled `github-tools` is installed from
+`claude plugin list --json`, once per session, and puts that `bin/`
+ahead of `PATH` for `github-ref` and for the progress read. With no
+enabled `github-tools` to find, neither the repository read nor the
+progress read can run, and each fails as any failed read does.
 
 ## Files it writes
 
@@ -663,6 +721,7 @@ plugin for that name finds them all.
 | `git-tools` | Branch creation, branch sync, the branch-name grammar and the default-branch lookup. |
 | `github-prs` | Every PR read and write. |
 | `cc-tools` | `claude-home`, which prints Claude Code's config directory. Version 0.12.0 or later, the first with `claude-home`. |
+| `github-tools` | `github-ref`, which parses every issue and PR reference a skill, agent or executable is given, and resolves the checkout's `origin` remote to the repository a run works in. |
 
 `yq`, the mikefarah build at v4 or later, comes with no plugin and is
 installed on the machine. Without it `sdlc-decision` exits with an

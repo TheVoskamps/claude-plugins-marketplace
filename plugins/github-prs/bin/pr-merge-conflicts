@@ -18,6 +18,7 @@ usage() {
 
 [ "$#" -eq 1 ] || gp_err_one_pr
 gp_parse_pr "$1"
+gp_resolve_repo
 
 refs=$(gp_pr view --json headRefName,baseRefName \
   --jq '"\(.headRefName) \(.baseRefName)"') || exit $?

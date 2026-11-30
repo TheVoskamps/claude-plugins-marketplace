@@ -57,7 +57,7 @@ usage: $PROGRAM --mode anchor|spawn|enter|leave|return|stopped|print
                        |print-round-records|print-review|print-root|agent
                        |print-agents|rounds|progress|delete|next|dispose
                        |summary|seed-review
-                --pr <host>/<owner>/<repo>#<n> [--round <n>]
+                --pr <PR> [--round <n>]
                 [--head-sha <sha>] [--round-type <type>] [--theorem <id>]
                 [--stage generate|assess|disprove|verify] [--agent <name>]
                 [--model <name>] [--effort <name>] [--agent-id <id>]
@@ -232,87 +232,82 @@ if [ "$operands" -gt 0 ]; then
   [ "$operands" -eq 1 ] || die "--mode list takes at most one repository"
 fi
 
-# split_repo <host/owner/repo> <message>: sets repo_ref to the reference
-# whole and host, owner and repo to its segments, each one level of the
-# composed path, or dies with <message> when the reference is not three
-# segments. The host is a segment because one machine holds state for
-# repositories on several hosts, and the same owner/repo on two of them
-# is two repositories. A segment holding anything but letters, digits,
-# ., _ and - could add a directory level, and a segment of . or .. names
-# no directory of its own: .. climbs out of the level it stands at, and
-# . lets another segment climb further, so either could compose a path
-# outside the state root that every mode reads, writes or deletes under.
-split_repo() {
-  case "$1" in
-    */*/*/* | *//* | /* | */) die "$2" ;;
-    ?*/?*/?*) ;;
-    *) die "$2" ;;
+# The repository a reference names is the directory its state lives in,
+# <host>/<owner>/<repo> under the state root, each part one level of the
+# composed path. The host is a part because one machine holds state for
+# repositories on several hosts, and the same owner/repo on two of them is
+# two repositories. github-ref, which the github-tools plugin puts on
+# PATH, parses every reference and checks each part, and no part it
+# accepts holds a `/` or is `.` or `..`, so none composes a path outside
+# the state root that every mode reads, writes or deletes under.
+
+# github_ref_failed <status>: die for a github-ref exit the caller has no
+# use for: one its contract does not name, such as bash's 127 when it is
+# not on PATH.
+github_ref_failed() {
+  die "github-ref failed (exit $1); sdlc needs the github-tools plugin enabled"
+}
+
+# refuse_ref <flag> <operand> <reason line> <form message>: die for an
+# operand `github-ref item` or `repo` exited 2 on, by its reason line
+# alone: naming the refused part and its value for a `part` line, and
+# with <form message> for `shape`. A `part` line can name a part of the
+# checkout's repository that a shorter form takes in.
+refuse_ref() {
+  local kind value
+  case "$3" in
+    part\|*)
+      kind=${3#part|}
+      value=${kind#*|}
+      kind=${kind%%|*}
+      die "$1 names a repository whose $kind github-ref refuses, '$value': $2"
+      ;;
+    *) die "$4" ;;
   esac
-  repo_ref=$1
-  host=${1%%/*}
-  owner=${1#*/}
-  owner=${owner%/*}
-  repo=${1##*/}
-  for given in "$host" "$owner" "$repo"; do
-    case "$given" in
-      *[!A-Za-z0-9._-]* | . | ..)
-        die "a repository's segments may hold only letters, digits, ., _ and -, and none may be . or ..: $repo_ref"
-        ;;
-    esac
-  done
 }
 
-# current_repo: the current repository as host/owner/repo, from the URL
-# gh reports for the checkout, whose remote names the host. Dies when gh
-# cannot resolve it.
-current_repo() {
-  url=$(gh repo view --json url --jq .url || exit) ||
-    die "cannot resolve the current repository with gh repo view"
-  url=${url#https://}
-  printf '%s\n' "${url%/}"
-}
-
-# list names its repository by the operand: host/owner/repo, an
-# https://host/owner/repo URL, or a shorter form whose missing leading
-# segments come from the current repository; with no operand, list reads
-# the current repository itself. Every other mode names its PR by --pr,
-# host/owner/repo#n, the host included and nothing taken from the
-# checkout.
+# list names its repository by the operand, in any form `github-ref repo`
+# takes, and every other mode names its PR by --pr, in any form
+# `github-ref item --type pr` takes; either way a shorter form takes its
+# missing parts from the checkout's repository, and the state is keyed on
+# the parts github-ref prints, so a short form and its full form name the
+# same state. With no operand, list reads the checkout's repository
+# itself, as `github-ref origin` resolves it.
+rc=0
 if [ "$mode" = list ]; then
   [ -z "$pr_ref" ] || die "--pr is not accepted in --mode list: $pr_ref"
   bad_operand="--mode list takes ((<host>/)<owner>/)<repo> or https://<host>/<owner>/<repo>: $operand"
-  case "$operand" in
-    https://*)
-      given=${operand#https://}
-      given=${given%/}
+  if [ -z "$operand" ]; then
+    line=$(github-ref origin || exit) || rc=$?
+  else
+    line=$(github-ref repo -- "$operand" || exit) || rc=$?
+  fi
+  # With no operand, exit 2 is `origin`'s: its line is the URL gh returned
+  # and the refused part, split at the first `|`.
+  case "$rc" in
+    0) ;;
+    2)
+      [ -n "$operand" ] ||
+        die "github-ref refuses '${line#*|}' in the current repository, ${line%%|*}"
+      refuse_ref "--mode list" "$operand" "$line" "$bad_operand"
       ;;
-    *://* | -*) die "$bad_operand" ;;
-    */*/*) given=$operand ;;
-    */*)
-      [ -n "${operand%%/*}" ] || die "$bad_operand"
-      here=$(current_repo) || exit $?
-      given=${here%%/*}/$operand
-      ;;
-    '') given=$(current_repo) || exit $? ;;
-    *)
-      here=$(current_repo) || exit $?
-      given=${here%/*}/$operand
-      ;;
+    3) die "cannot resolve the current repository: github-ref resolves no repository from the checkout's origin remote" ;;
+    *) github_ref_failed "$rc" ;;
   esac
-  split_repo "$given" "$bad_operand"
+  IFS='|' read -r host owner repo <<<"$line"
 elif [ "$mode" != repos ]; then
   [ -n "$pr_ref" ] || die "--pr is required"
-  bad_pr="--pr takes <host>/<owner>/<repo>#<n>: $pr_ref"
-  case "$pr_ref" in
-    *'#'*) ;;
-    *) die "$bad_pr" ;;
+  bad_pr="--pr takes <n>, #<n>, <repo>#<n>, <owner>/<repo>#<n>, <host>/<owner>/<repo>#<n> or https://<host>/<owner>/<repo>/pull/<n>: $pr_ref"
+  line=$(github-ref item --type pr -- "$pr_ref" || exit) || rc=$?
+  case "$rc" in
+    0) ;;
+    2) refuse_ref --pr "$pr_ref" "$line" "$bad_pr" ;;
+    3) die "cannot resolve the current repository: github-ref resolves no repository from the checkout's origin remote" ;;
+    *) github_ref_failed "$rc" ;;
   esac
-  pr=${pr_ref##*'#'}
-  case "$pr" in
-    '' | *[!0-9]*) die "$bad_pr" ;;
-  esac
-  split_repo "${pr_ref%'#'*}" "$bad_pr"
+  IFS='|' read -r host owner repo pr _ <<<"$line"
 fi
+[ "$mode" = repos ] || repo_ref=$host/$owner/$repo
 
 # A mode refuses an identifying flag it does not act at: delete removes
 # a whole PR's directory, print-root names it, agent and print-agents
@@ -469,14 +464,34 @@ fi
 
 # --issues is the issue set dispose gives a verdict line each, whether or
 # not a record tags it: the members separated by spaces or commas, each
-# with or without its leading #.
+# in any form `github-ref item --type issue` takes, a shorter form taking
+# its missing parts from the PR's repository. Each member is an issue in
+# the PR's repository, compared case-insensitively since GitHub's host,
+# owner and repository names are, and is keyed on its number, as a
+# record's tag is.
 if [ "$mode" = dispose ]; then
-  issue_list=$(printf '%s\n' "$issues" |
-    awk '{ gsub(/,/, " "); for (i = 1; i <= NF; i++) { s = $i; sub(/^#/, "", s); printf "%s ", s } }')
-  [ -n "$issue_list" ] || die "--issues is required in --mode dispose"
-  case "$issue_list" in
-    *[!A-Za-z0-9._\ -]*) die "--issues must name each issue as N or #N: $issues" ;;
-  esac
+  members=$(printf '%s\n' "$issues" |
+    awk '{ gsub(/,/, " "); for (i = 1; i <= NF; i++) printf "%s\n", $i }')
+  [ -n "$members" ] || die "--issues is required in --mode dispose"
+  repo_lower=$(printf '%s' "$repo_ref" | tr '[:upper:]' '[:lower:]' || exit) ||
+    die "tr failed lowercasing $repo_ref"
+  bad_issue="--issues takes each issue as <n>, #<n>, <repo>#<n>, <owner>/<repo>#<n>, <host>/<owner>/<repo>#<n> or https://<host>/<owner>/<repo>/issues/<n>"
+  issue_list=
+  while IFS= read -r member; do
+    rc=0
+    line=$(github-ref item --type issue --in "$repo_ref" -- "$member" || exit) || rc=$?
+    case "$rc" in
+      0) ;;
+      2) refuse_ref --issues "$member" "$line" "$bad_issue: $member" ;;
+      *) github_ref_failed "$rc" ;;
+    esac
+    IFS='|' read -r m_host m_owner m_repo m_number _ <<<"$line"
+    m_lower=$(printf '%s' "$m_host/$m_owner/$m_repo" | tr '[:upper:]' '[:lower:]' || exit) ||
+      die "tr failed lowercasing $m_host/$m_owner/$m_repo"
+    [ "$m_lower" = "$repo_lower" ] ||
+      die "--issues names an issue outside the PR's repository, $repo_ref: $member"
+    issue_list="$issue_list$m_number "
+  done <<<"$members"
 elif [ -n "$issues" ]; then
   die "--issues is not accepted in --mode $mode: $issues"
 fi
@@ -545,7 +560,7 @@ write_repo_yml() {
 }
 
 # State written before the host was part of the path moves to this
-# repository's directory, host from the repository split_repo parsed,
+# repository's directory, host from the repository github-ref parsed,
 # before any mode reads or writes. A failure exits 2, as write_repo_yml's
 # does.
 migrate_old_layout() {

@@ -12,6 +12,7 @@ skills:
   - git-tools:git-branch-sync
   - github-prs:pr-create
   - sdlc:orchestrate-readiness
+  - sdlc:reference-resolution
 ---
 
 # Issue Developer
@@ -49,7 +50,7 @@ You must be given:
 
 - **The issue list**, in implementation order — the order you work
   them, which for a batch carrying a dependency edge is the order that
-  edge forces. One number is a batch of one.
+  edge forces, each member as `#<N>`. One member is a batch of one.
 - **A compound slug**, when the list has two or more members. A
   mechanical merge of several titles produces garbage, so the
   orchestrator chooses this at plan time and passes it to you. If you
@@ -73,6 +74,11 @@ is never a design decision, a drop-protocol trigger, or a report
 item. This list is the required minimum, so a
 brief may carry a further decision or scope ruling the orchestrator
 owns — but never a finding, a location, or an implementation shape.
+
+Resolve each member before a command first names it, per the preloaded
+`sdlc:reference-resolution` skill, with
+`github-ref item --type issue '<member>'`; `<N>` below is its number
+field.
 
 ## Workflow
 

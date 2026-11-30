@@ -47,15 +47,18 @@ const READINESS_SKILL = `${PLUGIN}:orchestrate-readiness`;
 const ANSWERING = new Set([`${PLUGIN}:issue-fixer`, `${PLUGIN}:code-documenter`]);
 const PLAN_FILE = "/skills/orchestrate/lib/plan.md";
 const PERSIST = "sdlc-agent-result-persist";
+// The `claude plugin list --json` id of the plugin whose `bin/` holds `github-ref`, which PERSIST
+// runs by name and which resolves the checkout's repository.
+const GITHUB_TOOLS = "github-tools@thevoskamps";
 const TICK_MS = 5000;
 const SEPARATOR = " · ";
 const NESTED = " › ";
-// The first `<host>/<owner>/<repo>#<n>` in a brief, its host holding at least one dot so that a
-// repo-relative path followed by a `#` is not read as one.
-const PR_REF =
-  /(?<![\w./-])[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+\/[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+#\d+(?!\w)/;
 const DOC_MODE = /--mode documentation(?![\w-])/;
 const PR_FLAG = /(?<![\w-])--pr(?![\w-])/;
+// A brief's `--pr` operand, as `N` or `#N`, capturing its number.
+const PR_OPERAND = /(?<![\w-])--pr[ \t]+#?(\d+)(?!\S)/;
+// A `PR #N` that opens a brief, capturing its number.
+const PR_LEAD = /^\s*PR #(\d+)(?!\w)/;
 // A reviewer brief's `--issues` and the operands after it, up to the next flag or the line's end.
 const ISSUES_FLAG = /(?<![\w-])--issues((?:[ \t]+(?!--)\S+)+)/;
 const RUNNING = new Set(["pending", "running", "waiting", "idle"]);
@@ -103,8 +106,12 @@ type Mods = {
   plugin: { root: string };
   agent: { list: () => Promise<readonly AgentInfo[]> };
   process: {
-    run: (argv: readonly string[]) => Promise<{ exitCode: number; stdout: string; stderr: string }>;
+    run: (
+      argv: readonly string[],
+      init?: { cwd?: string },
+    ) => Promise<{ exitCode: number; stdout: string; stderr: string }>;
   };
+  env: { get: (name: string) => Promise<string | undefined> };
   command: {
     register: (spec: {
       name: string;
@@ -120,6 +127,7 @@ type Mods = {
   };
 };
 
+type SessionStartEvent = { cwd: string };
 type SkillEvent = { skill: string; pluginName?: string };
 type ReadEvent = { agentId?: string; file_path?: unknown };
 type SkillCallEvent = { agentId?: string; skill?: unknown; args?: unknown };
@@ -140,13 +148,15 @@ type On = {
 type Progress = { round: number; type: string; stage: string; settled: string; members: string };
 /**
  * A main-loop spawn as `record` takes it: its agent's definition, the PR its brief named or
- * `NO_PR`, the issues its brief named as `briefIssues` reads them, whether its brief carries
- * `--mode documentation`, whether it is the reviewer's seed spawn, the agent id it resolved, and
- * the number `signalsBegun` gave it when it began.
+ * `NO_PR`, whether `briefPr` read that PR rather than rejecting, the issues its brief named as
+ * `briefIssues` reads them, whether its brief carries `--mode documentation`, whether it is the
+ * reviewer's seed spawn, the agent id it resolved, and the number `signalsBegun` gave it when it
+ * began.
  */
 type Spawned = {
   type: string;
   pr: string;
+  isPrRead: boolean;
   issues?: string[];
   isDocMode: boolean;
   isSeed: boolean;
@@ -166,17 +176,19 @@ type Row = { id: string; type: string };
 type Epoch = { failedReads: string[]; pending: Spawned[] };
 /**
  * One main-loop signal the run has recorded: the epoch it was recorded under, the number
- * `signalsBegun` gave it when its hook began, the PR a spawn's brief named or `NO_PR`, and the
- * phase it sets, if any. A spawn's signal also carries its agent's definition, the agent id it
- * resolved and the issues its brief named. The `orchestrate` and `orchestrate-cleanup` prompts and
- * the plan read are signals of the whole run, and carry no PR: each sets the phase of whichever PR
- * is current when the line is drawn, `NO_PR` included, and of no other PR. A readiness check's
- * signal carries the one issue it was run on, and nothing else.
+ * `signalsBegun` gave it when its hook began, the PR a spawn was recorded under or whether it
+ * inherits one, as `record` chooses and `prOf` reads it, and the phase it sets, if any. A spawn's
+ * signal also carries its agent's definition, the agent id it resolved and the issues its brief
+ * named. The `orchestrate` and `orchestrate-cleanup` prompts and the plan read are signals of the
+ * whole run, and carry no PR: each sets the phase of whichever PR is current when the line is
+ * drawn, `NO_PR` included, and of no other PR. A readiness check's signal carries the one issue it
+ * was run on, and nothing else.
  */
 type Signal = {
   epoch: Epoch;
   order: number;
   pr?: string;
+  isPrInherited?: boolean;
   phase?: Phase;
   spawn?: { type: string; agentId?: string; issues?: string[] };
   readied?: string;
@@ -217,6 +229,23 @@ const reviewerRound = new Map<string, number>();
  * printed none; each read replaces the one before it. Emptied by a run's start.
  */
 const latestProgress = new Map<string, Progress | undefined>();
+/**
+ * The enabled `github-tools` plugin's `bin/`, read from `claude plugin list --json` by the first
+ * progress read or repository read of the session and kept, rejected when that read could not find
+ * it. The session's start and end forget it.
+ */
+let githubToolsBin: Promise<string> | undefined;
+/**
+ * The checkout's repository, as `<host>/<owner>/<repo>`, read by `github-ref origin` for the
+ * session's first brief that names a PR and kept, rejected when that read failed. The session's
+ * start and end forget it.
+ */
+let originRepo: Promise<string> | undefined;
+/**
+ * The session's working directory, as the `session.start` event names it, which `github-ref
+ * origin` runs in. The session's end forgets it.
+ */
+let sessionCwd: string | undefined;
 /** How many redraws have begun this session, which numbers each in the order it began. */
 let redrawsBegun = 0;
 /** The number `redrawsBegun` gave the latest-begun redraw that drew the line, or 0. */
@@ -236,7 +265,10 @@ const unwritten: { text: string; options?: { to: "transcript" | "debug" } }[] = 
  * end, and the session's end.
  */
 export function register(on: On): void {
-  on("session.start", async ($: Mods, e: unknown, next: Next<unknown>) => {
+  on("session.start", async ($: Mods, e: SessionStartEvent, next: Next<SessionStartEvent>) => {
+    githubToolsBin = undefined;
+    originRepo = undefined;
+    sessionCwd = e.cwd;
     await guard($, () => registerCommand($));
     return next(e);
   });
@@ -289,6 +321,9 @@ export function register(on: On): void {
   });
 
   on("session.end", async ($: Mods, e: unknown, next: Next<unknown>) => {
+    githubToolsBin = undefined;
+    originRepo = undefined;
+    sessionCwd = undefined;
     await guard($, () => endRun($));
     return next(e);
   });
@@ -446,19 +481,23 @@ async function endRun($: Mods): Promise<void> {
 }
 
 /**
- * Follows a spawn the main loop made. A spawn of any `sdlc:` agent but the reviewer, or of the
- * reviewer on its seed brief, starts a run when none is under way, so a session resumed mid-run
- * shows the line again from its next spawn, and a standalone review, whose brief always carries
- * `--pr`, shows none. The seed brief is the reviewer's one brief that names no PR, by reference or
- * by `--pr`. Any other spawn that resolves while no run is under way is kept pending in the epoch
- * and draws nothing. A later spawn that starts a run in that epoch reads which agents are running,
- * then records its own spawn and each pending one whose agent is among them; a pending spawn that
- * resolved no agent id, or whose agent has finished, is dropped. The list is read again while a
- * spawn joined the pending ones during the read and no run has started, and the last read is used
- * with no await after its check, so every pending spawn is judged by a list read after it joined. A
- * rejected list is written to the debug log and counts as no agent running. During a run the spawn
- * is recorded and the line redrawn. `order` is the number `signalsBegun` gave the spawn when it
- * began.
+ * Follows a spawn the main loop made, once `briefPr` has read the PR its brief names; a spawn whose
+ * epoch is superseded during that read sets nothing. A read that rejects is written to the debug
+ * log, and the spawn goes on as one whose brief names the PR current when it began, as
+ * `record` says, except that it is never the seed.
+ * A spawn of any `sdlc:` agent but the reviewer, or of the reviewer on its seed brief, starts a run
+ * when none is under way, so a session resumed mid-run shows the line again from its next spawn,
+ * and a standalone review, whose brief always carries `--pr`, shows none. The seed brief is the
+ * reviewer's one brief that names no PR, by an opening `PR #<n>` or by `--pr`, whatever issues it
+ * names. Any other spawn that resolves while no run is under way is kept pending in the epoch and
+ * draws nothing. A later spawn that starts a run in that epoch reads which agents are running, then
+ * records its own spawn and each pending one whose agent is among them, in the order they began; a
+ * pending spawn that resolved no agent id, or whose agent has finished, is dropped. The list is
+ * read again while a spawn joined the pending ones during the read and no run has started, and the
+ * last read is used with no await after its check, so every pending spawn is judged by a list read
+ * after it joined. A rejected list is written to the debug log and counts as no agent running.
+ * During a run the spawn is recorded and the line redrawn.
+ * `order` is the number `signalsBegun` gave the spawn when it began.
  */
 async function mainSpawn(
   $: Mods,
@@ -466,14 +505,24 @@ async function mainSpawn(
   result: SpawnResult,
   order: number,
 ): Promise<void> {
-  const pr = PR_REF.exec(e.prompt)?.[0] ?? NO_PR;
+  const begun = epoch;
+  let pr = NO_PR;
+  let isPrRead = true;
+  try {
+    pr = await briefPr($, e.prompt);
+  } catch (err) {
+    isPrRead = false;
+    writeLog($, `${COMMAND}: ${errorText(err)}`, { to: "debug" });
+  }
+  if (epoch !== begun) return;
   const isReviewer = e.subagentType === `${PLUGIN}:${REVIEWER}`;
   const spawned: Spawned = {
     type: e.subagentType,
     pr,
+    isPrRead,
     issues: briefIssues(e.subagentType, e.prompt),
     isDocMode: DOC_MODE.test(e.prompt),
-    isSeed: isReviewer && pr === NO_PR && !PR_FLAG.test(e.prompt),
+    isSeed: isReviewer && isPrRead && pr === NO_PR && !PR_FLAG.test(e.prompt),
     agentId: result.agentId,
     order,
   };
@@ -497,7 +546,7 @@ async function mainSpawn(
       const replayed = started.pending
         .splice(0)
         .filter((earlier) => earlier.agentId !== undefined && live.has(earlier.agentId));
-      for (const each of [...replayed, spawned]) record(each);
+      for (const each of [...replayed, spawned].sort((a, b) => a.order - b.order)) record(each);
       await redraw($);
       return;
     }
@@ -506,12 +555,17 @@ async function mainSpawn(
   await redraw($);
 }
 
-/** Appends a main-loop spawn to the run's signals, with the phase its agent sets. */
+/**
+ * Appends a main-loop spawn to the run's signals, with the phase its agent sets. A spawn whose
+ * brief's PR could not be read is recorded as taking its PR from the spawn that began last before
+ * it, as `prOf` reads it, and never from one that began after it, so a failed read keeps the run's
+ * PR on the line, as a failed progress read does.
+ */
 function record(spawned: Spawned): void {
   signals.push({
     epoch,
     order: spawned.order,
-    pr: spawned.pr,
+    ...(spawned.isPrRead ? { pr: spawned.pr } : { isPrInherited: true }),
     phase: spawned.isSeed ? "seed" : spawnPhase(spawned.type, spawned.isDocMode),
     spawn: {
       type: spawned.type,
@@ -564,11 +618,31 @@ function latest(pick: (signal: Signal) => boolean): Signal | undefined {
 }
 
 /**
- * The PR named by the brief of the run's main-loop spawn that began last, or `NO_PR` when that
- * brief named none or the run has recorded no spawn.
+ * The PR `signal` was recorded under. A spawn `record` marked as inheriting its PR has that of the
+ * main-loop spawn of its epoch that began last before it, read the same way, or `NO_PR` when none
+ * began before it, so it reads as the run's PR at the moment it began whichever spawn's read
+ * resolves first. Any other signal has the PR it carries, or `undefined` for a signal of the whole
+ * run.
+ */
+function prOf(signal: Signal): string | undefined {
+  if (!signal.isPrInherited) return signal.pr;
+  let before: Signal | undefined;
+  for (const each of signals) {
+    if (each.epoch !== signal.epoch || each.spawn === undefined || each.order >= signal.order) {
+      continue;
+    }
+    if (before === undefined || each.order > before.order) before = each;
+  }
+  return before === undefined ? NO_PR : prOf(before);
+}
+
+/**
+ * The PR of the run's main-loop spawn that began last, as `prOf` reads it, or `NO_PR` when that
+ * spawn was recorded under none or the run has recorded no spawn.
  */
 function currentPr(): string {
-  return latest((signal) => signal.spawn !== undefined)?.pr ?? NO_PR;
+  const spawn = latest((signal) => signal.spawn !== undefined);
+  return (spawn === undefined ? undefined : prOf(spawn)) ?? NO_PR;
 }
 
 /**
@@ -576,10 +650,11 @@ function currentPr(): string {
  * `isCurrent`, of those that set one for it or for the whole run.
  */
 function phaseOf(pr: string, isCurrent = false): Phase | undefined {
-  return latest(
-    (signal) =>
-      (signal.pr === pr || (isCurrent && signal.pr === undefined)) && signal.phase !== undefined,
-  )?.phase;
+  return latest((signal) => {
+    if (signal.phase === undefined) return false;
+    const own = prOf(signal);
+    return own === pr || (isCurrent && own === undefined);
+  })?.phase;
 }
 
 /** The main-loop spawn signal that resolved the agent `id`, or `undefined` for none. */
@@ -589,7 +664,8 @@ function spawnOf(id: string): Signal | undefined {
 
 /** The PR the main loop spawned the agent `id` for, or `undefined` for an agent it did not. */
 function prOfAgent(id: string): string | undefined {
-  return spawnOf(id)?.pr;
+  const spawn = spawnOf(id);
+  return spawn === undefined ? undefined : prOf(spawn);
 }
 
 /**
@@ -603,7 +679,7 @@ function issuesOf(pr: string): string[] {
   const run = runSignals();
   if (pr !== NO_PR) {
     const own = run
-      .filter((signal) => signal.pr === pr && signal.spawn?.type === `${PLUGIN}:${REVIEWER}`)
+      .filter((signal) => prOf(signal) === pr && signal.spawn?.type === `${PLUGIN}:${REVIEWER}`)
       .findLast((signal) => signal.spawn?.issues !== undefined)?.spawn?.issues;
     if (own !== undefined) return own;
   }
@@ -624,7 +700,7 @@ function nextRound(pr: string): number {
   let latestSeen = latestProgress.get(pr)?.round ?? 0;
   for (const signal of runSignals()) {
     const id = signal.spawn?.agentId;
-    if (signal.pr !== pr || signal.spawn?.type !== `${PLUGIN}:${REVIEWER}` || id === undefined) {
+    if (prOf(signal) !== pr || signal.spawn?.type !== `${PLUGIN}:${REVIEWER}` || id === undefined) {
       continue;
     }
     latestSeen = Math.max(latestSeen, reviewerRound.get(id) ?? 0);
@@ -660,12 +736,12 @@ function loopOfType(type: string): Loop {
  */
 function roundOf(pr: string, loop: Loop): number | undefined {
   const left = latest(
-    (signal) => signal.pr === pr && isLoop(signal.phase) && signal.phase !== loop,
+    (signal) => prOf(signal) === pr && isLoop(signal.phase) && signal.phase !== loop,
   );
   const reviewer = latest((signal) => {
     const id = signal.spawn?.agentId;
     return (
-      signal.pr === pr &&
+      prOf(signal) === pr &&
       signal.phase === loop &&
       signal.spawn?.type === `${PLUGIN}:${REVIEWER}` &&
       id !== undefined &&
@@ -879,10 +955,21 @@ async function reviewStages(
 
 /**
  * The line `sdlc-agent-result-persist --mode progress` prints for `pr`, or `undefined` when it
- * prints none. Rejects when the command cannot run, exits non-zero, or prints another line.
+ * prints none. The command runs with the enabled `github-tools` plugin's `bin/` ahead of the
+ * session's `PATH`, since it runs `github-ref` by name and a process a hook starts has no plugin
+ * directory on its `PATH`. Rejects when that directory cannot be found, or when the command cannot
+ * run, exits non-zero, or prints another line.
  */
 async function readProgress($: Mods, pr: string): Promise<Progress | undefined> {
-  const argv = [`${$.plugin.root}/bin/${PERSIST}`, "--mode", "progress", "--pr", pr];
+  const argv = [
+    "/usr/bin/env",
+    await toolsPath($),
+    `${$.plugin.root}/bin/${PERSIST}`,
+    "--mode",
+    "progress",
+    "--pr",
+    pr,
+  ];
   const { exitCode, stdout, stderr } = await $.process.run(argv);
   const command = `${PERSIST} --mode progress --pr ${pr}`;
   if (exitCode !== 0) throw new Error(`${command} exited ${exitCode}: ${oneLine(stderr.trim())}`);
@@ -893,6 +980,80 @@ async function readProgress($: Mods, pr: string): Promise<Progress | undefined> 
     throw new Error(`${command} printed \`${oneLine(line)}\`, not a progress line`);
   }
   return { round: Number(round), type, stage, settled, members };
+}
+
+/**
+ * The PR `prompt` names, as `<host>/<owner>/<repo>#<n>`, or `NO_PR` when it names none. `<n>` is
+ * its `--pr` operand, as `N` or `#N`, or else the number of a `PR #<n>` the prompt opens with; an
+ * issue reference anywhere in it, or a `--pr` operand in another form, names no PR. The repository
+ * is the checkout's, as `originRepo` holds it, read only for a prompt that names a PR. Rejects when
+ * that read rejects.
+ */
+async function briefPr($: Mods, prompt: string): Promise<string> {
+  const pr = PR_OPERAND.exec(prompt)?.[1] ?? PR_LEAD.exec(prompt)?.[1];
+  if (pr === undefined) return NO_PR;
+  originRepo ??= readOrigin($);
+  return `${await originRepo}#${pr}`;
+}
+
+/**
+ * The checkout's repository, as `<host>/<owner>/<repo>`, built from the line `github-ref origin`
+ * prints. github-ref runs in the session's working directory, as `sessionCwd` holds it, with the
+ * enabled `github-tools` plugin's `bin/` ahead of the session's `PATH`. Rejects when no
+ * `session.start` has named that directory, when the `bin/` cannot be found, or when github-ref
+ * cannot run, exits non-zero, or prints another line.
+ */
+async function readOrigin($: Mods): Promise<string> {
+  const command = "github-ref origin";
+  const cwd = sessionCwd;
+  if (cwd === undefined) throw new Error(`${command} has no session working directory to run in`);
+  const argv = ["/usr/bin/env", await toolsPath($), "github-ref", "origin"];
+  const { exitCode, stdout, stderr } = await $.process.run(argv, { cwd });
+  if (exitCode !== 0) throw new Error(`${command} exited ${exitCode}: ${oneLine(stderr.trim())}`);
+  const line = stdout.replace(/\n$/, "");
+  const parts = line.split("|");
+  if (parts.length !== 3 || parts.includes("")) {
+    throw new Error(`${command} printed \`${oneLine(line)}\`, not a repository`);
+  }
+  return parts.join("/");
+}
+
+/**
+ * The `PATH=` assignment that puts the enabled `github-tools` plugin's `bin/` ahead of the
+ * session's `PATH`, since a process a hook starts has no plugin directory on its own. The
+ * directory is read once per session, and the read's rejection is kept with it.
+ */
+async function toolsPath($: Mods): Promise<string> {
+  githubToolsBin ??= findGithubToolsBin($);
+  const bin = await githubToolsBin;
+  const path = (await $.env.get("PATH")) ?? "";
+  return `PATH=${bin}${path === "" ? "" : `:${path}`}`;
+}
+
+/**
+ * The `bin/` of the enabled `github-tools` install `claude plugin list --json` lists. Rejects when
+ * the list cannot be read or parsed, or names no enabled install of the plugin.
+ */
+async function findGithubToolsBin($: Mods): Promise<string> {
+  const command = "claude plugin list --json";
+  const { exitCode, stdout, stderr } = await $.process.run(["claude", "plugin", "list", "--json"]);
+  if (exitCode !== 0) throw new Error(`${command} exited ${exitCode}: ${oneLine(stderr.trim())}`);
+  let listed: unknown;
+  try {
+    listed = JSON.parse(stdout);
+  } catch (err) {
+    throw new Error(`${command} printed no JSON: ${errorText(err)}`);
+  }
+  const install = Array.isArray(listed)
+    ? listed.find(
+        (entry) =>
+          entry?.id === GITHUB_TOOLS &&
+          entry?.enabled === true &&
+          typeof entry?.installPath === "string",
+      )
+    : undefined;
+  if (install === undefined) throw new Error(`${command} lists no enabled ${GITHUB_TOOLS}`);
+  return `${install.installPath}/bin`;
 }
 
 /**

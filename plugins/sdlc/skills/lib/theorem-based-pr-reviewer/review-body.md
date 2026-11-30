@@ -195,7 +195,7 @@ sdlc-agent-result-persist --mode summary \
 **Post that file unedited**, by the same path:
 
 ```text
-/github-prs:pr-review-submit <PR> --verdict <approve|request_changes> --body-file .claude/tmp/<task-slug>/summary.md
+/github-prs:pr-review-submit <PR_REF> --verdict <approve|request_changes> --body-file .claude/tmp/<task-slug>/summary.md
 ```
 
 Pass the **overall** verdict, unconditionally, in the skill's spelling:

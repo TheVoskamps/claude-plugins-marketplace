@@ -17,24 +17,34 @@ it.
 /sdlc:orchestrate-analysis <PR>
 ```
 
-`<PR>` is the PR in any form `/github-prs:pr-view` accepts — a number,
-`#N`, a `host/owner/repo#N` reference or a PR URL among them. Pass it
-as given; the script resolves it. If `$ARGUMENTS` carries none, ask
-which PR before running anything.
+`<PR>` is the PR as `N` or `#N`. This skill acts only on the
+repository Claude Code runs in, so it refuses every longer form —
+`repo#N`, `owner/repo#N`, `host/owner/repo#N`, a URL: say that it
+takes a PR only as `N` or `#N`, and stop. If `$ARGUMENTS` carries none,
+ask which PR before running anything.
 
 ## Process
 
-1. Run the script, spelled as a bare name:
+1. Resolve the PR per the `sdlc:reference-resolution` skill, invoking
+   it first, with:
 
    ```bash
-   sdlc-orchestrate-analysis <PR>
+   github-ref item --type pr '<PR>'
    ```
 
-2. **Exit 0** — print its stdout to the user unchanged. It is Markdown,
+   `<PR_REF>` below is its canonical reference.
+
+2. Run the script on `<PR_REF>`, spelled as a bare name:
+
+   ```bash
+   sdlc-orchestrate-analysis <PR_REF>
+   ```
+
+3. **Exit 0** — print its stdout to the user unchanged. It is Markdown,
    and its "Missing sources" section is part of the report, not an
    error. Its "Generator tiers" section names the tier each round's
    generator ran at, round 0's seed included, as the `effort` its
    generate-stage `spawn` record carries.
 
-3. **Non-zero exit** — the script produced no report. Show its stderr
+4. **Non-zero exit** — the script produced no report. Show its stderr
    verbatim and stop; do not assemble a report from any other source.

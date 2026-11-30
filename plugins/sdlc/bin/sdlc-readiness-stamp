@@ -21,9 +21,11 @@
 # whose hash is not 64 hex digits or whose commit is not 40, is no
 # readable stamp.
 #
-# The issue is read by running `issue-view <N>` from PATH, and the stamp
-# through `issue-comment <N> --read --marker` and `issue-comment <N>
-# --body-file <file> --marker`, both of the issues plugin. The remote
+# The issue is read by running `issue-view` from PATH on its canonical
+# reference, and the stamp through `issue-comment <ref> --read --marker`
+# and `issue-comment <ref> --body-file <file> --marker`, both of the
+# issues plugin, and every reference it reads is parsed by github-tools'
+# `github-ref`. The remote
 # default branch is the one `git-default-branch`, of git-tools, names; it
 # is fetched from origin into refs/remotes/origin/<branch> on every run
 # but a Jira one, and that fetch is the only ref either mode moves. The
@@ -34,8 +36,10 @@
 # Usage: sdlc-readiness-stamp check <N>
 #        sdlc-readiness-stamp write <N> --commit <sha> [--file <path>]...
 #
-# <N> is an issue number in this repository, with or without a leading
-# `#`.
+# <N> is the issue in any form `github-ref item --type issue` accepts, a
+# form that leaves out its repository taking the checkout's `origin`; it
+# must name an issue in the checkout's `origin` repository. Under a Jira
+# tracker it is not read.
 #
 # check writes nothing to the issue and prints one verdict, its first line
 # naming it:
@@ -69,9 +73,10 @@
 # Exit statuses:
 #   0  check printed its verdict, or write wrote the stamp; write's stdout
 #      is issue-comment's
-#   1  a command the script ran failed, or issue-view, issue-comment or
-#      git-default-branch is not on PATH
-#   2  a usage error; nothing was read
+#   1  a command the script ran failed, or issue-view, issue-comment,
+#      git-default-branch or github-ref is not on PATH
+#   2  a usage error, an issue in another repository than the
+#      checkout's `origin` included; the issue was not read
 #   3  write refused; one line on stdout says why, and nothing was written
 set -uo pipefail
 
@@ -118,10 +123,6 @@ case "$mode" in
     ;;
   *) fail 2 "$USAGE" ;;
 esac
-issue=${arg#\#}
-case "$issue" in
-  '' | *[!0-9]*) fail 2 "not an issue number: $arg" ;;
-esac
 
 root=$(git rev-parse --show-toplevel) || fail 1 "not inside a git working tree"
 
@@ -144,9 +145,29 @@ if [ "$tracker" = jira ]; then
   refuse "the tracker is Jira, which carries no stamp"
 fi
 
-for tool in issue-view issue-comment git-default-branch; do
+for tool in issue-view issue-comment git-default-branch github-ref; do
   command -v "$tool" >/dev/null 2>&1 || fail 1 "$tool is not on PATH"
 done
+
+# The issue, parsed by github-ref into the parts of its canonical
+# reference; a form that leaves out its repository takes the checkout's
+# origin. The stamp records this checkout's default branch and files, so
+# an issue in another repository is refused.
+rc=0
+parts=$(github-ref item --type issue -- "$arg" || exit) || rc=$?
+case "$rc" in
+  0) ;;
+  2) fail 2 "not an issue reference: $arg; pass <n>, #<n>, <repo>#<n>, <owner>/<repo>#<n>, <host>/<owner>/<repo>#<n> or https://<host>/<owner>/<repo>/issues/<n>" ;;
+  3) fail 1 "$arg leaves out its repository, and the checkout's origin resolves to none" ;;
+  *) fail 1 "github-ref item failed (exit $rc)" ;;
+esac
+IFS='|' read -r host owner repo issue _ <<<"$parts"
+here=$(github-ref origin || exit) || fail 1 "github-ref origin resolved no repository for this checkout"
+here=${here//|//}
+lower=$(printf '%s\n%s' "$host/$owner/$repo" "$here" | tr '[:upper:]' '[:lower:]') || fail 1 "tr failed lowercasing $here"
+[ "${lower%%$'\n'*}" = "${lower#*$'\n'}" ] ||
+  fail 2 "issue $arg is not in this checkout's repository, $here"
+issue=$host/$owner/$repo#$issue
 
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd) || fail 1 "cannot resolve the script's directory"
 version=$(jq -r '.version // empty' "$script_dir/../.claude-plugin/plugin.json") && [ -n "$version" ] ||
@@ -190,34 +211,29 @@ fi
 
 view=$(issue-view "$issue") || fail 1 "issue-view $issue failed"
 
-# The repository the issue is in, from the URL on issue-view's second line.
-url=$(awk 'NR == 2 { sub(/\r$/, ""); print; exit }' <<<"$view") ||
-  fail 1 "awk failed reading the issue URL"
-url_re='^https://([^/]+)/([^/]+)/([^/]+)/issues/[0-9]+$'
-[[ $url =~ $url_re ]] || fail 1 "issue-view $issue printed no issue URL on its second line"
-host=${BASH_REMATCH[1]}
-owner=${BASH_REMATCH[2]}
-repo=${BASH_REMATCH[3]}
-
 body=$(awk 'f { print } !f && $0 == "Body:" { f = 1 }' <<<"$view") ||
   fail 1 "awk failed reading the issue body"
 
 # Each `  - <reference> <title>` line of the `Blocked by:` section, the
-# reference made canonical: `#N` in the issue's repository, `repo#N` under
-# its owner, `owner/repo#N` on its host.
-refs=$(awk -v h="$host" -v o="$owner" -v r="$repo" '
+# reference made canonical by github-ref in the issue's repository and
+# lowercased.
+blocked=$(awk '
   { sub(/\r$/, "") }
   $0 == "Body:" { exit }
   $0 == "Blocked by:" { sec = 1; next }
   sec && $0 == "" { exit }
-  sec && /^  - / {
-    ref = $2; n = split(ref, p, "/")
-    if (ref ~ /^#/) ref = h "/" o "/" r ref
-    else if (n == 1) ref = h "/" o "/" ref
-    else if (n == 2) ref = h "/" ref
-    print tolower(ref)
-  }
-' <<<"$view" | LC_ALL=C sort -u) || fail 1 "awk or sort failed reading the blocked-by references"
+  sec && /^  - / { print $2 }
+' <<<"$view") || fail 1 "awk failed reading the blocked-by references"
+canonical=
+while IFS= read -r ref; do
+  [ -n "$ref" ] || continue
+  parts=$(github-ref item --type issue --in "$host/$owner/$repo" -- "$ref") ||
+    fail 1 "issue-view $issue printed a blocked-by reference github-ref refuses: $ref"
+  IFS='|' read -r b_host b_owner b_repo b_n _ <<<"$parts"
+  canonical="$canonical$b_host/$b_owner/$b_repo#$b_n"$'\n'
+done <<<"$blocked"
+refs=$(printf '%s' "$canonical" | tr '[:upper:]' '[:lower:]' | LC_ALL=C sort -u) ||
+  fail 1 "tr or sort failed canonicalizing the blocked-by references"
 
 # hash_input -- print the bytes the stamp's hash covers.
 hash_input() {

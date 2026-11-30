@@ -1,5 +1,49 @@
 # cc-tools changelog
 
+## 0.15.0 — 2026-11-29
+
+`cr` now needs the new `github-tools` plugin, which cc-tools depends on
+and which is installed and enabled with it. `cr` no longer works out
+the repo's host, owner and name itself: it runs `github-tools`'
+`github-ref origin`, the same lookup the `issues`, `github-prs` and
+`sdlc` plugins now use, so all of them agree on which repository a
+checkout is.
+
+- On every launch, before it resolves anything, `cr` finds
+  `github-ref` through `claude plugin list --json`. When the list
+  cannot be read, or names no enabled `github-tools`, `cr` exits 1
+  without launching and says that cc-tools needs the plugin installed
+  and enabled. That holds inside a repo with an `origin`, inside one
+  with none, and outside any repo. `cr` does not fall back to the
+  `local` identity, which would drop the owner and repo settings layers
+  without saying so.
+- The session name, the settings layers and the state directory are as
+  before, an ssh config alias and `ssh.github.com` still resolving to
+  the host they reach.
+- The "cannot split" refusal is gone. A repository URL that does not
+  begin `https://`, or that, one trailing `/` set aside, holds fewer
+  than two `/` after it, is refused with the "is not a valid host,
+  owner or repo name" message instead, naming the whole URL as the
+  invalid part. `https://host/owner/` is such a URL, where it used to
+  be refused for an empty repo name.
+- A repository URL ending in one `/` after its repo name is now
+  accepted, where it used to be refused for that name.
+- A host, an owner and a repo name are each checked against a rule of
+  their own, where all three used to be checked against one shared
+  character set. Each of these is now refused, with the same message
+  as before:
+  - an owner holding a `.`, a `_` other than the one that joins a name
+    to an enterprise shortcode of letters and digits, or a leading,
+    trailing or doubled `-`, and one over 39 characters;
+  - a host holding a `_`, an empty label, or a label that begins or
+    ends with `-` or is over 63 characters, and one over 253
+    characters;
+  - a repo name over 100 characters.
+- A `github-ref` run that ends any other way than resolving the
+  repository, refusing it, or finding that `gh` cannot resolve
+  `origin` stops the launch, with a message naming the script and its
+  exit status.
+
 ## 0.14.0 — 2026-11-29
 
 Every session now shows a context status entry beside your status

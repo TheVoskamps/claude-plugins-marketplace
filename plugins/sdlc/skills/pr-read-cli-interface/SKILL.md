@@ -24,10 +24,9 @@ sdlc-fixer-brief [--all] <PR_REF>
 sdlc-records-chain <PR_REF>
 ```
 
-Spell each as a bare name, never by path. `<PR_REF>` is the PR's
-canonical reference, `<host>/<owner>/<repo>#<n>`, as
-`/github-prs:pr-view <PR> --ref` prints it. Any other form — a bare
-number, a reference without its host, a URL — is a usage error.
+Spell each as a bare name, never by path. `<PR_REF>` is the PR in any
+form `github-ref item --type pr` accepts; a form that leaves out parts
+takes them from the checkout's `origin` repository.
 
 ## Exit status
 

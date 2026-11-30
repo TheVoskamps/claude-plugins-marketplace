@@ -23,8 +23,10 @@ branch on `origin`, and none removes the default branch.
 /sdlc:orchestrate-cleanup --all [--stale-locks] [--review-state] [--dry-run]
 ```
 
-- `<PR>` — one merged or closed pull request, in any form
-  `/github-prs:pr-view` accepts.
+- `<PR>` — one merged or closed pull request, as `N` or `#N`. This
+  skill acts only on the repository Claude Code runs in, so it refuses
+  every longer form — `repo#N`, `owner/repo#N`, `host/owner/repo#N`, a
+  URL: say that it takes a PR only as `N` or `#N`, and stop.
 - `--all` — the whole repository, for a human clearing up after many
   runs.
 - `--stale-locks` — also remove the locked worktrees of agents that
@@ -40,14 +42,21 @@ what was meant.
 
 ## `<PR>`
 
-Run the script and relay its output as it stands:
+Resolve the PR per the `sdlc:reference-resolution` skill, invoking it
+first, with:
 
 ```bash
-sdlc-orchestrate-cleanup --pr <PR> [--stale-locks] [--review-state] [--dry-run]
+github-ref item --type pr '<PR>'
 ```
 
-An open PR, and a PR in another repository than this
-checkout's, are refused with nothing removed.
+Run the script on its canonical reference,
+`<PR_REF>`, and relay its output as it stands:
+
+```bash
+sdlc-orchestrate-cleanup --pr <PR_REF> [--stale-locks] [--review-state] [--dry-run]
+```
+
+An open PR is refused with nothing removed.
 
 ## `--all`
 

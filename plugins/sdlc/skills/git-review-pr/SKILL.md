@@ -33,8 +33,10 @@ human overrides, and neither is something this skill computes.
 ## Process
 
 1. **Take the PR.** The first positional token in `$ARGUMENTS` is the
-   PR to review, in any form `/github-prs:pr-view` accepts — a number,
-   `#N`, a `host/owner/repo#N` reference or a PR URL among them. Any
+   PR to review, as `N` or `#N`. This skill acts only on the repository
+   Claude Code runs in, so it refuses every longer form — `repo#N`,
+   `owner/repo#N`, `host/owner/repo#N`, a URL: say that it takes a PR
+   only as `N` or `#N`, and stop. Any
    `--generator-effort <tier>` and `--full` tokens alongside it are the human
    overrides above, and a `--mode <mode>` token names the classes the
    round reviews, per the reviewer's own Inputs; none of them is part
@@ -43,21 +45,30 @@ human overrides, and neither is something this skill computes.
    positional token, ask the user which PR to review before
    proceeding.
 
-2. **Take round `R` before you spawn.** Resolve `<PR_REF>`, the
-   canonical reference `/github-prs:pr-view <PR> --ref` prints, and
-   take `R` from `sdlc-pr-round <PR_REF>`, per the
-   `sdlc:pr-read-cli-interface` skill, immediately before each reviewer
-   spawn, the re-spawn step 3 offers included. `R` is the round that
+   Resolve the PR before step 2, per the `sdlc:reference-resolution`
+   skill, invoking it first, with:
+
+   ```bash
+   github-ref item --type pr '<PR>'
+   ```
+
+   `<PR_REF>` below is its canonical reference, which
+   every script call names the PR by, and `<number>` its number field,
+   which the brief names it by as `#<number>`.
+
+2. **Take round `R` before you spawn.** Take `R` from
+   `sdlc-pr-round <PR_REF>`, per the `sdlc:pr-read-cli-interface`
+   skill, immediately before each reviewer spawn, the re-spawn step 3
+   offers included. `R` is the round that
    spawn runs; a read after the reviewer hands back already names the
    round above once its review is posted, so it cannot stand in.
 
    **Spawn the reviewer agent** with the `Agent` tool, using the
-   `subagent_type` `sdlc:theorem-based-pr-reviewer`, and give it the
-   PR, as you were given it, as the reviewer's own `--pr` parameter;
-   the reviewer resolves it:
+   `subagent_type` `sdlc:theorem-based-pr-reviewer`, and give it
+   `#<number>` as the reviewer's own `--pr` parameter:
 
    ```text
-   --pr <PR>
+   --pr #<number>
 
    Review this PR per your agent definition. Report back its
    verdicts, findings, closing-line corrections, and round kind.
@@ -68,7 +79,7 @@ human overrides, and neither is something this skill computes.
    `--full` and no `--mode` — which is what makes it the
    reviewer's **standalone** path: with no orchestrator brief naming
    the issues, the reviewer takes its claim from
-   `/github-prs:pr-closing-issues <PR>` and reconciles it against the
+   `/github-prs:pr-closing-issues <PR_REF>` and reconciles it against the
    branch itself. Add `--generator-effort <tier>`, `--full` or `--mode <mode>`
    to the brief only when the user passed one.
 
@@ -142,7 +153,7 @@ human overrides, and neither is something this skill computes.
    - **`sdlc-pr-round` names a round above `R`**: round `R` posted its
      review, before the hand-back reached you or during a wait. Relay it
      per step 4, reading the overall verdict off the PR's newest review
-     with `/github-prs:pr-view <PR> --json reviews`, and the findings,
+     with `/github-prs:pr-view <PR_REF> --json reviews`, and the findings,
      the closing-line corrections and the kind of round, which the
      hand-back does not carry, off the round's review file with
      `sdlc-agent-result-persist --mode print-review --pr <PR_REF>

@@ -18,7 +18,7 @@ gp_parse_pr "$1"
 body_file=$3
 [ -f "$body_file" ] && [ -r "$body_file" ] ||
   gp_err_unreadable "$body_file"
-gp_resolve_host
+gp_resolve_repo
 
 gp_pr edit --body-file "$body_file" >/dev/null
 

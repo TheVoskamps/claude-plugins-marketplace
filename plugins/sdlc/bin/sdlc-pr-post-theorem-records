@@ -10,7 +10,11 @@
 # post as 0-0.
 # pr-finalizer runs it once per close-out.
 #
-#   usage: sdlc-pr-post-theorem-records <host>/<owner>/<repo>#<n>
+#   usage: sdlc-pr-post-theorem-records <PR>
+#
+# <PR> is the PR in any form `github-ref item --type pr` accepts; a form
+# that leaves out parts takes them from the checkout's `origin`
+# repository.
 #
 # The covered round is the highest <last> among the complete chains
 # sdlc-records-chain reports. A partial chain covers no round, and nor
@@ -65,8 +69,8 @@
 # Every other exit writes its reason to stderr:
 #
 #   1  an unexpected failure not covered below
-#   2  a usage error: the argument is missing, or is not a
-#      <host>/<owner>/<repo>#<n> reference
+#   2  a usage error: the argument is missing, or is a reference
+#      github-ref refuses
 #   3  a required command is not on PATH; stderr names it
 #   4  sdlc-records-chain failed; the chain state is unknown and nothing
 #      was posted
@@ -92,7 +96,7 @@ readonly MAX_CHUNKS=9999
 readonly TAB=$'\t'
 
 usage() {
-  echo "usage: $SP_PROGRAM <host>/<owner>/<repo>#<n>"
+  echo "usage: $SP_PROGRAM <PR>"
 }
 
 [ "$#" -eq 1 ] || sp_usage_error "Pass exactly one PR."

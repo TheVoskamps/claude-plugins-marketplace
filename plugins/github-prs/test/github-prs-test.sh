@@ -31,7 +31,8 @@
 # pr-merge-conflicts reaches a bare repository standing in for it through
 # git's `insteadOf`.
 #
-# Needs jq and git on PATH. Reaches no network.
+# Needs jq and git on PATH, and plugins/github-tools/bin/github-ref in
+# the same checkout. Reaches no network.
 #
 # Usage: github-prs-test.sh    (exit 0 when every case passes)
 
@@ -157,7 +158,14 @@ pr_json() {
 
 case "$1 $2" in
   "auth token") printf 'token-for-%s\n' "$4" ;;
-  "repo view") jq -n --arg url "https://$(val host github.com)/$(val cur-repo o/r)" '{url: $url}' | out ;;
+  "repo view")
+    # A case's `resolve-url` makes the stub answer as gh does when the
+    # checkout's gh default repository, `cur-repo`, is not origin's: a URL
+    # argument resolves to itself, and only a bare call reaches the default.
+    url="https://$(val host github.com)/$(val cur-repo o/r)"
+    case "$3" in https://*) [ ! -f "$S/resolve-url" ] || url=$3 ;; esac
+    jq -n --arg url "$url" '{url: $url}' | out
+    ;;
   "pr view") pr_json | out ;;
   "pr diff") echo "diff --git a/x b/x" ;;
   "pr list") val list.json '[]' | out ;;
@@ -312,6 +320,13 @@ chmod +x "$SANDBOX/bin/sleep"
 REPO="$SANDBOX/repo"
 mkdir -p "$REPO/.issues"
 git -C "$REPO" init -q
+# Unless a case sets `resolve-url`, the stub answers `gh repo view` with
+# the case's repository whatever URL it is given; github-ref only needs an
+# origin to hand it.
+git -C "$REPO" remote add origin https://github.com/o/r
+# github-ref, which the github-tools plugin puts on PATH beside this one.
+GITHUB_TOOLS_BIN="$(cd "$TEST_DIR/../../github-tools/bin" && pwd)"
+REPO_VIEW="repo view https://github.com/o/r --json url --jq .url"
 cat >"$REPO/.issues/repo-config.md" <<'CONFIG'
 ---
 schema-version: 7
@@ -331,7 +346,7 @@ new_case() {
 run() {
   local verb=$1
   shift
-  OUT=$(cd "$REPO" && PATH="$CASE/bin:$SANDBOX/bin:$PATH" STUB_DIR="$CASE" \
+  OUT=$(cd "$REPO" && PATH="$CASE/bin:$SANDBOX/bin:$GITHUB_TOOLS_BIN:$PATH" STUB_DIR="$CASE" \
     /bin/bash "$BIN/$verb" "$@" 2>"$CASE/stderr")
   RC=$?
   ERR=$(cat "$CASE/stderr")
@@ -351,9 +366,11 @@ new_case view-dump
 echo "the body" >"$CASE/body"
 run pr-view '#7'
 check "$RC" "0" "pr-view: exit 0"
-check_contains "$(call_line 1)" \
+check "$(call_line 1)" "$REPO_VIEW" "pr-view: #N resolves origin's repository first"
+check_contains "$(call_line 2)" \
   "pr view 7 --json number,title,state,isDraft,author,headRefName,baseRefName,url,body --jq" \
   "pr-view: the default dump asks gh for the fixed field list, with the leading # stripped"
+check_contains "$(calls)" "        .body --repo github.com/o/r" "pr-view: the dump names origin's repository"
 check "$(printf '%s\n' "$OUT" | head -n 1)" "github.com/o/r#7 A title (OPEN, draft)" \
   "pr-view: the dump opens with the canonical reference, title, state and draft"
 check "$(printf '%s\n' "$OUT" | tail -n 1)" "the body" "pr-view: the dump ends with the body"
@@ -361,7 +378,8 @@ check "$(printf '%s\n' "$OUT" | tail -n 1)" "the body" "pr-view: the dump ends w
 new_case view-ref
 run pr-view 7 --ref
 check "$RC" "0" "pr-view --ref: exit 0"
-check "$(calls)" "pr view 7 --json number,url --jq ((.url | ltrimstr(\"https://\") | sub(\"/pull/[0-9]+/?\$\"; \"\")) + \"#\\(.number)\")" \
+check "$(calls)" "$REPO_VIEW
+pr view 7 --json number,url --jq ((.url | ltrimstr(\"https://\") | sub(\"/pull/[0-9]+/?\$\"; \"\")) + \"#\\(.number)\") --repo github.com/o/r" \
   "pr-view --ref: reads the number and URL alone"
 check "$OUT" "github.com/o/r#7" "pr-view --ref: prints <host>/<owner>/<repo>#<N>"
 
@@ -383,21 +401,74 @@ check "$(calls)" "" "pr-view: --ref with --json calls no gh"
 
 new_case ref-hash
 run pr-diff '#7'
-check "$(calls)" "pr diff 7" "reference #N: the current repository's PR, with no --repo"
+check "$(calls)" "$REPO_VIEW
+pr diff 7 --repo github.com/o/r" "reference #N: the current repository's PR, named by --repo"
+
+# A checkout whose gh default repository is not origin's: a verb given a
+# bare number, or no reference, acts on origin's.
+new_case ref-hash-origin-not-default
+echo up/stream >"$CASE/cur-repo"
+touch "$CASE/resolve-url"
+run pr-diff '#7'
+check "$(calls)" "$REPO_VIEW
+pr diff 7 --repo github.com/o/r" "reference #N: origin's PR when gh's default repository is another"
+new_case list-origin-not-default
+echo up/stream >"$CASE/cur-repo"
+touch "$CASE/resolve-url"
+run pr-list --head b
+check "$(calls)" "$REPO_VIEW
+pr list --head b --state open --repo github.com/o/r --json number,title,state,headRefName,baseRefName,mergedAt,closedAt,url" \
+  "pr-list: lists origin's PRs when gh's default repository is another"
+
+# An owner spelled like a context placeholder's, in part or in whole, is
+# the owner the reference names.
+new_case ref-placeholder-owner
+echo ghe.example.com >"$CASE/host"
+run pr-diff 'github-ref-context/r2#7'
+check "$(calls)" "$REPO_VIEW
+pr diff 7 --repo ghe.example.com/github-ref-context/r2" "reference owner/repo#N: an owner named github-ref-context is the one named"
+for owner in github-ref-context-a github-ref-context-b; do
+  new_case "ref-context-$owner"
+  run pr-diff "$owner/$owner#7"
+  check "$(calls)" "$REPO_VIEW
+pr diff 7 --repo github.com/$owner/$owner" "reference owner/repo#N: $owner/$owner names that repository"
+done
+
+# The second parse, under the other placeholder context, exiting 2 or 3:
+# the verb still reports through the catalogue, with one line.
+for case in "2|pr-diff: \`#7\` is not a PR. Pass N, #N, repo#N, owner/repo#N, host/owner/repo#N, or https://host/owner/repo/pull/N." \
+  "3|pr-diff: github-ref item failed (exit 3); github-prs needs the github-tools plugin enabled"; do
+  new_case "ref-second-parse-${case%%|*}"
+  mkdir -p "$CASE/bin"
+  printf '#!/bin/sh\ncase "$*" in *context-b.invalid*) exit %s ;; esac\nexec "%s/github-ref" "$@"\n' \
+    "${case%%|*}" "$GITHUB_TOOLS_BIN" >"$CASE/bin/github-ref"
+  chmod +x "$CASE/bin/github-ref"
+  run pr-diff '#7'
+  check "$RC|$(printf '%s\n' "$ERR" | head -n 1)" "$([ "${case%%|*}" = 2 ] && echo 2 || echo 1)|${case#*|}" \
+    "reference: a second parse exiting ${case%%|*} is reported through the catalogue"
+  check "$(calls)" "" "reference: a second parse exiting ${case%%|*} makes no gh call"
+done
 
 new_case ref-repo
 echo acme/r >"$CASE/cur-repo"
 echo ghe.example.com >"$CASE/host"
 run pr-diff 'r2#7'
 check "$RC" "0" "reference repo#N: exit 0"
-check "$(calls)" "repo view --json url --jq .url
+check "$(calls)" "$REPO_VIEW
 pr diff 7 --repo ghe.example.com/acme/r2" "reference repo#N: under the current repository's owner, on its host"
 
 new_case ref-owner-repo
 echo ghe.example.com >"$CASE/host"
 run pr-diff 'o2/r2#7'
-check "$(calls)" "repo view --json url --jq .url
+check "$(calls)" "$REPO_VIEW
 pr diff 7 --repo ghe.example.com/o2/r2" "reference owner/repo#N: that repository, on the current repository's host"
+
+new_case ref-origin-not-default
+echo up/stream >"$CASE/cur-repo"
+touch "$CASE/resolve-url"
+run pr-diff 'r2#7'
+check "$(calls)" "$REPO_VIEW
+pr diff 7 --repo github.com/o/r2" "reference repo#N: under origin's owner when gh's default repository is another"
 
 new_case ref-host-owner-repo
 run pr-diff 'ghe.example.com/o2/r2#7'
@@ -410,6 +481,20 @@ check "$(calls)" "pr diff 7 --repo ghe.example.com/o2/r2" "reference PR URL: the
 new_case ref-url-slash
 run pr-diff 'https://ghe.example.com/o2/r2/pull/7/'
 check "$(calls)" "pr diff 7 --repo ghe.example.com/o2/r2" "reference PR URL: a trailing / is ignored"
+
+# At most one / between a repository and its #, the URL form's own trailing
+# / counting as that one.
+for ref in 'ghe.example.com/o2/r2/#7' 'https://ghe.example.com/o2/r2/#7'; do
+  new_case "ref-slash-$(printf '%s' "$ref" | tr -c 'A-Za-z0-9' '_')"
+  run pr-diff "$ref"
+  check "$(calls)" "pr diff 7 --repo ghe.example.com/o2/r2" "reference \`$ref\`: one / before the # is ignored"
+done
+for bad in 'ghe.example.com/o2/r2//#7' 'https://ghe.example.com/o2/r2//#7' 'https://ghe.example.com/o2/r2/pull/7//' \
+  'o2/r2//#7'; do
+  new_case "ref-slashes-$(printf '%s' "$bad" | tr -c 'A-Za-z0-9' '_')"
+  run pr-diff "$bad"
+  check "$RC:$(calls)" "2:" "reference \`$bad\`: two / are a usage error that calls no gh"
+done
 
 new_case ref-issue-url
 run pr-diff 'https://ghe.example.com/o2/r2/issues/7'
@@ -426,14 +511,14 @@ new_case ref-dash-lone-repo
 echo acme/r >"$CASE/cur-repo"
 echo ghe.example.com >"$CASE/host"
 run pr-diff '-r#7'
-check "$(calls)" "repo view --json url --jq .url
+check "$(calls)" "$REPO_VIEW
 pr diff 7 --repo ghe.example.com/acme/-r" "reference: a lone repository name may start with -"
 
 new_case ref-long-parts
 run pr-diff 'h-1.hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh.com/ooooooooooooooooooooooooooooooooooooooo/rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr#7'
 check "$(calls)" "pr diff 7 --repo h-1.hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh.com/ooooooooooooooooooooooooooooooooooooooo/rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr" "reference: a 63-character host label, a 39-character owner and a 100-character repository name"
 
-for bad in 'h/o/r/x#7' 'o/r#' '-o/r#7' '-h/o/r#7' 'h-/o/r#7' 'h..x/o/r#7' 'h_x/o/r#7' 'o--p/r#7' 'o_p/r#7' 'o.p/r#7' 'oooooooooooooooooooooooooooooooooooooooo/r#7' 'o/rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr#7' 'hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh.x/o/r#7' 'o/r+s#7' 'https://-h/o/r/pull/7' 'https://h/-o/r/pull/7' 'o//r#7' '/r#7' 'o r#7' 'o/r#7x' '##7' 'http://h/o/r/pull/7' 'https://h/o/pull/7'; do
+for bad in 'h/o/r/x#7' 'o/r#' '-o/r#7' '-h/o/r#7' 'h-/o/r#7' 'h..x/o/r#7' 'h_x/o/r#7' 'o--p/r#7' 'o_p_q/r#7' 'o-_p/r#7' 'o/..#7' 'o.p/r#7' 'oooooooooooooooooooooooooooooooooooooooo/r#7' 'o/rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr#7' 'hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh.x/o/r#7' 'o/r+s#7' 'https://-h/o/r/pull/7' 'https://h/-o/r/pull/7' 'o//r#7' '/r#7' 'o r#7' 'o/r#7x' '##7' 'http://h/o/r/pull/7' 'https://h/o/pull/7'; do
   new_case "ref-malformed-$(printf '%s' "$bad" | tr -c 'A-Za-z0-9' '_')"
   run pr-diff "$bad"
   check "$RC:$(calls)" "2:" "reference \`$bad\`: a usage error that calls no gh"
@@ -441,11 +526,13 @@ done
 
 new_case view-json
 run pr-view 7 --json reviews --jq '.reviews | length'
-check "$(calls)" "pr view 7 --json reviews --jq .reviews | length" "pr-view: --json and --jq pass through to gh"
+check "$(calls)" "$REPO_VIEW
+pr view 7 --json reviews --jq .reviews | length --repo github.com/o/r" "pr-view: --json and --jq pass through to gh"
 
 new_case view-json-only
 run pr-view 7 --json headRefName
-check "$(calls)" "pr view 7 --json headRefName" "pr-view: --json alone passes through with no --jq"
+check "$(calls)" "$REPO_VIEW
+pr view 7 --json headRefName --repo github.com/o/r" "pr-view: --json alone passes through with no --jq"
 
 new_case view-jq-alone
 run pr-view 7 --jq .body
@@ -468,13 +555,15 @@ check_contains "$ERR" "pr-view: gh pr view failed (exit 1)" "pr-view: the catalo
 new_case list
 run pr-list --head issue-9-x --state merged
 check "$RC" "0" "pr-list: exit 0"
-check "$(calls)" "pr list --head issue-9-x --state merged --json number,title,state,headRefName,baseRefName,mergedAt,closedAt,url" \
-  "pr-list: lists by head and state with the fixed field list"
+check "$(calls)" "$REPO_VIEW
+pr list --head issue-9-x --state merged --repo github.com/o/r --json number,title,state,headRefName,baseRefName,mergedAt,closedAt,url" \
+  "pr-list: lists by head and state with the fixed field list, in origin's repository"
 check "$OUT" "[]" "pr-list: prints gh's JSON array"
 
 new_case list-default
 run pr-list --head b
-check "$(calls)" "pr list --head b --state open --json number,title,state,headRefName,baseRefName,mergedAt,closedAt,url" \
+check "$(calls)" "$REPO_VIEW
+pr list --head b --state open --repo github.com/o/r --json number,title,state,headRefName,baseRefName,mergedAt,closedAt,url" \
   "pr-list: the state defaults to open"
 
 new_case list-bad-state
@@ -488,7 +577,8 @@ check "$RC" "2" "pr-list: a missing --head is a usage error"
 # --- pr-diff -------------------------------------------------------------
 new_case diff
 run pr-diff 7
-check "$(calls)" "pr diff 7" "pr-diff: calls gh pr diff"
+check "$(calls)" "$REPO_VIEW
+pr diff 7 --repo github.com/o/r" "pr-diff: calls gh pr diff"
 check "$OUT" "diff --git a/x b/x" "pr-diff: prints the diff verbatim"
 
 new_case diff-fails
@@ -561,8 +651,9 @@ new_case closing
 printf 'Summary\n\nCloses #3\n' >"$CASE/body"
 run pr-closing-issues 7
 check "$RC" "0" "pr-closing-issues: exit 0"
-check "$(calls)" "pr view 7 --json body --jq .body" \
-  "pr-closing-issues: reads the body, and needs no repository lookup for #N"
+check "$(calls)" "$REPO_VIEW
+pr view 7 --json body --jq .body --repo github.com/o/r" \
+  "pr-closing-issues: reads the body of origin's PR, looking the repository up once"
 check "$OUT" "PR #7 closes issues 3" "pr-closing-issues: reports the set"
 
 # closing_case <name> <body> <expected stdout> -- run pr-closing-issues
@@ -593,6 +684,15 @@ closing_case "a reference naming another repository closes nothing" \
 closing_case "a keyword inside a word, or with no space before the reference, closes nothing" \
   "$(printf 'prefix #20\nfix_bug.py\ncloses:#22\nReferences: #23')" "PR #7 closes no issues"
 closing_case "a reference running into a word closes nothing" 'Closes #24abc' "PR #7 closes no issues"
+closing_case "a reference ends where a word would" \
+  "$(printf 'Closes #25.\nFixes o/r#26, then\nResolves https://github.com/o/r/issues/27/x\n(closes #28)')" \
+  "PR #7 closes issues 25, 26, 27, 28"
+closing_case "every issue form github-ref takes counts" \
+  "$(printf 'Closes o/r/#29\nCloses https://github.com/o/r#30\nCloses https://github.com/o/r/issues/31/')" \
+  "PR #7 closes issues 29, 30, 31"
+closing_case "a reference github-ref refuses closes nothing" \
+  "$(printf 'Closes o/r//#32\nCloses https://github.com/o/r/pull/33\nCloses o/r+s#34\nCloses -o/r#35')" \
+  "PR #7 closes no issues"
 
 new_case closing-other-repo
 printf 'Closes #3\nCloses o2/r2#4\nCloses o/r#5\n' >"$CASE/body"
@@ -607,8 +707,8 @@ run pr-closing-issues 7
 check "$RC" "1" "pr-closing-issues: a failed repository lookup exits 1"
 check "$(printf '%s\n' "$ERR" | grep -c '^pr-closing-issues: ')" "1" \
   "pr-closing-issues: a failed repository lookup leaves exactly one catalogue line"
-check "$ERR" "$(printf '%s\n%s' "stub gh: repo view refused" "pr-closing-issues: gh repo view failed (exit 1)")" \
-  "pr-closing-issues: a failed repository lookup leaves gh's own error, then the line naming the lookup"
+check "$ERR" "pr-closing-issues: could not resolve the current repository from the checkout's \`origin\` remote (github-ref origin exit 3)" \
+  "pr-closing-issues: a failed repository lookup leaves the line naming the lookup"
 
 # A sort that fails with a status of its own: the verb exits with the
 # generic failure, not sort's 7.
@@ -630,8 +730,8 @@ new_case ready
 echo true >"$CASE/draft"
 run pr-ready 7
 check "$RC" "0" "pr-ready: exit 0 when the flip lands"
-check "$(call_line 1)" "pr ready 7" "pr-ready: calls gh pr ready"
-check "$(call_line 2)" "pr view 7 --json isDraft --jq .isDraft" "pr-ready: re-reads isDraft"
+check "$(call_line 2)" "pr ready 7 --repo github.com/o/r" "pr-ready: calls gh pr ready"
+check "$(call_line 3)" "pr view 7 --json isDraft --jq .isDraft --repo github.com/o/r" "pr-ready: re-reads isDraft"
 check "$OUT" "PR #7 is ready for review" "pr-ready: reports the flip"
 
 new_case ready-noop
@@ -654,8 +754,8 @@ new_case draft
 echo false >"$CASE/draft"
 run pr-draft 7
 check "$RC" "0" "pr-draft: exit 0 when the flip lands"
-check "$(call_line 1)" "pr ready 7 --undo" "pr-draft: calls gh pr ready --undo"
-check "$(call_line 2)" "pr view 7 --json isDraft --jq .isDraft" "pr-draft: re-reads isDraft"
+check "$(call_line 2)" "pr ready 7 --undo --repo github.com/o/r" "pr-draft: calls gh pr ready --undo"
+check "$(call_line 3)" "pr view 7 --json isDraft --jq .isDraft --repo github.com/o/r" "pr-draft: re-reads isDraft"
 
 new_case draft-noop
 echo false >"$CASE/draft"
@@ -671,7 +771,7 @@ new_case update
 echo "old" >"$CASE/body"
 run pr-update 7 --body-file "$SANDBOX/new-body.md"
 check "$RC" "0" "pr-update: exit 0 when the body lands"
-check "$(call_line 2)" "pr edit 7 --body-file $SANDBOX/new-body.md" "pr-update: edits the body by path"
+check "$(call_line 2)" "pr edit 7 --body-file $SANDBOX/new-body.md --repo github.com/o/r" "pr-update: edits the body by path"
 check "$(call_line 3)" "auth token --hostname github.com" "pr-update: takes the token for the repository's host"
 check "$(call_line 4)" "curl https://api.github.com/repos/o/r/pulls/7" \
   "pr-update: re-reads the body through curl, from the repository's REST API"
@@ -730,8 +830,8 @@ check "$(calls)" "" "pr-update: a usage error calls no gh"
 new_case comment
 run pr-comment 7 --body-file "$SANDBOX/new-body.md"
 check "$RC" "0" "pr-comment: exit 0 when the comment lands"
-check "$(call_line 1)" "repo view --json url --jq .url" "pr-comment: resolves the repository's host first"
-check "$(call_line 2)" "pr comment 7 --body-file $SANDBOX/new-body.md" "pr-comment: posts by path"
+check "$(call_line 1)" "$REPO_VIEW" "pr-comment: resolves the repository's host first"
+check "$(call_line 2)" "pr comment 7 --body-file $SANDBOX/new-body.md --repo github.com/o/r" "pr-comment: posts by path"
 check "$(call_line 3)" "auth token --hostname github.com" "pr-comment: takes the token for the repository's host"
 check "$(call_line 4)" "curl https://api.github.com/repos/o/r/issues/comments/555" \
   "pr-comment: re-reads the comment by the id gh reported, through curl, on the repository's host"
@@ -788,7 +888,7 @@ run pr-link-issue 7 '#4' 5
 check "$RC" "0" "pr-link-issue: exit 0 when the lines land"
 check "$(call_line 3)" "curl https://api.github.com/repos/o/r/pulls/7" \
   "pr-link-issue: reads the existing body through curl"
-check "$(call_line 4)" "pr edit 7 --body-file -" "pr-link-issue: writes the body through stdin"
+check "$(call_line 4)" "pr edit 7 --body-file - --repo github.com/o/r" "pr-link-issue: writes the body through stdin"
 check "$(cat "$CASE/stdin")" "$(printf 'Summary\n\nCloses #3\n\nCloses #4\nCloses #5')" \
   "pr-link-issue: keeps the body and appends one line per issue after a blank line"
 check "$(call_line 6)" "curl https://api.github.com/repos/o/r/pulls/7" "pr-link-issue: re-reads the body through curl"
@@ -844,11 +944,12 @@ printf 'Summary of the change\n' >"$SANDBOX/summary.md"
 new_case create
 run pr-create --head issue-3-4-x --title "Add a thing" --body-file "$SANDBOX/summary.md" 3 '#4'
 check "$RC" "0" "pr-create: exit 0 when the draft lands"
-check "$(call_line 1)" "pr create --draft --base integ --head issue-3-4-x --title Add a thing --body-file -" \
-  "pr-create: opens a draft against the configured base"
+check "$(call_line 1)" "$REPO_VIEW" "pr-create: resolves origin's repository first"
+check "$(call_line 2)" "pr create --draft --base integ --head issue-3-4-x --title Add a thing --body-file - --repo github.com/o/r" \
+  "pr-create: opens a draft against the configured base, in origin's repository"
 check "$(cat "$CASE/stdin")" "$(printf 'Summary of the change\n\nCloses #3\nCloses #4')" \
   "pr-create: the body ends with one closing line per issue, using the configured prefix"
-check "$(call_line 2)" "pr view 7 --json isDraft,baseRefName,headRefName --jq \"\\(.isDraft) \\(.baseRefName) \\(.headRefName)\"" \
+check "$(call_line 3)" "pr view 7 --json isDraft,baseRefName,headRefName --jq \"\\(.isDraft) \\(.baseRefName) \\(.headRefName)\" --repo github.com/o/r" \
   "pr-create: re-reads draft, base and head"
 check "$(call_line 5)" "curl https://api.github.com/repos/o/r/pulls/7" "pr-create: re-reads the body through curl"
 check "$(calls | grep -c '^pr view 7 --json body')" "0" "pr-create: no body read goes through gh"
@@ -926,7 +1027,7 @@ mv "$REPO/.issues/repo-config.md" "$SANDBOX/repo-config.md"
 run pr-create --head b --title T --body-file "$SANDBOX/summary.md" 3
 mv "$SANDBOX/repo-config.md" "$REPO/.issues/repo-config.md"
 check "$RC" "0" "pr-create: blank lines before the opening --- still open the front matter"
-check "$(call_line 1)" "pr create --draft --base integ --head b --title T --body-file -" \
+check "$(call_line 2)" "pr create --draft --base integ --head b --title T --body-file - --repo github.com/o/r" \
   "pr-create: reads the base from front matter behind blank lines"
 
 new_case create-no-front-matter
@@ -944,7 +1045,7 @@ check "$(calls)" "" "pr-create: a repo-config with no front matter opens no PR"
 new_case review-approve
 run pr-review-submit 7 --verdict approve "Looks good"
 check "$RC" "0" "pr-review-submit: exit 0 when the review lands"
-check "$(call_line 3)" "pr review 7 --approve --body-file -" "pr-review-submit: approve posts with --approve"
+check "$(call_line 3)" "pr review 7 --approve --body-file - --repo github.com/o/r" "pr-review-submit: approve posts with --approve"
 check "$(grep -c '^pr review' "$CASE/calls")" "1" "pr-review-submit: a review GitHub accepts posts once"
 check "$(cat "$CASE/stdin")" "$(printf 'APPROVED\n\nLooks good')" "pr-review-submit: the body opens with the verdict word"
 check "$OUT" "PR #7: verdict approve, review state approved, body inline" \
@@ -977,8 +1078,8 @@ echo me >"$CASE/author"
 printf '%s\n' "Finding with \`ticks\` and \$HOME" >"$SANDBOX/review.md"
 run pr-review-submit 7 --verdict request_changes --body-file "$SANDBOX/review.md"
 check "$RC" "0" "pr-review-submit: a self-review exits 0"
-check "$(call_line 3)" "pr review 7 --request-changes --body-file -" "pr-review-submit: a self-review first posts its verdict"
-check "$(call_line 4)" "pr review 7 --comment --body-file -" "pr-review-submit: GitHub's refusal reposts with --comment"
+check "$(call_line 3)" "pr review 7 --request-changes --body-file - --repo github.com/o/r" "pr-review-submit: a self-review first posts its verdict"
+check "$(call_line 4)" "pr review 7 --comment --body-file - --repo github.com/o/r" "pr-review-submit: GitHub's refusal reposts with --comment"
 check "$ERR" "" "pr-review-submit: the refusal it handled is not reported"
 check "$(cat "$CASE/stdin")" "$(printf 'CHANGES_REQUESTED\n\n%s' "Finding with \`ticks\` and \$HOME")" \
   "pr-review-submit: a downgraded review keeps its verdict line, and the file's bytes reach gh"
@@ -990,7 +1091,7 @@ new_case review-self-approve
 echo me >"$CASE/author"
 run pr-review-submit 7 --verdict approve "Looks good"
 check "$RC" "0" "pr-review-submit: a self-approval exits 0"
-check "$(call_line 4)" "pr review 7 --comment --body-file -" "pr-review-submit: a refused approval reposts with --comment"
+check "$(call_line 4)" "pr review 7 --comment --body-file - --repo github.com/o/r" "pr-review-submit: a refused approval reposts with --comment"
 check "$OUT" "PR #7: verdict approve, review state commented, body inline" \
   "pr-review-submit: a refused approval reports commented"
 
@@ -1082,7 +1183,7 @@ cat >"$CASE/rollup" <<'JSON'
 JSON
 run pr-ready-to-merge 7
 check "$RC" "0" "pr-ready-to-merge: exit 0 on a resolved state"
-check_contains "$(call_line 1)" "pr view 7 --json number,state,mergeable,mergeStateStatus,reviewDecision,statusCheckRollup --jq" \
+check_contains "$(call_line 2)" "pr view 7 --json number,state,mergeable,mergeStateStatus,reviewDecision,statusCheckRollup --jq" \
   "pr-ready-to-merge: reads state, merge fields, review decision and checks"
 check "$OUT" "PR #7: mergeable MERGEABLE, mergeStateStatus CLEAN — mergeable
 reviewDecision: APPROVED
@@ -1162,7 +1263,7 @@ echo ".claude/" >"$CLONE/.git/info/exclude"
 # run_conflicts <args...> -- run pr-merge-conflicts from $CLONE, with a
 # case's own bin/ ahead of the stubs when it has one.
 run_conflicts() {
-  OUT=$(cd "$CLONE" && PATH="$CASE/bin:$SANDBOX/bin:$PATH" STUB_DIR="$CASE" \
+  OUT=$(cd "$CLONE" && PATH="$CASE/bin:$SANDBOX/bin:$GITHUB_TOOLS_BIN:$PATH" STUB_DIR="$CASE" \
     /bin/bash "$BIN/pr-merge-conflicts" "$@" 2>"$CASE/stderr")
   RC=$?
   ERR=$(cat "$CASE/stderr")
@@ -1173,7 +1274,8 @@ echo feature >"$CASE/head"
 before=$(git -C "$CLONE" status --porcelain)
 run_conflicts 7
 check "$RC" "0" "pr-merge-conflicts: exit 0 when conflicts are reported"
-check "$(calls)" "pr view 7 --json headRefName,baseRefName --jq \"\\(.headRefName) \\(.baseRefName)\"" \
+check "$(calls)" "repo view $SANDBOX/origin.git --json url --jq .url
+pr view 7 --json headRefName,baseRefName --jq \"\\(.headRefName) \\(.baseRefName)\" --repo github.com/o/r" \
   "pr-merge-conflicts: reads head and base from the PR"
 check_contains "$OUT" "PR #7: head feature, base main" "pr-merge-conflicts: names head and base"
 check_contains "$OUT" "Conflicting files:

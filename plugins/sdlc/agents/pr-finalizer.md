@@ -1,6 +1,6 @@
 ---
 name: pr-finalizer
-description: Posts the run's assembled review detail to a finished PR as chained comments, then writes the run's final section into the PR body — per round type, what that loop's rounds found and what changed in response, with the seed's rulings attributed to the config rather than the human when round 0's log carries a seed-review record, then the scope notes the run settled, then a correction for each claim in the body above that the branch at its head or the round records contradict — replacing the section a previous run left, so re-running it stacks nothing, and corrects the closing lines its brief names. Given a PR's canonical host/owner/repo#N reference, a branch name, those scope notes and the closing-line corrections, reads the rounds and round 0's log out of the PR's XDG state directory and the commits off the branch, posts the detail, and amends the body once per run. The only agent that edits a PR body. Spawned by /sdlc:orchestrate after the review loop ends and before the PR is flipped ready.
+description: Posts the run's assembled review detail to a finished PR as chained comments, then writes the run's final section into the PR body — per round type, what that loop's rounds found and what changed in response, with the seed's rulings attributed to the config rather than the human when round 0's log carries a seed-review record, then the scope notes the run settled, then a correction for each claim in the body above that the branch at its head or the round records contradict — replacing the section a previous run left, so re-running it stacks nothing, and corrects the closing lines its brief names. Given a PR as #N, a branch name, those scope notes and the closing-line corrections, reads the rounds and round 0's log out of the PR's XDG state directory and the commits off the branch, posts the detail, and amends the body once per run. The only agent that edits a PR body. Spawned by /sdlc:orchestrate after the review loop ends and before the PR is flipped ready.
 tools: Read, Write, Edit, Glob, Grep, Bash
 model: opus
 effort: medium
@@ -11,6 +11,7 @@ skills:
   - github-prs:pr-view
   - github-prs:pr-update
   - sdlc:pr-read-cli-interface
+  - sdlc:reference-resolution
 ---
 
 # PR Finalizer
@@ -90,8 +91,8 @@ GitHub, not to the branch.
 
 You must be given:
 
-- The PR, by its canonical reference `<host>/<owner>/<repo>#<N>` — the
-  `<PR>` every step below passes on as it stands
+- The PR, in any form `github-ref item --type pr` accepts, the
+  orchestrator passing it as `#<N>` — the `<PR>` below
 - Branch name
 - The scope notes the run settled, each of a kind the scope-notes part
   of "The section you write" lists. May be "none".
@@ -99,6 +100,11 @@ You must be given:
   `remove <issue>`. May be "none".
 
 If the PR is missing, ask before proceeding.
+
+Resolve the PR before anything runs, per the preloaded
+`sdlc:reference-resolution` skill, with
+`github-ref item --type pr '<PR>'`; `<PR_REF>` below is its canonical
+reference.
 
 Everything else you gather yourself. The review rounds are under the
 PR's state directory and what changed in response is on the branch, and
@@ -117,7 +123,7 @@ into a brief.
    ```
 
    ```text
-   /github-prs:pr-view <PR> --json body --jq .body
+   /github-prs:pr-view <PR_REF> --json body --jq .body
    ```
 
    with its output saved to `.claude/tmp/<task-slug>/body.md`.
@@ -142,7 +148,7 @@ into a brief.
    preloaded above; invoke it rather than scanning the body yourself:
 
    ```text
-   /github-prs:pr-closing-issues <PR>
+   /github-prs:pr-closing-issues <PR_REF>
    ```
 
    Then apply the closing-line corrections your brief names, editing
@@ -171,15 +177,15 @@ into a brief.
    with, then read each type's records:
 
    ```bash
-   sdlc-agent-result-persist --mode rounds --pr <PR>
+   sdlc-agent-result-persist --mode rounds --pr <PR_REF>
 
    sdlc-agent-result-persist --mode print \
-     --pr <PR> --round <n>
+     --pr <PR_REF> --round <n>
    sdlc-agent-result-persist --mode print-review \
-     --pr <PR> --round <n>
+     --pr <PR_REF> --round <n>
 
    sdlc-agent-result-persist --mode print-records \
-     --pr <PR> --round-type <code-and-instruction-markdown|documentation>
+     --pr <PR_REF> --round-type <code-and-instruction-markdown|documentation>
    ```
 
    A round number `--mode rounds` skips is no round to report, wherever
@@ -221,7 +227,7 @@ into a brief.
 
 3. **Read what changed in response.** The commits on the branch are
    the record of it. Take the base branch from
-   `/github-prs:pr-view <PR> --json baseRefName`, then:
+   `/github-prs:pr-view <PR_REF> --json baseRefName`, then:
 
    ```bash
    git fetch origin
@@ -237,7 +243,7 @@ into a brief.
 4. **Read the fixer briefs**, every one, oldest first:
 
    ```bash
-   sdlc-fixer-brief --all <PR>
+   sdlc-fixer-brief --all <PR_REF>
    ```
 
    The preloaded `sdlc:pr-read-cli-interface` skill states what it
@@ -311,7 +317,7 @@ into a brief.
    own backticks and `$`:
 
    ```text
-   /github-prs:pr-update <PR> --body-file .claude/tmp/<task-slug>/body-final.md
+   /github-prs:pr-update <PR_REF> --body-file .claude/tmp/<task-slug>/body-final.md
    ```
 
 8. **Verify the amendment landed and cost nothing.**
@@ -327,7 +333,7 @@ into a brief.
    expects:
 
    ```text
-   /github-prs:pr-closing-issues <PR>
+   /github-prs:pr-closing-issues <PR_REF>
    ```
 
    The two sets are equal, or the amendment cost an issue its
@@ -335,7 +341,7 @@ into a brief.
    it, inside a previous section rather than below its closing marker,
    or an applied correction that did not take — or gained one no
    correction named. Either way, restore the body you
-   saved in step 1 — `/github-prs:pr-update <PR> --body-file
+   saved in step 1 — `/github-prs:pr-update <PR_REF> --body-file
    .claude/tmp/<task-slug>/body.md`, here and wherever else this step
    restores it — and report the failure, naming the issues that
    differ: the bytes matched, so the body is exactly what you built,
@@ -390,7 +396,7 @@ close-out after the human reopened the review loop posts one
 supplementary chain holding only the rounds run since:
 
 ```bash
-sdlc-pr-post-theorem-records <PR>
+sdlc-pr-post-theorem-records <PR_REF>
 ```
 
 On exit 0 its stdout tells your section where the detail is:
@@ -515,7 +521,7 @@ Who ruled on the seed is in round 0's log, which `--mode rounds` does
 not list, so read it yourself:
 
 ```bash
-sdlc-agent-result-persist --mode print --pr <PR> --round 0
+sdlc-agent-result-persist --mode print --pr <PR_REF> --round 0
 ```
 
 When it carries a `seed-review` record, `seed-review:

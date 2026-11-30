@@ -38,10 +38,11 @@
 # read.
 #
 # The grammar and the key vocabulary are owned by
-# plugins/sdlc/skills/orchestrate-readiness/SKILL.md. The issue is read
-# by running `issue-view <N>` from PATH, in the repository the working
-# directory belongs to, and every path a bullet names is resolved
-# against that repository's root.
+# plugins/sdlc/skills/orchestrate-readiness/SKILL.md. The issue
+# reference is parsed by github-tools' `github-ref`, and the issue is
+# read by running `issue-view` from PATH on its canonical reference;
+# every path a bullet names is resolved against the root of the
+# repository the working directory belongs to.
 #
 # A bullet's text is never run. The script builds each command itself
 # from the bullet's key, passes the bullet's arguments as argv only, and
@@ -51,16 +52,19 @@
 #
 # Usage: sdlc-readiness-check <N> --allow-status <name> [--allow-status <name>]...
 #
-# <N> is an issue number in this repository, with or without a leading
-# `#`. --allow-status is required and repeatable; a name the board lacks
+# <N> is the issue in any form `github-ref item --type issue` accepts, a
+# form that leaves out its repository taking the checkout's `origin`; it
+# must name an issue in the checkout's `origin` repository.
+# --allow-status is required and repeatable; a name the board lacks
 # never matches and is no error.
 #
 # Exit statuses:
 #   0  no refusal and no gap; nothing is printed
-#   1  a command the script ran failed, issue-view or git-issue-branch
-#      is not on PATH, or issue-view printed no `closed-by:` row, as one
-#      older than issues 0.19.0 does
-#   2  a usage error; nothing was read
+#   1  a command the script ran failed, issue-view, git-issue-branch or
+#      github-ref is not on PATH, or issue-view printed no `closed-by:`
+#      row, as one older than issues 0.19.0 does
+#   2  a usage error, an issue in another repository than the
+#      checkout's `origin` included; the issue was not read
 #   3  no refusal, and at least one gap; one gap line per gap is printed
 #      on stdout
 #   4  at least one refusal; one line per refusal is printed on stdout,
@@ -96,20 +100,38 @@ while [ "$#" -gt 0 ]; do
 done
 [ -n "$arg" ] || fail 2 "$USAGE"
 [ "${#allow[@]}" -gt 0 ] || fail 2 "no --allow-status name was given; $USAGE"
-issue=${arg#\#}
-case "$issue" in
-  '' | *[!0-9]*) fail 2 "not an issue number: $arg" ;;
-esac
 
 command -v issue-view >/dev/null 2>&1 ||
   fail 1 "issue-view is not on PATH; it ships with the issues plugin"
 command -v git-issue-branch >/dev/null 2>&1 ||
   fail 1 "git-issue-branch is not on PATH; it ships with the git-tools plugin"
+command -v github-ref >/dev/null 2>&1 ||
+  fail 1 "github-ref is not on PATH; it ships with the github-tools plugin"
+
+# The issue, parsed by github-ref into the parts of its canonical
+# reference; a form that leaves out its repository takes the checkout's
+# origin. The tree graded and the branches read are this checkout's, so
+# an issue in another repository is refused.
+rc=0
+parts=$(github-ref item --type issue -- "$arg" || exit) || rc=$?
+case "$rc" in
+  0) ;;
+  2) fail 2 "not an issue reference: $arg; pass <n>, #<n>, <repo>#<n>, <owner>/<repo>#<n>, <host>/<owner>/<repo>#<n> or https://<host>/<owner>/<repo>/issues/<n>" ;;
+  3) fail 1 "$arg leaves out its repository, and the checkout's origin resolves to none" ;;
+  *) fail 1 "github-ref item failed (exit $rc)" ;;
+esac
+IFS='|' read -r host owner repo issue _ <<<"$parts"
+here=$(github-ref origin || exit) || fail 1 "github-ref origin resolved no repository for this checkout"
+here=${here//|//}
+lower=$(printf '%s\n%s' "$host/$owner/$repo" "$here" | tr '[:upper:]' '[:lower:]') || fail 1 "tr failed lowercasing $here"
+[ "${lower%%$'\n'*}" = "${lower#*$'\n'}" ] ||
+  fail 2 "issue $arg is not in this checkout's repository, $here"
+ref=$host/$owner/$repo#$issue
 
 root=$(git rev-parse --show-toplevel) || fail 1 "not inside a git working tree"
 root_phys=$(cd -P -- "$root" && pwd -P) || fail 1 "cannot resolve $root"
 
-view=$(issue-view "$issue") || fail 1 "issue-view $issue failed"
+view=$(issue-view "$ref") || fail 1 "issue-view $ref failed"
 
 # --- the refusals, before any grading -------------------------------
 
@@ -129,7 +151,7 @@ header=$(printf '%s\n' "$view" | awk '{ sub(/\r$/, "") } $0 == "Body:" { exit } 
 # An issue-view older than issues 0.19.0 prints no `closed-by:` row, and
 # reading its absence as `none` would let an open closing PR pass.
 printf '%s\n' "$header" | grep -q '^closed-by:' ||
-  fail 1 "issue-view $issue printed no closed-by: row; the open-closing-PR refusal needs issue-view from issues 0.19.0 or later"
+  fail 1 "issue-view $ref printed no closed-by: row; the open-closing-PR refusal needs issue-view from issues 0.19.0 or later"
 
 # The state is the last parenthesized group on the title line, so a
 # title carrying parentheses of its own is never read as the state.

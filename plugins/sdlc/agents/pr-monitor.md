@@ -1,12 +1,13 @@
 ---
 name: pr-monitor
-description: Watches one ready PR until it merges. Given a PR reference, its branch, a poll interval, an unchanged-poll bound, and a retry wait and retry limit for recoverable poll errors, runs the sdlc-pr-monitor script once in the background, which polls the PR once per interval and runs the github-prs:pr-ready-to-merge gate while the PR is open, and waits on it with Monitor watches until it exits. Returns when the PR is merged, when it is closed without merging, when the gate reports BEHIND or DIRTY, or after the bound's number of consecutive polls with no change in state, as a question whether to keep waiting; on a script failure, returns its error verbatim, or, for a run that ended with no terminal or error line, its exit code and last line. Spawns nothing and changes nothing. Spawned by /sdlc:orchestrate after the ready flip, and again after a BEHIND or DIRTY remedy or a yes to keep waiting.
+description: Watches one ready PR until it merges. Given a PR reference, its branch, a poll interval, an unchanged-poll bound, and a retry wait and retry limit for recoverable poll errors, runs the sdlc-pr-monitor script once in the background, which polls the PR once per interval and runs the github-prs:pr-ready-to-merge gate while the PR is open, and waits on it with Monitor watches until it exits. Returns when the PR is merged, when it is closed without merging, when the gate reports BEHIND or DIRTY, or after the bound's number of consecutive polls with no change in state, as a question whether to keep waiting; on a script failure, returns its error verbatim — for a failed resolve of the PR, the github-ref item command as run, its exit status and its stderr — or, for a run that ended with no terminal or error line, its exit code and last line. Spawns nothing and changes nothing. Spawned by /sdlc:orchestrate after the ready flip, and again after a BEHIND or DIRTY remedy or a yes to keep waiting.
 tools: Read, Bash, Monitor, TaskStop
 model: sonnet
 effort: low
 skills:
   - github-prs:pr-view
   - github-prs:pr-ready-to-merge
+  - sdlc:reference-resolution
 ---
 
 # PR Monitor
@@ -29,7 +30,8 @@ file.
 
 You must be given:
 
-- The PR reference, `<host>/<owner>/<repo>#<N>` — the `<PR>` below.
+- The PR, in any form `github-ref item --type pr` accepts, the
+  orchestrator passing it as `#<N>` — the `<PR>` below.
 - The branch name (`<branch-name>`).
 - The poll interval, in seconds (`<interval>`).
 - The unchanged-poll bound (`<bound>`).
@@ -38,6 +40,11 @@ You must be given:
 - The most consecutive recoverable failures retried (`<max-retries>`).
 
 Ask if any is missing.
+
+Resolve the PR before anything runs, per the preloaded
+`sdlc:reference-resolution` skill, with
+`github-ref item --type pr '<PR>'`; `<PR_REF>` below is its canonical
+reference.
 
 ## The loop
 
@@ -48,7 +55,7 @@ however long that takes. Start it **once**, with the Bash tool's
 tool returns:
 
 ```bash
-sdlc-pr-monitor <PR> <interval> <bound> <retry-wait> <max-retries>
+sdlc-pr-monitor <PR_REF> <interval> <bound> <retry-wait> <max-retries>
 ```
 
 Never start a second run, on any outcome, in any turn: the one task is
@@ -56,8 +63,8 @@ the loop.
 
 Each poll reads the PR's state through github-prs' `pr-view` and, while
 the PR is still open, runs its `pr-ready-to-merge` gate, printing one
-`Polled <PR>: <state>` line. A poll whose call fails on a transient
-cause, such as a dropped connection, prints `Polled <PR>: recoverable
+`Polled <PR_REF>: <state>` line. A poll whose call fails on a transient
+cause, such as a dropped connection, prints `Polled <PR_REF>: recoverable
 failure <k>/<max-retries>: <error>` instead and is tried again by the
 script itself; it is not an outcome. On exit 0 the run's last line is a
 terminal line — `Merged`, `Closed without merging`, `BEHIND`, `DIRTY`
@@ -75,7 +82,7 @@ Wait for the task to exit with `Monitor`, one watch at a time:
   when the run is killed by a signal before it prints either:
 
   ```bash
-  while pgrep -f '[s]dlc-pr-monitor <PR> <interval> <bound> <retry-wait> <max-retries>' >/dev/null && ! grep -qE '^(Merged|Closed without merging|BEHIND|DIRTY|No change after [0-9]+ polls|sdlc-pr-monitor: .*)$' <output-file>; do sleep 5; done; tail -n 1 <output-file>
+  while pgrep -f '[s]dlc-pr-monitor <PR_REF> <interval> <bound> <retry-wait> <max-retries>' >/dev/null && ! grep -qE '^(Merged|Closed without merging|BEHIND|DIRTY|No change after [0-9]+ polls|sdlc-pr-monitor: .*)$' <output-file>; do sleep 5; done; tail -n 1 <output-file>
   ```
 
   The brackets around the `s` keep the pattern from matching the
@@ -128,9 +135,13 @@ human's, by hand or by the repo's auto-merge.
 
 ## Report back
 
-Report back only once the task has exited. A report is only ever a
-terminal outcome or the script's error: verbatim, or for a run that
-printed neither, in the form "Reading the outcome" gives.
+A resolve that fails starts no task. Report it as the script's error,
+carrying the `github-ref item` command as run, its exit status and its
+stderr verbatim; no poll ran, and there is no task or watch to stop.
+
+Otherwise, report back only once the task has exited. A report is only
+ever a terminal outcome or the script's error: verbatim, or for a run
+that printed neither, in the form "Reading the outcome" gives.
 
 Before you report, on every outcome, stop with `TaskStop` every task
 and watch ID you recorded, and confirm each has ended. A task or watch

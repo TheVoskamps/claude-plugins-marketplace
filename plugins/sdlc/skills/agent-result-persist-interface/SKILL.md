@@ -46,7 +46,7 @@ records are rebuilt from the same input its predecessor's were.
 
 ```text
 sdlc-agent-result-persist --mode <mode> \
-  --pr <host>/<owner>/<repo>#<n> [--round <n>] \
+  --pr <PR> [--round <n>] \
   [mode-specific flags]
 sdlc-agent-result-persist --mode list [<repository>]
 sdlc-agent-result-persist --mode repos
@@ -79,7 +79,8 @@ harness names in its environment, at
 `<session-scratchpad>/pr<pr>-r<round>-<stage>-<theorem>-<agent>-report.md`,
 filling in the `--pr`, `--round`, `--stage`, `--theorem` and `--agent`
 values of its own `leave` call, `pr<pr>` spelled as the state directory
-spells it — the number after the `#` of `--pr`. Every child in a
+spells it — the PR's number field, from its resolve per the
+`sdlc:reference-resolution` skill. Every child in a
 fan-out shares that one scratchpad, so a name missing the stage, the
 theorem or the agent would let two concurrent children stage over each
 other's reports; theorem ids restart at `T1` on every PR, so a name
@@ -120,15 +121,13 @@ repository instead, and
 repository. `print-records` selects the round itself, so `--round` is
 optional there and bounds that selection rather than naming a round.
 
-- `--pr <host>/<owner>/<repo>#<n>` — the PR, by the canonical
-  reference `/github-prs:pr-view <PR> --ref` prints: its repository,
-  host included, since one machine holds state for repositories on
-  several hosts and the same owner/repo on two of them is two
-  repositories, then `#` and its number. Pass the reference you were
-  given; never resolve the repository yourself. A bare number, or a
-  reference without a host, is a usage error. Each of host, owner and
-  repo may hold only letters, digits, `.`, `_` and `-`, and none may be
-  `.` or `..`.
+- `--pr <PR>` — the PR. Pass its canonical reference, from its resolve
+  per the `sdlc:reference-resolution` skill; never resolve the
+  repository any other way. Any form
+  `github-ref item --type pr` accepts is taken, and a form that leaves
+  out parts takes them from the checkout's `origin` repository; the
+  state is keyed on the canonical reference either way. A reference
+  whose host, owner or repo `github-ref` refuses is a usage error.
 - `--round <n>` — a number. Rounds count review passes from 1, and
   **`--round 0` is valid**: the pre-loop seed, settled by the
   orchestrator before any implementer ran.
@@ -136,7 +135,7 @@ optional there and bounds that selection rather than naming a round.
 `list`'s repository is an optional operand, never a flag:
 `<host>/<owner>/<repo>`, `https://<host>/<owner>/<repo>`, or a shorter
 `<owner>/<repo>` or `<repo>`. Omitted, it is the current repository —
-the one the checkout's remote names — and a shorter form takes the
+the one the checkout's `origin` remote names — and a shorter form takes the
 segments it omits from the current repository. The script resolves the
 current repository itself; pass the operand as you were given it, or
 none.
@@ -591,8 +590,8 @@ derive.
   It takes **no `--round`, `--from` or `--edits`** and refuses each,
   printing no line. It creates nothing, and prints nothing and exits
   zero for a PR with no round log.
-- **`list`** — writes to stdout one PR per line, as the
-  `<host>/<owner>/<repo>#<n>` reference `--pr` takes, in ascending
+- **`list`** — writes to stdout one PR per line, as its canonical
+  `<host>/<owner>/<repo>#<n>` reference, in ascending
   order of `<n>`, one per `pr<n>/` directory under the repository's
   `<host>/<owner>/<repo>/` state directory, and nothing else on the line; an
   entry whose name is not `pr` followed by digits, or that is not a
@@ -748,10 +747,14 @@ does not check that a quote is verbatim; the verifier does.
   verdict\toverall\t<verdict>
   ```
 
-  `<issue-number>` is the issue without its `#`. `--issues <issues>`,
+  `<issue-number>` is the issue's number alone. `--issues <issues>`,
   required, is the issue set under review, its members separated by
-  spaces or commas, each `N` or `#N`. It also takes `--edits`,
-  `--from`, `--full` and `--loop-exited`, all optional.
+  spaces or commas, each in any form `github-ref item --type issue`
+  accepts, a form that leaves out parts taking them from the PR's
+  repository. A member in another repository is a usage error; the
+  repositories are compared case-insensitively. It
+  also takes `--edits`, `--from`, `--full` and `--loop-exited`, all
+  optional.
   `--loop-exited` says the resume-pass loop has exited for the round.
   Without it, a live theorem with no result file for its stage gets no
   row: the mode prints nothing on stdout, names each such theorem and

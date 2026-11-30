@@ -1,5 +1,36 @@
 # github-prs changelog
 
+## 0.12.0 — 2026-11-29
+
+The verbs no longer carry their own rules for what a PR reference looks
+like or which repository a checkout is. Both come from `github-ref`, of
+the new `github-tools` plugin, which this plugin now depends on and
+which is installed and enabled with it.
+
+- **The current repository is `origin`'s.** A verb given `N`, `#N` or a
+  form without a host or owner, and `/pr-create` and `/pr-list`, used to
+  act on whichever repository `gh` chose. In a fork with an `upstream`
+  remote, or a checkout where `gh repo set-default` named another
+  repository, that was not `origin`'s. Every verb now acts on the
+  repository the `origin` remote names.
+- An `origin` given as an ssh config alias resolves to the host the
+  alias reaches, so a checkout cloned through one works.
+- A PR can also be named `https://host/owner/repo#N`, and one `/` may
+  stand before the `#` of any `<repository>#N` form.
+- The closing-line recognizer behind `/pr-closing-issues` and
+  `/pr-link-issue` accepts those forms too, so a body line such as
+  `Closes https://host/owner/repo#12` naming the PR's own repository
+  counts as closing.
+- Names are checked by one rule under every locale. Under a UTF-8
+  locale a reference holding a non-ASCII letter, such as `café#3`, used
+  to be accepted and is now a usage error.
+- An owner may carry one `_` and an alphanumeric suffix, as an
+  enterprise-managed user's name does, and an owner ending in a hyphen
+  is refused. A repository named `.` or `..` is refused.
+- A verb that needs the current repository and cannot resolve it from
+  `origin` exits 1 and says so, and one that reaches its `github-ref`
+  call without `github-tools` enabled exits 1 naming the plugin.
+
 ## 0.11.4 — 2026-11-25
 
 Documentation only: the README is now a user manual covering what each

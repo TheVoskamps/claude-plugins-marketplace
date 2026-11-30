@@ -6,13 +6,12 @@
 # with. The current repository is github.com/acme/widgets, held as
 # already resolved, so no case calls gh.
 #
-# The accepted forms are those the github-prs PR-reference parser accepts --
-# N, #N, repo#N, owner/repo#N, host/owner/repo#N and a URL -- except that the
-# URL carries an issues segment; a pull segment is refused. So a reference
-# copied between the two plugins' verbs parses to the same host, owner,
-# repository and number. Each form a verb prints is round-tripped under each
-# kind of issue-link-prefix -- `#`, empty, and a name -- because the prefix
-# decides which printed form parses back to the issue it was printed for.
+# The accepted forms are those github-ref parses for an issue -- N, #N,
+# repo#N, owner/repo#N, host/owner/repo#N and a URL carrying an issues
+# segment; a pull segment is refused. Each form a verb prints is
+# round-tripped under each kind of issue-link-prefix -- `#`, empty, and a
+# name -- because the prefix decides which printed form parses back to the
+# issue it was printed for.
 #
 # Usage: issues-reference-test.sh    (exit 0 when every case passes)
 
@@ -40,6 +39,8 @@ parse() {
   ' _ "$LIB" "$@" 2>&1)
   RC=$?
 }
+# github-ref, which the github-tools plugin puts on PATH beside this one.
+PATH="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../github-tools/bin" && pwd):$PATH"
 
 # accepts <operand> <expected "host owner repo number"> [<link-prefix>]: an
 # exit 0 with <expected>, under <link-prefix> as the issue-link-prefix, or
@@ -88,15 +89,23 @@ accepts https://ghe.example.com/corp/tools/issues/7 "ghe.example.com corp tools 
 accepts https://ghe.example.com/corp/tools/issues/7/ "ghe.example.com corp tools 7"
 accepts https://ghe.example.com/corp/tools#7 "ghe.example.com corp tools 7"
 accepts ghe.example.com/corp/tools/#7 "ghe.example.com corp tools 7"
+accepts https://ghe.example.com/corp/tools/#7 "ghe.example.com corp tools 7"
 accepts My-Org/my_repo.js#7 "github.com My-Org my_repo.js 7"
 accepts -b#7 "github.com acme -b 7"
 accepts octo/-b#7 "github.com octo -b 7"
 accepts .b_#7 "github.com acme .b_ 7"
 accepts a-b-c/lib#7 "github.com a-b-c lib 7"
+accepts mona-cat_octo/lib#7 "github.com mona-cat_octo lib 7"
 accepts ooooooooooooooooooooooooooooooooooooooo/lib#7 "github.com ooooooooooooooooooooooooooooooooooooooo lib 7"
 accepts octo/rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr#7 "github.com octo rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr 7"
 accepts hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh.example.com/corp/tools#7 "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh.example.com corp tools 7"
 accepts https://ghe-1.example.com/corp/-b/issues/7 "ghe-1.example.com corp -b 7"
+# An owner or repository spelled as a context placeholder's is the one named.
+accepts github-ref-context/lib#7 "github.com github-ref-context lib 7"
+accepts github-ref-context/github-ref-context#7 "github.com github-ref-context github-ref-context 7"
+accepts github-ref-context-a/github-ref-context-a#7 "github.com github-ref-context-a github-ref-context-a 7"
+accepts github-ref-context-b/github-ref-context-b#7 "github.com github-ref-context-b github-ref-context-b 7"
+accepts github-ref-context-a#7 "github.com acme github-ref-context-a 7"
 
 # A given repository is the one N and #N name; a form naming its own
 # repository ignores it.
@@ -214,7 +223,9 @@ not_repo="is not a repository"
 refuses a//b#7 "$not_repo"
 refuses -a/b#7 "$not_repo"
 refuses a--b/c#7 "$not_repo"
-refuses a_b/c#7 "$not_repo"
+refuses a_b_c/c#7 "$not_repo"
+refuses a-_b/c#7 "$not_repo"
+refuses octo/..#7 "$not_repo"
 refuses a.b/c#7 "$not_repo"
 refuses oooooooooooooooooooooooooooooooooooooooo/lib#7 "$not_repo"
 refuses octo/rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr#7 "$not_repo"
@@ -231,6 +242,12 @@ refuses a/b/c/d#7 "$not_repo"
 refuses 'a b#7' "$not_repo"
 refuses 'a#b#7' "$not_repo"
 refuses https://github.com/a/b/c#7 "$not_repo"
+# At most one / between a repository and its #, the URL form's own trailing
+# / counting as that one, and one after a URL's number.
+refuses ghe.example.com/corp/tools//#7 "$not_repo"
+refuses https://ghe.example.com/corp/tools//#7 "$not_repo"
+refuses octo/lib//#7 "$not_repo"
+refuses https://github.com/octo/lib/issues/7// "$not_ref"
 refuses other#7 "names a repository under the current repository's owner, and there is no current repository" ''
 
 echo

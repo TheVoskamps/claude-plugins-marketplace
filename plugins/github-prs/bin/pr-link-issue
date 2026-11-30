@@ -29,7 +29,7 @@ for arg in "$@"; do
   esac
 done
 
-gp_resolve_host
+gp_resolve_repo
 existing=$(gp_read_body "pulls/$GP_PR") || exit $?
 closed=$(gp_closing_issues "$existing") || exit $?
 closed=" ${closed//$'\n'/ } "

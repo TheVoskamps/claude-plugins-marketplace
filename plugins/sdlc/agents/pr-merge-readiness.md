@@ -10,6 +10,7 @@ skills:
   - github-prs:pr-comment
   - git-tools:git-branch-sync
   - sdlc:agent-result-persist-interface
+  - sdlc:reference-resolution
 ---
 
 # PR Merge Readiness
@@ -58,7 +59,7 @@ result names its agent id, through the preloaded
 definition's bare name — `issue-fixer`, say:
 
 ```bash
-sdlc-agent-result-persist --mode agent --pr <PR> \
+sdlc-agent-result-persist --mode agent --pr <PR_REF> \
   --agent <the definition spawned> --agent-id <its agent id>
 ```
 
@@ -70,7 +71,8 @@ that exits non-zero stops nothing; "Report back" says how to carry it.
 
 You must be given:
 
-- The PR reference, `<host>/<owner>/<repo>#<N>` — the `<PR>` below.
+- The PR, in any form `github-ref item --type pr` accepts, the
+  orchestrator passing it as `#<N>` — the `<PR>` below.
 - The branch name (`<branch-name>`).
 - Optionally, a **ruling**: the orchestrator's or the human's answer to
   the question a previous spawn of this agent returned with, and the
@@ -84,12 +86,17 @@ You must be given:
 Ask for the PR reference or the branch if either is missing. A ruling is
 absent on the first spawn, and that is not a gap.
 
+Resolve the PR before anything runs, per the preloaded
+`sdlc:reference-resolution` skill, with
+`github-ref item --type pr '<PR>'`; `<PR_REF>` in this file is its
+canonical reference, and `<number>` its number field.
+
 ## The loop
 
 Run the gate:
 
 ```text
-/github-prs:pr-ready-to-merge <PR>
+/github-prs:pr-ready-to-merge <PR_REF>
 ```
 
 It names the state it found, with the PR's `reviewDecision` and its
@@ -105,7 +112,7 @@ unnamed state. Act on the row of the table the state lands in:
 | `CLEAN` | mergeable | leave the loop; return with this state |
 | `UNSTABLE` | non-required checks failing | as from `CLEAN` — if those checks were meant to gate, the human would have made them required |
 | `BEHIND` | branch is behind the base | do not ask: announce that it is rebasing, post the fixer brief, run the remedy spawn, run the gate again |
-| `DIRTY` | merge conflicts | run `/github-prs:pr-merge-conflicts <PR>` on every landing here, ruling or not: its output is what the fixer brief carries, and the question when the fixer escalates. Then do not ask, as on `BEHIND`: post the fixer brief, run the remedy spawn, run the gate again. The fixer resolves every conflict a ruling or its resolvability conditions settle, and escalates the rest |
+| `DIRTY` | merge conflicts | run `/github-prs:pr-merge-conflicts <PR_REF>` on every landing here, ruling or not: its output is what the fixer brief carries, and the question when the fixer escalates. Then do not ask, as on `BEHIND`: post the fixer brief, run the remedy spawn, run the gate again. The fixer resolves every conflict a ruling or its resolvability conditions settle, and escalates the rest |
 | `BLOCKED` | required checks or reviews not satisfied | when `reviewDecision` is `REVIEW_REQUIRED` and the gate lists no check that is not green and none still running, the missing required review is the only cause, and the ready flip that follows the close-out is what requests that review — as from `CLEAN`. Any other cause — a check not green, `CHANGES_REQUESTED`, or a `BLOCKED` the report does not account for — is a stop cause: return with the report as the question. A running check is neither: when the gate lists one and none of this row's stop causes, wait for it per "A running check is waited on" below; a report that lists one alongside a stop cause is returned on, not waited on |
 
 The loop runs on a draft PR, before any review has been requested, so
@@ -210,7 +217,7 @@ brief is the only route by which a ruling reaches the fixer, and a
 brief that dropped it on any state would send the fixer back to the
 same question. Write the body to a file under
 `.claude/tmp/<task-slug>/` and post it with `/github-prs:pr-comment
-<PR> --body-file <path>`: the report quotes check names and hunks, and
+<PR_REF> --body-file <path>`: the report quotes check names and hunks, and
 a body spelled inline on a command line is read by the shell, backtick
 and `$` alike.
 
@@ -223,7 +230,7 @@ PR reference and nothing else about the work — the brief on the PR is
 its instructions:
 
 ```text
-PR <PR> has a fixer brief waiting on it.
+PR #<number> has a fixer brief waiting on it.
 
 Edit code and instruction Markdown, and no documentation but a
 rebase conflict in a documentation file; report every other

@@ -39,12 +39,27 @@ each key's name means its resolved value.
 ## Invocation
 
 ```text
-/sdlc:orchestrate-ready <issue-number>
+/sdlc:orchestrate-ready <issue>
 ```
 
-Exactly one issue number per invocation, with or without a leading
-`#`. Once the config is resolved, if `$ARGUMENTS` is empty, ask which
-issue to groom before proceeding; that is not a decision, since it
+Exactly one issue per invocation, as `N` or `#N`. This skill acts only
+on the repository Claude Code runs in, so it refuses every longer form
+— `repo#N`, `owner/repo#N`, `host/owner/repo#N`, a URL: say that it
+takes an issue only as `N` or `#N`, and stop. Resolve the issue before
+anything reads it, per the `sdlc:reference-resolution` skill, invoking
+it first, with:
+
+```bash
+github-ref item --type issue '<issue>'
+```
+
+`<N>` below is its number field, and `<ISSUE_REF>`,
+which every record key and flag this skill passes on names the issue
+by, its canonical reference.
+
+Once the config is resolved, if
+`$ARGUMENTS` is empty, ask which issue to groom before proceeding;
+that is not a decision, since it
 offers nothing to choose between and no issue exists yet to key a
 record on. If it names more than one, put to the user which single
 issue to groom as a decision, per "Putting a decision to the user",
@@ -58,8 +73,7 @@ it: skipping grooms no issue and ends the session.
 You put a decision to the user only by printing what
 `sdlc-decision ask` printed for it. Read `skills/lib/decision-record.md`
 the first time a turn raises one, and put every decision through it,
-keyed on the issue as `--issue <host>/<owner>/<repo>#<N>`, the
-reference read off the URL `/issue-view` prints. Kernel: what `ask`
+keyed on the issue as `--issue <ISSUE_REF>`. Kernel: what `ask`
 printed goes last in the reply and ends the turn, unless it printed
 every problem as resolved by a standing ruling. An open design
 question is class `design-gap`. A yes to one action you named — filing
@@ -113,7 +127,7 @@ a side-effect issue — is an approval, not a decision.
    any record, run:
 
    ```bash
-   sdlc-decision pending --issue <host>/<owner>/<repo>#<N>
+   sdlc-decision pending --issue <ISSUE_REF>
    ```
 
    Exit 0 means no design gap from an earlier session waits on the
@@ -334,7 +348,7 @@ a side-effect issue — is an approval, not a decision.
    before the stamp and the flip and whatever the check printed:
 
    ```bash
-   sdlc-decision pending --issue <host>/<owner>/<repo>#<N>
+   sdlc-decision pending --issue <ISSUE_REF>
    ```
 
    A non-zero exit means a design gap still waits on the user's answer:
