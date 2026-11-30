@@ -1,5 +1,24 @@
 # cc-tools changelog
 
+## 0.14.0 — 2026-11-29
+
+Every session now shows a context status entry beside your status
+line:
+
+```text
+ctx 84k/200k (42%) · compacted auto 182k→31k · precomputed 150k→28k
+```
+
+- It shows the tokens the main conversation holds against its context
+  window, the trigger and the before and after figures of its latest
+  compaction, and the figures of the latest compaction Claude Code
+  precomputed, until the next compaction completes. A part with nothing
+  to show is left out.
+- `/cc-context-status [on|off]` turns the entry off and on for the
+  session, and flips it when given no argument. It is on at the start
+  of every session.
+- Your `statusLine` setting is neither read nor changed.
+
 ## 0.13.0 — 2026-11-27
 
 Memory curation is gone from this plugin. The `memory-tools` plugin
