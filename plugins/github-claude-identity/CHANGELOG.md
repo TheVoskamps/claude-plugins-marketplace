@@ -1,5 +1,13 @@
 # github-claude-identity changelog
 
+## 0.1.3 — 2026-11-29
+
+The plugin's shell scripts are reformatted to the repo's shell style,
+with no behavior change. The scripts `/gh-create-identity-app` deploys
+differ from the ones an earlier run left only in whitespace and in one
+added `shellcheck` comment in `init-repo.sh`, so a re-run reports them
+as `updated` and what they do stays the same.
+
 ## 0.1.2 — 2026-11-25
 
 The plugin gains a README that says what it does, what it needs before

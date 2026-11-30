@@ -1,5 +1,12 @@
 # github-setup changelog
 
+## 0.11.9 — 2026-11-29
+
+The plugin's shell scripts are reformatted to the repo's shell style,
+with no behavior change. A repo the setup skills already rendered these
+scripts into picks the reformat up as a formatting-only diff on its
+next converge.
+
 ## 0.11.8 — 2026-11-25
 
 The README is now a user manual: what the plugin needs, what each skill
