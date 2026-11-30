@@ -28,6 +28,8 @@ export const USAGE = "usage: /context-status [on|off]";
 const SEPARATOR = " · ";
 const ARROW = "→";
 const ABSENT = "-";
+// The most lines `writeLog` keeps waiting for a write that does not throw; older ones are dropped.
+const MAX_UNWRITTEN = 20;
 
 /** `$.session.usage()`'s `context`: `tokens` is absent before the first response. */
 type Context = { tokens?: number; window: number; percent?: number };
@@ -75,6 +77,8 @@ let precompute: { before: number; after: number } | undefined;
 let redrawsBegun = 0;
 /** The number `redrawsBegun` gave the latest-begun redraw that drew the entry, or 0. */
 let drawnOrder = 0;
+/** The debug-log lines whose write threw, oldest first, which `writeLog` writes before its own. */
+const unwritten: string[] = [];
 
 /**
  * Registers `/context-status` at session start, the hook that answers it, and the hooks that
@@ -115,13 +119,22 @@ async function guard($: Mods, work: () => Promise<void>): Promise<void> {
   }
 }
 
-/** Writes `text` to the debug log, dropping it when the write throws, which has no log to go to. */
+/**
+ * Writes `text` to the debug log, after any lines whose write threw, oldest first. A write that
+ * throws keeps its line and every one after it for the next call, rather than throwing, and only
+ * the newest `MAX_UNWRITTEN` lines are kept.
+ */
 function writeLog($: Mods, text: string): void {
-  try {
-    $.ui.log(text, { to: "debug" });
-  } catch {
-    // A failed write has no log to report it in.
-    return;
+  unwritten.push(text);
+  if (unwritten.length > MAX_UNWRITTEN) unwritten.splice(0, unwritten.length - MAX_UNWRITTEN);
+  while (unwritten.length > 0) {
+    try {
+      $.ui.log(unwritten[0], { to: "debug" });
+    } catch {
+      // A failed write has no log to report it in, so the line waits for the next write.
+      return;
+    }
+    unwritten.shift();
   }
 }
 

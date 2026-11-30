@@ -1,6 +1,6 @@
 import { expect, test } from "claude-code/testing";
 
-import { COMMAND, USAGE } from "../hooks/context-status.ts";
+import { COMMAND, USAGE, register } from "../hooks/context-status.ts";
 
 /** The one message a compaction leaves, and the one the transcript it runs over holds. */
 const SUMMARY = { role: "user", text: "The conversation so far.", toolUses: [] };
@@ -252,4 +252,76 @@ test("no argument flips the entry, and any other argument changes nothing", asyn
   expect(shown(state)).toBe("ctx 84k/200k (42%)");
   expect((await run($, "off on")).text).toBe(USAGE);
   expect(shown(state)).toBe("ctx 84k/200k (42%)");
+});
+
+// --- a debug-log write that throws, through a hand-built `$` ------------------------------------
+//
+// The engine drops a `$.ui.log` it cannot deliver rather than throwing, so a throwing write does
+// not reach the module through `host`. These tests call the hooks `register` registers with a `$`
+// whose every call they decide.
+
+type Next = (e: object) => Promise<object>;
+
+/** What the hand-built `$` does on each call, and what it saw the module do. */
+type Direct = {
+  logs: string[];
+  /** Whether `$.ui.log` throws instead of recording its line. */
+  isLogBroken: boolean;
+  /** A reason `$.session.usage` throws with. */
+  usageError: string;
+  /** Runs the first hook the module registered on `event` with `e`, its `next` resolving to `{}`. */
+  hook: (event: string, e: object) => Promise<unknown>;
+};
+
+function direct(): Direct {
+  type Hook = ($: object, e: object, next: Next) => Promise<unknown>;
+  const hooks: { event: string; hook: Hook }[] = [];
+  register((event: string, ...rest: unknown[]) => {
+    hooks.push({ event, hook: rest[rest.length - 1] as never });
+  });
+  const state: Direct = {
+    logs: [],
+    isLogBroken: false,
+    usageError: "no usage",
+    hook: (event, e) => {
+      const found = hooks.find((each) => each.event === event);
+      if (found === undefined) throw new Error(`no hook on ${event}`);
+      return found.hook($, e, async () => ({ text: "turn stub" }));
+    },
+  };
+  const $ = {
+    session: {
+      usage: async () => {
+        throw new Error(state.usageError);
+      },
+    },
+    command: { register: async () => undefined },
+    ui: {
+      status: () => undefined,
+      log: (text: string) => {
+        if (state.isLogBroken) throw new Error("no log");
+        state.logs.push(text);
+      },
+    },
+  };
+  return state;
+}
+
+test("a debug-log write that throws reaches no caller", async () => {
+  const state = direct();
+  state.isLogBroken = true;
+  expect(await state.hook("turn.complete", {})).toEqual({ text: "turn stub" });
+  expect(state.logs).toEqual([]);
+});
+
+test("a line whose write threw is written ahead of the next line", async () => {
+  const state = direct();
+  state.isLogBroken = true;
+  state.usageError = "first";
+  await state.hook("turn.complete", {});
+  state.isLogBroken = false;
+  state.usageError = "second";
+  await state.hook("turn.complete", {});
+  const mine = state.logs.filter((line) => line.endsWith("first") || line.endsWith("second"));
+  expect(mine.map((line) => line.split(": ").at(-1))).toEqual(["first", "second"]);
 });
