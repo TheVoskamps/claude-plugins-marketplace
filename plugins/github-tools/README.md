@@ -53,14 +53,14 @@ one `claude plugin list --json` reports for the enabled
 | `item` | Parses an issue or pull-request reference into host, owner, repository, number and type. |
 | `repo` | Parses a repository reference into host, owner and repository. |
 | `name` | Checks one repository name against the repository-name rule, and nothing else. |
-| `origin` | Resolves the checkout's `origin` remote to its repository. It takes no text and no option. |
+| `origin` | Resolves the checkout's `origin` remote to its repository. It takes no text, and no option but `--`. |
 
 | Option | Subcommands | Meaning |
 | --- | --- | --- |
 | `--type issue\|pr` | `item`, required | The type the caller expects. Every form takes that type, except that a URL whose path names the other type is malformed. |
 | `--in <host>/<owner>/<repo>` | `item`, `repo` | The context repository, for a caller acting in a repository other than the checkout's. With it, no `gh` call is made. |
 | `--prefix <P>` | `item` | The context repository's `issue-link-prefix`. `github-ref` reads no repo-config, so without it `<P>N` is not a form. |
-| `--` | `item`, `repo`, `name` | Ends the options, so a text beginning with `-` is read as text. |
+| `--` | every subcommand | Ends the options, so a text beginning with `-` is read as text. `origin` accepts it with nothing after it. |
 
 ## The grammar
 
@@ -142,8 +142,10 @@ up:
    no hostname, the host is used as written.
 4. It hands that URL to `gh repo view <url> --json url --jq .url`.
 5. It splits the URL `gh` returned, one trailing `/` ignored, into
-   host, owner and repository, and checks each against the part rules,
-   in that order.
+   host, owner and repository at its first two `/` after `https://`,
+   and checks each against the part rules, in that order. Whatever
+   follows the second `/` is the repository, so a URL with a further
+   path segment is refused for its repository name.
 
 Naming `origin`'s URL is what keeps `gh` from resolving another remote
 by its own priority rules. A bare `gh repo view` follows `gh`'s choice,
@@ -188,8 +190,9 @@ out:
 A short form resolved through the checkout can also exit 2, when the
 repository `gh` returned has a host, owner or name the part rules
 refuse. It then prints `part|<kind>|<value>` naming that part of the
-checkout's repository, or `shape` when the URL `gh` returned is not
-`https://host/owner/repo`.
+checkout's repository, or `shape` when the URL `gh` returned cannot be
+split: it does not begin `https://`, or holds fewer than two `/` after
+it.
 
 `github-ref origin` on that same refusal prints one line of another
 shape, the URL `gh` returned and the refused part:
@@ -198,7 +201,12 @@ shape, the URL `gh` returned and the refused part:
 https://github.com/owner/..|..
 ```
 
-When the URL is not `https://host/owner/repo`, the refused part is the
-URL itself. `origin` given any argument exits 2 and prints nothing. A
-caller of `origin` therefore reads stdout as a repository only on
-exit 0.
+When the URL cannot be split, the refused part is the URL itself. A URL
+with a further path segment can be split, so its refused part is the
+repository: for `https://github.com/owner/repo/extra`, `origin` prints
+`https://github.com/owner/repo/extra|repo/extra` and a short form
+`part|repo|repo/extra`.
+
+`origin` given any argument other than a lone `--` exits 2 and prints
+nothing. A caller of `origin` therefore reads stdout as a repository
+only on exit 0.

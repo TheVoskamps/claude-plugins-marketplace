@@ -167,16 +167,19 @@ where `gh` on its own would pick another repository: in a fork with an
 `upstream` remote, or after `gh repo set-default`, `#412` is still an
 issue of `origin`'s repository. An `origin` given as an ssh config
 alias resolves to the host the alias reaches. Outside a git checkout,
-or in one with no `origin`, there is nowhere to stand: `repo#N` is
-refused, and `owner/repo#N` goes to `gh`'s default host. Every
-reference a verb prints is the shortest form that leads back to the
-same issue from this checkout, so a reference copied out of one verb's
-output, or out of a browser, is an operand for the next.
+or in one with no `origin`, there is nowhere to stand, and a verb that
+takes an issue operand stops before it reads the issue, whatever form
+the operand has. Every reference a verb prints is the shortest form
+that leads back to the same issue from this checkout, so a reference
+copied out of one verb's output, or out of a browser, is an operand for
+the next.
 
 A relationship verb's operands need not share a repo: a blocked-by or
 sub-issue edge can join an issue here to one elsewhere.
 `/issue-create`, `/issue-field-options` and `/issue-list` take a
-leading `<repo>` to act in another repository instead.
+leading `<repo>` to act in another repository instead. Given one, they
+run where there is nowhere to stand too: a bare `repo` is refused
+there, and `owner/repo` goes to `gh`'s default host.
 
 Each repository is governed by its own config. For another repo a verb
 reads that repo's `.issues/repo-config.md` from its default branch, so

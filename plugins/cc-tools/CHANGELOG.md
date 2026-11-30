@@ -17,9 +17,16 @@ checkout is.
   with none, and outside any repo. `cr` does not fall back to the
   `local` identity, which would drop the owner and repo settings layers
   without saying so.
-- The session name, the settings layers, the state directory and the
-  messages are otherwise as before, an ssh config alias and
-  `ssh.github.com` still resolving to the host they reach.
+- The session name, the settings layers and the state directory are as
+  before, an ssh config alias and `ssh.github.com` still resolving to
+  the host they reach.
+- The "cannot split" refusal is gone. A repository URL that does not
+  begin `https://`, or names no owner and repo after its host, is
+  refused with the "is not a valid host, owner or repo name" message
+  instead, naming the whole URL as the invalid part. The other messages
+  are as before.
+- A repository URL ending in one `/` is now accepted, where it used to
+  be refused for its repo name.
 - A host, an owner and a repo name are each checked against a rule of
   their own, where all three used to be checked against one shared
   character set. An owner holding a `.`, or a `_` anywhere but before an

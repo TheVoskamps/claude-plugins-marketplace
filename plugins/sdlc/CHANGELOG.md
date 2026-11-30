@@ -43,9 +43,10 @@ The executables:
 - `/sdlc:orchestrate-analysis` names, under "Missing sources", a
   closing issue whose URL `github-ref` refuses, and leaves that issue's
   decision records out of the count.
-- `sdlc-readiness-check`, `sdlc-readiness-stamp`,
-  `sdlc-orchestrate-cleanup` and `sdlc-orchestrate-analysis` exit with
-  an error when `github-ref` is not on `PATH`.
+- `sdlc-readiness-check`, `sdlc-readiness-stamp` and
+  `sdlc-orchestrate-analysis` exit with an error when `github-ref` is
+  not on `PATH`, and so does `sdlc-orchestrate-cleanup` under `--pr`,
+  the one scope of it that calls `github-ref`.
 - Names are checked by one rule under every locale: a reference holding
   a non-ASCII letter is refused under a UTF-8 locale too.
 
