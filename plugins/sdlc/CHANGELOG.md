@@ -22,9 +22,12 @@ branches on either one's exit 2 needs the new meanings:
     round log, `print-records`, `print-round-records` or `print-review`
     with no such file, `summary` with no records or no review;
   - a refusal — an empty or malformed payload in `leave` or `review`, a
-    carry `records --carry`, `next` or `dispose` refuses, an `anchor`
-    naming the round's head under another type, a `summary` over a
-    review lacking a section it copies;
+    `leave` whose result-file path carries whitespace, a carry
+    `records --carry`, `next` or `dispose` refuses, a `--round` below a
+    round that already holds records, in those three, in a generator's
+    `leave` and in `print-records`, an `anchor` naming the round's head
+    under another type, a `summary` over a review lacking a section it
+    copies;
   - the repository's state sitting at both its old-layout path and its
     current one, in every mode but `repos`.
 
