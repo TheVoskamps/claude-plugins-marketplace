@@ -1,5 +1,20 @@
 # issues changelog
 
+## 0.21.2 — 2026-11-30
+
+Every GraphQL call the plugin makes now names its owner in an `owner`
+field, and its repository in a `repo` field where it acts on one. A
+call that acts on no repository, such as a project lookup, carries
+`owner` alone.
+
+Calls that link a sub-issue, set a blocked-by edge, add an issue to the
+board, or set an issue type or a field used to carry node IDs only, so
+a log, a proxy, or a `gh` wrapper that picks credentials per org had to
+guess the org from the working directory. That guess was wrong whenever
+a verb acted on a repository other than the checkout's. The fields name
+the repository the verb acts on, and no verb's output, exit status or
+effect on GitHub changes.
+
 ## 0.21.1 — 2026-11-29
 
 Internal only: the plugin's shell scripts are reformatted to the repo's
