@@ -82,7 +82,7 @@ writef() {
   # writef <path> -- read content from stdin.
   local path="$1"
   mkdir -p "$(dirname "$path")"
-  cat > "$path"
+  cat >"$path"
 }
 
 # =====================================================================
@@ -90,7 +90,8 @@ writef() {
 # =====================================================================
 
 # Clean: exact deps + a lockfile beside the manifest.
-R="$TMP/npm-clean"; git_init_repo "$R"
+R="$TMP/npm-clean"
+git_init_repo "$R"
 writef "$R/package.json" <<'JSON'
 {
   "name": "clean",
@@ -105,7 +106,8 @@ commit_all "$R"
 run_case "npm: clean exact + lockfile" 0 "$R" npm
 
 # Poisoned: a caret spec.
-R="$TMP/npm-caret"; git_init_repo "$R"
+R="$TMP/npm-caret"
+git_init_repo "$R"
 writef "$R/package.json" <<'JSON'
 {
   "name": "caret",
@@ -119,7 +121,8 @@ commit_all "$R"
 run_case "npm: caret dep (poisoned)" 1 "$R" npm
 
 # Exempt: peerDependencies caret is legitimate (ranges by design).
-R="$TMP/npm-peer"; git_init_repo "$R"
+R="$TMP/npm-peer"
+git_init_repo "$R"
 writef "$R/package.json" <<'JSON'
 {
   "name": "peer",
@@ -130,7 +133,8 @@ commit_all "$R"
 run_case "npm: peerDependencies caret (exempt)" 0 "$R" npm
 
 # Exempt: overrides classify on the VALUE (exact) not the KEY (caret).
-R="$TMP/npm-override"; git_init_repo "$R"
+R="$TMP/npm-override"
+git_init_repo "$R"
 writef "$R/package.json" <<'JSON'
 {
   "name": "override",
@@ -145,7 +149,8 @@ commit_all "$R"
 run_case "npm: override key caret / value exact (exempt)" 0 "$R" npm
 
 # Exempt: file:/workspace:/git+ protocol specs have no registry version.
-R="$TMP/npm-protocol"; git_init_repo "$R"
+R="$TMP/npm-protocol"
+git_init_repo "$R"
 writef "$R/package.json" <<'JSON'
 {
   "name": "protocol",
@@ -160,7 +165,8 @@ run_case "npm: file:/workspace: protocol specs (exempt)" 0 "$R" npm
 
 # Red: a bare `owner/repo` git-shorthand floats to the default-branch
 # HEAD -- it has no immutable pin, so it must be flagged.
-R="$TMP/npm-shorthand-bare"; git_init_repo "$R"
+R="$TMP/npm-shorthand-bare"
+git_init_repo "$R"
 writef "$R/package.json" <<'JSON'
 {
   "name": "shorthand-bare",
@@ -175,7 +181,8 @@ run_case "npm: bare owner/repo shorthand floats (red)" 1 "$R" npm
 
 # Exempt: a `owner/repo#<40-hex-sha>` git-shorthand is commit-pinned and
 # therefore immutable -- it stays green.
-R="$TMP/npm-shorthand-sha"; git_init_repo "$R"
+R="$TMP/npm-shorthand-sha"
+git_init_repo "$R"
 writef "$R/package.json" <<'JSON'
 {
   "name": "shorthand-sha",
@@ -190,7 +197,8 @@ run_case "npm: owner/repo#<40-hex> commit pin (exempt)" 0 "$R" npm
 
 # Red: a `owner/repo#<branch>` ref still floats (a branch/tag is not an
 # immutable commit SHA).
-R="$TMP/npm-shorthand-branch"; git_init_repo "$R"
+R="$TMP/npm-shorthand-branch"
+git_init_repo "$R"
 writef "$R/package.json" <<'JSON'
 {
   "name": "shorthand-branch",
@@ -204,7 +212,8 @@ commit_all "$R"
 run_case "npm: owner/repo#main branch ref floats (red)" 1 "$R" npm
 
 # Red: deps declared but NO lockfile beside the manifest.
-R="$TMP/npm-nolock"; git_init_repo "$R"
+R="$TMP/npm-nolock"
+git_init_repo "$R"
 writef "$R/package.json" <<'JSON'
 {
   "name": "nolock",
@@ -216,7 +225,8 @@ run_case "npm: exact deps but no lockfile (red)" 1 "$R" npm
 
 # Green: pnpm workspace member with only a root pnpm-lock.yaml (no
 # sibling lockfile) -- the false-positive case from issue #170.
-R="$TMP/npm-pnpm-workspace"; git_init_repo "$R"
+R="$TMP/npm-pnpm-workspace"
+git_init_repo "$R"
 writef "$R/package.json" <<'JSON'
 {
   "name": "root",
@@ -247,7 +257,8 @@ commit_all "$R"
 run_case "npm: pnpm workspace member, root lockfile only (green)" 0 "$R" npm
 
 # Green: npm/yarn `workspaces` field member with only a root lockfile.
-R="$TMP/npm-workspaces-field"; git_init_repo "$R"
+R="$TMP/npm-workspaces-field"
+git_init_repo "$R"
 writef "$R/package.json" <<'JSON'
 {
   "name": "root",
@@ -270,7 +281,8 @@ run_case "npm: workspaces-field member, root lockfile only (green)" 0 "$R" npm
 # Red (regression guard): a nested manifest with deps and NO lockfile
 # anywhere in its ancestry, and NOT covered by any workspace glob --
 # the true positive the check exists for must still fail.
-R="$TMP/npm-stray-nested"; git_init_repo "$R"
+R="$TMP/npm-stray-nested"
+git_init_repo "$R"
 writef "$R/package.json" <<'JSON'
 {
   "name": "root",
@@ -293,7 +305,8 @@ run_case "npm: stray nested manifest outside workspace globs (red)" 1 "$R" npm
 # Red (regression guard): `packages/*` is a single-star glob and must
 # match only a DIRECT child -- a manifest nested one level deeper than
 # the glob allows is NOT covered and must still fail.
-R="$TMP/npm-single-star-too-deep"; git_init_repo "$R"
+R="$TMP/npm-single-star-too-deep"
+git_init_repo "$R"
 writef "$R/package.json" <<'JSON'
 {
   "name": "root",
@@ -314,7 +327,8 @@ commit_all "$R"
 run_case "npm: packages/* single-star doesn't cross depth (red)" 1 "$R" npm
 
 # Green: `packages/**` double-star DOES cover arbitrary depth.
-R="$TMP/npm-double-star-deep"; git_init_repo "$R"
+R="$TMP/npm-double-star-deep"
+git_init_repo "$R"
 writef "$R/package.json" <<'JSON'
 {
   "name": "root",
@@ -339,7 +353,8 @@ run_case "npm: packages/** double-star covers any depth (green)" 0 "$R" npm
 
 # Green: pnpm `catalog:` reference in a member manifest is exempt, and
 # an exact catalog definition in pnpm-workspace.yaml stays green.
-R="$TMP/npm-catalog-clean"; git_init_repo "$R"
+R="$TMP/npm-catalog-clean"
+git_init_repo "$R"
 writef "$R/package.json" <<'JSON'
 {
   "name": "root",
@@ -372,7 +387,8 @@ run_case "npm: catalog: refs exempt + exact catalog defs (green)" 0 "$R" npm
 # Red: a non-exact entry in pnpm-workspace.yaml's default `catalog:`
 # section must be flagged ONCE, at the source (the workspace-root
 # manifest), not at every consumer.
-R="$TMP/npm-catalog-caret"; git_init_repo "$R"
+R="$TMP/npm-catalog-caret"
+git_init_repo "$R"
 writef "$R/package.json" <<'JSON'
 {
   "name": "root",
@@ -398,7 +414,8 @@ commit_all "$R"
 run_case "npm: non-exact default catalog entry (red)" 1 "$R" npm
 
 # Red: a non-exact entry in a NAMED catalog (`catalogs:`) is flagged.
-R="$TMP/npm-catalogs-named-caret"; git_init_repo "$R"
+R="$TMP/npm-catalogs-named-caret"
+git_init_repo "$R"
 writef "$R/package.json" <<'JSON'
 {
   "name": "root",
@@ -428,7 +445,8 @@ run_case "npm: non-exact named catalog entry (red)" 1 "$R" npm
 # comment (default `catalog:` and a named `catalogs:` entry) must not
 # be misread as part of the version -- the comment is stripped before
 # classification.
-R="$TMP/npm-catalog-trailing-comment"; git_init_repo "$R"
+R="$TMP/npm-catalog-trailing-comment"
+git_init_repo "$R"
 writef "$R/package.json" <<'JSON'
 {
   "name": "root",
@@ -462,7 +480,8 @@ run_case "npm: catalog entry with trailing inline comment (green)" 0 "$R" npm
 
 # Clean: requirements with == and a pyproject with == deps + a
 # requires-python floor (exempt).
-R="$TMP/pip-clean"; git_init_repo "$R"
+R="$TMP/pip-clean"
+git_init_repo "$R"
 writef "$R/requirements.txt" <<'TXT'
 # a comment
 boto3==1.40.0
@@ -482,7 +501,8 @@ commit_all "$R"
 run_case "pip: clean == + requires-python floor (exempt)" 0 "$R" pip
 
 # Poisoned: a >= comparator in requirements.
-R="$TMP/pip-ge"; git_init_repo "$R"
+R="$TMP/pip-ge"
+git_init_repo "$R"
 writef "$R/requirements.txt" <<'TXT'
 boto3>=1.40
 TXT
@@ -490,7 +510,8 @@ commit_all "$R"
 run_case "pip: >= comparator (poisoned)" 1 "$R" pip
 
 # Poisoned: a non-exact dep in pyproject.
-R="$TMP/pip-pyproject"; git_init_repo "$R"
+R="$TMP/pip-pyproject"
+git_init_repo "$R"
 writef "$R/pyproject.toml" <<'TOML'
 [project]
 name = "loose"
@@ -505,7 +526,8 @@ run_case "pip: pyproject >= dep (poisoned)" 1 "$R" pip
 # =====================================================================
 
 # Clean: SHA-pinned with a trailing # vX.Y.Z comment + a local ref.
-R="$TMP/actions-clean"; git_init_repo "$R"
+R="$TMP/actions-clean"
+git_init_repo "$R"
 writef "$R/.github/workflows/ci.yml" <<'YML'
 name: ci
 on: [push]
@@ -520,7 +542,8 @@ commit_all "$R"
 run_case "actions: SHA-pinned + local ref (clean)" 0 "$R" actions
 
 # Poisoned: a floating @v4 tag.
-R="$TMP/actions-float"; git_init_repo "$R"
+R="$TMP/actions-float"
+git_init_repo "$R"
 writef "$R/.github/workflows/ci.yml" <<'YML'
 name: ci
 on: [push]
@@ -538,7 +561,8 @@ run_case "actions: floating @v4 (poisoned)" 1 "$R" actions
 # =====================================================================
 
 # Clean: tag@sha256: digest (the tag floats but the digest is exact).
-R="$TMP/docker-clean"; git_init_repo "$R"
+R="$TMP/docker-clean"
+git_init_repo "$R"
 writef "$R/Dockerfile" <<'DOCKER'
 FROM node:22@sha256:0000000000000000000000000000000000000000000000000000000000000000 AS build
 RUN echo hi
@@ -550,7 +574,8 @@ run_case "docker: tag@sha256 digest + stage ref (clean)" 0 "$R" docker
 
 # Exempt: `FROM scratch` -- the reserved empty base image cannot be
 # digest-pinned and is special-cased green.
-R="$TMP/docker-scratch"; git_init_repo "$R"
+R="$TMP/docker-scratch"
+git_init_repo "$R"
 writef "$R/Dockerfile" <<'DOCKER'
 FROM scratch
 COPY hello /hello
@@ -562,7 +587,8 @@ run_case "docker: FROM scratch reserved base (exempt)" 0 "$R" docker
 # `FROM <stage>` is a stage reference, not a floating image. Regression
 # guard: the first (stage-collection) pass must skip the leading --flag
 # to record the `AS builder` stage name.
-R="$TMP/docker-platform-stage"; git_init_repo "$R"
+R="$TMP/docker-platform-stage"
+git_init_repo "$R"
 writef "$R/Dockerfile" <<'DOCKER'
 FROM --platform=$BUILDPLATFORM node:22@sha256:0000000000000000000000000000000000000000000000000000000000000000 AS builder
 RUN echo build
@@ -573,7 +599,8 @@ commit_all "$R"
 run_case "docker: --platform stage + later FROM stage (clean)" 0 "$R" docker
 
 # Poisoned: a :latest tag with no digest.
-R="$TMP/docker-latest"; git_init_repo "$R"
+R="$TMP/docker-latest"
+git_init_repo "$R"
 writef "$R/Dockerfile" <<'DOCKER'
 FROM node:latest
 DOCKER
@@ -581,7 +608,8 @@ commit_all "$R"
 run_case "docker: :latest tag (poisoned)" 1 "$R" docker
 
 # Poisoned: tag-only, no digest.
-R="$TMP/docker-tagonly"; git_init_repo "$R"
+R="$TMP/docker-tagonly"
+git_init_repo "$R"
 writef "$R/Dockerfile" <<'DOCKER'
 FROM python:3.11
 DOCKER
@@ -593,7 +621,8 @@ run_case "docker: tag-only no digest (poisoned)" 1 "$R" docker
 # =====================================================================
 
 # Clean: exact require versions, no floating replace.
-R="$TMP/go-clean"; git_init_repo "$R"
+R="$TMP/go-clean"
+git_init_repo "$R"
 writef "$R/go.mod" <<'GOMOD'
 module example.com/clean
 
@@ -607,7 +636,8 @@ commit_all "$R"
 run_case "go: exact require + exact replace (clean)" 0 "$R" go
 
 # Clean: a local-path replace has no version (exempt).
-R="$TMP/go-localreplace"; git_init_repo "$R"
+R="$TMP/go-localreplace"
+git_init_repo "$R"
 writef "$R/go.mod" <<'GOMOD'
 module example.com/local
 
@@ -621,7 +651,8 @@ commit_all "$R"
 run_case "go: local-path replace (exempt)" 0 "$R" go
 
 # Poisoned: a floating `replace ... => ... latest`.
-R="$TMP/go-float"; git_init_repo "$R"
+R="$TMP/go-float"
+git_init_repo "$R"
 writef "$R/go.mod" <<'GOMOD'
 module example.com/float
 
@@ -637,7 +668,8 @@ run_case "go: floating replace => latest (poisoned)" 1 "$R" go
 # =====================================================================
 # no-manifests-green per mode
 # =====================================================================
-R="$TMP/empty"; git_init_repo "$R"
+R="$TMP/empty"
+git_init_repo "$R"
 writef "$R/README.md" <<'MD'
 # empty
 MD

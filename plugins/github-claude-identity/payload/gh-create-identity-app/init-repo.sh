@@ -9,6 +9,7 @@
 # the target repo:  cd /path/to/repo && ~/.config/claude-github-app/init-repo.sh
 # Contains no secret text; the bot identity is sourced from `config`.
 set -euo pipefail
+# shellcheck source=config.template
 source ~/.config/claude-github-app/config
 
 if ! git rev-parse --git-dir >/dev/null 2>&1; then
@@ -16,7 +17,7 @@ if ! git rev-parse --git-dir >/dev/null 2>&1; then
   exit 1
 fi
 
-git config --local user.name  "$BOT_NAME"
+git config --local user.name "$BOT_NAME"
 git config --local user.email "$BOT_EMAIL"
 git config --local credential.helper "!$HOME/.config/claude-github-app/credential-helper.sh"
 

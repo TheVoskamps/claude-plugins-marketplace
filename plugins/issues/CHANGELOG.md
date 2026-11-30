@@ -1,5 +1,10 @@
 # issues changelog
 
+## 0.21.1 — 2026-11-29
+
+Internal only: the plugin's shell scripts are reformatted to the repo's
+shell style, with no behavior change.
+
 ## 0.21.0 — 2026-11-29
 
 The verbs no longer carry their own rules for what an issue or

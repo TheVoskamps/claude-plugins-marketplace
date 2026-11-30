@@ -1,5 +1,10 @@
 # claude-vm changelog
 
+## 0.24.1 — 2026-11-29
+
+Internal only: the plugin's shell scripts are reformatted to the repo's
+shell style, with no behavior change.
+
 ## 0.24.0 — 2026-11-27
 
 The launcher now checks your config files as you wrote them and aborts

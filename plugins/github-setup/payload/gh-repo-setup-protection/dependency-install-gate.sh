@@ -76,7 +76,7 @@ MODE="${1:-}"
 ALL_MODES="npm pnpm yarn pip"
 
 case "$MODE" in
-  npm|pip|pnpm|yarn|--present) ;;
+  npm | pip | pnpm | yarn | --present) ;;
   *)
     echo "usage: $0 <npm|pip|pnpm|yarn|--present>" >&2
     exit 2
@@ -91,23 +91,23 @@ esac
 discover() {
   case "$MODE" in
     npm)
-      git ls-files '*package-lock.json' \
-        | grep -vE '(^|/)(node_modules|cdk\.out|\.build)/' || true
+      git ls-files '*package-lock.json' |
+        grep -vE '(^|/)(node_modules|cdk\.out|\.build)/' || true
       ;;
     pnpm)
-      git ls-files '*pnpm-lock.yaml' \
-        | grep -vE '(^|/)(node_modules|cdk\.out|\.build)/' || true
+      git ls-files '*pnpm-lock.yaml' |
+        grep -vE '(^|/)(node_modules|cdk\.out|\.build)/' || true
       ;;
     yarn)
-      git ls-files '*yarn.lock' \
-        | grep -vE '(^|/)(node_modules|cdk\.out|\.build)/' || true
+      git ls-files '*yarn.lock' |
+        grep -vE '(^|/)(node_modules|cdk\.out|\.build)/' || true
       ;;
     *)
       # pip: requirements*.txt plus pyproject.toml (the latter is
       # validate-when-present: a deps-less, config-only pyproject is
       # filtered out by declares_deps() below, not installed here).
-      git ls-files '*requirements*.txt' '*pyproject.toml' \
-        | grep -vE '(^|/)(node_modules|cdk\.out|\.build)/' || true
+      git ls-files '*requirements*.txt' '*pyproject.toml' |
+        grep -vE '(^|/)(node_modules|cdk\.out|\.build)/' || true
       ;;
   esac
 }
@@ -175,7 +175,7 @@ if [ "$MODE" = "--present" ]; then
   json="[$entries]"
   echo "$json"
   if [ -n "${GITHUB_OUTPUT:-}" ]; then
-    echo "pms=$json" >> "$GITHUB_OUTPUT"
+    echo "pms=$json" >>"$GITHUB_OUTPUT"
   fi
   exit 0
 fi
@@ -193,7 +193,7 @@ install_one() {
     # any script would, so drift detection is fully preserved.
     local dir
     dir="$(dirname "$manifest")"
-    ( cd "$dir" && npm ci --ignore-scripts )
+    (cd "$dir" && npm ci --ignore-scripts)
   elif [ "$MODE" = "pnpm" ]; then
     # pnpm install --frozen-lockfile replays pnpm-lock.yaml exactly and
     # fails on any drift between package.json and pnpm-lock.yaml.
@@ -203,9 +203,9 @@ install_one() {
     # the project does.
     local dir
     dir="$(dirname "$manifest")"
-    ( cd "$dir" \
-      && { corepack enable >/dev/null 2>&1 || true; } \
-      && pnpm install --frozen-lockfile --ignore-scripts )
+    (cd "$dir" &&
+      { corepack enable >/dev/null 2>&1 || true; } &&
+      pnpm install --frozen-lockfile --ignore-scripts)
   elif [ "$MODE" = "yarn" ]; then
     # Replay yarn.lock exactly (drift check) AND block install/build
     # lifecycle scripts -- the same ACE rationale as npm/pnpm above: the
@@ -235,14 +235,14 @@ install_one() {
     # job goes RED. That is the correct direction for an integrity gate: a red
     # check the operator investigates beats a silent green that gives false
     # assurance the lockfile was actually verified.
-    ( cd "$dir" \
-      && { corepack enable >/dev/null 2>&1 || true; } \
-      && yarn_major="$(yarn --version 2>/dev/null | cut -d. -f1)" \
-      && if [ "$yarn_major" = "1" ]; then
-           yarn install --frozen-lockfile --ignore-scripts
-         else
-           yarn install --immutable --mode=skip-build
-         fi )
+    (cd "$dir" &&
+      { corepack enable >/dev/null 2>&1 || true; } &&
+      yarn_major="$(yarn --version 2>/dev/null | cut -d. -f1)" &&
+      if [ "$yarn_major" = "1" ]; then
+        yarn install --frozen-lockfile --ignore-scripts
+      else
+        yarn install --immutable --mode=skip-build
+      fi)
   elif [ "${manifest##*/}" = "pyproject.toml" ]; then
     # Validate-when-present: only deps-declaring pyprojects reach here
     # (filtered in the discovery loop). Resolver-only pre-flight on the
@@ -250,7 +250,7 @@ install_one() {
     # build -- consistent with the requirements*.txt path below.
     local dir
     dir="$(dirname "$manifest")"
-    ( cd "$dir" && pip install --dry-run --ignore-installed . )
+    (cd "$dir" && pip install --dry-run --ignore-installed .)
   else
     # Resolver-only pre-flight: host-Python independent, does NOT build
     # wheels, catches mutually-incompatible pins. --ignore-installed so

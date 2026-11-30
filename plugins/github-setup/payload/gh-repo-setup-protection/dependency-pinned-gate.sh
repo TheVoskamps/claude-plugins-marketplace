@@ -107,7 +107,7 @@ MODE="${1:-}"
 ALL_MODES="npm pip actions docker go"
 
 case "$MODE" in
-  npm|pip|actions|docker|go|--present) ;;
+  npm | pip | actions | docker | go | --present) ;;
   *)
     echo "usage: $0 <npm|pip|actions|docker|go|--present>" >&2
     exit 2
@@ -126,16 +126,16 @@ discover() {
       git ls-files '*package.json' | grep -vE "$EXCLUDE_RE" || true
       ;;
     pip)
-      git ls-files '*requirements*.txt' '*pyproject.toml' \
-        | grep -vE "$EXCLUDE_RE" || true
+      git ls-files '*requirements*.txt' '*pyproject.toml' |
+        grep -vE "$EXCLUDE_RE" || true
       ;;
     actions)
-      git ls-files '.github/workflows/*.yml' '.github/workflows/*.yaml' \
-        | grep -vE "$EXCLUDE_RE" || true
+      git ls-files '.github/workflows/*.yml' '.github/workflows/*.yaml' |
+        grep -vE "$EXCLUDE_RE" || true
       ;;
     docker)
-      git ls-files '*Dockerfile' '*Dockerfile.*' '*.dockerfile' \
-        | grep -vE "$EXCLUDE_RE" || true
+      git ls-files '*Dockerfile' '*Dockerfile.*' '*.dockerfile' |
+        grep -vE "$EXCLUDE_RE" || true
       ;;
     go)
       git ls-files '*go.mod' | grep -vE "$EXCLUDE_RE" || true
@@ -173,7 +173,7 @@ if [ "$MODE" = "--present" ]; then
   json="[$entries]"
   echo "$json"
   if [ -n "${GITHUB_OUTPUT:-}" ]; then
-    echo "ecosystems=$json" >> "$GITHUB_OUTPUT"
+    echo "ecosystems=$json" >>"$GITHUB_OUTPUT"
   fi
   exit 0
 fi
@@ -916,11 +916,11 @@ PY
 
 classify_one() {
   case "$MODE" in
-    npm)     classify_npm "$1" ;;
-    pip)     classify_pip "$1" ;;
+    npm) classify_npm "$1" ;;
+    pip) classify_pip "$1" ;;
     actions) classify_actions "$1" ;;
-    docker)  classify_docker "$1" ;;
-    go)      classify_go "$1" ;;
+    docker) classify_docker "$1" ;;
+    go) classify_go "$1" ;;
   esac
 }
 

@@ -67,9 +67,9 @@ make_manifest() {
   local repo="$1" subdir="$2" sentinel="$3"
   local dir="$repo/$subdir"
   mkdir -p "$dir"
-  printf '{ "name": "x", "version": "1.0.0" }\n' > "$dir/package.json"
+  printf '{ "name": "x", "version": "1.0.0" }\n' >"$dir/package.json"
   printf '{ "lockfileVersion": 3, "sentinel": "%s" }\n' "$sentinel" \
-    > "$dir/package-lock.json"
+    >"$dir/package-lock.json"
   git -C "$repo" add "$subdir/package.json" "$subdir/package-lock.json"
   git -C "$repo" commit -q -m "add $subdir manifest"
 }
@@ -91,7 +91,7 @@ make_fake_npm() {
   local root="$1"
   local bindir="$root/bin"
   mkdir -p "$bindir"
-  cat > "$bindir/npm" <<'FAKE'
+  cat >"$bindir/npm" <<'FAKE'
 #!/usr/bin/env bash
 set -u
 sentinel=""
@@ -149,7 +149,7 @@ run_case() {
   local name="$1" expected_exit="$2" repo="$3" npm_bin="$4"
   local out actual
   set +e
-  out=$( cd "$repo" && NPM_BIN="$npm_bin" bash "$REGEN" 2>&1 )
+  out=$(cd "$repo" && NPM_BIN="$npm_bin" bash "$REGEN" 2>&1)
   actual=$?
   set -e
   if [ "$actual" = "$expected_exit" ]; then
@@ -182,9 +182,11 @@ git_init_repo "$REPO_B"
 make_manifest "$REPO_B" "apps/frontend" "desync"
 run_case "b: fixable desync" 0 "$REPO_B" "$NPM_BIN_PATH"
 if grep -q '"sentinel": "fixed"' "$REPO_B/apps/frontend/package-lock.json"; then
-  pass=$((pass + 1)); echo "PASS [b: lockfile actually rewritten]"
+  pass=$((pass + 1))
+  echo "PASS [b: lockfile actually rewritten]"
 else
-  fail=$((fail + 1)); echo "FAIL [b: lockfile not rewritten to fixed state]"
+  fail=$((fail + 1))
+  echo "FAIL [b: lockfile not rewritten to fixed state]"
 fi
 
 # ---------------------------------------------------------------
@@ -208,7 +210,7 @@ run_case "d: non-desync gate failure" 1 "$REPO_D" "$NPM_BIN_PATH"
 # ---------------------------------------------------------------
 REPO_E="$TMP/case-e"
 git_init_repo "$REPO_E"
-echo "readme" > "$REPO_E/README.md"
+echo "readme" >"$REPO_E/README.md"
 git -C "$REPO_E" add README.md
 git -C "$REPO_E" commit -q -m "no manifests"
 run_case "e: no lockfiles" 3 "$REPO_E" "$NPM_BIN_PATH"

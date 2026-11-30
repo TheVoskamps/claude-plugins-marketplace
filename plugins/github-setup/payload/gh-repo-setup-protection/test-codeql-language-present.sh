@@ -65,7 +65,7 @@ writef() {
   # writef <path> -- read content from stdin.
   local path="$1"
   mkdir -p "$(dirname "$path")"
-  cat > "$path"
+  cat >"$path"
 }
 
 # run_case <name> <expected_exit> <repo-dir> <arg...>
@@ -138,16 +138,20 @@ assert_valid_json_array() {
       # Optional stronger check when python3 is available.
       if command -v python3 >/dev/null 2>&1; then
         if printf '%s' "$out" | python3 -c 'import json,sys; json.load(sys.stdin)' 2>/dev/null; then
-          pass=$((pass + 1)); echo "PASS [$name] (valid JSON array)"
+          pass=$((pass + 1))
+          echo "PASS [$name] (valid JSON array)"
         else
-          fail=$((fail + 1)); echo "FAIL [$name] not parseable JSON: $out"
+          fail=$((fail + 1))
+          echo "FAIL [$name] not parseable JSON: $out"
         fi
       else
-        pass=$((pass + 1)); echo "PASS [$name] (bracketed array)"
+        pass=$((pass + 1))
+        echo "PASS [$name] (bracketed array)"
       fi
       ;;
     *)
-      fail=$((fail + 1)); echo "FAIL [$name] not a JSON array: $out"
+      fail=$((fail + 1))
+      echo "FAIL [$name] not a JSON array: $out"
       ;;
   esac
 }
@@ -155,7 +159,8 @@ assert_valid_json_array() {
 # =====================================================================
 # python
 # =====================================================================
-R="$TMP/py"; git_init_repo "$R"
+R="$TMP/py"
+git_init_repo "$R"
 writef "$R/app.py" <<'PY'
 print("hi")
 PY
@@ -170,7 +175,8 @@ assert_valid_json_array "python matrix is valid JSON" "$R"
 # =====================================================================
 # javascript-typescript
 # =====================================================================
-R="$TMP/ts"; git_init_repo "$R"
+R="$TMP/ts"
+git_init_repo "$R"
 writef "$R/src/index.ts" <<'TS'
 export const x = 1;
 TS
@@ -180,7 +186,8 @@ run_case "js-ts present via .ts -> exit 0" 0 "$R" javascript-typescript
 # =====================================================================
 # swift -> macos-latest
 # =====================================================================
-R="$TMP/swift"; git_init_repo "$R"
+R="$TMP/swift"
+git_init_repo "$R"
 writef "$R/Sources/main.swift" <<'SW'
 print("hi")
 SW
@@ -191,7 +198,8 @@ assert_matrix_contains "swift matrix carries macos-latest" "$R" '"language":"swi
 # =====================================================================
 # ruby (source + Gemfile)
 # =====================================================================
-R="$TMP/ruby"; git_init_repo "$R"
+R="$TMP/ruby"
+git_init_repo "$R"
 writef "$R/Gemfile" <<'RB'
 source "https://rubygems.org"
 RB
@@ -201,7 +209,8 @@ run_case "ruby present via Gemfile -> exit 0" 0 "$R" ruby
 # =====================================================================
 # rust (Cargo.toml)
 # =====================================================================
-R="$TMP/rust"; git_init_repo "$R"
+R="$TMP/rust"
+git_init_repo "$R"
 writef "$R/Cargo.toml" <<'RS'
 [package]
 name = "x"
@@ -212,7 +221,8 @@ run_case "rust present via Cargo.toml -> exit 0" 0 "$R" rust
 # =====================================================================
 # empty repo: only the actions floor
 # =====================================================================
-R="$TMP/empty"; git_init_repo "$R"
+R="$TMP/empty"
+git_init_repo "$R"
 writef "$R/README.md" <<'MD'
 # empty
 MD
@@ -225,7 +235,9 @@ assert_valid_json_array "empty repo matrix is valid JSON" "$R"
 # =====================================================================
 # usage errors
 # =====================================================================
-R="$TMP/usage"; git_init_repo "$R"; writef "$R/README.md" <<'MD'
+R="$TMP/usage"
+git_init_repo "$R"
+writef "$R/README.md" <<'MD'
 x
 MD
 commit_all "$R"

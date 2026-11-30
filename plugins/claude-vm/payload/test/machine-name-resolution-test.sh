@@ -93,7 +93,7 @@ assert_eq() {
 #                       code consumed it.)
 # ---------------------------------------------------------------------
 STUB="$WORK/podman"
-cat > "$STUB" <<'STUB_EOF'
+cat >"$STUB" <<'STUB_EOF'
 #!/usr/bin/env bash
 # Faithful 'podman' stub for the #57 regression test. Only implements the
 # 'machine list' surface the resolution probes use.
@@ -156,7 +156,7 @@ resolve_old_template() {
 # Fixture 1: a single STOPPED default machine -- the exact #57 scenario.
 # ---------------------------------------------------------------------
 FIX_STOPPED_DEFAULT="$WORK/stopped-default.json"
-cat > "$FIX_STOPPED_DEFAULT" <<'JSON'
+cat >"$FIX_STOPPED_DEFAULT" <<'JSON'
 [
   { "Name": "podman-machine-default", "Default": true, "Running": false }
 ]
@@ -180,7 +180,7 @@ assert_eq "fixed: stopped default resolves Running=false" \
 # Fixture 2: a RUNNING default machine.
 # ---------------------------------------------------------------------
 FIX_RUNNING_DEFAULT="$WORK/running-default.json"
-cat > "$FIX_RUNNING_DEFAULT" <<'JSON'
+cat >"$FIX_RUNNING_DEFAULT" <<'JSON'
 [
   { "Name": "podman-machine-default", "Default": true, "Running": true }
 ]
@@ -196,7 +196,7 @@ assert_eq "fixed: running default resolves Running=true" \
 # not the first by list order, and its name is unmarked.
 # ---------------------------------------------------------------------
 FIX_MULTI="$WORK/multi.json"
-cat > "$FIX_MULTI" <<'JSON'
+cat >"$FIX_MULTI" <<'JSON'
 [
   { "Name": "other-machine",          "Default": false, "Running": true },
   { "Name": "podman-machine-default", "Default": true,  "Running": false }
@@ -212,7 +212,7 @@ assert_eq "fixed: selected default's Running state is read structurally" \
 # Fixture 4: machines exist but NONE is default -> fall back to first.
 # ---------------------------------------------------------------------
 FIX_NO_DEFAULT="$WORK/no-default.json"
-cat > "$FIX_NO_DEFAULT" <<'JSON'
+cat >"$FIX_NO_DEFAULT" <<'JSON'
 [
   { "Name": "alpha", "Default": false, "Running": false },
   { "Name": "beta",  "Default": false, "Running": true }
@@ -226,7 +226,7 @@ assert_eq "fixed: no default -> first machine is the fallback" \
 # Fixture 5: empty machine list -> empty name (no machine found).
 # ---------------------------------------------------------------------
 FIX_EMPTY="$WORK/empty.json"
-printf '[]\n' > "$FIX_EMPTY"
+printf '[]\n' >"$FIX_EMPTY"
 result="$(resolve_from_stub "$FIX_EMPTY")"
 assert_eq "fixed: empty machine list yields empty name" \
   "" "$(printf '%s' "$result" | cut -f1)"

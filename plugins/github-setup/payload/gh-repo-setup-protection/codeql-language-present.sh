@@ -129,7 +129,7 @@ present() {
 runner_for() {
   case "$1" in
     swift) echo "macos-latest" ;;
-    *)     echo "ubuntu-latest" ;;
+    *) echo "ubuntu-latest" ;;
   esac
 }
 
@@ -153,7 +153,7 @@ case "$MODE" in
     echo "$json"
     # Also surface it as a GitHub Actions job output when running in CI.
     if [ -n "${GITHUB_OUTPUT:-}" ]; then
-      echo "languages=$json" >> "$GITHUB_OUTPUT"
+      echo "languages=$json" >>"$GITHUB_OUTPUT"
     fi
     exit 0
     ;;
