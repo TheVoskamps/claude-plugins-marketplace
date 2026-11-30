@@ -15,7 +15,8 @@
 # of it, a [no-match] path absent from the tree, a hostile ERE, the
 # line a [no-match-multiline] match starts on and its `.` stopping at a
 # newline unless the regex sets (?s), a pattern grep or perl rejects
-# under each pattern key, a Perl code group,
+# under each pattern key, a Perl code group, a file the executed keys
+# cannot read,
 # fenced blocks and a wrapped bullet, every malformed line under
 # `### Mechanical`, a failing bullet under each of the two acceptance
 # sections and one under an ungraded `## Acceptance`, the mechanical gaps
@@ -584,6 +585,31 @@ check_contains "$OUT" '"- [no-match-multiline] ( in src/a.sh" has a regex perl r
 check_contains "$OUT" "\"- [no-match-multiline] (?{ system('touch $SANDBOX/pwned15') }) in src/a.sh\" has a regex perl rejects: Eval-group not allowed at runtime" \
   "rejected patterns: a Perl code group is refused, not run"
 no_marker "rejected patterns"
+
+# --- a file the pattern tool cannot read is a failure, not a gap ------
+
+printf 'eval w\n' >"$REPO/src/locked.sh"
+chmod 000 "$REPO/src/locked.sh"
+if [ -r "$REPO/src/locked.sh" ]; then
+  echo "SKIP  unreadable file: a failed match is exit 1 (the file stays readable to this user)"
+else
+  for key in no-match no-match-multiline; do
+    run "## Code and instruction Markdown acceptance
+
+### Mechanical
+
+- [$key] eval in src/locked.sh
+
+## Files affected (floor)
+
+- \`src/locked.sh\` (update)"
+    check "$RC:$OUT" "1:" "unreadable file: [$key] exits 1 and prints no gap"
+    check_contains "$(cat "$SANDBOX/err")" "could not match \"- [$key] eval in src/locked.sh\" against src/locked.sh: " \
+      "unreadable file: [$key] names the failed match"
+  done
+fi
+chmod 600 "$REPO/src/locked.sh"
+rm -f "$REPO/src/locked.sh"
 
 # --- the grammar: fences, wrapped bullets, sections -------------------
 

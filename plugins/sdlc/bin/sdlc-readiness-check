@@ -562,7 +562,9 @@ rejected() {
 # match each named file against the pattern, `grep -nE` for [no-match]
 # and SITES for [no-match-multiline], and report every site in a file
 # not listed with `update` or `delete`. A named file absent from the tree
-# is skipped when listed with `new`, and is a gap otherwise.
+# is skipped when listed with `new`, and is a gap otherwise. `rejected`
+# has already compiled the pattern, so a match that fails, as on an
+# unreadable file, exits 1.
 prohibition() {
   local key=$1 bullet=$2 p out rc line uncovered=''
   for p in "${PATHS[@]}"; do
@@ -593,10 +595,7 @@ prohibition() {
       case "$rc" in
         0) ;;
         1) continue ;;
-        *)
-          gap 'Acceptance criteria' "$bullet" "has an ERE grep rejects: ${out%%$'\n'*}"
-          return
-          ;;
+        *) fail 1 "grep -nE could not match \"- $bullet\" against $NORM: ${out%%$'\n'*}" ;;
       esac
     else
       out=$(perl -0777 -e "$PERL_SITES" -- "$PAT" "$root/$NORM" 2>&1)
