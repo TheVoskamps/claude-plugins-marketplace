@@ -601,7 +601,8 @@ that hands its PR to `pr-view` reports the refusal as a failed
   reference `pr-view` refuses as its own usage error, exit 2, rather
   than as a failed call.
 
-Repository names are compared ignoring case in all of them.
+An executable that refuses an item outside a repository compares
+repository names ignoring case.
 
 An executable that reaches a `github-ref` call with no `github-ref` on
 `PATH` exits with an error. `sdlc-orchestrate-cleanup` reaches one
