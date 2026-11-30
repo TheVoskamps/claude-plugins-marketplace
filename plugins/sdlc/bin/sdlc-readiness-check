@@ -481,8 +481,9 @@ presence() {
 # setting $/ to undef, prints the 1-based line each match of the regex
 # in $ARGV[0] starts on, once per line, and exits 0 when it printed one,
 # 1 when nothing matched and 3 when it could not read the file. The
-# regex is interpolated with no modifiers, and perl refuses a `(?{ })`
-# group in an interpolated regex, so the bullet's text never runs.
+# regex is interpolated with no modifier but SITES' `g`, and perl
+# refuses a `(?{ })` group in an interpolated regex, so the bullet's
+# text never runs.
 IFS= read -r -d '' PERL_COMPILE <<'PERL'
 my $r = shift; eval { "" =~ /$r/; 1 } or do { print $@; exit 2 }; exit 0
 PERL
