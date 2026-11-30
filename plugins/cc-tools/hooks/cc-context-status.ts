@@ -1,7 +1,7 @@
 // The plugin's one hooks module: the engine refuses a `hooks.json` whose `modules` holds more than
 // one path. It pins a status entry showing the main conversation's context use and the figures of
-// its compactions, and `/context-status` turns the entry off and on for the session. The entry
-// reads, its parts joined by ` · ` and any part with nothing to show left out:
+// its compactions, and `/cc-context-status` turns the entry off and on for the session. The
+// entry reads, its parts joined by ` · ` and any part with nothing to show left out:
 //
 //   ctx 84k/200k (42%) · compacted auto 182k→31k · precomputed 150k→28k
 //
@@ -21,9 +21,9 @@
 // place the engine lets `$` be passed to.
 
 /** The command that turns the entry off and on. */
-export const COMMAND = "context-status";
+export const COMMAND = "cc-context-status";
 /** The command's answer to an argument other than `on` and `off`. */
-export const USAGE = "usage: /context-status [on|off]";
+export const USAGE = "usage: /cc-context-status [on|off]";
 
 const SEPARATOR = " · ";
 const ARROW = "→";
@@ -83,7 +83,7 @@ let drawnOrder = 0;
 const unwritten: string[] = [];
 
 /**
- * Registers `/context-status` at session start, the hook that answers it, and the hooks that
+ * Registers `/cc-context-status` at session start, the hook that answers it, and the hooks that
  * follow the main conversation's turns and every compaction.
  */
 export function register(on: On): void {
@@ -140,7 +140,7 @@ function writeLog($: Mods, text: string): void {
   }
 }
 
-/** Registers `/context-status`. */
+/** Registers `/cc-context-status`. */
 async function registerCommand($: Mods): Promise<void> {
   await $.command.register({
     name: COMMAND,
@@ -170,9 +170,9 @@ async function compacted($: Mods, e: CompactEvent, result: Compacted): Promise<v
 }
 
 /**
- * Answers `/context-status`: `off` clears the entry, `on` draws it, and no argument flips it, each
- * answered with the state it left. Any other argument changes nothing and is answered with the
- * usage line.
+ * Answers `/cc-context-status`: `off` clears the entry, `on` draws it, and no argument flips it,
+ * each answered with the state it left. Any other argument changes nothing and is answered with
+ * the usage line.
  */
 async function toggle($: Mods, args: string): Promise<string> {
   const arg = args.trim();

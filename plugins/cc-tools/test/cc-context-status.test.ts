@@ -1,6 +1,6 @@
 import { expect, test } from "claude-code/testing";
 
-import { COMMAND, USAGE, register } from "../hooks/context-status.ts";
+import { COMMAND, USAGE, register } from "../hooks/cc-context-status.ts";
 
 /** The one message a compaction leaves, and the one the transcript it runs over holds. */
 const SUMMARY = { role: "user", text: "The conversation so far.", toolUses: [] };

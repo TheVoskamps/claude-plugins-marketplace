@@ -1,5 +1,5 @@
 {
-  "modules": ["./context-status.ts"],
+  "modules": ["./cc-context-status.ts"],
   "hooks": {
     "SessionStart": [
       {
