@@ -44,7 +44,8 @@
 # Exit status:
 #   0  the token is on stdout, and nothing else is
 #   1  an App entry applies and the mint failed, or yq, github-ref, openssl
-#      or curl is missing; stderr names the cause
+#      or curl is missing, or the yq is not mikefarah yq v4 or higher;
+#      stderr names the cause
 #   2  a usage error, or a host, owner or repository github-ref's part rules
 #      refuse; no network call is made
 #   3  no App here: no entry applies, or the applying entry is `user`
@@ -137,7 +138,8 @@ case "$(query '.["agent-roles"] | tag')" in
 esac
 
 # Every entry is read by its index, so no key is ever spliced into a yq
-# expression.
+# expression. defined collects each role some entry defines, every role
+# with a space on both sides, so a case pattern can match one whole.
 defined=" "
 count=$(query '.identities | length')
 i=0
@@ -256,6 +258,7 @@ esac
 command -v openssl >/dev/null 2>&1 || die 1 "openssl is not on PATH"
 command -v curl >/dev/null 2>&1 || die 1 "curl is not on PATH"
 
+# b64url -- stdin as unpadded base64url, the encoding of each part of a JWT.
 b64url() {
   openssl base64 -A | tr '+/' '-_' | tr -d '='
 }
@@ -267,8 +270,8 @@ sig=$(printf '%s.%s' "$header" "$payload" | openssl dgst -sha256 -sign "$key_fil
 jwt=$header.$payload.$sig
 
 # api_call <method> <path> -- call the API with the JWT, leaving the body in
-# BODY and the HTTP status in STATUS. The JWT travels on curl's stdin, so it
-# never appears in an argument list.
+# BODY and the HTTP status in STATUS, and exit 1 when curl itself fails. The
+# JWT travels on curl's stdin, so it never appears in an argument list.
 api_call() {
   local out
   out=$(printf 'header = "Authorization: Bearer %s"\n' "$jwt" |
@@ -303,6 +306,7 @@ api_call POST "/app/installations/$installation/access_tokens"
 token=$(printf '%s' "$BODY" | json '.token // ""')
 expires_at=$(printf '%s' "$BODY" | json '.expires_at // ""')
 [ -n "$token" ] || die 1 "POST /app/installations/$installation/access_tokens answered no token"
+# BSD date, as macOS ships, parses with -j -f; GNU date with -d.
 expiry=$(date -j -u -f '%Y-%m-%dT%H:%M:%SZ' "$expires_at" +%s 2>/dev/null ||
   date -u -d "$expires_at" +%s 2>/dev/null)
 case "$expiry" in

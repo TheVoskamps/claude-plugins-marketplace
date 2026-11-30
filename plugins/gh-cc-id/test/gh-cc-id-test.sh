@@ -147,7 +147,7 @@ config() {
 
 # mint [--path <PATH>] <arg>... -- run the mint command with the stub curl
 # and github-ref first on PATH; leaves OUT, ERR, RC and CALLS (the stub's
-# calls).
+# calls), and appends ERR to $SANDBOX/all.stderr.
 mint() {
   local path="$SANDBOX/bin:$GITHUB_TOOLS_BIN:$PATH"
   if [ "${1-}" = --path ]; then
@@ -167,7 +167,8 @@ fresh() {
   rm -rf "$STATE"
 }
 
-# marker <owner> <repo> <n> <role> <expires-at> -- write a marker.
+# marker <owner> <repo> <n> <role> <expires-at> -- write a marker for a
+# github.com repository.
 marker() {
   mkdir -p "$STATE/markers/github.com/$1/$2"
   printf 'role: %s\nexpires-at: %s\n' "$4" "$5" >"$STATE/markers/github.com/$1/$2/pr$3"
@@ -399,7 +400,8 @@ check "$(ls "$STATE/cache/github.com/acme/special")" "@contributor" "a repositor
 
 # --- credential helper ------------------------------------------------------
 # helper <operation> <stdin> -- run the helper with the stub curl and
-# github-ref first on PATH; leaves OUT, ERR and RC.
+# github-ref first on PATH; leaves OUT, ERR and RC, and appends ERR to
+# $SANDBOX/all.stderr.
 helper() {
   rm -f "$SANDBOX/curl.calls"
   OUT=$(printf '%s' "$2" | PATH="$SANDBOX/bin:$GITHUB_TOOLS_BIN:$PATH" /bin/bash "$HELPER" "$1" 2>"$SANDBOX/stderr")
