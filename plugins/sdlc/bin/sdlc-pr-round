@@ -4,7 +4,7 @@
 # PR, from its pipeline reviews and its rounds' state. Read-only.
 #
 # `base` is the round of the newest posted pipeline review: the highest
-# stamped round when any review is stamped; otherwise the Pth round
+# stamped round when any pipeline review is stamped; otherwise the Pth round
 # holding a review file, P being the number of pipeline reviews, or 0
 # when P is 0. With no stamp and fewer than P rounds holding a review
 # file, as on a machine without this PR's state, it prints P + 1.
@@ -24,7 +24,7 @@ usage() {
 sp_parse_pr "$1"
 
 json=$(sp_pr_view reviews) || exit $?
-stamped=$(jq -r "$(sp_jq_prelude)"'[.reviews[] | review_round // empty] | max // empty' <<<"$json")
+stamped=$(jq -r "$(sp_jq_prelude)"'[.reviews[] | select(pipeline_review) | review_round // empty] | max // empty' <<<"$json")
 pipeline=$(jq "$(sp_jq_prelude)"'[.reviews[] | select(pipeline_review)] | length' <<<"$json")
 
 rounds=$(sdlc-agent-result-persist --mode rounds --pr "$SP_REF" || exit) ||

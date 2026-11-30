@@ -43,14 +43,15 @@ Every script shares these:
 
 `sdlc-pr-round` and `sdlc-pr-adjustments` read only a PR's **pipeline
 reviews**, the ones review rounds posted; a code-scanning review or a
-human review is never one. A review is a pipeline review when a line of
-its body, any line, is the stamp `<!-- sdlc:review-round <n> -->` that
+human review is never one, and neither is a review with a line that is
+the marker `<!-- sdlc:independent-review <k> <position>:<entry> -->` an
+independent pass's reviewer writes, whatever else its body holds. Any
+other review is a pipeline review when a line of its body, any line, is
+the stamp `<!-- sdlc:review-round <n> -->` that
 `sdlc-agent-result-persist --mode summary` writes, naming round `<n>`.
-A review with no stamp is a pipeline review only when its body has both
-a line exactly `## Verdicts` and a line exactly `## Review method`, as
-a review posted before the stamp existed does, and no line that is the
-marker `<!-- sdlc:independent-review <k> <position>:<entry> -->` an
-independent pass's reviewer writes.
+One with no stamp is a pipeline review only when its body has both a
+line exactly `## Verdicts` and a line exactly `## Review method`, as a
+review posted before the stamp existed does.
 
 ### `sdlc-pr-round <PR_REF>`
 
@@ -58,7 +59,8 @@ Prints one line: the number of the review round under way, from the
 PR's pipeline reviews and its rounds' state. It first finds `base`, the
 round of the newest posted review:
 
-1. When any review is stamped, `base` is the highest stamped round.
+1. When any pipeline review is stamped, `base` is the highest stamped
+   round among them.
 2. Otherwise, with `P` the number of pipeline reviews, `base` is the
    `P`th round holding a review file, or `0` when `P` is `0`. A round
    holding a review file is one `sdlc-agent-result-persist --mode
