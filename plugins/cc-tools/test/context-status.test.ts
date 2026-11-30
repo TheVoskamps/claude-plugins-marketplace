@@ -269,7 +269,10 @@ type Direct = {
   isLogBroken: boolean;
   /** A reason `$.session.usage` throws with. */
   usageError: string;
-  /** Runs the first hook the module registered on `event` with `e`, its `next` resolving to `{}`. */
+  /**
+   * Runs the first hook the module registered on `event` with `e`, its `next` resolving to
+   * `{ text: "turn stub" }`.
+   */
   hook: (event: string, e: object) => Promise<unknown>;
 };
 
