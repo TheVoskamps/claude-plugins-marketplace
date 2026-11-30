@@ -125,8 +125,7 @@ check "$RC" 3 "print-pass: exits 3 on a PR with no pass"
 
 # --- print-detail ----------------------------------------------------------
 
-# shellcheck disable=SC2016 # the backticks and $HOME are the detail's own text
-printf 'line one\n\n  `ticks` and $HOME\r\nno newline at the end' >"$SANDBOX/odd-detail"
+printf "line one\n\n  \`ticks\` and \$HOME\r\nno newline at the end" >"$SANDBOX/odd-detail"
 run begin --pr "$PR" --head-sha "$HEAD_B" --reviewers security-review
 run result --pr "$PR" --pass 3 --reviewer 1:security-review --verdict FAIL --from "$SANDBOX/odd-detail"
 "$PERSIST" print-detail --pr "$PR" --pass 3 --reviewer 1:security-review >"$SANDBOX/printed"
