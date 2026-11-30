@@ -337,7 +337,7 @@ GQL_BAD=0
 
 # gql_audit: fail the current case when one of its GraphQL calls carries an
 # owner= field other than once, or a repo= field more than once. new_case runs
-# it on the case it replaces.
+# it on the case it replaces, and clear_log before it empties the call log.
 gql_audit() {
   local n bad
   [ -n "${CASE_DIR:-}" ] && [ -f "$CASE_DIR/gh.log" ] || return 0
@@ -350,6 +350,13 @@ gql_audit() {
   GQL_BAD=$((GQL_BAD + 1))
   OUT=$bad
   failed "case $CASES: every GraphQL call carries owner= once and repo= at most once" "offending calls"
+}
+
+# clear_log: audit the case's calls so far, then empty its call log, so a
+# check can count the calls made after it.
+clear_log() {
+  gql_audit
+  : >"$CASE_DIR/gh.log"
 }
 
 # args_for <verb>: sets ARGS to arguments that pass the verb's usage check,
@@ -929,7 +936,7 @@ run issue-list acme --project 1 --status Ready
 expect "issue-list --project: --status resolves against the board's Status options" 1 \
   "value \`Ready\` is not in \`Status\`'s options. Known options: \`Backlog, In progress, Done\`."
 check "$(refs)" "" "issue-list --project: an unknown status prints no issue line"
-: >"$CASE_DIR/gh.log"
+clear_log
 run issue-list octo --project https://github.com/orgs/acme/projects/1 --status Done
 expect "issue-list: a URL's owner disagreeing with the positional aborts" 2 \
   "\`https://github.com/orgs/acme/projects/1\` names the owner \`acme\`, which disagrees with the owner \`octo\`"
@@ -985,7 +992,7 @@ run_in "$CASE_DIR/outside" issue-list --view https://github.com/orgs/acme/projec
 expect "issue-list --view <url>: runs outside a checkout" 0 "github.com/acme/other#3${TAB}Done"
 run_in "$CASE_DIR/outside" issue-list acme --project 1 --status Done
 expect "issue-list <owner> --project: runs outside a checkout, on gh's default host" 0 "acme/other#3${TAB}Done"
-: >"$CASE_DIR/gh.log"
+clear_log
 run_in "$CASE_DIR/outside" issue-list acme --status Done
 expect "issue-list <owner>: a bare owner with no --project or URL aborts" 2 \
   "\`acme\` names no repository here, since there is no current repository, and an owner can hold many boards"
