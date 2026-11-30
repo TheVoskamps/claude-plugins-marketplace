@@ -18,6 +18,8 @@ SANDBOX="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/github-ref-test.XXXXXX")" && pwd -P)
 trap 'rm -rf "$SANDBOX"' EXIT
 FAILURES=0
 
+# check <actual> <expected> <label> -- passes when the two are equal, and
+# otherwise prints both and counts a failure in FAILURES.
 check() {
   if [ "$1" = "$2" ]; then
     echo "PASS  $3"
