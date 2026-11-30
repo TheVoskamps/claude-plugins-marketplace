@@ -1,7 +1,11 @@
 # Changelog
 
 Each plugin has its own `CHANGELOG.md`. This file records plugins added
-to, delisted from, or retired from the marketplace.
+to, renamed in, delisted from, or retired from the marketplace.
+
+## 2026-11-30
+
+- Renamed `github-claude-identity` to `gh-cc-id`.
 
 ## 2026-11-29
 
