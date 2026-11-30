@@ -339,14 +339,14 @@ else
   status_name=$(iss_resolve_name all "$status" fields status options) ||
     iss_err_not_in_options "$status" status "$(iss_slot_options status)"
   project=$(iss_cfg_get project-id)
-  status_key=$(iss_board_field_key "$host" "$project" "$(iss_cfg_get fields status id)") || exit 1
+  status_key=$(iss_board_field_key "$host" "$owner" "$project" "$(iss_cfg_get fields status id)") || exit 1
   repo_term="repo:$owner/$repo "
 fi
 
 view_filter=
 sort_fields='[]'
 if [ "$view_set" = yes ]; then
-  iss_board_views "$host" "$project"
+  iss_board_views "$host" "$owner" "$project"
   match=$(printf '%s' "$ISS_BOARD_NODES" | jq -c --arg v "$view" '
     first(.[] | select((.number | tostring) == $v))
     // first(.[] | select((.name | ascii_downcase) == ($v | ascii_downcase)))
@@ -378,7 +378,7 @@ case "$alternatives" in
   *) search="$search $alternatives" ;;
 esac
 
-iss_board_items "$host" "$project" "$search"
+iss_board_items "$host" "$owner" "$project" "$search"
 ordered=$ISS_BOARD_ITEMS
 if [ "$sort_fields" != '[]' ]; then
   ordered=$(printf '%s' "$ISS_BOARD_ITEMS" | sort_items "$project" "$sort_fields")

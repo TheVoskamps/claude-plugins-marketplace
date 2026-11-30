@@ -239,6 +239,7 @@ PY
 
 # new_case <config-text or "none">: a fresh repo, state and call log.
 new_case() {
+  gql_audit
   CASES=$((CASES + 1))
   CASE_DIR="$SANDBOX/case-$CASES"
   mkdir -p "$CASE_DIR/repo"
@@ -322,6 +323,34 @@ check() {
 }
 ISS_NL='
 '
+
+# gql_scope <text>: the owner= and repo= fields, space-joined, of the case's
+# last GraphQL call whose query holds <text>.
+gql_scope() {
+  jq -r --arg t "$1" 'select(index("graphql") != null and any(.[]; startswith("query=") and contains($t)))
+    | [.[] | select(startswith("owner=") or startswith("repo="))] | join(" ")' "$CASE_DIR/gh.log" | tail -n 1
+}
+
+# The GraphQL calls gql_audit has read, and those that failed it.
+GQL_CALLS=0
+GQL_BAD=0
+
+# gql_audit: fail the current case when one of its GraphQL calls carries an
+# owner= field other than once, or a repo= field more than once. new_case runs
+# it on the case it replaces.
+gql_audit() {
+  local n bad
+  [ -n "${CASE_DIR:-}" ] && [ -f "$CASE_DIR/gh.log" ] || return 0
+  n=$(jq -c 'select(index("graphql") != null)' "$CASE_DIR/gh.log" | wc -l | tr -d ' ')
+  GQL_CALLS=$((GQL_CALLS + n))
+  bad=$(jq -c 'select(index("graphql") != null)
+    | select(([.[] | select(startswith("owner="))] | length) != 1
+             or ([.[] | select(startswith("repo="))] | length) > 1)' "$CASE_DIR/gh.log")
+  [ -n "$bad" ] || return 0
+  GQL_BAD=$((GQL_BAD + 1))
+  OUT=$bad
+  failed "case $CASES: every GraphQL call carries owner= once and repo= at most once" "offending calls"
+}
 
 # args_for <verb>: sets ARGS to arguments that pass the verb's usage check,
 # so a gate case reaches the repo-config read rather than stopping at usage.
@@ -620,6 +649,8 @@ check "$OUT" "#2${TAB}In progress${TAB}High${TAB}S${TAB}1${TAB}octocat${TAB}Widg
   "issue-list: one tab-separated line per item, in column order, past one page of each list"
 check "$(last_search)" 'repo:acme/widgets status:"In progress" is:issue is:open' \
   "issue-list: the search names the repo, the status as configured, and open issues"
+check "$(gql_scope 'ProjectV2FieldCommon { name }') / $(gql_scope 'items(first')" "owner=acme / owner=acme" \
+  "issue-list: the board-field and board-item reads by project node carry the board's owner and no repo"
 
 edit_state '.repos["acme/other"].issues["3"].state = "CLOSED"
   | .repos["acme/widgets"].issues["3"].projectItems += [{id: "PVTI_L3", project: "PVT_1", position: 1,
@@ -849,6 +880,8 @@ check "$(last_search)" 'status:"Done" is:issue is:open' \
   "issue-list <owner> --project: the search has no repo: term, and keys the board's Status option on status"
 check "$(jq -r '.[] | select(startswith("owner="))' "$CASE_DIR/gh.log" | sort -u)" "owner=acme" \
   "issue-list <owner> --project: a bare positional is the board's owner"
+check "$(gql_scope ') { number title id }') / $(gql_scope 'fields(first')" "owner=acme / owner=acme" \
+  "issue-list <owner> --project: the board lookup and its field list carry owner and no repo"
 check "$(contents_reads acme/other) $(contents_reads acme/widgets)" "1 1" \
   "issue-list <owner> --project: each repository's repo-config is read once, the current one's from its default branch too"
 run issue-list --project https://github.com/orgs/acme/projects/1 --status Done
@@ -1209,6 +1242,8 @@ expect "issue-set-type: unknown type" 1 "issue type \`Epic\` not in repo's \`git
 new_case "$CONFIG_MAIN"
 run issue-set-parent 5 4
 expect "issue-set-parent: link" 0 "Linked issue #5 as a sub-issue of #4." "https://github.com/acme/widgets/issues/4"
+check "$(gql_scope addSubIssue)" "owner=acme repo=widgets" \
+  "issue-set-parent: the node-ID link names the current repository as owner and repo"
 run issue-set-child 4 5
 expect "issue-set-child: same edge is a no-op" 0 "Issue #5 is already a sub-issue of #4; no change."
 run issue-set-parent 5 3
@@ -1222,10 +1257,13 @@ run issue-unset-parent 5
 expect "issue-unset-parent: none is a no-op" 0 "Issue #5 has no parent; no change."
 run issue-unset-parent 2
 expect "issue-unset-parent: remove" 0 "Removed issue #2 as a sub-issue of #1." "https://github.com/acme/widgets/issues/2"
+check "$(gql_scope removeSubIssue)" "owner=acme repo=widgets" "issue-unset-parent: the node-ID unlink names the parent's repository"
 
 run issue-set-blocked-by 4 acme/other#3
 expect "issue-set-blocked-by: cross-repo, a repo under the same owner prints as repo#N" 0 \
   "Marked issue #4 as blocked by other#3."
+check "$(gql_scope addBlockedBy)" "owner=acme repo=widgets" \
+  "issue-set-blocked-by: the node-ID edge names the blocked issue's repository"
 run issue-set-blocks acme/other#3 4
 expect "issue-set-blocks: same edge is a no-op" 0 "Issue other#3 already blocks #4; no change."
 run issue-unset-blocks acme/other#3 4
@@ -1339,10 +1377,15 @@ expect "issue-comment owner/repo#N" 0 "Commented on issue octo/lib#5 \"Library i
 run issue-set-parent 4 octo/lib#5
 expect "issue-set-parent: a parent in another repository" 0 "Linked issue #4 as a sub-issue of octo/lib#5."
 check "$(state '.repos["acme/widgets"].issues["4"].parent')" I_octo_lib_5 "issue-set-parent: the cross-repo edge landed"
+check "$(gql_scope addSubIssue)" "owner=octo repo=lib" \
+  "issue-set-parent: a node-ID link to a parent in another repository names that repository, not the checkout's"
 run issue-unset-child octo/lib#5 4
 expect "issue-unset-child: a parent in another repository" 0 "Removed issue #4 as a sub-issue of octo/lib#5."
+check "$(gql_scope removeSubIssue)" "owner=octo repo=lib" \
+  "issue-unset-child: the node-ID unlink names the parent's repository"
 run issue-create --title "Child" --body-file new.md --parent octo/lib#5
 expect "issue-create --parent owner/repo#N" 0 "  parent:     octo/lib#5"
+check "$(gql_scope addSubIssue)" "owner=octo repo=lib" "issue-create --parent owner/repo#N: the link names the parent's repository"
 check "$(state '.repos["acme/widgets"].issues["210"].parent')" I_octo_lib_5 "issue-create --parent owner/repo#N: landed"
 run issue-create other --title "Sibling child" --body-file new.md --parent 3
 expect "issue-create <repo> --parent N: N is in the repo the issue is filed in" 0 "  parent:     other#3"
@@ -1424,13 +1467,20 @@ for checkout in jira none; do
   run issue-set-priority octo/lib#5 low
   expect "issue-set-priority owner/repo#N from a $checkout checkout: the operand's repo-config governs" 0 \
     "octo/lib#5 priority set to Low."
+  check "$(gql_scope setIssueFieldValue)" "owner=octo repo=lib" \
+    "issue-set-priority owner/repo#N from a $checkout checkout: the issue field write names the issue's repository"
   run issue-set-status octo/lib#5 Done
   expect "issue-set-status owner/repo#N from a $checkout checkout" 0 "Set status on issue octo/lib#5 to Done."
+  check "$(gql_scope addProjectV2ItemById) / $(gql_scope updateProjectV2ItemFieldValue)" \
+    "owner=octo repo=lib / owner=octo repo=lib" \
+    "issue-set-status owner/repo#N from a $checkout checkout: the board add and field write name the issue's repository"
   run issue-view octo/lib#5
   expect "issue-view owner/repo#N from a $checkout checkout" 0 "Priority:   Low" "Status:     Done"
   run issue-set-blocked-by octo/lib#5 acme/other#3
   expect "issue-set-blocked-by across two other repositories from a $checkout checkout" 0 \
     "Marked issue octo/lib#5 as blocked by other#3."
+  check "$(gql_scope addBlockedBy)" "owner=octo repo=lib" \
+    "issue-set-blocked-by across two other repositories from a $checkout checkout: the edge names the blocked issue's repository"
   for call in "issue-set-priority 2 low" "issue-view acme/widgets#2" "issue-set-blocked-by octo/lib#5 2"; do
     run $call
     expect "${call%% *}: an operand in a $checkout checkout's own repository is still refused" 1 "$local_refusal"
@@ -2047,6 +2097,10 @@ discover_all() {
     "issues-discover on $1: viewer"
   check "$(jq -c 'select(.[0] == "api") | .[1:3]' "$CASE_DIR/gh.log" | sort -u)" "[\"--hostname\",\"$1\"]" \
     "issues-discover on $1: every gh api call carries the origin's host"
+  check "$(gql_scope projectsV2) / $(gql_scope ') { number title id }') / $(gql_scope 'fields(first')" \
+    "owner=acme / owner=acme / owner=acme" "issues-discover on $1: an owner-level lookup carries owner and no repo"
+  check "$(gql_scope issueFields) / $(gql_scope issueTypes)" "owner=acme repo=widgets / owner=acme repo=widgets" \
+    "issues-discover on $1: a repository lookup carries its owner and repo once each"
 }
 
 new_case none
@@ -2244,6 +2298,14 @@ jq '.comments = {"500": {"repo": "acme/widgets", "number": 3, "body": "MARK\nold
 run issue-comment 3 --body-file mark.md --marker MARK
 expect "issue-comment --marker: a dropped edit exits non-zero" 1 "the write did not land"
 unset FAKE_GH_DROP_WRITES
+
+gql_audit
+if [ "$GQL_CALLS" -gt 0 ] && [ "$GQL_BAD" -eq 0 ]; then
+  pass "all $GQL_CALLS GraphQL calls carry owner= once and repo= at most once"
+elif [ "$GQL_CALLS" -eq 0 ]; then
+  OUT=
+  failed "the GraphQL audit" "read no GraphQL call"
+fi
 
 echo
 if [ "$FAILURES" -eq 0 ]; then

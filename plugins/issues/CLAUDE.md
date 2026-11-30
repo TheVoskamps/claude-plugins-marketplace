@@ -15,6 +15,9 @@
 - `iss_gql` and `iss_rest` take the target host as their first argument,
   and every `gh issue` call carries the host in `--repo`. Never export
   `GH_HOST`.
+- `iss_gql` takes the owner and repository a call acts on after the host,
+  an empty repository for an owner-level call, and sends them as the
+  `owner` and `repo` fields; no caller passes either field itself.
 - The Jira path in `skills/lib/issue.md` restates the resolution rules
   and error wording the scripts own, on purpose: under `issues: Jira`
   the scripts refuse and that prose runs instead. A change to either

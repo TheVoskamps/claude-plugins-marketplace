@@ -64,20 +64,21 @@ disc_fail() {
   iss_gql_fail
 }
 
-# disc_nodes <doc> <jq-path> <gh args...>: run <doc>, whose connection at
-# <jq-path> takes $after, page it to its end, and set DISC_NODES to every node
-# as one JSON array, or to "null" when the connection is null. Returns 1 when
-# a call fails, ISS_GQL_OUT and ISS_GQL_ERR holding its output, and exits when
-# a page past the first comes back null.
+# disc_nodes <doc> <jq-path> <owner> <repo> [<gh args...>]: run <doc>, whose
+# connection at <jq-path> takes $after, against <owner> and <repo> as iss_gql
+# names them, page it to its end, and set DISC_NODES to every node as one JSON
+# array, or to "null" when the connection is null. Returns 1 when a call
+# fails, ISS_GQL_OUT and ISS_GQL_ERR holding its output, and exits when a page
+# past the first comes back null.
 disc_nodes() {
-  local doc=$1 path=$2 conn cursor=
-  shift 2
+  local doc=$1 path=$2 owner=$3 repo=$4 conn cursor=
+  shift 4
   DISC_NODES=[]
   while :; do
     if [ -n "$cursor" ]; then
-      iss_gql "$ISS_HOST" -f query="$doc" "$@" -f after="$cursor" || return 1
+      iss_gql "$ISS_HOST" "$owner" "$repo" -f query="$doc" "$@" -f after="$cursor" || return 1
     else
-      iss_gql "$ISS_HOST" -f query="$doc" "$@" || return 1
+      iss_gql "$ISS_HOST" "$owner" "$repo" -f query="$doc" "$@" || return 1
     fi
     conn=$(printf '%s' "$ISS_GQL_OUT" | jq -c "$path")
     if [ "$conn" = null ]; then
@@ -95,28 +96,27 @@ disc_nodes() {
 
 case "$1" in
   projects)
-    disc_nodes "$(iss_doc_discover_projects)" .data.repositoryOwner.projectsV2 -f owner="$ISS_OWNER" || disc_fail
+    disc_nodes "$(iss_doc_discover_projects)" .data.repositoryOwner.projectsV2 "$ISS_OWNER" '' || disc_fail
     # Every repository owner is a ProjectV2Owner, so a null connection is an
     # owner the host does not resolve.
     [ "$DISC_NODES" != null ] || iss_die "no owner \`$ISS_OWNER\` on \`$ISS_HOST\`"
     printf '%s\n' "$DISC_NODES"
     ;;
   project)
-    iss_gql "$ISS_HOST" -f query="$(iss_doc_discover_project)" -f owner="$ISS_OWNER" -F number="$2" || disc_fail
+    iss_gql "$ISS_HOST" "$ISS_OWNER" '' -f query="$(iss_doc_discover_project)" -F number="$2" || disc_fail
     out=$(printf '%s' "$ISS_GQL_OUT" | jq -c '.data.repositoryOwner.projectV2')
     [ "$out" != null ] || iss_die "no project \`$2\` under \`$ISS_OWNER\` on \`$ISS_HOST\`"
     printf '%s\n' "$out"
     ;;
   fields)
     disc_nodes "$(iss_doc_discover_fields)" .data.repositoryOwner.projectV2.fields \
-      -f owner="$ISS_OWNER" -F number="$2" || disc_fail
+      "$ISS_OWNER" '' -F number="$2" || disc_fail
     [ "$DISC_NODES" != null ] || iss_die "no project \`$2\` under \`$ISS_OWNER\` on \`$ISS_HOST\`"
     printf '%s\n' "$DISC_NODES" | jq -c '[.[] | select(.dataType == "NUMBER" or .dataType == "SINGLE_SELECT")
       | if .dataType == "SINGLE_SELECT" then {id, name, dataType, options} else {id, name, dataType} end]'
     ;;
   issue-fields)
-    if ! disc_nodes "$(iss_doc_discover_issue_fields)" .data.repository.issueFields \
-      -f owner="$ISS_OWNER" -f repo="$ISS_REPO"; then
+    if ! disc_nodes "$(iss_doc_discover_issue_fields)" .data.repository.issueFields "$ISS_OWNER" "$ISS_REPO"; then
       case "$ISS_GQL_ERR $ISS_GQL_OUT" in
         *issueFields*"doesn't exist"* | *undefinedField* | *IssueField*"No such type"* | *"No such type"*IssueField* | *undefinedType*)
           printf "%s: \`issueFields\` is not in the schema on \`%s\`, so there are no native issue fields\n" \
@@ -135,8 +135,7 @@ case "$1" in
     printf '%s\n' "$out"
     ;;
   issue-types)
-    disc_nodes "$(iss_doc_discover_issue_types)" .data.repository.issueTypes \
-      -f owner="$ISS_OWNER" -f repo="$ISS_REPO" || disc_fail
+    disc_nodes "$(iss_doc_discover_issue_types)" .data.repository.issueTypes "$ISS_OWNER" "$ISS_REPO" || disc_fail
     [ "$DISC_NODES" != null ] || ! disc_repo_null || iss_err_repo_not_found "$ISS_HOST" "$ISS_OWNER" "$ISS_REPO"
     printf '%s\n' "$DISC_NODES" | jq -c '[(. // [])[] | select(.isEnabled == true) | {id, name}]'
     ;;
