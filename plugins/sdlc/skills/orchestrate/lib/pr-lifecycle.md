@@ -12,11 +12,17 @@ the close-out.
 
 The developer is `docs-writer` for a batch with no code to implement,
 which skips the round-0 write below. First resolve the PR the developer
-reported, by its URL, per the `sdlc:reference-resolution` skill:
+reported, by `<n>`, the number its URL ends in, per the
+`sdlc:reference-resolution` skill:
 
 ```bash
-github-ref item --type pr '<PR URL>'
+github-ref item --type pr '#<n>'
 ```
+
+Resolve it from the number, never from the URL: the URL form keeps the
+letter case the developer's report spelled, and the bare-number form
+takes the repo's case from GitHub, as every later round's resolve does,
+so round 0's state lands where later rounds read it.
 
 `<PR_REF>` from here on is its canonical reference, and `<n>` its
 number field, which every brief you write names the PR by as `#<n>`.
@@ -321,7 +327,8 @@ first spawn>
 Drive the PR to a merge-ready state per your agent definition. Report
 back the state you reached, the question you stopped on — its state
 and cause, with the gate's report verbatim — or that a documentation
-loop is needed, with the fixer's entries that need it; any ruling this
+loop is needed, with the fixer's entries that need it, or a failed
+resolve, per your sdlc:reference-resolution skill; any ruling this
 brief carried that went unconsumed — by the gate's report, with what
 the gate reported instead, or by the fixer's rebase on whatever state
 its brief named, as the fixer reported it — quoted; every issue-fixer
@@ -435,5 +442,6 @@ Retry wait after a recoverable poll failure: <merge-poll-error-retry-seconds> se
 Recoverable poll failures retried in a row: <merge-poll-error-max-retries>
 
 Watch the PR per your agent definition. Report back which outcome
-ended your loop and the state your last poll found.
+ended your loop and the state your last poll found, or a failed
+resolve, per your sdlc:reference-resolution skill.
 ```

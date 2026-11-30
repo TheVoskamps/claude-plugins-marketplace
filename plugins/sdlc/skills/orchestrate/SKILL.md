@@ -1478,6 +1478,8 @@ are none.
      and spawned no `docs-writer`. Run the documentation loop, its
      writing brief carrying the entries the report relays, then spawn
      `pr-merge-readiness` again with no ruling once it ends.
+   - **A failed resolve**, the report the `sdlc:reference-resolution`
+     skill states — handled per "When a teammate escalates".
 
    A ruling its report names as discarded — one the gate's report
    did not consume, or one the fixer's rebase did not need, whatever
@@ -1513,12 +1515,14 @@ are none.
      again; end this PR's stages with a **Needs Your Attention** row
      quoting the error verbatim and the state the last poll found, if
      any poll ran.
+   - **A failed resolve**, the report the `sdlc:reference-resolution`
+     skill states — handled per "When a teammate escalates".
 
-   A hand-back that carries neither an outcome above nor the script's
-   error is not a report: `pr-monitor` ends a turn while its polling
-   task still runs, and that task resumes it. Read it as a monitor
-   still in progress, spawn no other `pr-monitor` on that PR, and wait
-   for that agent's next hand-back.
+   A hand-back that carries none of the above is not a report:
+   `pr-monitor` ends a turn while its polling task still runs, and that
+   task resumes it. Read it as a monitor still in progress, spawn no
+   other `pr-monitor` on that PR, and wait for that agent's next
+   hand-back.
 
 **One PR goes through these stages at a time.** When more than one
 PR's documentation loop has ended, take them in the order the loops
