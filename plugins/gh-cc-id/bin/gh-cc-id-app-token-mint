@@ -67,6 +67,7 @@ die() {
   exit "$1"
 }
 
+# usage -- print the synopsis on stderr and exit 2.
 usage() {
   die 2 "usage: $PROG <host> <owner> <repo> [<pr-number>]"
 }
