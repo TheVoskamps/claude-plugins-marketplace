@@ -1,5 +1,40 @@
 # sdlc changelog
 
+## 0.109.0 — 2026-11-29
+
+The readiness bar item "Sandbox fit" is now "In-repo work only", so a
+gap list names what the item checks: the issue body asks only for
+changes an implementer makes inside the repository. A sentence asking
+for a deploy, an action in a cloud account or another repository, or a
+manual step fails it, and the gap line quotes that sentence.
+
+`### Mechanical` gains check keys beside `[no-match]`, so a criterion
+that asserts presence, or that spans lines, no longer has to be
+`### Semantic`:
+
+- `[match] <ERE> in <path>…` — at least one line of each named file
+  matches the ERE.
+- `[match-multiline] <regex> in <path>…` — the regex matches somewhere
+  in the whole content of each named file.
+- `[no-match-multiline] <regex> in <path>…` — the regex matches nowhere
+  in the whole content of any named file.
+
+A multiline key takes a Perl regex, applied to the whole file with the
+`m` and `s` modifiers off unless the regex sets them inline. It is Perl
+because macOS `grep` has no `-P`.
+
+`sdlc-readiness-check` runs `[no-match-multiline]` at check time, as it
+does `[no-match]`, and reports each match by the line it starts on. It
+never matches `[match]` or `[match-multiline]` against a file, since
+both fail before implementation by design: they pass when the
+files-affected section lists every path they name.
+
+The pattern of every pattern key, `[no-match]` included, is now
+compiled at check time, and one the tool rejects is a gap quoting the
+first line of its error. `[no-match]` used to report a bad ERE only
+when a file it named existed. A file a prohibition key cannot read now
+fails the check rather than reading as a bad pattern.
+
 ## 0.108.0 — 2026-11-29
 
 sdlc no longer carries its own rules for what an issue or PR reference
