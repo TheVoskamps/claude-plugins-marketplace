@@ -454,6 +454,14 @@ fresh
 marker acme widgets 7 approver soon
 mint github.com acme widgets 7
 check "$RC|$OUT" "0|ghs_1111111_51" "a malformed marker is ignored"
+fresh
+marker acme widgets 7 '"approver\n"' $((NOW + 3600))
+mint github.com acme widgets 7
+check "$RC|$OUT" "0|ghs_1111111_51" "a live marker whose role ends in a newline is ignored"
+fresh
+marker acme widgets 7 approver "\"$((NOW + 3600))\\n\""
+mint github.com acme widgets 7
+check "$RC|$OUT" "0|ghs_1111111_51" "a marker whose expires-at ends in a newline is ignored"
 
 # --- cache ------------------------------------------------------------------
 fresh

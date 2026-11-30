@@ -109,14 +109,20 @@ query() {
   yq eval "$1" "$config" 2>/dev/null
 }
 
-# query_value <expression> -- set VALUE to the expression's value over the
-# config, keeping the value's own trailing newlines. The x stops command
-# substitution from stripping them along with the one yq prints after every
-# value, so a value such as "contributor\n" is never read as contributor.
-query_value() {
-  VALUE=$(query "$1"; printf x)
+# file_value <file> <expression> -- set VALUE to the expression's value over
+# <file>, empty when yq cannot evaluate it, keeping the value's own trailing
+# newlines. The x stops command substitution from stripping them along with
+# the one yq prints after every value, so a value such as "contributor\n" is
+# never read as contributor.
+file_value() {
+  VALUE=$(yq eval "$2" "$1" 2>/dev/null; printf x)
   VALUE=${VALUE%x}
   VALUE=${VALUE%$'\n'}
+}
+
+# query_value <expression> -- file_value over the config.
+query_value() {
+  file_value "$config" "$1"
 }
 
 # json <expression> -- the expression's value over the JSON on stdin.
@@ -223,8 +229,10 @@ role=$default_role
 if [ -n "$pr" ]; then
   marker=$state_dir/markers/$host/$owner/$repo/pr$pr
   if [ -f "$marker" ]; then
-    m_role=$(yq eval '.role' "$marker" 2>/dev/null)
-    m_expiry=$(yq eval '.["expires-at"]' "$marker" 2>/dev/null)
+    file_value "$marker" '.role'
+    m_role=$VALUE
+    file_value "$marker" '.["expires-at"]'
+    m_expiry=$VALUE
     case "$m_role" in contributor | approver) ;; *) m_role= ;; esac
     case "$m_expiry" in '' | *[!0123456789]*) m_role= ;; esac
     if [ -n "$m_role" ] && [ "$m_expiry" -gt "$now" ] && has_role "$m_role"; then
