@@ -97,7 +97,7 @@ then Write again.
   2, with a message naming the path, before anything is written.
 - A `--from` file that exists but cannot be read exits 1, with a
   message naming that file.
-- An empty payload is refused either way by `review` and by `leave`,
+- An empty payload is refused, exit 3, either way by `review` and by `leave`,
   the per-theorem report mode. With no `--from`, empty stdin gets
   `--mode <mode> takes the <noun> on stdin, and nothing arrived`; an
   empty `--from` file gets a message naming that file. `records` takes
@@ -645,22 +645,9 @@ three statuses, each with a message on stderr:
   `github-ref` refuses or that names another repository, a `--from` or
   `--edits` path naming no file, or an `--out` path `summary` cannot
   write to.
-- **3** — the mode's own negative outcome, one of:
-  - a read that finds nothing: `print` and `print-in-flight` with no
-    round log, `print-records` with no round it considers holding a
-    records file, `print-round-records` and `print-review` with no such
-    file, and `summary` with no records or no review file;
-  - a refused payload: an empty one in `leave` or `review`, and every
-    other report refusal `leave` names;
-  - a refused carry, in `records --carry` and in the carried records
-    `next` and `dispose` read, and a round above `--round` holding a
-    records file, in a generator's `leave` and in `print-records
-    --round` too;
-  - `anchor` naming the round's head under another type;
-  - `dispose` with a live theorem that has no result file for its stage
-    and no `--loop-exited`, or with a `severity-override` that is no
-    severity;
-  - `summary` over a review lacking a section it copies.
+- **3** — the mode's own negative outcome: a read that finds nothing,
+  or a payload, carry or call the mode refuses on what it read. This
+  file names each case where it describes the behavior that refuses.
 
 Exit 3 says the call did nothing; its message says which outcome it
 is.
