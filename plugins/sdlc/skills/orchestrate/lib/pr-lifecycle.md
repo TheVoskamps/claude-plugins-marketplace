@@ -338,8 +338,9 @@ it named; and every spawn record that failed, with the CLI's message.
 
 ## The close-out
 
-Reached only when `pr-merge-readiness` returns with a terminal state,
-and linear:
+Reached only when `pr-merge-readiness` returns with a terminal state;
+every other return, a failed resolve included, is read per
+`skills/orchestrate/SKILL.md`. The close-out is linear:
 
 1. **Spawn `pr-finalizer` to post the run's detail and amend the PR
    body.** The PR carries none of a round's argued detail while the

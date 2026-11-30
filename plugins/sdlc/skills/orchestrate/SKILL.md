@@ -150,8 +150,7 @@ runs in, so it refuses every longer form — `repo#N`, `owner/repo#N`,
 github-ref item --type issue '<issue>'
 ```
 
-On a non-zero exit, say which issue could not be resolved, with the
-exit status, and stop. The issue's `<N>` from here on is its number
+The issue's `<N>` from here on is its number
 field, and its `<ISSUE_REF>` its canonical reference, which a script's
 `--issue` flag takes. Every brief the run writes names each issue as
 `#<N>` and the PR as `#<n>`, `<n>` being the PR's number field, never
@@ -424,6 +423,13 @@ rule means for one.
   the issue edit inside the same option. An observation no review filed
   never travels to the final report, and no observation becomes a
   follow-up issue on your initiative.
+
+Every spawn's hand-back is first checked for the failed-resolve report
+the `sdlc:reference-resolution` skill states, which opens with
+`Unresolved reference:`. That report is handled per "When a teammate
+escalates" before any outcome arm a step lists for the spawn is read,
+so no arm takes it for a completed run, a pass with no findings, a
+terminal state or a run still in progress.
 
 ### Putting a decision to the human
 
@@ -1478,8 +1484,6 @@ are none.
      and spawned no `docs-writer`. Run the documentation loop, its
      writing brief carrying the entries the report relays, then spawn
      `pr-merge-readiness` again with no ruling once it ends.
-   - **A failed resolve**, the report the `sdlc:reference-resolution`
-     skill states — handled per "When a teammate escalates".
 
    A ruling its report names as discarded — one the gate's report
    did not consume, or one the fixer's rebase did not need, whatever
@@ -1515,8 +1519,6 @@ are none.
      again; end this PR's stages with a **Needs Your Attention** row
      quoting the error verbatim and the state the last poll found, if
      any poll ran.
-   - **A failed resolve**, the report the `sdlc:reference-resolution`
-     skill states — handled per "When a teammate escalates".
 
    A hand-back that carries none of the above is not a report:
    `pr-monitor` ends a turn while its polling task still runs, and that

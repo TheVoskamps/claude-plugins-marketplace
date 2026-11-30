@@ -52,8 +52,7 @@ human overrides, and neither is something this skill computes.
    github-ref item --type pr '<PR>'
    ```
 
-   On a non-zero exit, say the PR could not be resolved, with the exit
-   status, and stop. `<PR_REF>` below is its canonical reference, which
+   `<PR_REF>` below is its canonical reference, which
    every script call names the PR by, and `<number>` its number field,
    which the brief names it by as `#<number>`.
 

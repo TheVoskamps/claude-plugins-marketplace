@@ -49,8 +49,7 @@ first, with:
 github-ref item --type pr '<PR>'
 ```
 
-On a non-zero exit, say the PR could not be resolved, with the exit
-status, and stop. Run the script on its canonical reference,
+Run the script on its canonical reference,
 `<PR_REF>`, and relay its output as it stands:
 
 ```bash

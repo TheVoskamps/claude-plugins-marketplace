@@ -32,8 +32,7 @@ ask which PR before running anything.
    github-ref item --type pr '<PR>'
    ```
 
-   On a non-zero exit, say the PR could not be resolved, with the exit
-   status, and stop. `<PR_REF>` below is its canonical reference.
+   `<PR_REF>` below is its canonical reference.
 
 2. Run the script on `<PR_REF>`, spelled as a bare name:
 

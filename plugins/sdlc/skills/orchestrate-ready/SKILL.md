@@ -53,8 +53,7 @@ it first, with:
 github-ref item --type issue '<issue>'
 ```
 
-On a non-zero exit, say the issue could not be resolved, with the exit
-status, and stop. `<N>` below is its number field, and `<ISSUE_REF>`,
+`<N>` below is its number field, and `<ISSUE_REF>`,
 which every record key and flag this skill passes on names the issue
 by, its canonical reference.
 
