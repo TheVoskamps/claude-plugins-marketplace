@@ -24,7 +24,9 @@
 # A role is `contributor` or `approver`. The <host>/<owner>/<repo> entry
 # applies to that repository when there is one, and otherwise the
 # <host>/<owner> entry; keys match exactly, case included. An entry of
-# `user`, or no entry, means no App.
+# `user`, or no entry, means no App. default-role, and each role
+# agent-roles names, must be a role some entry defines; agent-roles is
+# validated only, and nothing here reads it to choose a role.
 #
 # The role is default-role, unless <pr-number> is given and a live marker
 # for that pull request names a role the applying entry defines. A marker
