@@ -20,7 +20,7 @@ source "$CONFIG_DIR/config"
 if [[ -f "$CACHE_FILE" ]]; then
   expires_at=$(jq -r .expires_at_epoch "$CACHE_FILE" 2>/dev/null || echo 0)
   now=$(date +%s)
-  if (( expires_at - now > 300 )); then
+  if ((expires_at - now > 300)); then
     jq -r .token "$CACHE_FILE"
     exit 0
   fi
@@ -29,11 +29,11 @@ fi
 # Build JWT (RS256) signed with the App's private key
 header=$(printf '{"alg":"RS256","typ":"JWT"}' | base64 | tr -d '=' | tr '/+' '_-')
 now=$(date +%s)
-payload=$(printf '{"iat":%d,"exp":%d,"iss":"%s"}' $((now-60)) $((now+540)) "$APP_ID" \
-  | base64 | tr -d '=' | tr '/+' '_-')
-sig=$(printf '%s.%s' "$header" "$payload" \
-  | openssl dgst -sha256 -sign "$PRIVATE_KEY" \
-  | base64 | tr -d '=' | tr '/+' '_-' | tr -d '\n')
+payload=$(printf '{"iat":%d,"exp":%d,"iss":"%s"}' $((now - 60)) $((now + 540)) "$APP_ID" |
+  base64 | tr -d '=' | tr '/+' '_-')
+sig=$(printf '%s.%s' "$header" "$payload" |
+  openssl dgst -sha256 -sign "$PRIVATE_KEY" |
+  base64 | tr -d '=' | tr '/+' '_-' | tr -d '\n')
 jwt="$header.$payload.$sig"
 
 # Exchange JWT for installation token
@@ -51,11 +51,11 @@ if [[ "$token" == "null" || -z "$token" ]]; then
   exit 1
 fi
 
-expires_at_epoch=$(date -j -f "%Y-%m-%dT%H:%M:%SZ" "$expires_at" +%s 2>/dev/null \
-  || date -d "$expires_at" +%s)
+expires_at_epoch=$(date -j -f "%Y-%m-%dT%H:%M:%SZ" "$expires_at" +%s 2>/dev/null ||
+  date -d "$expires_at" +%s)
 
 jq -n --arg t "$token" --arg ea "$expires_at" --argjson eae "$expires_at_epoch" \
-  '{token:$t, expires_at:$ea, expires_at_epoch:$eae}' > "$CACHE_FILE"
+  '{token:$t, expires_at:$ea, expires_at_epoch:$eae}' >"$CACHE_FILE"
 chmod 600 "$CACHE_FILE"
 
 echo "$token"

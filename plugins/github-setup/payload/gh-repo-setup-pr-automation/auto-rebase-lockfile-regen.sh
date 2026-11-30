@@ -73,8 +73,8 @@ set -uo pipefail
 # manifests under node_modules/ / cdk.out/ never appear; the grep is
 # belt-and-suspenders in case any such path is ever force-added.
 discover_npm() {
-  git ls-files '*package-lock.json' \
-    | grep -vE '(^|/)(node_modules|cdk\.out)/' || true
+  git ls-files '*package-lock.json' |
+    grep -vE '(^|/)(node_modules|cdk\.out)/' || true
 }
 
 # Does `npm ci` output carry the lockfile-out-of-sync signature?
@@ -119,14 +119,14 @@ echo "Discovered ${#LOCKFILES[@]} npm lockfile(s):"
 printf '  %s\n' "${LOCKFILES[@]}"
 echo
 
-changed=()      # lockfiles regenerated and now replaying cleanly
-unfixable=()    # gate-red for a reason that is not a fixable desync
+changed=()   # lockfiles regenerated and now replaying cleanly
+unfixable=() # gate-red for a reason that is not a fixable desync
 
 for lockfile in "${LOCKFILES[@]}"; do
   dir="$(dirname "$lockfile")"
   echo "::group::npm lockfile check: $lockfile"
 
-  ci_out="$( cd "$dir" && "${MODE_NPM_CI[@]}" 2>&1 )"
+  ci_out="$(cd "$dir" && "${MODE_NPM_CI[@]}" 2>&1)"
   ci_rc=$?
 
   if [ "$ci_rc" -eq 0 ]; then
@@ -147,7 +147,7 @@ for lockfile in "${LOCKFILES[@]}"; do
   fi
 
   echo "DESYNC DETECTED: $lockfile -- regenerating with 'npm install --package-lock-only --ignore-scripts'"
-  if ! ( cd "$dir" && "${MODE_NPM_REGEN[@]}" ); then
+  if ! (cd "$dir" && "${MODE_NPM_REGEN[@]}"); then
     echo "::error file=$lockfile::Lockfile regeneration command failed; leaving for a human."
     unfixable+=("$lockfile")
     echo "::endgroup::"
@@ -157,7 +157,7 @@ for lockfile in "${LOCKFILES[@]}"; do
   # Re-verify: the regenerated lockfile must now replay cleanly. If it
   # does not, the desync was not lockfile-only (the manifest itself is
   # unsatisfiable) -- do NOT push a still-broken lockfile.
-  if ( cd "$dir" && "${MODE_NPM_CI[@]}" >/dev/null 2>&1 ); then
+  if (cd "$dir" && "${MODE_NPM_CI[@]}" >/dev/null 2>&1); then
     echo "REGENERATED: $lockfile now replays cleanly."
     changed+=("$lockfile")
   else

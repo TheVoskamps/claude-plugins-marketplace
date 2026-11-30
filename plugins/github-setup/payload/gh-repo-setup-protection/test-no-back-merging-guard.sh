@@ -47,7 +47,7 @@ git_init_repo() {
 
 commit_file() {
   local dir="$1" file="$2" msg="$3"
-  echo "$msg" > "$dir/$file"
+  echo "$msg" >"$dir/$file"
   git -C "$dir" add "$file"
   git -C "$dir" commit -q -m "$msg"
 }

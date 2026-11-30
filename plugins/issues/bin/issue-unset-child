@@ -19,8 +19,8 @@ parent_id=$(iss_jq '.parent.id // empty')
 # A child under some other parent, or under none, already satisfies "not under
 # this parent", so both are a no-op rather than an error.
 if [ -z "$parent_id" ] ||
-   [ "$(iss_jq .parent.number)" != "$parent_number" ] ||
-   [ "$(iss_lc "$(iss_jq .parent.repository.nameWithOwner)")" != "$(iss_lc "$parent_nwo")" ]; then
+  [ "$(iss_jq .parent.number)" != "$parent_number" ] ||
+  [ "$(iss_lc "$(iss_jq .parent.repository.nameWithOwner)")" != "$(iss_lc "$parent_nwo")" ]; then
   printf 'Issue %s is not a sub-issue of %s; no change.\n' "$cref" "$pref"
   exit 0
 fi

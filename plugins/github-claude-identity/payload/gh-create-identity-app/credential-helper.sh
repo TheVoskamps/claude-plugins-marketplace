@@ -12,7 +12,7 @@ if [[ "${1:-}" == "get" ]]; then
   while IFS='=' read -r key value; do
     [[ -z "$key" ]] && break
     case "$key" in
-      protocol|host) echo "$key=$value" ;;
+      protocol | host) echo "$key=$value" ;;
     esac
   done
   echo "username=x-access-token"
