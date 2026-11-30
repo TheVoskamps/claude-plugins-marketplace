@@ -9,6 +9,7 @@
 # the target repo:  cd /path/to/repo && ~/.config/claude-github-app/init-repo.sh
 # Contains no secret text; the bot identity is sourced from `config`.
 set -euo pipefail
+# shellcheck source=config.template
 source ~/.config/claude-github-app/config
 
 if ! git rev-parse --git-dir >/dev/null 2>&1; then
