@@ -44,11 +44,11 @@
 #        or naming another theorem, a generator's new id the sequence
 #        refuses, or a count line missing or wrong;
 #      - a refused carry: a carried record, edit or new record the carry
-#        form refuses, in records --carry and in the records next and dispose read; in
-#        records --carry alone, a record left without a state or no round
-#        below holding records of the round's type; and a round above
-#        --round holding records, in each of those and in a generator's
-#        leave and print-records --round;
+#        form refuses, in records --carry and in the records next and
+#        dispose read; in records --carry alone, a record left without a
+#        state or no round below holding records of the round's type; and
+#        a round above --round holding records, in each of those and in a
+#        generator's leave and print-records --round;
 #      - anchor naming the round's head under another type;
 #      - dispose with a live theorem that has no result file for its
 #        stage and no --loop-exited, or a severity-override that is no
