@@ -59,8 +59,9 @@ sp_review_round_marker() {
 # A line of the body skill-pr-reviewer posts for one reviewer of an
 # independent pass, <!-- sdlc:independent-review <k> <position>:<entry> -->,
 # naming the pass and the reviewer, as a jq regex capturing them as
-# `pass` and `reviewer`. It need not be the body's first line:
-# pr-review-submit puts a verdict line above it.
+# `pass` and `reviewer`. It is never the body's first line: the body
+# opens with the reviewer's PASS or FAIL line, and pr-review-submit puts
+# its own verdict line above that.
 SP_INDEPENDENT_REVIEW_MARKER_RE='^<!-- sdlc:independent-review (?<pass>[0-9]+) (?<reviewer>[0-9]+:[^ ]+) -->$'
 
 # sp_fail <status> <message> -- print <message>, prefixed with the

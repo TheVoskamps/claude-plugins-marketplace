@@ -3,7 +3,8 @@
 # sdlc-final-review-persist -- store the independent passes of one PR and
 # derive each pass's verdict. `begin` starts the PR's next pass on one
 # head with the reviewers it expects, in order; `result` stores one
-# reviewer's verdict and detail; `print-pass` prints the latest pass, or
+# reviewer's verdict and detail, the detail read from --from or, without
+# it, from stdin; `print-pass` prints the latest pass, or
 # the latest on one head, with its verdict; `print-detail` prints one
 # reviewer's stored detail. Runs under the bash 3.2 macOS ships.
 #
