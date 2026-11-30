@@ -214,8 +214,7 @@ keys:
 
 An ERE is matched with `grep -E`, one line at a time. A multiline key's
 regex is a Perl regex that `perl -0777` applies to the whole file, with
-the `m` and `s` modifiers off unless the regex sets them inline; the
-keys use `perl` because macOS `grep` has no `-P`.
+the `m` and `s` modifiers off unless the regex sets them inline.
 
 `sdlc-readiness-check` grades the `### Mechanical` bullets of both
 acceptance sections against the tree at check time, by the same keys
@@ -236,8 +235,7 @@ bullet is a gap, and nothing is executed for it.
 
 Each of the four pattern keys has its pattern syntax-checked at check
 time: an ERE with `grep -E`, a multiline regex with `perl`, each
-compiled against empty input and never, for a presence key, against a
-file in the tree. A pattern the tool rejects is a gap, and its gap line
+compiled against empty input. A pattern the tool rejects is a gap, and its gap line
 quotes the first line of the tool's error.
 
 ### The files-affected section
