@@ -583,17 +583,26 @@ accepts for that type: `N`, `#N`, `repo#N`, `owner/repo#N`,
 takes them from the checkout's `origin` repository, and the executable
 works on the canonical `host/owner/repo#N` either way, so a short form
 and its full form name the same state. A reference `github-ref`
-refuses is a usage error. Narrower than that:
+refuses is a usage error in an executable that parses it itself; one
+that hands its PR to `pr-view` reports the refusal as a failed
+`pr-view` call. Narrower than that:
 
 - `sdlc-readiness-check` and `sdlc-readiness-stamp` grade this
   checkout's tree, so each refuses an issue outside the `origin`
-  repository.
-- `sdlc-agent-result-persist --mode dispose` refuses an `--issues`
-  member outside the PR's repository.
+  repository. Under a Jira tracker `sdlc-readiness-stamp` answers
+  before it reads the issue argument, and checks neither its form nor
+  its repository.
+- `sdlc-agent-result-persist --mode dispose` takes what an `--issues`
+  member leaves out from the PR's repository, and refuses a member
+  outside it.
 - `sdlc-orchestrate-cleanup` refuses a PR outside the `origin`
   repository.
 
 Repository names are compared ignoring case in all of them.
+
+An executable that reaches a `github-ref` call with no `github-ref` on
+`PATH` exits with an error. `sdlc-orchestrate-cleanup` reaches one
+under `--pr` and under `--review-state`, and under neither otherwise.
 
 | Executable | Purpose |
 | --- | --- |
@@ -631,8 +640,8 @@ A process a hook starts has no plugin directory on its `PATH`, so the
 hook reads where the enabled `github-tools` is installed from
 `claude plugin list --json`, once per session, and puts that `bin/`
 ahead of `PATH` for `github-ref` and for the progress read. With no
-enabled `github-tools` to find, the progress read fails as any failed
-read does.
+enabled `github-tools` to find, neither the repository read nor the
+progress read can run, and each fails as any failed read does.
 
 ## Files it writes
 

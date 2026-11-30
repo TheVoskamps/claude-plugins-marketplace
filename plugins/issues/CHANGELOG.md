@@ -17,14 +17,22 @@ with it.
 - An `origin` given as an ssh config alias resolves to the host the
   alias reaches, so a checkout cloned through one works.
 - A checkout with no `origin` remote has no current repository, as a
-  directory outside any checkout has none: `repo` and `repo#N` are
-  usage errors there, and `owner/repo` goes to `gh`'s default host.
+  directory outside any checkout has none. A verb that takes an issue
+  operand stops there, saying that it could not resolve the current
+  repository from `origin`, whatever form the operand has, `repo#N` and
+  a full `host/owner/repo#N` alike. `/issue-create`,
+  `/issue-field-options` and `/issue-list` given a leading `<repo>`
+  still run there: `owner/repo` goes to `gh`'s default host, and a bare
+  `repo` is a usage error, as is `/issue-create`'s `--parent repo#N`.
 - An owner may carry one `_` and an alphanumeric suffix, as an
   enterprise-managed user's name does, and an owner ending in a hyphen
   is refused. A repository named `.` or `..` is refused.
 - An `issue-link-prefix` in a repo-config is valid when it is `#`,
   empty, or a repository name under that same rule.
-- A verb run without `github-tools` enabled stops, naming the plugin.
+- A verb that reaches a `github-ref` call without `github-tools`
+  enabled stops there, naming the plugin. A verb that parses no
+  reference and resolves no repository, such as `/issue-field-options`
+  with no `<repo>` under an `issue-link-prefix` of `#`, runs as before.
 
 ## 0.20.0 — 2026-11-27
 

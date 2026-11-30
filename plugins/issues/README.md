@@ -44,7 +44,8 @@ verb that exits zero did what it printed.
 - **The `github-tools` plugin**, for GitHub. Its `github-ref` parses
   every issue and repository reference a verb is given and finds the
   repository the checkout belongs to. It is installed and enabled with
-  this plugin, and a verb run without it stops, naming it.
+  this plugin, and a verb that reaches a `github-ref` call without it
+  stops there, naming it.
 
 A project board is optional. Without one, everything that touches only
 the issue itself works unchanged: bodies, comments, labels, assignees,

@@ -160,7 +160,7 @@ rewritten.
 | Exit | Meaning | Stdout |
 | --- | --- | --- |
 | 0 | The reference is well formed, or `origin` resolved. | One line, described below; nothing for `name`. |
-| 2 | The text or an argument is malformed, `item` has no `--type`, a URL names the other type, or the checkout's repository has a part the rules refuse. | A reason line for `item` and `repo`, the refused URL and part for `origin`, nothing for `name`. |
+| 2 | The text or an argument is malformed, the subcommand is missing or unknown, `item` has no `--type`, a URL names the other type, or the checkout's repository has a part the rules refuse. | A reason line for `item` and `repo`, the refused URL and part for `origin` when the checkout's repository is refused, nothing otherwise. |
 | 3 | The checkout's repository is needed and cannot be resolved: the directory is not in a git work tree, it has no `origin` remote, or `gh` cannot resolve its URL. | Nothing. |
 
 Nothing is ever written to stderr, on any exit, so each caller words
@@ -190,16 +190,22 @@ out:
 A short form resolved through the checkout can also exit 2, when the
 repository `gh` returned has a host, owner or name the part rules
 refuse. It then prints `part|<kind>|<value>` naming that part of the
-checkout's repository, or `shape` when the URL `gh` returned cannot be
-split: it does not begin `https://`, or holds fewer than two `/` after
-it.
+checkout's repository, or `shape` in two cases: the refused part holds
+a newline, which would break the reason line in two, or the URL `gh`
+returned cannot be split. A URL cannot be split when it does not begin
+`https://`, or when, one trailing `/` set aside, it holds fewer than two
+`/` after that, so `https://github.com/owner/` cannot.
 
-`github-ref origin` on that same refusal prints one line of another
-shape, the URL `gh` returned and the refused part:
+`github-ref origin` on that same refusal prints another shape, the URL
+`gh` returned and the refused part, with a `|` between them:
 
 ```text
 https://github.com/owner/..|..
 ```
+
+That is one line unless the URL `gh` returned itself holds a newline:
+`origin` prints the URL as `gh` gave it, so its output then breaks
+wherever the URL and the part do.
 
 When the URL cannot be split, the refused part is the URL itself. A URL
 with a further path segment can be split, so its refused part is the
@@ -208,5 +214,5 @@ repository: for `https://github.com/owner/repo/extra`, `origin` prints
 `part|repo|repo/extra`.
 
 `origin` given any argument other than a lone `--` exits 2 and prints
-nothing. A caller of `origin` therefore reads stdout as a repository
-only on exit 0.
+nothing, as does a run with no subcommand or an unknown one. A caller
+of `origin` therefore reads stdout as a repository only on exit 0.

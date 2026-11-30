@@ -23,8 +23,9 @@ hosts alike. It has no support for any other source-control service.
   invoke to read the issue set out of a branch name.
 - The `github-tools` plugin, whose `github-ref` every verb runs to
   parse the PR it was given and to find the current repository. It is
-  installed and enabled with this plugin; a verb run without it exits 1
-  saying that `github-prs` needs it.
+  installed and enabled with this plugin; a verb that reaches its
+  `github-ref` call without it exits 1 saying that `github-prs` needs
+  it, and a usage error caught before that call still exits 2.
 - For `/pr-create` only, a `.issues/repo-config.md` carrying
   `default-pr-target-branch` and `issue-link-prefix`.
 

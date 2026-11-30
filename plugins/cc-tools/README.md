@@ -187,7 +187,8 @@ repository `github-ref origin` resolves the `origin` remote to.
 `origin` itself rather than whichever remote `gh` would choose, such
 as a fork's `upstream`; an `origin` given as an ssh config alias
 becomes the host the alias reaches. `cr` refuses an identity whose
-host, owner or name `github-ref` refuses, naming the part and the URL.
+host, owner or name `github-ref` refuses, naming the part and the URL,
+or the whole URL as the part when it cannot be split into the three.
 The identity is `local`, and the owner and per-machine repo layers do
 not apply, in a repo with no `origin`, in the directory `cr` ran
 `git init` in, and when `gh` cannot resolve the `origin`, an `origin`

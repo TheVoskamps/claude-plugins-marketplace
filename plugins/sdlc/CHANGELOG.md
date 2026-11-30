@@ -32,21 +32,35 @@ The executables:
 - `sdlc-decision --issue` takes an issue URL.
 - `sdlc-readiness-check` and `sdlc-readiness-stamp` take every issue
   form, and exit 2 on an issue outside the checkout's `origin`
-  repository.
+  repository. Under a Jira tracker `sdlc-readiness-stamp` answers
+  before it reads the issue argument, so there it checks neither the
+  argument's form nor its repository, where it used to refuse one that
+  was not a number.
 - `sdlc-agent-result-persist --mode dispose --issues` takes every issue
-  form for each member, keys it on its number, and refuses a member in
+  form for each member, a form that leaves out parts taking them from
+  the PR's repository, keys it on its number, and refuses a member in
   another repository than the PR's, the names compared ignoring case.
-- `sdlc-agent-result-persist` refuses a `--pr` value or a `--mode list`
-  operand by what `github-ref` said about it: a message naming the
-  refused host, owner or repo and its value when one part is at fault,
-  and the message listing the accepted forms otherwise.
+- `sdlc-agent-result-persist` refuses a `--pr` value, an `--issues`
+  member or a `--mode list` operand by what `github-ref` said about it:
+  a message naming the refused host, owner or repo and its value when
+  one part is at fault, and the message listing the accepted forms
+  otherwise.
 - `/sdlc:orchestrate-analysis` names, under "Missing sources", a
   closing issue whose URL `github-ref` refuses, and leaves that issue's
   decision records out of the count.
-- `sdlc-readiness-check`, `sdlc-readiness-stamp` and
-  `sdlc-orchestrate-analysis` exit with an error when `github-ref` is
-  not on `PATH`, and so does `sdlc-orchestrate-cleanup` under `--pr`,
-  the one scope of it that calls `github-ref`.
+- An executable that reaches a `github-ref` call when `github-ref` is
+  not on `PATH` exits with an error. `sdlc-readiness-check` and
+  `sdlc-orchestrate-analysis` look for it once their arguments are
+  checked, and `sdlc-readiness-stamp` does too, except under a Jira
+  tracker, where it answers first and never needs it.
+- `sdlc-orchestrate-cleanup` needs `github-ref` under `--pr`, which
+  runs it, and under `--review-state`, with `--pr` or with `--all`,
+  which reads the review state through `sdlc-agent-result-persist`,
+  which runs it. Without it each of those fails. `--all` without
+  `--review-state` runs without it, `--stale-locks` included, but keeps
+  every issue branch: `issue-view` cannot report an issue's state
+  without `github-ref` either, and an issue whose state is unread
+  counts as open.
 - Names are checked by one rule under every locale: a reference holding
   a non-ASCII letter is refused under a UTF-8 locale too.
 
@@ -75,11 +89,11 @@ The status line:
 - The hook resolves the repository once per session, by running
   `github-ref origin` in the directory the session started in.
 - The hook finds the enabled `github-tools` through
-  `claude plugin list --json`, once per session, and runs the progress
-  read with that plugin's `bin/` on `PATH`, since a process a hook
-  starts has no plugin directory on its own. With no enabled
-  `github-tools` to find, the progress read fails as any failed read
-  does.
+  `claude plugin list --json`, once per session, and runs
+  `github-ref origin` and the progress read with that plugin's `bin/`
+  on `PATH`, since a process a hook starts has no plugin directory on
+  its own. With no enabled `github-tools` to find, neither read can
+  run, and each fails as any failed read does.
 
 ## 0.107.0 — 2026-11-27
 

@@ -27,9 +27,9 @@ which is installed and enabled with it.
 - An owner may carry one `_` and an alphanumeric suffix, as an
   enterprise-managed user's name does, and an owner ending in a hyphen
   is refused. A repository named `.` or `..` is refused.
-- A verb that cannot resolve the current repository from `origin`
-  exits 1 and says so, and one run without `github-tools` enabled
-  exits 1 naming the plugin.
+- A verb that needs the current repository and cannot resolve it from
+  `origin` exits 1 and says so, and one that reaches its `github-ref`
+  call without `github-tools` enabled exits 1 naming the plugin.
 
 ## 0.11.4 — 2026-11-25
 

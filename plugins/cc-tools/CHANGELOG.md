@@ -21,17 +21,28 @@ checkout is.
   before, an ssh config alias and `ssh.github.com` still resolving to
   the host they reach.
 - The "cannot split" refusal is gone. A repository URL that does not
-  begin `https://`, or names no owner and repo after its host, is
-  refused with the "is not a valid host, owner or repo name" message
-  instead, naming the whole URL as the invalid part. The other messages
-  are as before.
-- A repository URL ending in one `/` is now accepted, where it used to
-  be refused for its repo name.
+  begin `https://`, or that, one trailing `/` set aside, holds fewer
+  than two `/` after it, is refused with the "is not a valid host,
+  owner or repo name" message instead, naming the whole URL as the
+  invalid part. `https://host/owner/` is such a URL, where it used to
+  be refused for an empty repo name.
+- A repository URL ending in one `/` after its repo name is now
+  accepted, where it used to be refused for that name.
 - A host, an owner and a repo name are each checked against a rule of
   their own, where all three used to be checked against one shared
-  character set. An owner holding a `.`, or a `_` anywhere but before an
-  enterprise shortcode, is now refused, with the same message as
-  before.
+  character set. Each of these is now refused, with the same message
+  as before:
+  - an owner holding a `.`, a `_` other than the one that joins a name
+    to an enterprise shortcode of letters and digits, or a leading,
+    trailing or doubled `-`, and one over 39 characters;
+  - a host holding a `_`, an empty label, or a label that begins or
+    ends with `-` or is over 63 characters, and one over 253
+    characters;
+  - a repo name over 100 characters.
+- A `github-ref` run that ends any other way than resolving the
+  repository, refusing it, or finding that `gh` cannot resolve
+  `origin` stops the launch, with a message naming the script and its
+  exit status.
 
 ## 0.14.0 — 2026-11-29
 

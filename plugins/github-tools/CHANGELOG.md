@@ -26,10 +26,14 @@ repository, for other plugins' scripts to call.
 - An owner, a repository name and a host are each checked against one
   rule, with every character named, so a UTF-8 locale admits no
   non-ASCII letter. A repository name of `.` or `..` is refused.
-- Exit 2 means a malformed reference, reported before any `gh` call,
-  with one line on stdout saying whether the shape or a named part was
-  refused. Exit 3 means the checkout's repository was needed and could
-  not be resolved. Nothing is written to stderr.
+- Exit 2 means a refusal. A malformed reference or argument is refused
+  before any `gh` call, and `item` and `repo` then print one line on
+  stdout saying whether the shape or a named part was refused; `name`
+  prints nothing. Exit 2 also means that the repository `gh` returned
+  for the checkout has a part the rules refuse: `origin` prints that
+  URL and the refused part, and a short form its reason line. Exit 3
+  means the checkout's repository was needed and could not be resolved.
+  Nothing is written to stderr.
 
 It needs `git` and `gh` on `PATH` only where the checkout's repository
 is resolved, and runs under bash 3.2.
