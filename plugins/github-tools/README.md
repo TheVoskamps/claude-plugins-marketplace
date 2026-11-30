@@ -1,0 +1,204 @@
+# github-tools
+
+How a GitHub item is named. The plugin ships one executable,
+`github-ref`, which parses and validates a reference to an issue, a
+pull request or a repository, and resolves a checkout's `origin` remote
+to the repository it names. It ships no skill, agent or hook: it is
+there for other plugins' scripts to call.
+
+## Why it exists
+
+A reference such as `owner/repo#12` has to be parsed and checked by
+every script that accepts one. Before this plugin each of `issues`,
+`github-prs`, `sdlc` and `cc-tools` carried rules of its own, and the
+copies had drifted: one checked names against ASCII characters under
+every locale, while the others used bracket ranges that admit letters
+such as `é` under a UTF-8 locale, so the same reference was valid for
+one verb and malformed for the next. The lookup of the current
+repository differed as well: one resolved `origin` itself and followed
+ssh aliases, and the rest took whichever remote `gh` chose.
+
+`github-ref` is the one holder of both. It carries no policy: which
+type a caller accepts, which forms, and the words of its refusal stay
+with the caller.
+
+## Requirements
+
+- bash 3.2 or later, the version macOS ships.
+- `git` and `gh`, authenticated for the checkout's host, where the
+  checkout's repository has to be resolved. A reference that names
+  every part needs neither.
+- `ssh` is optional. It is used to resolve the host of an ssh `origin`.
+
+## Running it
+
+With the plugin enabled, `github-ref` is on the `PATH` of the Bash tool
+in every session, and is run by bare name:
+
+```text
+github-ref item --type issue|pr [--in <host>/<owner>/<repo>] [--prefix <P>] [--] <text>
+github-ref repo [--in <host>/<owner>/<repo>] [--] <text>
+github-ref name [--] <text>
+github-ref origin
+```
+
+A process started outside the Bash tool, such as a hook or a launcher
+run from a shell, has no plugin directory on its `PATH`. It finds the
+script at `<installPath>/bin/github-ref`, where `<installPath>` is the
+one `claude plugin list --json` reports for the enabled
+`github-tools@thevoskamps`.
+
+| Subcommand | What it does |
+| --- | --- |
+| `item` | Parses an issue or pull-request reference into host, owner, repository, number and type. |
+| `repo` | Parses a repository reference into host, owner and repository. |
+| `name` | Checks one repository name against the repository-name rule, and nothing else. |
+| `origin` | Resolves the checkout's `origin` remote to its repository. It takes no text and no option. |
+
+| Option | Subcommands | Meaning |
+| --- | --- | --- |
+| `--type issue\|pr` | `item`, required | The type the caller expects. Every form takes that type, except that a URL whose path names the other type is malformed. |
+| `--in <host>/<owner>/<repo>` | `item`, `repo` | The context repository, for a caller acting in a repository other than the checkout's. With it, no `gh` call is made. |
+| `--prefix <P>` | `item` | The context repository's `issue-link-prefix`. `github-ref` reads no repo-config, so without it `<P>N` is not a form. |
+| `--` | `item`, `repo`, `name` | Ends the options, so a text beginning with `-` is read as text. |
+
+## The grammar
+
+A reference names an item on a GitHub host: a host, an owner, a
+repository, a number and a type. A short form leaves out parts, which
+come from the **context repository**: `--in`'s when given, and the
+checkout's otherwise, resolved as `origin` resolves it.
+
+A repository reference:
+
+| Form | Repository |
+| --- | --- |
+| `repo` | `repo` under the context repository's owner, on its host |
+| `owner/repo` | that repository, on the context repository's host |
+| `host/owner/repo` | that repository, on that host |
+| `https://host/owner/repo` | the same as `host/owner/repo`; one trailing `/` is ignored |
+
+An item reference:
+
+| Form | Item |
+| --- | --- |
+| `N`, `#N` | item N in the context repository |
+| `<P>N` | the same, under `--prefix <P>` only |
+| `<repository>#N` | item N in that repository, `<repository>` being any repository reference above, the URL form included |
+| `https://host/owner/repo/issues/N` | issue N in that repository; a trailing `/` is ignored |
+| `https://host/owner/repo/pull/N` | pull request N in that repository; a trailing `/` is ignored |
+
+In `<repository>#N`, at most one `/` may stand between the repository
+and the `#`, so `host/owner/repo/#N` is accepted. The URL form's own
+trailing `/` is that one: `https://host/owner/repo/#N` is accepted, and
+a second `/` is refused.
+
+The parts:
+
+- An **owner** is ASCII letters, digits and single hyphens, with no
+  leading, trailing or doubled hyphen, optionally followed by one `_`
+  and a suffix of ASCII letters and digits, at most 39 characters in
+  all. The suffix is the enterprise shortcode GitHub appends to a
+  managed user's name, as in `mona-cat_octo`. These are the names
+  GitHub issues today: an account name from before its hyphen rules is
+  refused.
+- A **repository name** is ASCII letters, digits, `.`, `_` and `-`, at
+  most 100 characters, and neither `.` nor `..`. GitHub reserves both,
+  and a name that passes can be used as one level of a file path.
+- A **host** is at most 253 characters of `.`-separated labels, each 1
+  to 63 ASCII letters, digits and hyphens, none beginning or ending
+  with a hyphen.
+
+Every character check names its characters one by one. What a bracket
+range matches follows the locale's collation, so the rules read the
+same under `LC_ALL=C` and under a UTF-8 locale.
+
+## Syntax first, lookup second
+
+`github-ref` checks the text's syntax before anything else, so a
+malformed reference never costs a `gh` call. It resolves the checkout's
+repository only when the text leaves a part out and no `--in` was
+given. A text that names every part makes no `gh` call, and neither
+does any run under `--in`.
+
+A caller that only wants to know whether a text is well formed, or
+which parts it names, can therefore pass any `--in` and compare what
+comes back.
+
+## Resolving `origin`
+
+`github-ref origin` is the one place a checkout's repository is looked
+up:
+
+1. It reads `git remote get-url origin`.
+2. It rewrites that URL to `https://<host>/<path>`, dropping any
+   scheme, user and port, for a `<scheme>://` URL and for an scp-like
+   `[<user>@]<host>:<path>` one. Any other URL is left as it is.
+3. For an ssh URL, an scp-like one or one whose scheme is `ssh`,
+   `git+ssh` or `ssh+git`, the host becomes the hostname
+   `ssh -G <host>` reports. An alias that a `Host` block in the ssh
+   config renames becomes the host it reaches, and `ssh.github.com`
+   becomes `github.com`. Where `ssh` is not on `PATH`, fails or reports
+   no hostname, the host is used as written.
+4. It hands that URL to `gh repo view <url> --json url --jq .url`.
+5. It splits the URL `gh` returned, one trailing `/` ignored, into
+   host, owner and repository, and checks each against the part rules,
+   in that order.
+
+Naming `origin`'s URL is what keeps `gh` from resolving another remote
+by its own priority rules. A bare `gh repo view` follows `gh`'s choice,
+so in a fork with an `upstream` remote, or a checkout where
+`gh repo set-default` named another repository, it answers with that
+repository and not `origin`'s. `gh`'s argument parser also takes an
+scp-like URL only when it begins `git@`, which is why every one is
+rewritten.
+
+## Output and exit statuses
+
+| Exit | Meaning | Stdout |
+| --- | --- | --- |
+| 0 | The reference is well formed, or `origin` resolved. | One line, described below; nothing for `name`. |
+| 2 | The text or an argument is malformed, `item` has no `--type`, a URL names the other type, or the checkout's repository has a part the rules refuse. | A reason line for `item` and `repo`, the refused URL and part for `origin`, nothing for `name`. |
+| 3 | The checkout's repository is needed and cannot be resolved: the directory is not in a git work tree, it has no `origin` remote, or `gh` cannot resolve its URL. | Nothing. |
+
+Nothing is ever written to stderr, on any exit, so each caller words
+its own refusal.
+
+On exit 0 the line's fields are separated by `|`:
+
+```text
+host|owner|repo|number|type    item; type is issue or pr
+host|owner|repo                repo and origin
+```
+
+No field is ever omitted and no part can contain `|`, so a caller reads
+the line with `IFS='|' read -r`.
+
+On exit 2, `item` and `repo` print one line saying why the text was
+refused, so that no caller tests a reference's shape itself to find
+out:
+
+- `part|<kind>|<value>` when the text has a form's shape and one of its
+  parts fails the part rules. `<kind>` is `host`, `owner` or `repo`,
+  and `<value>` the refused part.
+- `shape` on every other refusal: a text that matches no form, an empty
+  part, a missing or unknown `--type`, a URL naming the other type, and
+  a malformed argument, a malformed `--in` included.
+
+A short form resolved through the checkout can also exit 2, when the
+repository `gh` returned has a host, owner or name the part rules
+refuse. It then prints `part|<kind>|<value>` naming that part of the
+checkout's repository, or `shape` when the URL `gh` returned is not
+`https://host/owner/repo`.
+
+`github-ref origin` on that same refusal prints one line of another
+shape, the URL `gh` returned and the refused part:
+
+```text
+https://github.com/owner/..|..
+```
+
+When the URL is not `https://host/owner/repo`, the refused part is the
+URL itself. `origin` given any argument exits 2 and prints nothing. A
+caller of `origin` therefore reads stdout as a repository only on
+exit 0.

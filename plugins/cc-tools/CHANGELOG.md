@@ -1,5 +1,31 @@
 # cc-tools changelog
 
+## 0.15.0 — 2026-11-29
+
+`cr` now needs the new `github-tools` plugin, which cc-tools depends on
+and which is installed and enabled with it. `cr` no longer works out
+the repo's host, owner and name itself: it runs `github-tools`'
+`github-ref origin`, the same lookup the `issues`, `github-prs` and
+`sdlc` plugins now use, so all of them agree on which repository a
+checkout is.
+
+- On every launch, before it resolves anything, `cr` finds
+  `github-ref` through `claude plugin list --json`. When the list
+  cannot be read, or names no enabled `github-tools`, `cr` exits 1
+  without launching and says that cc-tools needs the plugin installed
+  and enabled. That holds inside a repo with an `origin`, inside one
+  with none, and outside any repo. `cr` does not fall back to the
+  `local` identity, which would drop the owner and repo settings layers
+  without saying so.
+- The session name, the settings layers, the state directory and the
+  messages are otherwise as before, an ssh config alias and
+  `ssh.github.com` still resolving to the host they reach.
+- A host, an owner and a repo name are each checked against a rule of
+  their own, where all three used to be checked against one shared
+  character set. An owner holding a `.`, or a `_` anywhere but before an
+  enterprise shortcode, is now refused, with the same message as
+  before.
+
 ## 0.14.0 — 2026-11-29
 
 Every session now shows a context status entry beside your status

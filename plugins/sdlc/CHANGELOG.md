@@ -1,5 +1,85 @@
 # sdlc changelog
 
+## 0.108.0 — 2026-11-29
+
+sdlc no longer carries its own rules for what an issue or PR reference
+looks like, or for which repository a checkout is. Both come from
+`github-ref`, of the new `github-tools` plugin, which sdlc now depends
+on and which is installed and enabled with it.
+
+The verbs you run:
+
+- `/sdlc:orchestrate`, `/sdlc:orchestrate-ready`, `/sdlc:git-review-pr`,
+  `/sdlc:orchestrate-cleanup` and `/sdlc:orchestrate-analysis` take an
+  issue or a PR only as `N` or `#N`. Each acts only on the repository
+  Claude Code runs in, and refuses `repo#N`, `owner/repo#N`,
+  `host/owner/repo#N` and a URL, saying so. The last three used to take
+  a PR in any of those forms.
+- That repository is the one the checkout's `origin` remote names. In a
+  fork with an `upstream` remote, or a checkout where
+  `gh repo set-default` named another repository, sdlc used to act on
+  the repository `gh` chose, and now acts on `origin`'s.
+
+The executables:
+
+- Every executable that takes a PR or an issue, as `--pr`, `--issue` or
+  an operand, takes it as `N`, `#N`, `repo#N`, `owner/repo#N`,
+  `host/owner/repo#N` or the item's URL, where it used to demand the
+  canonical `host/owner/repo#N`. A form that leaves out parts takes
+  them from the checkout's `origin` repository, and state is keyed on
+  the canonical reference either way, so a short form and its full form
+  name the same state. The usage messages list the forms.
+- `sdlc-decision --issue` takes an issue URL.
+- `sdlc-readiness-check` and `sdlc-readiness-stamp` take every issue
+  form, and exit 2 on an issue outside the checkout's `origin`
+  repository.
+- `sdlc-agent-result-persist --mode dispose --issues` takes every issue
+  form for each member, keys it on its number, and refuses a member in
+  another repository than the PR's, the names compared ignoring case.
+- `sdlc-agent-result-persist` refuses a `--pr` value or a `--mode list`
+  operand by what `github-ref` said about it: a message naming the
+  refused host, owner or repo and its value when one part is at fault,
+  and the message listing the accepted forms otherwise.
+- `/sdlc:orchestrate-analysis` names, under "Missing sources", a
+  closing issue whose URL `github-ref` refuses, and leaves that issue's
+  decision records out of the count.
+- `sdlc-readiness-check`, `sdlc-readiness-stamp`,
+  `sdlc-orchestrate-cleanup` and `sdlc-orchestrate-analysis` exit with
+  an error when `github-ref` is not on `PATH`.
+- Names are checked by one rule under every locale: a reference holding
+  a non-ASCII letter is refused under a UTF-8 locale too.
+
+Inside a run:
+
+- Every brief the orchestrator and the reviewer write names each issue
+  and the PR as `#N`. The agent that receives one resolves it itself,
+  once, before any command names the item.
+- The new `sdlc:reference-resolution` skill states that rule: resolve
+  with `github-ref item`, the reference in single quotes so the shell
+  does not read `#N` as a comment, then name the item by its canonical
+  reference or its number. It is preloaded into every agent that
+  receives a reference. A resolve that fails is an escalation.
+- `/sdlc:orchestrate-readiness` takes its issue in any form, and
+  resolves it to the issue's number before it reads anything.
+- A new PR's seed state is keyed by resolving the PR's number, not the
+  URL its developer reported, so it lands where every later round
+  reads it whatever letter case the URL carried.
+
+The status line:
+
+- A spawned agent is filed under the PR its brief names with `--pr`, or
+  with a `PR #N` that opens the brief. An issue number in a brief names
+  no PR, so a brief that names only issues, the seed reviewer's
+  included, is no longer recorded under a PR.
+- The hook resolves the repository once per session, by running
+  `github-ref origin` in the directory the session started in.
+- The hook finds the enabled `github-tools` through
+  `claude plugin list --json`, once per session, and runs the progress
+  read with that plugin's `bin/` on `PATH`, since a process a hook
+  starts has no plugin directory on its own. With no enabled
+  `github-tools` to find, the progress read fails as any failed read
+  does.
+
 ## 0.107.0 — 2026-11-27
 
 The code loop now notices a base that moves under a PR. Whether a PR

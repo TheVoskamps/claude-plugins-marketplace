@@ -21,13 +21,18 @@ hosts alike. It has no support for any other source-control service.
 - `git`, `jq` and `curl` on `PATH`.
 - The `git-tools` plugin, which `/pr-create` and `/pr-link-issue`
   invoke to read the issue set out of a branch name.
+- The `github-tools` plugin, whose `github-ref` every verb runs to
+  parse the PR it was given and to find the current repository. It is
+  installed and enabled with this plugin; a verb run without it exits 1
+  saying that `github-prs` needs it.
 - For `/pr-create` only, a `.issues/repo-config.md` carrying
   `default-pr-target-branch` and `issue-link-prefix`.
 
 ## Naming a PR
 
 Every verb that takes a PR takes it as one argument, resolved against
-the repository the checkout's remote names:
+the **current repository**: the one the checkout's `origin` remote
+names.
 
 | Form | PR |
 | --- | --- |
@@ -35,12 +40,22 @@ the repository the checkout's remote names:
 | `repo#N` | in `repo` under the current repository's owner, on its host |
 | `owner/repo#N` | in that repository, on the current repository's host |
 | `host/owner/repo#N` | in that repository, on that host |
-| `https://host/owner/repo/pull/N` | the same as `host/owner/repo#N` |
+| `https://host/owner/repo#N` | the same as `host/owner/repo#N` |
+| `https://host/owner/repo/pull/N` | the same as `host/owner/repo#N`; a trailing `/` is ignored |
 
-Anything else, an issue URL included, is a usage error reported before
-anything is sent to GitHub. A form that names a repository sends every
-call to that repository on that host, so a verb can address a PR of a
-repository other than the one you are in.
+One `/` may stand before the `#`, as in `owner/repo/#N`. Anything else,
+an issue URL included, is a usage error reported before anything is
+sent to GitHub. A form that names a repository sends every call to that
+repository on that host, so a verb can address a PR of a repository
+other than the one you are in.
+
+The current repository is `origin`'s even where `gh` itself would pick
+another: in a fork with an `upstream` remote, or a checkout where
+`gh repo set-default` named another repository, `N` is a PR of
+`origin`'s repository. An `origin` given as an ssh config alias
+resolves to the host the alias reaches. `/pr-create` and `/pr-list`,
+which take no PR, act on that same repository. A verb that needs the
+current repository and cannot resolve it from `origin` exits 1.
 
 A PR number is unique only within its repository. The **canonical
 reference**, `host/owner/repo#N`, names the same PR from any checkout
@@ -116,9 +131,11 @@ without linking it.
 `/pr-closing-issues` and `/pr-link-issue` read those lines back with
 one recognizer. An issue counts as closed only when a closing keyword,
 as a whole word optionally followed by a colon, is followed by
-whitespace and then immediately by a reference to the PR's own
-repository: `#N`, `repo#N`, `owner/repo#N`, `host/owner/repo#N`, or the
-issue's URL. That is deliberately stricter than GitHub's own linker: a
+whitespace and then immediately by a reference to an issue of the PR's
+own repository: `#N`, `repo#N`, `owner/repo#N`, `host/owner/repo#N`,
+`https://host/owner/repo#N`, any of the last four with one `/` before
+the `#`, or the issue's URL. That is deliberately stricter than
+GitHub's own linker: a
 bare number, `GH-N`, a word between the keyword and the reference, or a
 reference to another repository counts as not closed. A line the
 recognizer misses therefore costs one extra `Closes` line from

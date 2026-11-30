@@ -51,6 +51,10 @@ Each of these gets worse the longer you leave it:
   name through it, and refuses to launch without it. The skills that
   report on upstream Claude Code read `anthropics/claude-code` through
   it.
+- **The `github-tools` plugin, installed and enabled**, if you want
+  `cr`. Its `github-ref` is what turns the repo's `origin` into a
+  host, owner and name. It is installed with cc-tools as a dependency;
+  under `--as <name>` it has to be enabled for that account.
 - **`jq`**, if you want `cr`. The resolver at `~/.local/bin/cr` reads
   `claude plugin list --json` through it to find where the enabled
   cc-tools is installed, and the launcher merges the settings layers
@@ -128,6 +132,8 @@ launch when it cannot. When
 `cr` exports it pointing there, so git inside the session reads that
 file as its global config. `cr` needs `git`, `gh` and `jq` on `PATH`,
 and refuses before launching, naming the tool, when one is missing.
+It needs the `github-tools` plugin as well, per "Repository identity"
+below.
 
 **Running under an account.** `cr --as <name>` exports
 `CLAUDE_CONFIG_DIR=~/.claude.<name>` for the launch, so `claude` reads
@@ -175,24 +181,30 @@ requests included. Only the committed file at the repo root counts;
 one in a subdirectory is ignored. A change to a layer takes effect at
 the next `cr`; nothing in a running session re-reads it.
 
-**Repository identity.** `<host>`, `<owner>` and `<repo>` come from
-`gh repo view <url> --json url`, where `<url>` is the `origin` URL in
-its `https://<host>/<path>` form, any user and port dropped. For an
-ssh origin — an scp-like `git@<host>:<path>`, or an `ssh://`,
-`git+ssh://` or `ssh+git://` URL — the host is first resolved through
-`ssh -G`, so an alias a `Host` block in your ssh config renames
-becomes the host it reaches and `ssh.github.com` becomes `github.com`;
-`ssh` is optional, and without it, or when `ssh -G` fails, the host is
-used as written. Naming `origin`'s URL keeps `gh` from resolving
-another remote, such as a fork's `upstream`, through its own
-remote-priority rules. Each segment may hold only letters, digits,
-`.`, `_` and `-`, and may not be `.` or `..`; `cr` refuses an identity
-that fails that check, naming the segment. The identity is `local`,
-and the owner and per-machine repo layers do not apply, in a repo with
-no `origin`, in the directory `cr` ran `git init` in, and when
-`gh repo view` cannot resolve the `origin`, an `origin` not hosted on
-GitHub included; the first two make no `gh` call, and the last says so
-on stderr.
+**Repository identity.** `<host>`, `<owner>` and `<repo>` are the
+repository `github-ref origin` resolves the `origin` remote to.
+`github-ref` belongs to the `github-tools` plugin, and resolves
+`origin` itself rather than whichever remote `gh` would choose, such
+as a fork's `upstream`; an `origin` given as an ssh config alias
+becomes the host the alias reaches. `cr` refuses an identity whose
+host, owner or name `github-ref` refuses, naming the part and the URL.
+The identity is `local`, and the owner and per-machine repo layers do
+not apply, in a repo with no `origin`, in the directory `cr` ran
+`git init` in, and when `gh` cannot resolve the `origin`, an `origin`
+not hosted on GitHub included; the first two resolve nothing, and the
+last says so on stderr.
+
+`cr` runs before any session exists, so no plugin's `bin/` is on its
+`PATH`. It finds `github-ref` under the install path that
+`claude plugin list --json` reports for the enabled
+`github-tools@thevoskamps`, on every launch and before it resolves
+anything: inside a repo with an `origin`, inside one with none, and
+outside any repo. When the list cannot be read, or names no enabled
+`github-tools`, `cr` exits 1 without launching, saying that cc-tools
+needs the `github-tools` plugin installed and enabled. It does not
+fall back to the `local` identity, because a session launched that way
+would silently lose its owner and repo layers. Under `--as <name>` the
+list is that account's.
 
 **The merged file.** `claude` honours exactly one `--settings`, so
 `cr` merges the layers that exist into one file with `jq` and passes

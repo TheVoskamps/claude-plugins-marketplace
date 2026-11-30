@@ -41,6 +41,10 @@ verb that exits zero did what it printed.
 - **An authenticated CLI for the tracker.** For GitHub: `gh`, `jq` and
   `curl`, and nothing newer than the bash 3.2 that macOS ships. For
   Jira: `acli`, plus the `issues-jira` plugin.
+- **The `github-tools` plugin**, for GitHub. Its `github-ref` parses
+  every issue and repository reference a verb is given and finds the
+  repository the checkout belongs to. It is installed and enabled with
+  this plugin, and a verb run without it stops, naming it.
 
 A project board is optional. Without one, everything that touches only
 the issue itself works unchanged: bodies, comments, labels, assignees,
@@ -157,7 +161,14 @@ reference, and a reference can name any repository:
   Enterprise server;
 - the issue's `https://` URL.
 
-You supply only the part that differs from where you stand. Every
+You supply only the part that differs from where you stand, which is
+the repository the checkout's `origin` remote names. That holds even
+where `gh` on its own would pick another repository: in a fork with an
+`upstream` remote, or after `gh repo set-default`, `#412` is still an
+issue of `origin`'s repository. An `origin` given as an ssh config
+alias resolves to the host the alias reaches. Outside a git checkout,
+or in one with no `origin`, there is nowhere to stand: `repo#N` is
+refused, and `owner/repo#N` goes to `gh`'s default host. Every
 reference a verb prints is the shortest form that leads back to the
 same issue from this checkout, so a reference copied out of one verb's
 output, or out of a browser, is an operand for the next.

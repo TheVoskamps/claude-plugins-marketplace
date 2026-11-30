@@ -1,5 +1,31 @@
 # issues changelog
 
+## 0.21.0 — 2026-11-29
+
+The verbs no longer carry their own rules for what an issue or
+repository reference looks like, or for which repository a checkout
+is. Both come from `github-ref`, of the new `github-tools` plugin,
+which this plugin now depends on and which is installed and enabled
+with it.
+
+- **The current repository is `origin`'s.** A verb given `N`, `#N` or a
+  form without a host or owner used to act in whichever repository
+  `gh` chose. In a fork with an `upstream` remote, or a checkout where
+  `gh repo set-default` named another repository, that was not
+  `origin`'s. Every verb now acts in the repository the `origin` remote
+  names.
+- An `origin` given as an ssh config alias resolves to the host the
+  alias reaches, so a checkout cloned through one works.
+- A checkout with no `origin` remote has no current repository, as a
+  directory outside any checkout has none: `repo` and `repo#N` are
+  usage errors there, and `owner/repo` goes to `gh`'s default host.
+- An owner may carry one `_` and an alphanumeric suffix, as an
+  enterprise-managed user's name does, and an owner ending in a hyphen
+  is refused. A repository named `.` or `..` is refused.
+- An `issue-link-prefix` in a repo-config is valid when it is `#`,
+  empty, or a repository name under that same rule.
+- A verb run without `github-tools` enabled stops, naming the plugin.
+
 ## 0.20.0 — 2026-11-27
 
 `/issue-comment` gains two marker forms, which keep one comment on an
