@@ -80,9 +80,8 @@ refuse() {
   exit 3
 }
 
-# A command that fails where the script does not handle it dies like
-# every other failure here, naming the command, and never exits with the
-# tool's own status; this replaces the trap the sourced file installs.
+# A command that fails where the script does not handle it dies, exit 1,
+# naming the command, and never exits with the tool's own status; this replaces the trap the sourced file installs.
 # `set -E` carries the trap into functions and command substitutions; a
 # substitution whose failure the script handles ends in `|| exit` inside
 # it, so the trap stays quiet in the substitution's own shell.

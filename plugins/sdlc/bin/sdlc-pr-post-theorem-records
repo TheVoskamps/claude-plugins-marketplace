@@ -186,8 +186,9 @@ add_file() {
 }
 
 # read_state <persist args...>: runs persist into $work/out. Returns 1
-# when it exits 3, the file it reads being absent; any other failure is
-# the script's.
+# when it exits 3, the file it reads being absent: persist's other exit
+# 3, refusing state at both layout paths, fails --mode rounds below, which
+# runs before any read_state. Any other failure is the script's.
 read_state() {
   local rc=0
   persist "$@" >"$work/out" 2>"$work/err" || rc=$?
