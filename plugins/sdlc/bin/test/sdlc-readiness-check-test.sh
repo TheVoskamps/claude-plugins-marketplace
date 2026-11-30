@@ -35,7 +35,7 @@
 # stub `gh` leaves one too, so a case also shows nothing was written to
 # the tracker.
 #
-# Needs bash, git, the POSIX utilities,
+# Needs bash, git, perl, the POSIX utilities,
 # plugins/git-tools/bin/git-issue-branch and
 # plugins/github-tools/bin/github-ref in the same checkout. Reaches no
 # network.
