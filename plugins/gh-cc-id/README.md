@@ -80,28 +80,34 @@ identities:
       private-key: mobilize-contributor.pem
 ```
 
-- **`schema-version`** is required. It is an integer, `1` or higher;
-  `1` is the lowest version the mint command understands.
-- **`default-role`** is required. It is the role every call gets
-  unless a marker says otherwise.
+- **`schema-version`** is required. It is an unquoted decimal integer,
+  `1` or higher; `1` is the lowest version the mint command
+  understands. YAML's other integer notations, such as `0x10`, `0o7`
+  and `1_000`, are refused.
+- **`default-role`** is required. It is `contributor` or `approver`,
+  and the role every call gets unless a marker says otherwise.
 - **`identities`** maps a `<host>/<owner>` or `<host>/<owner>/<repo>`
   key to an entry. For a repository, its `<host>/<owner>/<repo>` entry
   applies when there is one, and otherwise its `<host>/<owner>` entry.
   A repository entry replaces its owner's entry whole: roles are never
   merged across the two, so `some-repo` above has no approver. Keys
   match exactly, case included.
-- **An entry** is a map of roles to Apps, or the word `user`. `user`
-  means calls on that owner or repository run as you, with no App,
-  exactly as when no entry applies. It is how one repository opts out
-  of its owner's Apps.
+- **An entry** is a map of roles to Apps, or the word `user`, in
+  lower case. `user` means calls on that owner or repository run as
+  you, with no App, exactly as when no entry applies. It is how one
+  repository opts out of its owner's Apps.
 - **A role** is `contributor`, for pushes, pull requests, issues,
   comments and comment-only reviews, or `approver`, for approving
-  reviews. Each names an App by `app-id`, an integer, and
-  `private-key`, a path relative to the config directory.
-- **`agent-roles`** maps an agent type, in the `<plugin>:<agent>` form
-  a hook event's `agent_type` carries, to the role its pull-request
-  calls get. The mint command validates this map and does not read it
-  to choose a role.
+  reviews. Its value is a map naming an App by `app-id`, an unquoted
+  integer, and `private-key`, a string holding a path relative to the
+  config directory. Those two are read only when a token is minted for
+  that role, so a wrong one fails that mint and leaves the config
+  valid.
+- **`agent-roles`** is optional. It maps an agent type, in the
+  `<plugin>:<agent>` form a hook event's `agent_type` carries, to the
+  role its pull-request calls get. The mint command checks each role
+  the map names, checks no agent type, and does not read the map to
+  choose a role.
 
 The config does not say whether an App is shared by an organization or
 belongs to one person. It names whichever App this machine uses for
@@ -114,14 +120,18 @@ needs no config change.
 The config is invalid, and the mint command exits 4, when:
 
 - it is absent, unreadable, not one YAML document, or not a map;
-- `schema-version` is absent, not an integer, or lower than `1`;
-- `default-role` is absent;
+- `schema-version` is absent, lower than `1`, or not an unquoted
+  decimal integer, which a hex, octal or `_`-grouped one is not, nor
+  one too large for 64 bits;
+- `default-role` is absent or not a string;
+- `identities` or `agent-roles` is given a value that is not a map;
 - an `identities` key is not `<host>/<owner>` or
   `<host>/<owner>/<repo>` as `github-ref` accepts them;
-- an entry is neither a role map nor `user`, or names a role other
-  than `contributor` and `approver`;
+- an entry is neither a role map nor `user`, names a role other than
+  `contributor` and `approver`, or gives a role a value that is not a
+  map;
 - `default-role`, or a role `agent-roles` names, is defined by no
-  identity.
+  identity, as it is when `identities` is absent.
 
 ## The mint command
 
@@ -148,7 +158,7 @@ user"; exit 1 means "stop". A caller that treated a failed mint as
 A mint fails, with exit 1, when:
 
 - the entry that applies defines no App for the chosen role, or that
-  App lacks an integer `app-id` or a `private-key`;
+  App lacks an unquoted integer `app-id` or a string `private-key`;
 - the key file is missing or unreadable, or `openssl` cannot sign with
   it;
 - the App is not installed on the repository;
@@ -180,8 +190,11 @@ writes or removes one.
 
 A marker is ignored, and the default role used, when it is malformed,
 has expired, or names a role the entry that applies does not define.
-A marker whose `role` or `expires-at` value ends in a newline is
-malformed.
+It is malformed unless `role` is `contributor` or `approver` and
+`expires-at` is written in decimal digits alone, and fits in 64 bits:
+a sign, a decimal point, or a hex, octal or `_`-grouped notation makes
+it malformed, and so does a `role` or `expires-at` value that ends in
+a newline. It has expired once the time is `expires-at` or later.
 
 ### Where it calls, and what it keeps
 
