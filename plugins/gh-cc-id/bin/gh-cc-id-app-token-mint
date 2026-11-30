@@ -146,8 +146,13 @@ schema=$(query '.["schema-version"]')
 # The !!int tag also admits hex, octal and _-grouped notation, which -ge
 # cannot compare.
 [[ $schema =~ ^-?(0|[1-9][0-9]*)$ ]] || bad "schema-version $schema is not a decimal integer"
-[ "$schema" -ge "$SCHEMA_PIN" ] 2>/dev/null ||
-  bad "schema-version $schema is lower than $SCHEMA_PIN, the lowest this reader understands"
+# yq tags a decimal up to 2^64-1 !!int, but test's arithmetic stops at
+# 2^63-1 and fails both comparisons on a larger one.
+if ! [ "$schema" -ge "$SCHEMA_PIN" ] 2>/dev/null; then
+  [ "$schema" -lt "$SCHEMA_PIN" ] 2>/dev/null &&
+    bad "schema-version $schema is lower than $SCHEMA_PIN, the lowest this reader understands"
+  bad "schema-version $schema is too large for this reader to compare"
+fi
 
 [ "$(query '.["default-role"] | tag')" = '!!str' ] || bad "default-role is absent or not a string"
 query_value '.["default-role"]'
@@ -280,6 +285,9 @@ app_id=$(K=$entry_key R=$role query "$app | .[\"app-id\"]")
 case "$app_id" in
   '' | 0* | *[!0123456789]*) die 1 "identities.$entry_key.$role has no decimal integer app-id" ;;
 esac
+# A decimal above 2^63-1 is still tagged !!int, and test fails it.
+[ "$app_id" -gt 0 ] 2>/dev/null ||
+  die 1 "identities.$entry_key.$role app-id $app_id is too large for this reader"
 [ "$(K=$entry_key R=$role query "$app | .[\"private-key\"] | tag")" = '!!str' ] ||
   die 1 "identities.$entry_key.$role has no private-key"
 K=$entry_key R=$role query_value "$app | .[\"private-key\"]"

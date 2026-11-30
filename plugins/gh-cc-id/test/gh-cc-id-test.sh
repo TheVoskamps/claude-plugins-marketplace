@@ -232,6 +232,12 @@ for schema in 0x10 0o7 1_000; do
     "schema-version: $schema
 $(printf '%s\n' "$GOOD_CONFIG" | tail -n +2)"
 done
+for schema in 9223372036854775808 9999999999999999999 18446744073709551615; do
+  invalid "schema-version $schema is too large for this reader to compare" \
+    "schema-version $schema exits 4 as too large to compare" \
+    "schema-version: $schema
+$(printf '%s\n' "$GOOD_CONFIG" | tail -n +2)"
+done
 invalid "default-role is absent or not a string" "no default-role exits 4" \
   'schema-version: 1
 identities:
@@ -427,6 +433,13 @@ for app_id in 0x10 0o7 1_000; do
   mint github.com acme special
   check "$RC|$OUT|$ERR|$CALLS" \
     "1||gh-cc-id-app-token-mint: identities.github.com/acme/special.contributor has no decimal integer app-id|" \
+    "an app-id of $app_id exits 1 naming app-id, with no API call"
+done
+for app_id in 9223372036854775808 9999999999999999999; do
+  config "$(printf '%s\n' "$GOOD_CONFIG" | sed "s/^      app-id: 4444444\$/      app-id: $app_id/")"
+  mint github.com acme special
+  check "$RC|$OUT|$ERR|$CALLS" \
+    "1||gh-cc-id-app-token-mint: identities.github.com/acme/special.contributor app-id $app_id is too large for this reader|" \
     "an app-id of $app_id exits 1 naming app-id, with no API call"
 done
 config "$GOOD_CONFIG"
