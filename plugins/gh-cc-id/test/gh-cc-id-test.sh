@@ -180,14 +180,14 @@ NOW=$(date +%s)
 config "$GOOD_CONFIG"
 for args in "" "github.com acme" "github.com acme widgets 7 x" "github.com acme widgets abc" \
   "github.com acme widgets 0" "github.com acme widgets -1"; do
-  # shellcheck disable=SC2086
-  mint $args
+  read -ra argv <<<"$args"
+  mint ${argv[@]+"${argv[@]}"}
   check "$RC|$OUT|$CALLS" "2||" "usage: '$args' exits 2"
 done
 for args in "github.com -acme widgets" "bad_host acme widgets" "github.com acme .." \
   "github.com acme/x widgets" "github.com acme wid\$gets"; do
-  # shellcheck disable=SC2086
-  mint $args
+  read -ra argv <<<"$args"
+  mint "${argv[@]}"
   check "$RC|$OUT|$CALLS" "2||" "part rules: '$args' exits 2 with no API call"
 done
 mint github.com acme widgets --role
