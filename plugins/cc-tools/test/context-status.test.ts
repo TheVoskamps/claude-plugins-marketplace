@@ -83,6 +83,7 @@ function compact($, state: Host, trigger: string, result: Compacted, agentId?: s
   });
 }
 
+/** A compaction that compacted, carrying each figure given and leaving out each one absent. */
 function figures(tokensBefore?: number, tokensAfter?: number): Compacted {
   return {
     messages: [SUMMARY],

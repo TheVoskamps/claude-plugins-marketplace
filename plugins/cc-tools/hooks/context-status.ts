@@ -49,6 +49,7 @@ type Mods = {
   };
 };
 
+/** One finished turn: `agentId` is set for a subagent's loop and absent for the main one. */
 type TurnEvent = { agentId?: string };
 type CommandEvent = { args: string };
 /** One compaction: `agentId` is set for a subagent's loop and absent for the main one. */
