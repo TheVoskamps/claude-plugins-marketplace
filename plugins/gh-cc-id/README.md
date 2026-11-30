@@ -80,7 +80,8 @@ identities:
       private-key: mobilize-contributor.pem
 ```
 
-- **`schema-version`** is required, and is `1`.
+- **`schema-version`** is required. It is an integer, `1` or higher;
+  `1` is the lowest version the mint command understands.
 - **`default-role`** is required. It is the role every call gets
   unless a marker says otherwise.
 - **`identities`** maps a `<host>/<owner>` or `<host>/<owner>/<repo>`
@@ -110,10 +111,11 @@ No installation ID is stored. The mint command looks the installation
 up for each repository, so installing the App on another repository
 needs no config change.
 
-The config is invalid when:
+The config is invalid, and the mint command exits 4, when:
 
 - it is absent, unreadable, not one YAML document, or not a map;
-- `schema-version` or `default-role` is absent;
+- `schema-version` is absent, not an integer, or lower than `1`;
+- `default-role` is absent;
 - an `identities` key is not `<host>/<owner>` or
   `<host>/<owner>/<repo>` as `github-ref` accepts them;
 - an entry is neither a role map nor `user`, or names a role other
