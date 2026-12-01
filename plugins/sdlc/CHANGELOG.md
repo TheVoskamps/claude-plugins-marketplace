@@ -23,8 +23,10 @@ up itself, and a write that fails stops the run.
 - **Both skills that write the stamp pass the option.** A run on a
   clone behind origin stamps the issue rather than leaving it
   unstamped. When a file the verdict relied on changed in the pulled
-  commits, the readiness check runs again at the new tip and the stamp
-  is written from that verdict.
+  commits, the readiness check runs again at the new tip. A `ready`
+  verdict from it is stamped by a second write, unless that check was
+  itself skipped on a stamp that already matches. Any other verdict
+  leaves the issue not ready.
 - **A failed stamp write is a hard stop.** `/sdlc:orchestrate-ready`
   sets the status only after the stamp is written. When the write
   fails, it sets no status and reports the issue as not ready.
