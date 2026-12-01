@@ -327,6 +327,17 @@ Reply with option ids, or in your own words. A problem your reply does
 not address stays open and is put to you again as first worded. Your
 replies are stored with the record.
 
+A record never changes once it is asked. When you answer one with a
+question and the discussion that follows changes any part of it, a
+problem statement, an option, a recommendation or a reason, the
+decision as it now stands is asked as a new record that **supersedes**
+the old one. Superseding closes every problem still open on the old
+record, so the record you were last shown is the only one waiting on
+you, and a reply to the old one is refused with the number of the
+record that replaced it. A problem you had already picked for keeps
+its pick. The history of a decision is the chain of records that
+superseded one another.
+
 Some prompts are not records: the plan's confirmation, and the
 per-theorem rulings on the seed list under `seed-review: ask`.
 
@@ -573,7 +584,8 @@ whatever the flags.
 
 `/sdlc:orchestrate-analysis <PR>` reports where a run's wall-clock time
 went and, per class of decision, how your picks compared with the
-recommendations.
+recommendations. A superseded problem is counted as asked and in a
+column of its own, never as a pick.
 
 ## What it does not do
 
@@ -791,7 +803,7 @@ issue's state, and an issue whose state is unread counts as open.
 | --- | --- |
 | `sdlc-agent-result-persist` | Writes and reads the review pipeline's state, and derives from it where a round stands, each theorem's disposition and severity, the verdicts and the posted review. |
 | `sdlc-final-review-persist` | Stores a PR's independent passes: `begin` starts a pass on a head with the reviewers it expects, `result` stores one reviewer's verdict and detail, `print-pass` prints the latest pass, or the latest on a given head, with its verdict and each reviewer's, and `print-detail` prints one reviewer's detail. |
-| `sdlc-decision` | Checks and stores a decision record and prints its question, stores your answer, prints a record or its question again, and reports whether a design question still waits on you. |
+| `sdlc-decision` | Checks and stores a decision record and prints its question, stores your answer, prints a record or its question again, and reports whether a design question still waits on you. `ask --supersedes <n>` stores a record that stands in for record `<n>` and closes each problem still open on it as superseded, or does neither; it refuses when record `<n>` does not exist or has no open problem. A superseded problem is closed: `pending` does not report it, `answer` refuses it, and `print` shows it as `superseded by <m>`, `<m>` the record that replaced it. |
 | `sdlc-readiness-check` | Refuses an issue that is closed, closed by an open PR, named by a local branch or at a status not allowed; otherwise grades the mechanical acceptance bullets of its body against the tree and prints one line per gap. |
 | `sdlc-readiness-stamp` | `check` reads an issue's readiness stamp and prints whether a re-check can be skipped, narrowed to a diff, or has to run in full; `write` records a `ready` verdict as the stamp, refusing unless the working tree is clean and at the tip of the default branch; `write --fast-forward` brings the checkout to the tip of the default branch before stamping, and refuses when a file the stamp lists changed on the way there. |
 | `sdlc-orchestrate-cleanup` | Removes worktrees, local branches and scratch for one merged or closed PR, or for the whole repository, keeping what a running agent may still use, then brings the default branch up to date. |
@@ -884,7 +896,7 @@ Outside every repository, the review state. With `<repo-dir>` for
 | `<round-dir>.voided-<instant>/` | The whole directory of a round whose branch moved under it, set aside. |
 | `<repo-dir>/pr<pr>/agents` | One record per agent spawned for the PR, which is how the cleanup finds the PR's worktrees. |
 | `<repo-dir>/pr<pr>/final-review/pass<k>/` | One independent pass of the PR: the head it ran on, the reviewers it expected, and each reviewer's verdict and detail. |
-| `<repo-dir>/pr<pr>/decisions/<n>/` | One decision put to you about the PR: the record, the question as printed, a log of what was asked and picked, and your replies verbatim. |
+| `<repo-dir>/pr<pr>/decisions/<n>/` | One decision put to you about the PR: the record, the question as printed, a log of what was asked, picked and superseded, and your replies verbatim. |
 | `<repo-dir>/issue<N>/decisions/<n>/` | The same, for a decision asked before a PR exists: a grooming session's, or a batch's before its PR is open. |
 
 A PR's directory is kept through the merge and is deleted only by
