@@ -63,11 +63,6 @@ no-repo-context residual, not the `ask` a stale note may expect, so
 such a note reads as a probe failure rather than the setup mistake
 it is.
 
-A fixture needing a committer identity cannot get it from
-`git config --local user.email …`, which the gate denies as a
-git-identity write. Append the `[user]` stanza to the scratch repo's
-own `.git/config` instead.
-
 These probe-cwd traps each fake a whole result table:
 
 - A cwd that does not **exist** resolves no repo context, so every row

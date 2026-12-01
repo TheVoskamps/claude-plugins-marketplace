@@ -1,5 +1,13 @@
 # guardrails changelog
 
+## 0.20.5 — 2026-12-01
+
+Documentation only, in the plugin's rule files. The gate and its
+verdicts are unchanged. The verification playbook no longer tells a
+probe fixture to append a `[user]` stanza to its scratch repo's
+`.git/config`: the gate denies that write, and no probe needs a
+repository identity of its own now that the gate reads none.
+
 ## 0.20.4 — 2026-11-30
 
 The gate no longer reads a repository's `user.email` to decide a
