@@ -94,8 +94,9 @@ In order, `/sdlc:orchestrate`:
    instruction Markdown, each followed by fixes, until a round approves
    with no findings or the loop reaches its round cap.
 8. Runs the documentation loop on each PR in the same way.
-9. Takes each PR through merge readiness, marks it ready for review and
-   sets its issues to In Review.
+9. Takes each PR through merge readiness and, unless
+   `independent-review` is `off`, an independent pass, then marks it
+   ready for review and sets its issues to In Review.
 10. Watches each PR until it merges.
 11. Cleans up after every PR it saw merge, and prints a summary.
 
@@ -347,15 +348,19 @@ ready. One PR at a time then goes through these stages:
    settle, or a required check that is not green, comes back as a
    question. A remedy that changed documentation gets a
    documentation loop over it before the gate runs again.
-2. `pr-finalizer` posts the review detail on the PR and writes the
-   run's final section into the PR body.
-3. The PR's issues are set to In Review and the PR is marked ready for
+2. Unless `independent-review` is `off`, the independent pass runs on
+   the PR's head, per "The independent pass" below.
+3. `pr-finalizer` posts the review detail on the PR and writes the
+   run's final section into the PR body, which lists the latest
+   independent pass's reviewers with their verdicts.
+4. The PR's issues are set to In Review and the PR is marked ready for
    review.
-4. Unless `merge-wait` is `skip`, `pr-monitor` polls the PR until it
+5. Unless `merge-wait` is `skip`, `pr-monitor` polls the PR until it
    merges or closes. A PR that falls behind its base or into conflict
-   while it waits goes back to the merge-readiness stage. One that sits
-   unchanged for `merge-max-unchanged-polls` polls brings a question:
-   whether to keep waiting.
+   while it waits goes back to the merge-readiness stage, and through
+   the stages after it again. One that sits unchanged for
+   `merge-max-unchanged-polls` polls brings a question: whether to
+   keep waiting.
 
    A poll that fails on a transient error is tried again after
    `merge-poll-error-retry-seconds`, without counting as an unchanged
@@ -366,6 +371,63 @@ ready. One PR at a time then goes through these stages:
    at once: a dropped connection says nothing about the PR, while an
    error such as a refused login would fail the same way on every
    retry.
+
+### The independent pass
+
+The review rounds all work one way: theorems drawn from the issues and
+the diff, carried from round to round. The independent pass is a last
+look by another method. It runs one or more review skills over the PR
+as it stands once the merge-readiness gate has passed it, and no skill
+is handed the rounds' theorems or findings. While it runs, the status
+line's phase reads `independent review`.
+
+`independent-review-reviewers` lists the pass's reviewers. Each entry
+names one review skill:
+
+| Entry | What it runs |
+| --- | --- |
+| `code-review:<level>` | Claude Code's `code-review` skill on the PR, at `<level>`: `low`, `medium`, `high`, `xhigh` or `max`. The level is required, and `ultra` is refused. |
+| `security-review` | Claude Code's `security-review` skill, on the PR's head checked out in the reviewer's worktree. |
+| `skill:<name>` | The skill `<name>`, given the PR's reference. Any skill serves that reports its findings, each with a file and a line, or reports that it found none. |
+
+`security-review` compares the checked-out branch with `origin`'s
+default branch, so for a PR whose base is another branch it reviews
+more than the PR's own commits, and its review says so.
+
+The reviewers run one at a time, in list order, each as one
+`skill-pr-reviewer`, and every one runs whatever an earlier one
+reported. A reviewer is named by its position in the list and its
+entry, such as `1:code-review:high`, so one entry can appear twice.
+Each posts one comment review on the PR, opening with its verdict:
+
+- `PASS` when its skill reports no finding.
+- `FAIL` when the skill reports any finding, when the skill fails, or
+  when its report cannot be read as findings or their absence. The
+  review says which.
+
+The pass is `PASS` only when every reviewer reported `PASS`. A reviewer
+that left no result shows as `MISSING` and makes the pass `FAIL`.
+
+The pass decides nothing. Whatever its verdict, no fixer runs, no
+question is asked, and the PR goes on to be marked ready: the findings
+are on the posted reviews, and what to do about them before you merge
+is yours. A pass's review never requests changes or approves.
+
+A pass belongs to one head. A PR that comes back through merge
+readiness on the same head reuses its pass and runs no reviewer again;
+one whose head moved, as after a rebase, gets a fresh pass. Any pass on
+the head counts, one `/sdlc:git-review-pr --skill` started included.
+
+A pass's reviews are not review rounds. None counts toward a loop's
+round number, and none is read as the start of a round when the next
+round collects your adjustments comments.
+
+`/sdlc:git-review-pr <PR> --skill <name> [--level <level>]` runs one
+reviewer outside a run, as a pass of its own on the PR's head, and
+relays its verdict and detail. `--skill` takes the skill's name,
+`code-review`, `security-review` or another, and `--level` goes with
+`code-review` alone, which requires it. A brief that breaks either rule
+is refused with nothing posted.
 
 ### Cleanup and the summary
 
@@ -382,7 +444,9 @@ end left as drafts, anything that needs your attention, and the
 batches still waiting on an earlier one. For each PR that reached
 ready, its `In-loop Rebases` column counts the code loop's rebase
 rounds, apart from `Readiness Remedies`, which counts only the
-remedies the merge-readiness gate drove.
+remedies the merge-readiness gate drove, and its `Independent Pass`
+column gives the PR's last pass: its verdict, then each reviewer with
+its own, or `off` when `independent-review` is `off`.
 
 `/sdlc:orchestrate-cleanup --all` is for clearing up after many runs.
 It lists every worktree under `.claude/worktrees/`, every agent
@@ -441,6 +505,8 @@ recommendations.
   test, no linter and no command an issue names.
 - **A review round writes nothing to the branch it reviews.** Every
   change to a branch is a commit by an implementing agent.
+- **The independent pass blocks nothing.** A `FAIL` is reported on the
+  PR and in the summary, and the PR is marked ready all the same.
 - **Cleanup touches nothing on `origin`.** It deletes no remote branch
   and pushes nothing, never removes the default branch, and refuses a
   PR of another repository. Its per-PR form runs only for a merged or
@@ -473,6 +539,8 @@ A key set at no tier takes its default.
 | `docs-loop-end` | `ask`, `auto-when-clean` | `auto-when-clean` | Whether the end of the documentation loop, before the PR is marked ready, waits for you. |
 | `code-review-max-rounds` | positive integer, `unlimited` | `10` | The most review rounds the code loop runs per PR. |
 | `docs-review-max-rounds` | positive integer, `unlimited` | `5` | The most review rounds the documentation loop runs per PR. |
+| `independent-review` | `off`, `on` | `on` | Whether a PR gets an independent pass after merge readiness and before it is marked ready. |
+| `independent-review-reviewers` | list of one or more reviewer entries | `['code-review:high']` | The reviewers an independent pass runs, in list order. |
 | `merge-wait` | `monitor`, `skip` | `monitor` | Whether the run watches a ready PR until it merges. |
 | `merge-poll-interval-seconds` | positive integer | `60` | The wait between two polls of a ready PR. |
 | `merge-max-unchanged-polls` | positive integer | `720` | How many consecutive polls with no change pass before the run asks whether to keep waiting. |
@@ -499,6 +567,13 @@ A key set at no tier takes its default.
   it. A status name is matched ignoring case, and a name the board
   lacks matches nothing. An issue with no status is refused. A
   repository that tracks no status skips the status check.
+- A reviewer entry is `code-review:<level>`, with `<level>` one of
+  `low`, `medium`, `high`, `xhigh` and `max`, or `security-review`, or
+  `skill:<name>`. Any other string is refused when the run resolves its
+  config, a bare `code-review` and `code-review:ultra` included. An
+  entry holding a colon is single-quoted in the file, as in
+  `independent-review-reviewers: ['code-review:high', security-review]`.
+  Like a status list, the list is replaced whole by a higher tier's.
 - A `follow-up-issue-*` key applies to a field your order named no
   value for. `repo-default` files the issue with the target
   repository's own default and asks nothing, except for a priority or
@@ -513,6 +588,7 @@ The verbs you run:
 | `/sdlc:orchestrate-ready <issue>` | Groom one issue until the readiness check passes, then stamp the verdict on the issue and set its status. Interactive. |
 | `/sdlc:orchestrate <issue>…` | Plan, implement, review and bring to merge one or more issues, refusing any that fails the readiness check. |
 | `/sdlc:git-review-pr <PR> [--generator-effort <low\|medium\|high\|xhigh>] [--full] [--mode <mode>]` | Review one PR outside an orchestrate run. `--mode` is `code-and-instruction-markdown`, the default, or `documentation`. |
+| `/sdlc:git-review-pr <PR> --skill <name> [--level <low\|medium\|high\|xhigh\|max>]` | Run one review skill over one PR as a one-reviewer independent pass, outside an orchestrate run. `--level` is required with `--skill code-review` and refused with any other skill. |
 | `/sdlc:orchestrate-cleanup <PR> [--stale-locks] [--review-state] [--dry-run]` | Remove what one merged or closed PR left behind, keeping what a running agent may still use, then bring the default branch up to date. |
 | `/sdlc:orchestrate-cleanup --all [--stale-locks] [--review-state] [--dry-run]` | Remove what every run left in the repository, keeping what a running agent may still use, after one go-ahead. |
 | `/sdlc:orchestrate-analysis <PR>` | Report where one run's wall-clock time went, and how your picks compare with the recommendations per class of decision. |
@@ -534,6 +610,7 @@ from the `/` menu:
 | `sdlc:orchestrate-readiness` | The bar an issue meets before the orchestrator runs on it, the grammar of an issue body, and the check that refuses an unavailable issue or traces the body against the code, skipping or narrowing that grading when the issue's readiness stamp allows, and returns what the body is missing. |
 | `sdlc:theorem-agents-interface` | What the parameters of a theorem agent's brief mean, and the classes a finding's consequence falls into. |
 | `sdlc:agent-result-persist-interface` | What `sdlc-agent-result-persist` does: its modes, flags, paths and record grammar. |
+| `sdlc:final-review-persist-interface` | What `sdlc-final-review-persist` does: its modes, flags, path, output grammar, the pass verdict and its exit statuses. |
 | `sdlc:pr-read-cli-interface` | What the PR-read executables take, print and exit with. |
 | `sdlc:reference-resolution` | The rule for an issue or PR reference a skill or agent receives: resolve it once with `github-ref item`, then name the item by its canonical reference, `host/owner/repo#N`, or by its number alone. |
 
@@ -547,6 +624,7 @@ from the `/` menu:
 | `style-checker` | Reports a round's style-guide violations: in code and instruction Markdown in the code loop, in documentation in the documentation loop. |
 | `docs-writer` | Writes a PR's documentation in the documentation loop and fixes what that loop's rounds find in it; for a batch with no code to implement, also creates the branch and opens the PR. |
 | `pr-merge-readiness` | Drives one PR through the merge-readiness gate, sending a branch that is behind or in conflict to `issue-fixer`, and returns a state that needs a ruling as a question. |
+| `skill-pr-reviewer` | Reviews one PR as one reviewer of an independent pass: invokes the one review skill its brief names, posts one comment review carrying the skill's findings and a `PASS` or `FAIL` verdict, and stores the result. Leaves nothing on the branch. |
 | `pr-finalizer` | Posts the run's review detail on a finished PR and writes the run's final section into its body. |
 | `pr-monitor` | Watches one ready PR until it merges, closes unmerged, falls behind or into conflict, or sits unchanged long enough to ask whether to keep waiting. |
 | `theorem-based-pr-reviewer` | Reviews one PR, spawning the generator, the assessor, the disprovers and the verifiers; before a batch's PR exists, seeds its theorem list from the issues. |
@@ -614,6 +692,7 @@ issue's state, and an issue whose state is unread counts as open.
 | Executable | Purpose |
 | --- | --- |
 | `sdlc-agent-result-persist` | Writes and reads the review pipeline's state, and derives from it where a round stands, each theorem's disposition and severity, the verdicts and the posted review. |
+| `sdlc-final-review-persist` | Stores a PR's independent passes: `begin` starts a pass on a head with the reviewers it expects, `result` stores one reviewer's verdict and detail, `print-pass` prints the latest pass, or the latest on a given head, with its verdict and each reviewer's, and `print-detail` prints one reviewer's detail. |
 | `sdlc-decision` | Checks and stores a decision record and prints its question, stores your answer, prints a record or its question again, and reports whether a design question still waits on you. |
 | `sdlc-readiness-check` | Refuses an issue that is closed, closed by an open PR, named by a local branch or at a status not allowed; otherwise grades the mechanical acceptance bullets of its body against the tree and prints one line per gap. |
 | `sdlc-readiness-stamp` | `check` reads an issue's readiness stamp and prints whether a re-check can be skipped, narrowed to a diff, or has to run in full; `write` records a `ready` verdict as the stamp, refusing unless the working tree is clean and at the tip of the default branch. |
@@ -675,6 +754,7 @@ Outside every repository, the review state. With `<repo-dir>` for
 | `<round-dir>/review` | The round's full review, of which the review posted on the PR is a summary. |
 | `<round-dir>.voided-<instant>/` | The whole directory of a round whose branch moved under it, set aside. |
 | `<repo-dir>/pr<pr>/agents` | One record per agent spawned for the PR, which is how the cleanup finds the PR's worktrees. |
+| `<repo-dir>/pr<pr>/final-review/pass<k>/` | One independent pass of the PR: the head it ran on, the reviewers it expected, and each reviewer's verdict and detail. |
 | `<repo-dir>/pr<pr>/decisions/<n>/` | One decision put to you about the PR: the record, the question as printed, a log of what was asked and picked, and your replies verbatim. |
 | `<repo-dir>/issue<N>/decisions/<n>/` | The same, for a decision asked before a PR exists: a grooming session's, or a batch's before its PR is open. |
 
