@@ -913,9 +913,9 @@ done
 
 # The decision records of the PR and of each issue of its batch, one
 # problem per line as `sdlc-decision print` writes it: "  P<i> <class>
-# recommended <id>" and then "resolved <value>", "picked <id|none|
-# unanswered>" or "open". A problem a ruling resolved was never asked;
-# every other one was. A record asked before the PR existed, or while
+# recommended <id>" and then "resolved <value>", "superseded by <m>",
+# "picked <id|none|unanswered>" or "open". A problem a ruling resolved was
+# never asked; every other one was. A record asked before the PR existed, or while
 # grooming an issue, is keyed on the issue. The batch is every issue the
 # PR's head branch names, which keeps a member the PR no longer closes,
 # such as one the developer dropped, together with every issue the PR's
@@ -985,7 +985,8 @@ agreement=$(printf '%s\n' "$decisions" | awk '
     if ($5 == "resolved") resolved[c]++
     else {
       asked[c]++
-      if ($5 == "picked" && $6 == "none") free[c]++
+      if ($5 == "superseded") superseded[c]++
+      else if ($5 == "picked" && $6 == "none") free[c]++
       else if ($5 == "picked" && $6 == $4) same[c]++
       else if ($5 == "picked" && $6 != "unanswered") differ[c]++
     }
@@ -993,12 +994,12 @@ agreement=$(printf '%s\n' "$decisions" | awk '
   END {
     for (i = 1; i <= n; i++) {
       c = order[i]
-      printf "| %s | %d | %d | %d | %d | %d |\n", c, asked[c], resolved[c], same[c], differ[c], free[c]
+      printf "| %s | %d | %d | %d | %d | %d | %d |\n", c, asked[c], resolved[c], same[c], differ[c], free[c], superseded[c]
     }
   }')
 if [ -n "$agreement" ]; then
-  printf '| Class | Asked | Resolved by a ruling | Pick equal to the recommendation | Pick that differs | Answered in free text |\n'
-  printf '| --- | --- | --- | --- | --- | --- |\n'
+  printf '| Class | Asked | Resolved by a ruling | Pick equal to the recommendation | Pick that differs | Answered in free text | Superseded |\n'
+  printf '| --- | --- | --- | --- | --- | --- | --- |\n'
   printf '%s\n' "$agreement"
 else
   printf 'No decision record was read.\n'

@@ -58,7 +58,7 @@ its one entry is taken as the pick, and no record is written for it.
 ## Ask through `sdlc-decision ask`
 
 ```bash
-sdlc-decision ask (--pr <ref> | --issue <ref>) [--ruling <class>=<value>]… <record-file>
+sdlc-decision ask (--pr <ref> | --issue <ref>) [--ruling <class>=<value>]… [--supersedes <n>] <record-file>
 ```
 
 Pass the `--ruling` arguments `skills/lib/sdlc-config.md` → "Standing
@@ -87,10 +87,11 @@ did not address: that problem stays open on its record.
 
 ## Put a problem still open again on its own record
 
-`answer` takes a record again while any of its problems is open. Put
-such a problem again on that record, never in a new one: no answer to a
-new record closes the old record's problem. Print the record's question
-with
+`answer` takes a record again while any of its problems is open. When
+you still stand behind every part of the record — its problems, options,
+recommendations and whys — put it again on that record, never in a new
+one: no plain `ask` closes the old record's problem. Print the record's
+question with
 
 ```bash
 sdlc-decision question (--pr <ref> | --issue <ref>) --decision <n>
@@ -100,3 +101,15 @@ end the turn on what it printed as on what `ask` printed, putting
 nothing else to the human in that turn, since a second record's option
 ids would repeat this one's, and record the reply with `answer` on the
 same record number, picking only for the problems still open.
+
+## Ask a decision a discussion reshaped as a superseding record
+
+When the human answers an open record with a question, and the
+discussion that follows changes any part of it — a problem statement,
+an option, a recommendation or a why — never print the old record
+again. Write a record for the decision as it now stands, carrying every
+problem still open on the old record, and ask it with
+`--supersedes <n>`, `<n>` the old record's number. That closes the old
+record's open problems, so the human answers only the record they were
+last shown; record their reply with `answer` on the new record's
+number.
