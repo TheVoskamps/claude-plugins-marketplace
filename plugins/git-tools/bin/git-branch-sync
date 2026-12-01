@@ -189,7 +189,9 @@ EOF
 
 # holder_block <want-ref> <path> <ref> <lock> -- the worktree-list block
 # for <path>: when it is the first to hold <want-ref>, set HOLDER and
-# HOLDER_LOCK.
+# HOLDER_LOCK. A worktree whose rebase-state read prints nothing, because
+# it has nowhere to read or its directory vanished mid-walk, holds
+# nothing: return without setting HOLDER.
 holder_block() {
   local want=$1 path=$2 ref=$3 lock=$4 state file
   [ -n "$path" ] && [ -z "$HOLDER" ] || return 0
