@@ -15,7 +15,7 @@ untouched; the override is per-repo and local.
 The full design is `designs/claude-code-github-app-setup.md` in the
 `global-claude-config` repo (also inlined in issue #156). That doc is
 the source of truth for every script's exact contents, the bot-email
-format, and the secret boundary. This skill
+format, the hook deny logic, and the secret boundary. This skill
 **automates the automatable parts** of that design and **halts** at the
 steps GitHub gates behind its web UI.
 
@@ -24,8 +24,8 @@ steps GitHub gates behind its web UI.
 `/gh-create-app` provisions an **org/enterprise** App for **workflow**
 auth (CI mints a token from repo secrets). This skill provisions a
 **per-user local identity** App: token-minting on your machine, a
-`gh_wrapper`, and a per-repo git credential helper. The two are
-separate concerns; do
+`gh_wrapper`, a per-repo git credential helper, and a PreToolUse hook
+that denies naked `gh` in App repos. The two are separate concerns; do
 not conflate them. If the user wants CI workflow auth, point them at
 `/gh-create-app` instead.
 
@@ -56,8 +56,8 @@ into this repo or mirrored.** The skill deploys the helper scripts and
 the *rendered* config to the un-mirrored `~/.config/claude-github-app/`,
 never into the repo. The PEM and `.token-cache` are produced and stay
 there. The only repo-side artifacts are the ones the plugin already
-ships (the two wrappers and the templates) — this skill writes no new
-repo files.
+ships (the two wrappers, the hook rule in the other repo, and the
+templates) — this skill writes no new repo files.
 
 ---
 
@@ -73,9 +73,9 @@ All optional; the skill prompts for anything it needs and cannot infer.
   (`gh repo view --json owner -q .owner.login`).
 - `--config-dir=<path>` (default `~/.config/claude-github-app`): the
   un-mirrored per-machine directory the helper scripts and secrets live
-  in. Changing it is unusual; the `gh_wrapper`, `git_wrapper`, and
-  credential helper all assume the default path, so only override it
-  if you know why.
+  in. Changing it is unusual; the `gh_wrapper`, `git_wrapper`,
+  credential helper, and hook all assume the default path, so only
+  override it if you know why.
 - `--repo=<path>` (default: the current repo): the repo to apply the
   per-repo bot-identity override to. Multiple repos: re-run per repo, or
   run `init-repo.sh` directly (see "Multi-repo").
@@ -245,8 +245,8 @@ identifiers collected in Step 3b. The bot email **must** be exactly:
 <APP_ID>+<APP_SLUG>[bot]@users.noreply.github.com
 ```
 
-— this exact format is what earns the `[bot]` commit badge. Placeholder
-map:
+— this exact format is what earns the `[bot]` commit badge and is the
+signal the hook keys on. Placeholder map:
 
 | Placeholder | Value |
 | --- | --- |
@@ -297,7 +297,8 @@ git config --local --get-regexp '^(user|credential|remote\.origin\.url)\.'
 ```
 
 You should see the bot name/email, the helper, and an `https://`
-origin.
+origin. Setting the bot `user.email` here is also what flips the
+PreToolUse hook's naked-`gh` deny on for this repo.
 
 Note: the `git_wrapper` this plugin ships injects the same bot identity
 and credential helper per-invocation, so it works even in a repo that
@@ -312,14 +313,18 @@ HTTPS. `init-repo.sh` is also the right move when you want plain `git`
 
 ## Step 7: Verify the bot identity acts correctly
 
-Confirm two things:
+Confirm three things:
 
 1. **`gh_wrapper` acts as the bot.** Run
    `${CLAUDE_PLUGIN_ROOT}/bin/gh_wrapper api /user --jq .login` in
    `<repo>`; it should report the App's bot login, not the user's.
    With this plugin enabled the wrapper is also on PATH, so
    `gh_wrapper api /user --jq .login` works without the full path.
-2. **A commit is attributed to the bot.** Optionally make a trivial
+2. **Naked `gh` is denied by the hook in this repo.** This is the
+   headless/subagent guard from design §7.2; in an interactive session
+   the deny falls through to a prompt, so just confirm the local
+   `user.email` is the bot address (the hook's trigger condition).
+3. **A commit is attributed to the bot.** Optionally make a trivial
    commit and push (with `git_wrapper`, or plain `git` after
    `init-repo.sh`), then open it on GitHub: the author should show
    `<slug>[bot]` with the bot badge. If it shows a plain string with no
