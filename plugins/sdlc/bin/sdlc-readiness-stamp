@@ -79,11 +79,12 @@
 # keeps write's other refusals but the not-one-commit one, the clean-tree
 # one ahead of the pull, and refuses, writing no stamp, when the working
 # tree is not on the default branch, moving nothing; when the pull fails,
-# quoting the pull's error after the refusal line; when --commit is not an
-# ancestor of the new HEAD; and when that diff touches a stamp file,
-# printing one `touched <path>` line per such file after the refusal line,
-# so the issue is to be graded again at the new HEAD. Those last two
-# refusals leave the checkout at the new HEAD.
+# quoting the pull's error after the refusal line; when the new HEAD is not
+# origin/<branch>, the checkout holding commits origin lacks; when --commit
+# is not an ancestor of the new HEAD; and when that diff touches a stamp
+# file, printing one `touched <path>` line per such file after the refusal
+# line, so the issue is to be graded again at the new HEAD. Those last
+# three refusals leave the checkout where the pull put it.
 #
 # Exit statuses:
 #   0  check printed its verdict, or write wrote the stamp; write's stdout
@@ -119,7 +120,7 @@ refuse() {
 # commits touches, one per line, a rename's old and new path both.
 changed_paths() {
   git diff --name-status -z -M "$1" "$2" | tr '\0' '\n' | awk '
-    /^[RC][0-9]*$/ { take = 2; next }
+    take == 0 && /^[RC][0-9]*$/ { take = 2; next }
     take == 0 && /^[A-Z][0-9]*$/ { take = 1; next }
     take > 0 { print; take-- }
   '
@@ -230,11 +231,23 @@ fi
 
 branch=$(git-default-branch) || fail 1 "git-default-branch named no default branch"
 if [ -n "$fast_forward" ]; then
-  on=$(git symbolic-ref --quiet --short HEAD) || on=''
+  # symbolic-ref --quiet exits 1 on a detached HEAD and otherwise only on
+  # a failure.
+  rc=0
+  on=$(git symbolic-ref --quiet --short HEAD) || rc=$?
+  case "$rc" in
+    0) ;;
+    1) on='' ;;
+    *) fail 1 "git symbolic-ref --quiet --short HEAD failed" ;;
+  esac
   [ "$on" = "$branch" ] || refuse "the working tree is on ${on:-a detached HEAD}, not the default branch $branch"
   pulled=$(git pull --ff-only --quiet origin "$branch" 2>&1) ||
     refuse "git pull --ff-only origin $branch failed" "$pulled"
-  head=$(git rev-parse --verify HEAD) || fail 1 "git rev-parse HEAD failed"
+  head=$(git rev-parse --verify --quiet "refs/remotes/origin/$branch^{commit}") ||
+    fail 1 "origin/$branch names no commit after the pull"
+  here=$(git rev-parse --verify HEAD) || fail 1 "git rev-parse HEAD failed"
+  [ "$here" = "$head" ] ||
+    refuse "HEAD ($here) is not origin/$branch ($head) after the pull; the checkout holds commits origin does not have"
 else
   git fetch --quiet origin "+refs/heads/$branch:refs/remotes/origin/$branch" ||
     fail 1 "git fetch origin $branch failed"

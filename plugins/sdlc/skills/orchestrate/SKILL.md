@@ -207,10 +207,10 @@ print what each such issue returned:
 For each issue whose `ready` verdict came from a full or diff-only
 check — its `Stamp:` line is anything but `match` — write the stamp per
 `sdlc:orchestrate-readiness` → "Writing the stamp", whether or not
-another issue stops the run here. A write that does not exit 0, after
-the re-check that skill calls for on touched paths, stops the run as a
-refusal does — no branch, no spawn and no status change — and the
-script's output is printed verbatim.
+another issue stops the run here. When that section leaves an issue
+not orchestrate-ready, the run stops as on a refusal — no branch, no
+spawn and no status change — and the output that section relays is
+printed verbatim.
 
 ### Read each issue, in parallel
 

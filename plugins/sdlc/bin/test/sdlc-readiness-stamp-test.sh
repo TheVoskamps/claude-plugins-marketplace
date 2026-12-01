@@ -18,9 +18,11 @@
 # tracker; `write --fast-forward` pulling a clone behind origin and
 # stamping the new HEAD when no stamped file changed, and refusing, with
 # nothing written, a stamped file changed or renamed onto, a --commit that
-# is not an ancestor, another branch, a detached HEAD, a dirty tree and a
-# pull that cannot fast-forward, the last four leaving the checkout where
-# it was; the issue's short, full and URL forms naming the same stamp;
+# is not an ancestor, another branch, a detached HEAD, a dirty tree, a
+# pull that cannot fast-forward and a clean clone ahead of an unmoved
+# origin, the last five leaving the checkout where it was, and a stamped
+# path named like a rename status read as a path; the issue's short, full
+# and URL forms naming the same stamp;
 # and the usage errors, an issue in another repository included.
 #
 # Needs bash, git, jq, the POSIX utilities,
@@ -428,6 +430,30 @@ check "$(writes)" "$before" "fast-forward: no refusal wrote anything"
 git -C "$REPO" fetch -q origin
 git -C "$REPO" reset -q --hard origin/main
 TIP=$(git -C "$REPO" rev-parse HEAD)
+
+# A clean clone ahead of an unmoved origin: the pull succeeds and moves
+# nothing, and HEAD is not origin's main.
+printf 'ahead\n' >"$REPO/ahead.txt"
+git -C "$REPO" add ahead.txt
+git -C "$REPO" commit -q -m ahead
+AHEAD=$(git -C "$REPO" rev-parse HEAD)
+run write 7 --fast-forward --commit "$TIP"
+check "$RC:$OUT" "3:refused: HEAD ($AHEAD) is not origin/main ($TIP) after the pull; the checkout holds commits origin does not have; no stamp was written" \
+  "fast-forward: a clone ahead of origin refuses"
+check "$(writes)" "$before" "fast-forward: a clone ahead of origin writes nothing"
+check "$(git -C "$REPO" rev-parse HEAD)" "$AHEAD" "fast-forward: a clone ahead of origin is not moved"
+git -C "$REPO" reset -q --hard "$TIP"
+
+# A stamped file whose name is a rename status token, added beside another.
+printf 'r\n' >"$PUSHER/R"
+printf 'x\n' >"$PUSHER/x"
+push_change "add files named like status tokens" add -A
+FF3=$(git -C "$PUSHER" rev-parse HEAD)
+run write 7 --fast-forward --commit "$TIP" --file R
+check "$RC:$OUT" "3:refused: a stamped file changed between --commit ($TIP) and HEAD ($FF3); grade the issue again at HEAD; no stamp was written
+touched R" "fast-forward: a path named like a rename status is read as a path"
+check "$(writes)" "$before" "fast-forward: a path named like a rename status writes nothing"
+TIP=$FF3
 
 # --- Jira ----------------------------------------------------------------
 

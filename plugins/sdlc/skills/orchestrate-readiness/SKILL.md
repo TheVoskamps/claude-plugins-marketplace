@@ -361,10 +361,19 @@ on from:
 
 - **Exit 3 with `touched <path>` lines** — a file the verdict relied on
   changed between the graded commit and the new HEAD. Run the check
-  again, at the new HEAD, and write the stamp from that check's verdict
-  as from the first; that second write is held to this same rule.
+  again, at the new HEAD. A verdict other than `ready` — gaps, refused,
+  or none — leaves the issue not orchestrate-ready: relay that verdict
+  as it stands, and stop. On `ready`, write the stamp from that verdict
+  as from the first, unless its `Stamp:` line reads `match`. That
+  second write gets no further re-check: unless it exits 0, `touched`
+  lines included, the issue is not orchestrate-ready; relay the
+  script's stdout and stderr verbatim, and stop.
 - **Any other non-zero exit** — the issue is not orchestrate-ready.
   Relay the script's stdout and stderr verbatim, and stop.
+
+The issue is orchestrate-ready only when one of these writes exits 0,
+or the re-check's `Stamp:` line reads `match`; every other outcome
+leaves it not orchestrate-ready.
 
 ## Mechanical gaps
 
