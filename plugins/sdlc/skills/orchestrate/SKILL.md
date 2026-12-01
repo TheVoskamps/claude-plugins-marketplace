@@ -1485,8 +1485,10 @@ An `issue-developer`, or a `docs-writer` on a new-branch brief, whose
 report names a PR URL opened that PR, whatever it stopped on after. A
 retry under step 3 never spawns an opener for the batch again, which
 would open a second PR: the PR goes on to the link step in
-`skills/orchestrate/lib/pr-lifecycle.md`, and only the work the stop
-left undone runs again, against that PR.
+`skills/orchestrate/lib/pr-lifecycle.md`. A branch claim the stop left
+unreleased waits for the first later checkout of the branch to exit
+13, per "A checkout refused because another worktree holds the
+branch" below.
 
 #### A conflict with a repo policy claim
 
