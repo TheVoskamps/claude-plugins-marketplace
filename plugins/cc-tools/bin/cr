@@ -43,9 +43,9 @@
 # is declined, fails, or has no terminal to run in; it does not fall back
 # to the machine-wide login. With no origin, outside a git repo, or when
 # origin-host fails, it checks no login. All of this runs before the
-# `github-ref origin` call below. cr never runs `gh auth switch`, and runs
-# `gh auth login` only with GH_CONFIG_DIR set, so the machine-wide login is
-# never read or changed.
+# `github-ref origin` call below. cr never switches gh's active login, and
+# runs `gh auth login` only with GH_CONFIG_DIR set, so the machine-wide
+# login is never read or changed.
 #
 # Outside a git repo, cr runs `git init` in the current directory so the
 # session has a repo, and removes that .git again on exit, interrupt or
