@@ -277,7 +277,7 @@ costs the one `gh` call. A short form, or no `<repo>`, costs
 | --- | --- |
 | 0 | Stdout is `gh`'s output. |
 | 1 | `github-ref` is not on `PATH`, `github-ref` failed in a way statuses 2 and 3 do not cover, or `gh repo view` failed. In the last case `gh`'s own stderr stands above the script's line. |
-| 2 | A usage error, or a repository `github-ref` refuses: the one given, or the checkout's, when none was given or a short form resolves through it. `gh repo view` was not run. |
+| 2 | A usage error, or a repository `github-ref` refuses: the one given, or the checkout's, when none was given or a short form resolves through it. The script's own `gh repo view` was not run, though `github-ref`'s resolving `gh` call may have been. |
 | 3 | The checkout's repository is needed, because no repository or a short form was given, and it does not resolve. |
 
 On every exit but 0 the script's own line is on stderr and begins
