@@ -1,5 +1,13 @@
 # gh-cc-id changelog
 
+## 0.2.1 — 2026-11-30
+
+`/gh-create-identity-app` no longer describes a hook that denies a bare
+`gh` in a repository with the bot identity: no such hook exists any
+more. Its verify step now checks that `gh_wrapper` acts as the bot and
+that a commit is attributed to it, and no longer asks you to confirm
+that deny. What the skill provisions is unchanged.
+
 ## 0.2.0 — 2026-11-30
 
 The plugin is renamed from `github-claude-identity` to `gh-cc-id`,
