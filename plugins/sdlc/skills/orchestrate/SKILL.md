@@ -1070,8 +1070,9 @@ as such goes to the human.
 
 **If BLOCKED because the reviewer raised a NEEDS_CHANGES whose fix lies
 outside the issue's scope**, run the same steps: the raised verdict
-asks nothing of its own, and the finding behind it is a finding outside
-the issue, ruled as step 2 rules one, so a standing ruling that
+asks nothing of its own, and the finding behind it is ruled as step 2
+rules any finding — a regression the PR's diff introduces in scope, and
+any other a finding outside the issue, so a standing ruling that
 resolves it lets the fix proceed with no question.
 
 1. If the review notes a Design Decision, or a deviation from the
@@ -1139,7 +1140,10 @@ resolves it lets the fix proceed with no question.
    against the issue's `## Code and instruction Markdown acceptance`
    section, as `sdlc:orchestrate-readiness` defines it, never against
    the finding's severity: a fix those criteria cover is in scope, and
-   one they do not is outside the issue however severe. The issue's
+   one they do not is outside the issue however severe — except a
+   regression the PR's diff introduces, which is in scope whatever the
+   criteria cover and is never an `outside-criteria-finding` decision.
+   The issue's
    `## Documentation acceptance` section decides no scope ruling of the
    code loop; "The documentation loop" says what decides one there.
 
@@ -1219,9 +1223,12 @@ resolves it lets the fix proceed with no question.
    until the code loop has run `code-review-max-rounds` rounds (see
    "Your own boundary" below); under `unlimited`, until the first.
 7. If findings of any severity persist when `code-review-max-rounds`
-   is reached, the loop ends at its cap, and that end reaches the human
+   is reached and none of them is a regression the PR's diff
+   introduces, the loop ends at its cap, and that end reaches the human
    as its `loop-cap-reached` decision, per "End-of-loop lifecycle
-   transitions", and nowhere else.
+   transitions", and nowhere else. While such a regression is open at
+   the cap, the loop does not end, and the regression goes to the human
+   as the `design-gap` decision the regression paragraph above names.
 
 **When every open finding is ruled settled with no fix**, steps 2 to 4
 do not run: no `issue-fixer` spawns on a brief
@@ -1370,7 +1377,11 @@ When a teammate escalates:
 1. Before you ask, check whether the repo already decides the
    question, the issue body included: a decision the repo settles is
    your ruling, quoting
-   the sentence that settles it, and the human is not asked. Otherwise
+   the sentence that settles it, and the human is not asked. No issue
+   sentence settles an escalation about a regression the PR's diff
+   introduces: that one goes to the human as the `design-gap` decision
+   the regression paragraph of "Handling review findings — the fix
+   loop" names. Otherwise
    relay the teammate's report to the human whole and unaltered, and
    follow it with the decision: what you checked is its evidence, the
    teammate's options that survive the check and any it missed are its
@@ -1457,7 +1468,12 @@ and wait, or start the next stage with no question. An end put to the
 human is a decision, per "Putting a decision to the human" — of class
 `loop-cap-reached` for a loop at its round cap, its problem listing
 each finding still open on its own, a Low included — with starting
-the next stage among its options. Read whether an end is clean
+the next stage among its options. A loop with a regression its PR's
+diff introduces still open does not end, at its cap or otherwise: it
+neither starts the next stage nor puts a `loop-cap-reached` decision,
+and the regression goes to the human as the `design-gap` decision the
+regression paragraph of "Handling review findings — the fix loop"
+names. Read whether an end is clean
 off the PR's stored round state, never off the reviewer's report:
 
 ```bash
