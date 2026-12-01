@@ -86,9 +86,11 @@ still gets its own config: the private key travels through a vault the
 people already share, and never through chat, mail or a repository.
 Registering and pushing touch no config, and pulling registers nothing.
 
-A value a skill's flag leaves out is asked for: the skill lists the
-valid values and you pick one. A flag given with a value has that value
-checked before anything is written, and a flag given bare, as in
+An omitted `--role`, `--account` or `--vault` is asked for: the skill
+lists the valid values and you pick one. An omitted `--label` is not
+asked for: a create registers an App with no label, and a pull has you
+pick from the vault's items instead. A flag given with a value has that
+value checked before anything is written, and a flag given bare, as in
 `--label` with no `=<X>`, stops the run.
 
 ### Create
@@ -157,7 +159,9 @@ ${XDG_STATE_HOME:-$HOME/.local/state}/gh-cc-id/apps/<host>/<prefix>/<X>-<role>/
 With no label it ends `<prefix>/<role>/`. It holds `private-key.pem`,
 of mode 600, and `app.yml`, which records the App's kind (`org` or
 `enterprise`), host, org, role, name, slug, App ID and client ID, and
-its enterprise and label where it has them.
+its enterprise and label where it has them. `app.yml` also carries its
+own `schema-version`, which is `1`, and a `private-key` naming the key
+file beside it.
 
 Every run registers a new App, and nothing looks on GitHub for an
 earlier one. A run whose App directory already holds an App stops
@@ -384,7 +388,11 @@ below. stderr gives the config's path and then the message shown.
 A config written for `schema-version: 1` fails with the "lower than 2"
 message. To carry it over, give every `identities` key its kind prefix,
 `org:` for a `<host>/<owner>` key and `repo:` for a
-`<host>/<owner>/<repo>` key, and set `schema-version: 2`.
+`<host>/<owner>/<repo>` key, and set `schema-version: 2`. Version 1
+matched a key's host and owner exactly, case included, so it accepted
+`github.com/acme` beside `github.com/ACME`. Merge such keys into one
+entry first, or the carried-over config fails with the "name the same
+`<kind>` ignoring case" message.
 
 ### What is checked only at a mint
 
