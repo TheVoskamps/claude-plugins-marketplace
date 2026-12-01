@@ -868,7 +868,10 @@ the dispositions the other theorems take:
   on its consequence.
 - **A question to confirm intent** → a plain question in the prose.
 - **An out-of-scope observation** → a "Follow-up suggestion", with a
-  recommendation to file an issue where warranted.
+  recommendation to file an issue where warranted — save one of a
+  regression the PR's diff introduces, behavior that works on the
+  default branch and that the PR's head breaks, whose recommendation is
+  the fix in this PR and never an issue.
 
 A recommendation of "no action" or "confirm this was intended" is not a
 finding. Conversely a finding carries one recommendation, the fix — no

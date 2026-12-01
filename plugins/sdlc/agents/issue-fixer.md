@@ -426,7 +426,8 @@ round follows a merge-readiness brief: on your return
 `pr-merge-readiness` runs the gate again — or, when your
 `Documentation conflicts:` line or your `Deferred to docs-writer:` line
 is not `none`, returns the PR to the orchestrator for a documentation
-loop.
+loop, and when your report names a regression the PR's diff
+introduces, returns it to the orchestrator as a question.
 
 Push only through `git-branch-sync push`. After a rebase it pushes
 with a lease on the tip `checkout` saw, because the push replaces

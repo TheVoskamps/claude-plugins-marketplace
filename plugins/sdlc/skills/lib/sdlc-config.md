@@ -129,7 +129,9 @@ merge-poll-interval-seconds: 300
   included, is outside its allowed values.
 - **`code-review-max-rounds`** — the most review rounds the code loop
   runs per PR. `unlimited` runs the loop until a review approves with
-  no findings.
+  no findings. While a regression the PR's diff introduces is open, the
+  loop runs past the cap, as `skills/orchestrate/SKILL.md` → "Handling
+  review findings — the fix loop" rules.
   `unlimited` is the one string allowed beside a positive integer; any
   other string is outside the allowed values, as `0`, a negative and a
   float are.

@@ -221,7 +221,11 @@ one entry per path on a rebase round's `Documentation conflicts:` line,
 or on a `documentation loop needed` return, the
 `Deferred to docs-writer:` entries that report relays and one entry per
 path on its `Documentation conflicts:` line — each conflict entry as
-`<path> — a rebase conflict issue-fixer resolved` —
+`<path> — a rebase conflict issue-fixer resolved` — and one entry per
+regression the PR's diff introduces in documentation that the code
+loop found, as `<path> — a regression this PR introduces: <the working
+behavior it breaks>`, which `skills/orchestrate/SKILL.md` → "Handling
+review findings — the fix loop" puts here,
 and the documentation criteria: every bullet of the
 `## Documentation acceptance` section, as `sdlc:orchestrate-readiness`
 defines it, of every issue the PR closes, read off `/issue-view <N>`
@@ -344,7 +348,9 @@ it named; and every spawn record that failed, with the CLI's message.
 
 Reached only when `pr-merge-readiness` returns with a terminal state
 and the independent pass, when `independent-review` is `on`, has run on
-the PR's head, and linear:
+the PR's head, and while no regression the PR's diff introduces is
+open, which `skills/orchestrate/SKILL.md` → "Handling review findings —
+the fix loop" rules; linear:
 
 1. **Spawn `pr-finalizer` to post the run's detail and amend the PR
    body.** The PR carries none of a round's argued detail while the
