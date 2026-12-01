@@ -73,7 +73,8 @@
 # not one commit.
 #
 # write --fast-forward moves the checkout: in place of the fetch, it runs
-# `git pull --ff-only origin <branch>`, and stamps the new HEAD rather than
+# `git pull --ff-only origin <branch>`, with the fetch's refspec so the
+# pull also moves origin/<branch>, and stamps the new HEAD rather than
 # --commit when the diff from --commit to the new HEAD touches none of the
 # stamp's files, a rename counting under its old and its new path. It
 # keeps write's other refusals but the not-one-commit one, the clean-tree
@@ -242,7 +243,9 @@ if [ -n "$fast_forward" ]; then
     *) fail 1 "git symbolic-ref --quiet --short HEAD failed" ;;
   esac
   [ "$on" = "$branch" ] || refuse "the working tree is on ${on:-a detached HEAD}, not the default branch $branch"
-  pulled=$(git pull --ff-only --quiet origin "$branch" 2>&1) ||
+  # The explicit refspec makes the pull update origin/<branch> whatever
+  # remote.origin.fetch maps, so the comparison below reads the tip pulled.
+  pulled=$(git pull --ff-only --quiet origin "+refs/heads/$branch:refs/remotes/origin/$branch" 2>&1) ||
     refuse "git pull --ff-only origin $branch failed" "$pulled"
   head=$(git rev-parse --verify --quiet "refs/remotes/origin/$branch^{commit}") ||
     fail 1 "origin/$branch names no commit after the pull"

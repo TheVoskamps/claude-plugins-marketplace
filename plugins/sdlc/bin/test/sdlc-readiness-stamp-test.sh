@@ -16,7 +16,8 @@
 # lacks, a --commit that is not HEAD, an unknown --commit, an absolute
 # --file outside the tree, a --file with a `..` component and a Jira
 # tracker; `write --fast-forward` pulling a clone behind origin and
-# stamping the new HEAD when no stamped file changed, and refusing, with
+# stamping the new HEAD when no stamped file changed, a clone whose fetch
+# refspec maps only another branch included, and refusing, with
 # nothing written, a stamped file changed or renamed onto, a --commit that
 # is not an ancestor, another branch, a detached HEAD, a dirty tree, a
 # pull that cannot fast-forward and a clean clone ahead of an unmoved
@@ -454,6 +455,22 @@ check "$RC:$OUT" "3:refused: a stamped file changed between --commit ($TIP) and 
 touched R" "fast-forward: a path named like a rename status is read as a path"
 check "$(writes)" "$before" "fast-forward: a path named like a rename status writes nothing"
 TIP=$FF3
+
+# A clone whose fetch refspec maps only another branch: the pull alone
+# would leave origin/main at the old tip.
+git -C "$PUSHER" push -q origin HEAD:refs/heads/other
+git -C "$REPO" config remote.origin.fetch '+refs/heads/other:refs/remotes/origin/other'
+printf 'n\n' >"$PUSHER/narrow.txt"
+push_change "move origin under a narrowed refspec" add -A
+FF4=$(git -C "$PUSHER" rev-parse HEAD)
+before=$(writes)
+run write 7 --fast-forward --commit "$TIP" --file other.txt
+check "$RC:$(writes)" "0:$((before + 1))" "fast-forward: a narrowed fetch refspec still writes the stamp"
+check "$(git -C "$REPO" rev-parse HEAD)" "$FF4" "fast-forward: a narrowed fetch refspec pulls to origin's tip"
+check "$(git -C "$REPO" rev-parse refs/remotes/origin/main)" "$FF4" "fast-forward: a narrowed fetch refspec still moves origin/main"
+check "$(grep '^commit: ' "$SANDBOX/comment")" "commit: $FF4" "fast-forward: a narrowed fetch refspec stamps the pulled tip"
+git -C "$REPO" config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
+TIP=$FF4
 
 # --- Jira ----------------------------------------------------------------
 
