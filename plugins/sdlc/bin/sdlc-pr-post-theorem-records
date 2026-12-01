@@ -316,8 +316,8 @@ fi
 
 # --- the chunks -------------------------------------------------------------
 # A chunk is its marker line, then each of its parts after a blank line,
-# a part being a whole piece or one chunk's share of a split one. The
-# marker's width depends on the total, which is known only once the
+# a part being a whole piece or one chunk's share of a split one, then a
+# blank line and the signature. The marker's width depends on the total, which is known only once the
 # pieces are laid out, so room is reserved for a four-digit total.
 #
 # layout <budget>: reads the manifest and writes each chunk's text after
