@@ -1047,6 +1047,19 @@ PR. Never recommend a follow-up issue or leaving the defect, and give
 neither the round count nor the size of the PR as a reason for any
 recommendation about it.
 
+**A regression this PR's diff introduces is in scope and fixed in this
+PR** — behavior that works on the default branch and that the PR's
+head breaks. No issue sentence settles one with no fix: its finding
+line never ends `— settled, no fix`, whatever the issue says about the
+file or component it breaks. When the fix conflicts
+with an issue sentence, put it to the human before the next fixer
+round, as a decision of class `design-gap` whose every option carries
+the issue edit it needs. A regression is never carried as a scope note
+and never deferred to the close-out. While one is unfixed, neither loop
+ends, at its cap or otherwise, and the PR is not flipped ready; one a
+fixer round reports unfixed, or one still open at the cap, goes to the
+human as that decision at once.
+
 **If APPROVED with no findings**: No further action needed for this PR.
 
 **If NEEDS_CHANGES (any open Critical/High/Medium finding, on any
@@ -1069,7 +1082,8 @@ resolves it lets the fix proceed with no question.
    ruling, carried on its finding's line in the fixer brief, and the
    human is not asked. The line ends `— in scope: <the sentence that
    settles it>` when that sentence calls for the fix, and `— settled,
-   no fix: <that sentence>` when it settles the finding with no fix.
+   no fix: <that sentence>` when it settles the finding with no fix,
+   which no sentence does for a regression the diff introduces.
    One the repo leaves open is a decision of class `design-gap`. An
    option that would make the PR depart from an issue's text carries the
    issue edit inside the same option.

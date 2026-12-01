@@ -190,6 +190,14 @@ a side-effect issue — is an approval, not a decision.
    capability claim only with the test that showed it false and that
    test's verbatim output, as the option's `command:` evidence.
 
+   **A "No prohibitions" gap is resolved by a restatement the user
+   accepts.** Put it to the user as a design gap whose recommended
+   option is your proposed restatement — the behavior that must still
+   hold after the change. Step 4's rewrite puts the accepted
+   restatement in place of the prohibition, and an acceptance criterion
+   that tests that behavior joins the criteria written for the closing
+   approval below.
+
    **Rework the acceptance sections for the closing approval.** When
    the body has no criteria, derive candidates from the design prose —
    one per load-bearing commitment it makes, and never past it: a
@@ -275,7 +283,8 @@ a side-effect issue — is an approval, not a decision.
    was meant to produce, every mechanical gap is repaired, and a gap
    about an out-of-scope system becomes its one-sentence assumption.
    Each design gap is repaired as the user's answer to its decision
-   says, and only so: a reference the bar excludes comes out, with the
+   says, and only so: a prohibition gives way to the accepted
+   restatement, a reference the bar excludes comes out, with the
    facts the answer says the body needs from the referenced document
    restated in the body in the present tense, and a dependency the
    answer confirms is created with
