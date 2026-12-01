@@ -1400,6 +1400,18 @@ Review adjustments for round <N>:
   <file-or-location>.
 ```
 
+Write the comment to a file under `.claude/tmp/<task-slug>/` and sign
+it immediately before you post it:
+
+```bash
+sdlc-posted-by orchestrate <path>
+```
+
+On a non-zero exit, post nothing — neither the comment nor the fixer
+brief that acts on it — and spawn no fixer: report the failure with the
+message it printed, as any failed step. Then post it with
+`/github-prs:pr-comment <PR_REF> --body-file <path>`.
+
 Each ruling takes one of those line kinds:
 
 - a ruling that settles a finding, rejects a theorem, or overrides an
@@ -1586,6 +1598,10 @@ are none.
      and spawned no `docs-writer`. Run the documentation loop, its
      writing brief carrying the entries the report relays, then spawn
      `pr-merge-readiness` again with no ruling once it ends.
+   - **`Failed:`** — a step it ran failed, its message quoted. It is an
+     escalation, handled per "When a teammate
+     escalates", with the failed step as its cause; a retry spawns
+     `pr-merge-readiness` again with no ruling.
 
    A ruling its report names as discarded — one the gate's report
    did not consume, or one the fixer's rebase did not need, whatever

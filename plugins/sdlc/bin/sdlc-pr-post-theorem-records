@@ -54,9 +54,11 @@
 # chunk has no room for any part of a line, the layout fails and nothing
 # is posted.
 #
-# Every chunk is signed as pr-finalizer by sdlc-posted-by before any is
-# posted, and the layout leaves room for the signature, so a signed chunk
-# stays within MAX_CHUNK_BYTES too.
+# Every chunk ends in a blank line and is signed as pr-finalizer by
+# sdlc-posted-by before any is posted, so a chunk whose text ends in a
+# `Posted by ` line keeps it, and the layout leaves room for the blank
+# line and the signature, so a signed chunk stays within MAX_CHUNK_BYTES
+# too.
 #
 # On success it exits 0 and prints on stdout:
 #
@@ -573,7 +575,10 @@ END {
 
 widest=$(sp_records_marker "$first" "$last" "$MAX_CHUNKS" "$MAX_CHUNKS")
 # The signature's room: the line sdlc-posted-by signs an empty file with,
-# and the blank line it puts above that line in a chunk.
+# and the blank line each chunk ends in before it is signed. A body ends
+# in a newline, so that blank line is the chunk's last line, and
+# sdlc-posted-by, which replaces a last line beginning `Posted by `,
+# never takes a line of the body for an earlier signature.
 : >"$work/signature"
 rc=0
 sdlc-posted-by pr-finalizer "$work/signature" || rc=$?
@@ -593,6 +598,7 @@ while [ "$i" -le "$chunks" ]; do
     sp_records_marker "$first" "$last" "$i" "$chunks"
     printf '\n'
     cat -- "$work/body-$i"
+    printf '\n'
   } >"$work/chunk-$i"
   rc=0
   sdlc-posted-by pr-finalizer "$work/chunk-$i" || rc=$?

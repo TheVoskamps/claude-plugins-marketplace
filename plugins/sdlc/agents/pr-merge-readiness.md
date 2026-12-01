@@ -226,9 +226,10 @@ read by the shell, backtick and `$` alike.
 sdlc-posted-by pr-merge-readiness <path>
 ```
 
-On a non-zero exit from `sdlc-posted-by`, post nothing and spawn no
-fixer: return with the state as the question, its cause the failed
-signing, quoting the message `sdlc-posted-by` printed.
+On a non-zero exit from `sdlc-posted-by`, post nothing, spawn no fixer
+and run the gate no more: return with the failed step, per "Report
+back", quoting the message `sdlc-posted-by` printed. A failed signing is
+no question about the PR's state, so no ruling settles it.
 
 Post it, and post nothing else on the PR until the fixer has run:
 `issue-fixer` reads the PR's **most recent** comment and stops if that
@@ -322,6 +323,9 @@ Your report carries:
     with that round's `Deferred to docs-writer:` and
     `Documentation conflicts:` lines verbatim. The orchestrator runs the
     documentation loop and re-spawns you.
+  - `Failed:` followed by the step that failed — the command and its
+    exit — and its message verbatim, then the state the gate last
+    reported. Only a failed signing of the fixer brief returns this.
 - **A ruling the spawn carried that the gate's report did not
   consume**, quoted, with the state and cause the gate reported
   instead — or one the fixer's report named as unconsumed, whatever

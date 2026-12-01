@@ -144,6 +144,20 @@ into a brief.
    Keep `body.md` as well: it is what you restore if the amendment
    fails in step 8.
 
+   Then delete the body's signature lines, the ones `sdlc-posted-by`
+   wrote when the body was opened or a previous run amended it, so the
+   signature step 6 adds is the body's only one. A signature line is a
+   line `Posted by <poster> for <user>`, outside any code fence, that
+   is one of:
+
+   - the last non-blank line of `base.md`;
+   - the line directly above the closing lines, with at most a blank
+     line between;
+   - the last non-blank line of `tail.md`.
+
+   Delete each such line and nothing else. Any other line of that
+   shape, one inside a code fence included, is body content and stays.
+
    Then read which issues the body closes, as it stands now, and keep
    the set: it is the other half of what step 8 verifies. Applying the
    closing-keyword syntax belongs to `/github-prs:pr-closing-issues`,
@@ -169,11 +183,6 @@ into a brief.
 
    The set step 8 expects is the one you kept, with each applied `add`
    joined and each applied `remove` gone.
-
-   Then delete every signature line from `base.md` and `tail.md` — a
-   line `Posted by <poster> for <user>`, which `sdlc-posted-by` wrote
-   when the body was opened or a previous run amended it — and nothing
-   else, so the signature step 6 adds is the body's only one.
 
 2. **Read the review rounds out of state.** Each round wrote its
    argued review — verdicts, findings, counterexamples and all — to a

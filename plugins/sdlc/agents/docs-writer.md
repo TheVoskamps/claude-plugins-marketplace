@@ -11,6 +11,7 @@ skills:
   - github-prs:pr-diff
   - github-prs:pr-view
   - github-prs:pr-create
+  - github-prs:pr-update
   - git-tools:git-branch-create
   - git-tools:git-branch-sync
   - sdlc:pr-read-cli-interface
@@ -234,6 +235,31 @@ reviews it from there.
    On a non-zero exit, open no PR, and report the failure with the
    message it printed.
 
+   The skill's script appends the closing lines below the file, so
+   once it returns, re-sign the posted body so the signature ends it.
+   Read the body into a file under `.claude/tmp/<task-slug>/`:
+
+   ```text
+   /github-prs:pr-view <PR> --json body --jq .body
+   ```
+
+   In that file, delete the `Posted by docs-writer for <user>` line,
+   the signature the body file carried, that sits directly above
+   the closing lines and the blank line between it and them, and change
+   nothing else, so every closing line stays byte for byte. Then sign
+   it and put it back:
+
+   ```bash
+   sdlc-posted-by docs-writer <posted-body-file>
+   ```
+
+   ```text
+   /github-prs:pr-update <PR> --body-file <posted-body-file>
+   ```
+
+   On a non-zero exit of either, report the failure with the message it
+   printed; the PR stays open with the body the skill posted.
+
 Then clean up and report per "Output", adding the PR
 URL, the branch name and the issue set the PR closes, as
 `/github-prs:pr-create` reported them.
@@ -244,7 +270,9 @@ Never run `/github-prs:pr-update`, and never change the PR description
 by any other route. The body stays frozen until the
 `pr-finalizer` agent amends it, after you; your report-back is how a
 body change reaches it. The one body you write is the one
-`/github-prs:pr-create` opens a PR with, on a new-branch brief.
+`/github-prs:pr-create` opens a PR with, on a new-branch brief, and
+its re-signing, the one `/github-prs:pr-update` you run, in the same
+step.
 
 ## Output
 

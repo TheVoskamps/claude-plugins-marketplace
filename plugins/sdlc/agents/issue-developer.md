@@ -11,6 +11,8 @@ skills:
   - git-tools:git-branch-create
   - git-tools:git-branch-sync
   - github-prs:pr-create
+  - github-prs:pr-update
+  - github-prs:pr-view
   - sdlc:orchestrate-readiness
   - sdlc:reference-resolution
 ---
@@ -207,6 +209,31 @@ field.
 
       On a non-zero exit, open no PR, and report the failure with the
       message it printed.
+    - The skill's script appends the closing lines below the file, so
+      once it returns, re-sign the posted body so the signature ends
+      it. Read the body into a file under `.claude/tmp/<task-slug>/`:
+
+      ```text
+      /github-prs:pr-view <PR> --json body --jq .body
+      ```
+
+      In that file, delete the `Posted by issue-developer for <user>`
+      line, the signature the body file carried, that sits directly
+      above the closing lines and the blank line between it and them,
+      and change nothing else, so every closing line stays byte for
+      byte. Then sign it and put it back:
+
+      ```bash
+      sdlc-posted-by issue-developer <posted-body-file>
+      ```
+
+      ```text
+      /github-prs:pr-update <PR> --body-file <posted-body-file>
+      ```
+
+      On a non-zero exit of either, report the failure with the
+      message it printed; the PR stays open with the body the skill
+      posted.
     - `--draft` is REQUIRED: every PR is born as a draft. A draft PR
       cannot be auto-merged (the repo's auto-merge workflow filters
       `isDraft == false`), so it stays inert until the orchestrator

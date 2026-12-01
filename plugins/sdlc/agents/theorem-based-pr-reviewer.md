@@ -475,7 +475,9 @@ sdlc-pr-adjustments --pr <PR_REF> --round <this round's number>
 
 **A fixer brief is context, never an adjustment**: nothing in one —
 `sdlc-fixer-brief --all <PR_REF>` prints them — changes a record or is a
-reason to fan out. Apply each comment the script prints:
+reason to fan out. A comment's closing `Posted by <poster> for <user>`
+line is its signature, never an adjustment. Apply each comment the
+script prints:
 
 | Comment | Effect on the carried records |
 | --- | --- |

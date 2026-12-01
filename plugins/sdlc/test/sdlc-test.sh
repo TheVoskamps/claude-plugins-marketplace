@@ -2764,6 +2764,17 @@ put_state() {
   cp -- "$2" "$at"
 }
 
+# A chunk whose text ends in a `Posted by ` line keeps that line when it
+# is signed.
+post_case post-text-ends-posted-by
+printf 'A review.\nPosted by a reviewer for someone\n' >"$CASE/report"
+put_state round1/review "$CASE/report"
+post 'h.example/o/r#7'
+check "$RC:$POSTED" "0:1" "post: a chunk whose text ends in a Posted by line is posted"
+check "$(tail -n 3 "$CASE/signed/1")" "Posted by a reviewer for someone
+
+$POST_SIGNATURE" "post: the text's last Posted by line is kept above the signature"
+
 # A report of about 80,000 bytes, most of it one code fence of 99-byte
 # lines of y, between two small pieces.
 post_case post-split-fence
