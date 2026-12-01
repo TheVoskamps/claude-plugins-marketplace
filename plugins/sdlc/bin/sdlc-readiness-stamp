@@ -119,7 +119,9 @@ refuse() {
 }
 
 # changed_paths <from> <to> -- print every path the diff between the two
-# commits touches, one per line, a rename's old and new path both.
+# commits touches, one per line, a rename's old and new path both. A
+# status token is read only where a path is not owed, since a path such
+# as `R` matches the token pattern.
 changed_paths() {
   git diff --name-status -z -M "$1" "$2" | tr '\0' '\n' | awk '
     take == 0 && /^[RC][0-9]*$/ { take = 2; next }
