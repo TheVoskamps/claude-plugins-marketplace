@@ -1,5 +1,19 @@
 # guardrails changelog
 
+## 0.20.4 — 2026-11-30
+
+The gate no longer reads a repository's `user.email` to decide a
+verdict.
+
+- Plain `gh` is no longer denied in a repository whose local
+  `user.email` is a bot address
+  (`*[bot]@users.noreply.github.com`). A `gh` command gets the same
+  verdict there as in any other repository, and a bare `gh` with no
+  subcommand is allowed. The deny sent the caller to a `gh_wrapper`
+  command that does not exist.
+- `gh auth switch` is still denied. Its message no longer names
+  `gh_wrapper`.
+
 ## 0.20.3 — 2026-11-27
 
 Documentation only, in the plugin's rule files. The gate and its

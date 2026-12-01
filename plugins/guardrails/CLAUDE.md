@@ -28,9 +28,7 @@ it and bumps both plugins. The shape is the `<goos>-<goarch>` set,
 the `hooks.json` selection and fail-closed logic, and the build recipe
 in `rebuild-binaries.sh`. Rebuilding the binaries in place is not one.
 
-A verdict change sweeps every surface that names one. Find them by
-grepping the repository for the verdict words `deny`, `allow`,
-`defer` and `ask`, the `hooks.json` matcher string, and the gate's
-message fragments, never by recalling which files named it last time.
+The gate's behaviour is stated only inside plugins/guardrails/. A
+statement of it found elsewhere is deleted, not updated.
 
 The `config.yml` schema is `operatorCarveOutDocument`.
