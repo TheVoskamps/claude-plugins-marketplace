@@ -357,23 +357,17 @@ one `--file` per `Relied on:` path. `--fast-forward` pulls the checkout
 to the tip of the default branch before it stamps.
 
 A write that does not exit 0 is a hard failure, never a `ready` to go
-on from:
+on from: the issue is not orchestrate-ready, so relay the script's
+stdout and stderr verbatim, and stop.
 
-- **Exit 3 with `touched <path>` lines** — a file the verdict relied on
-  changed between the graded commit and the new HEAD. Run the check
-  again, at the new HEAD. A verdict other than `ready` — gaps, refused,
-  or none — leaves the issue not orchestrate-ready: relay that verdict
-  as it stands, and stop. On `ready`, write the stamp from that verdict
-  as from the first, unless its `Stamp:` line reads `match`. That
-  second write gets no further re-check: unless it exits 0, `touched`
-  lines included, the issue is not orchestrate-ready; relay the
-  script's stdout and stderr verbatim, and stop.
-- **Any other non-zero exit** — the issue is not orchestrate-ready.
-  Relay the script's stdout and stderr verbatim, and stop.
-
-The issue is orchestrate-ready only when one of these writes exits 0,
-or the re-check's `Stamp:` line reads `match`; every other outcome
-leaves it not orchestrate-ready.
+The one exception is a first write that exits 3 with `touched <path>`
+lines: a file the verdict relied on changed between the graded commit
+and the new HEAD. Run the check again, at the new HEAD. A verdict other
+than `ready` — gaps, refused, or none — leaves the issue not
+orchestrate-ready: relay that verdict as it stands, and stop. On
+`ready`, write the stamp from that verdict as from the first, unless its
+`Stamp:` line reads `match`. That second write gets no exception, so
+`touched` lines on it are a hard failure like any other.
 
 ## Mechanical gaps
 
