@@ -218,13 +218,15 @@ branch name, the deferred edits — every entry on the
 `Deferred to docs-writer:` line of the developer's report and of every
 fixer round's report on this PR, rebase rounds included, verbatim, and
 one entry per path on a rebase round's `Documentation conflicts:` line,
-or on a `documentation loop needed` return, the
-`Deferred to docs-writer:` entries that report relays and one entry per
-path on its `Documentation conflicts:` line — each conflict entry as
-`<path> — a rebase conflict issue-fixer resolved` — and one entry per
-regression the PR's diff introduces in documentation that the code
-loop found, as `<path> — a regression this PR introduces: <the working
-behavior it breaks>`, which `skills/orchestrate/SKILL.md` → "Handling
+or on a `documentation loop needed` return, or a `pr-merge-readiness`
+question whose fixer report beneath it has a `Regressions:` line other
+than `none`, the `Deferred to docs-writer:` entries that report relays
+and one entry per path on its `Documentation conflicts:` line — each
+conflict entry as `<path> — a rebase conflict issue-fixer resolved` —
+and one entry per regression the PR's diff introduces in documentation
+that the code loop or a fixer's `Regressions:` line reported, as
+`<path> — a regression this PR introduces: <the working behavior it
+breaks>`, which `skills/orchestrate/SKILL.md` → "Handling
 review findings — the fix loop" puts here,
 and the documentation criteria: every bullet of the
 `## Documentation acceptance` section, as `sdlc:orchestrate-readiness`

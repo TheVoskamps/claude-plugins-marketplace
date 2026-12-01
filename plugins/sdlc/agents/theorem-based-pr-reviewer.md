@@ -889,6 +889,10 @@ per-theorem lines, and your caller reads the review file through
 - the findings themselves, so your caller can brief a fixer without
   re-reading the PR;
 - the Closing-line corrections section, verbatim, `none` included;
+- a fixed `Regression follow-ups:` line, carrying verbatim each
+  "Follow-up suggestion" that reports a regression the PR's diff
+  introduces, or `none`, so your caller can fix it in this PR without
+  re-reading the review;
 - the kind of round, as the Review method section names it;
 - whether the round was **resumed** — theorems inherited settled and
   resume passes taken — and on an in-progress return, which theorems or

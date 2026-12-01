@@ -1070,7 +1070,11 @@ You fix it with no question to the human, an escalation about one
 included: it goes on the next fixer brief, ruled `— in scope` on its
 finding line when a review filed it and as an owner ruling otherwise,
 and you start that fixer round even after a review APPROVED with no
-findings, and again after a fixer round that reports it unfixed. It
+findings, and again after a fixer round that reports it unfixed. Every
+entry on a reviewer's `Regression follow-ups:` line, and on an
+`issue-fixer` report's `Regressions:` line, is such a regression, open
+whatever the review's verdict; one a review left as a follow-up
+suggestion goes on the brief as an owner ruling. It
 reaches the human in one case only: when its fix conflicts with an
 issue sentence, put it to the human before the next fixer round, as a
 decision of class `design-gap` whose every option carries the issue

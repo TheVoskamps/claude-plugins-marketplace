@@ -138,7 +138,10 @@ merge-poll-interval-seconds: 300
 - **`docs-review-max-rounds`** — the most review rounds the
   documentation loop runs per PR; no code-loop round counts against it.
   Its values are `code-review-max-rounds`'s, applied to the
-  documentation loop.
+  documentation loop. While a regression the PR's diff introduces in
+  documentation is open, the loop runs past the cap, as
+  `skills/orchestrate/SKILL.md` → "Handling review findings — the fix
+  loop" rules.
 - **`loop-end`** — governs the code loop's end, before the
   documentation loop starts, and has no effect on the documentation
   loop's. `ask` waits for the human's confirmation, per PR, that the
