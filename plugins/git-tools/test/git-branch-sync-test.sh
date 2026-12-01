@@ -36,7 +36,10 @@
 # past a worktree whose gitdir is missing. A dirty holder, a mid-rebase
 # one, a mid-rebase one whose directory is then deleted, which is still
 # refused, and one whose directory is gone with no rebase each run once
-# with worktree.useRelativePaths off and once with it on.
+# with worktree.useRelativePaths off and once with it on. A checkout
+# walks past a worktree removed between the listing and its read, which
+# it never names as holder, and exits 1 when the read of a worktree still
+# present fails.
 #
 # Needs git on PATH. Reaches no network.
 #
@@ -925,6 +928,54 @@ holder_shapes() {
 }
 holder_shapes false
 holder_shapes true
+
+# --- a worktree removed during the holder search ----------------------------
+# A worktree mid-rebase of `feature` is removed by another session after
+# the listing has named it and has_working_tree has seen it: a git that,
+# asked for a git-path in that worktree, first deletes its directory and
+# its administrative directory, as `git worktree remove` does.
+# The checkout neither aborts nor names the vanished worktree as holder.
+# Then a git whose git-path read in a worktree still present fails: the
+# checkout exits 1.
+git -C "$CLONE" checkout -q --detach
+# Canonical, as git lists the worktree and the script passes it to -C.
+VANISH="$(canonical "$SANDBOX")/vanishing"
+git -C "$CLONE" worktree add -q "$VANISH" feature
+git -C "$VANISH" rebase -q -x false HEAD~1 >/dev/null 2>&1
+VANISH_ADMIN=$(git -C "$VANISH" rev-parse --absolute-git-dir)
+mkdir -p "$SANDBOX/vanishbin"
+cat >"$SANDBOX/vanishbin/git" <<STUB
+#!/usr/bin/env bash
+case " \$* " in
+  *' -C $VANISH rev-parse '*' --git-path '*) rm -rf "$VANISH" "$VANISH_ADMIN" ;;
+esac
+exec "$SANDBOX/logbin/git" "\$@"
+STUB
+chmod +x "$SANDBOX/vanishbin/git"
+CASE_PATH="$SANDBOX/vanishbin" branch_sync checkout feature
+check "$RC:$(git -C "$CLONE" branch --show-current)" "0:feature" \
+  "checkout, a worktree removed during the holder search: exit 0"
+check "$([ -d "$VANISH" ] && echo kept || echo removed)" "removed" \
+  "checkout, a worktree removed during the holder search: the stub removed it mid-walk"
+check_lacks "$ERR" "vanishing" "checkout, a worktree removed during the holder search: stderr never names it"
+
+git -C "$CLONE" checkout -q --detach
+STUCK="$(canonical "$SANDBOX")/stuck"
+git -C "$CLONE" worktree add -q "$STUCK" -b stuck refs/remotes/origin/main
+mkdir -p "$SANDBOX/stuckbin"
+cat >"$SANDBOX/stuckbin/git" <<STUB
+#!/usr/bin/env bash
+case " \$* " in
+  *' -C $STUCK rev-parse '*' --git-path '*) echo "stub git: git-path refused" >&2; exit 9 ;;
+esac
+exec "$SANDBOX/logbin/git" "\$@"
+STUB
+chmod +x "$SANDBOX/stuckbin/git"
+CASE_PATH="$SANDBOX/stuckbin" branch_sync checkout feature
+check "$RC:$(git -C "$CLONE" branch --show-current)" "1:" \
+  "checkout, a present worktree's git-path read fails: exit 1"
+check_contains "$ERR" "stub git: git-path refused" "checkout, a present worktree's git-path read fails: git's error is relayed"
+check_contains "$ERR" "--git-path" "checkout, a present worktree's git-path read fails: stderr names the command"
 
 echo
 # --- no forced push, over every push the run made ---------------------------
