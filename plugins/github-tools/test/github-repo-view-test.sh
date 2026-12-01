@@ -186,8 +186,11 @@ check "$RC|$OUT|$VIEWS" "3||" "a short form and no origin: exit 3, no gh repo vi
 
 echo https://github.com/-acme/widgets >"$SANDBOX/gh.url"
 view --json name
-check "$RC|$OUT|$ERR|$VIEWS" "1||github-repo-view: github-ref origin failed (exit 2)|" \
-  "origin resolves to a refused repository: exit 1, no gh repo view"
+check "$RC|$OUT|$ERR|$VIEWS" \
+  "2||github-repo-view: github-ref refuses the checkout's repository: https://github.com/-acme/widgets|-acme|" \
+  "origin resolves to a refused repository: exit 2, no gh repo view"
+view gadgets --json name
+check "$RC|$OUT|$VIEWS" "2||" "a short form through a refused origin: exit 2, no gh repo view"
 rm -f "$SANDBOX/gh.url"
 
 mkdir -p "$SANDBOX/noref"
