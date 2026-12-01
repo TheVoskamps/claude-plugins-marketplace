@@ -2,10 +2,11 @@
 #
 # sdlc-posted-by-test.sh -- drive plugins/sdlc/bin/sdlc-posted-by
 # against a stubbed github-whoami: a first signing, a re-signing that
-# replaces the line, an empty file, a last line with no newline, a name
-# holding a backslash, github-whoami failing on stdout and on stderr
-# with the file left unchanged, github-whoami missing, a missing file,
-# and the usage errors.
+# replaces the line, an empty file, a last line with no newline, a
+# `Posted by ` line above the last left alone, a name holding a
+# backslash, github-whoami failing on stdout and on stderr with the file
+# left unchanged and no temporary file left beside it, github-whoami
+# missing, a missing file, and the usage errors.
 #
 # Needs bash and the POSIX utilities. Reaches no network.
 #
