@@ -7,8 +7,8 @@
 # claude's plugin list naming this checkout's github-tools: cr's argument
 # handling, repo detection, repository identity, ssh host aliases included,
 # settings layers and their merge, its refusals, a missing or disabled
-# github-tools among them, GIT_CONFIG_GLOBAL, --as and the config
-# directory, and exit status; the resolver's exec of the
+# github-tools among them, GIT_CONFIG_GLOBAL, --as, the config
+# directory and the gh config directory, and exit status; the resolver's exec of the
 # enabled cc-tools, its --as, its refusals and its failed execs; and the
 # deploy hook's missing, differing, current and
 # unwritable targets and its unset or empty HOME.
@@ -77,7 +77,7 @@ export HOME="$SANDBOX/home"
 export XDG_CONFIG_HOME="$SANDBOX/config"
 export XDG_STATE_HOME="$SANDBOX/state"
 mkdir -p "$HOME"
-unset GIT_CONFIG_GLOBAL CLAUDE_CONFIG_DIR
+unset GIT_CONFIG_GLOBAL CLAUDE_CONFIG_DIR GH_CONFIG_DIR
 # Keeps git from finding a repo above the sandbox, which would turn the
 # outside-a-repo cases into inside-a-repo ones.
 export GIT_CEILING_DIRECTORIES="$SANDBOX"
@@ -89,8 +89,8 @@ JQ="$(command -v jq)"
 # CLAUDE_CONFIG_DIR to $SANDBOX/list.ccd. Any other call is a launch: it
 # writes its arguments one per line to $SANDBOX/claude.args, the file each
 # --settings names to $SANDBOX/claude.settings, its directory,
-# GIT_CONFIG_GLOBAL, CLAUDE_CONFIG_DIR, `unset` when it is, and whether
-# ./.git exists to $SANDBOX/claude.env, sends the signal named in $SANDBOX/claude.signal
+# GIT_CONFIG_GLOBAL, CLAUDE_CONFIG_DIR and GH_CONFIG_DIR, each `unset`
+# when it is, and whether ./.git exists to $SANDBOX/claude.env, sends the signal named in $SANDBOX/claude.signal
 # to its parent when that file exists, and then to itself -- or, when
 # $SANDBOX/claude.survive exists, instead survives it, waits a second and
 # appends to claude.env whether ./.git and the --settings file are still
@@ -120,6 +120,7 @@ done
   echo "pwd=\$(/bin/pwd -P)"
   echo "gcg=\${GIT_CONFIG_GLOBAL-}"
   echo "ccd=\${CLAUDE_CONFIG_DIR-unset}"
+  echo "gcd=\${GH_CONFIG_DIR-unset}"
   if [ -d .git ]; then echo "git=yes"; else echo "git=no"; fi
 } >"$SANDBOX/claude.env"
 if [ -f "$SANDBOX/claude.signal" ]; then
@@ -507,16 +508,23 @@ check_contains "$(cat "$SANDBOX/claude.env")" "gcg=
 
 # --- bin/cr: --as and the config directory ----------------------------------
 ACCOUNT="$HOME/.claude.work_1-a"
-mkdir "$ACCOUNT" "$HOME/elsewhere" "$HOME/.claude.backup" "$HOME/.claude.a.b"
+GH_DIRS="$XDG_CONFIG_HOME/cc-tools/gh"
+mkdir "$ACCOUNT" "$HOME/elsewhere" "$HOME/.claude.backup" "$HOME/.claude.a.b" "$HOME/.claude.nogh"
 ln -s "$HOME/elsewhere" "$HOME/.claude.linked"
 ln -s "$HOME/nowhere" "$HOME/.claude.dangling"
 echo '{}' >"$HOME/.claude.json"
+mkdir -p "$GH_DIRS/work_1-a" "$GH_DIRS/linked"
 
 rm -rf "$HOME/.claude"
 run_cr "$REPO" x
 check_contains "$ENV" "ccd=unset
 " "no --as: CLAUDE_CONFIG_DIR stays unset"
+check_contains "$ENV" "gcd=unset
+" "no --as: GH_CONFIG_DIR stays unset"
 check "$([ -d "$HOME/.claude/logs" ] && echo there)" "there" "no --as: ~/.claude/logs is created"
+GH_CONFIG_DIR="$HOME/inherited-gh" run_cr "$REPO" x
+check_contains "$ENV" "gcd=$HOME/inherited-gh
+" "no --as, inherited GH_CONFIG_DIR: left as it is"
 
 for flags in "--as work_1-a" "--as work_1-a --cr-strict" "--cr-strict --as work_1-a"; do
   read -ra words <<<"$flags"
@@ -526,7 +534,22 @@ for flags in "--as work_1-a" "--as work_1-a --cr-strict" "--cr-strict --as work_
     "$flags: the name words follow it, and the debug log is the account's"
   check_contains "$ENV" "ccd=$ACCOUNT
 " "$flags: claude runs with CLAUDE_CONFIG_DIR set to the account's directory"
+  check_contains "$ENV" "gcd=$GH_DIRS/work_1-a
+" "$flags: claude runs with GH_CONFIG_DIR set to the account's gh config directory"
 done
+GH_CONFIG_DIR="$HOME/inherited-gh" run_cr "$REPO" --as work_1-a x
+check_contains "$ENV" "gcd=$GH_DIRS/work_1-a
+" "--as over an inherited GH_CONFIG_DIR: the account's gh config directory"
+mkdir -p "$HOME/.config/cc-tools/gh/work_1-a"
+XDG_CONFIG_HOME='' run_cr "$REPO" --as work_1-a x
+check_contains "$ENV" "gcd=$HOME/.config/cc-tools/gh/work_1-a
+" "--as, XDG_CONFIG_HOME empty: the gh config directory is under ~/.config"
+rm -r "$HOME/.config"
+run_cr "$REPO" --as nogh x
+check "$RC:$ERR:$(no_claude)" \
+  "1:cr: --as: no gh config directory $GH_DIRS/nogh; log in once per host with: GH_CONFIG_DIR=$GH_DIRS/nogh gh auth login --hostname <host>:" \
+  "--as, no gh config directory: exit 1 with the login command, claude does not run"
+check "$([ -e "$SANDBOX/list.ccd" ] && echo asked)" "" "--as, no gh config directory: refused before the plugin list"
 check "$([ -d "$ACCOUNT/logs" ] && echo there)" "there" "--as: the account's logs directory is created"
 
 run_cr "$LOCAL" --cr-strict --as work_1-a x

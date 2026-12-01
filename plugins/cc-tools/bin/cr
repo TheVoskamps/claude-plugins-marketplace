@@ -19,8 +19,12 @@
 #                $HOME/.claude.<name>, which must be a directory or a
 #                symlink to one, and add the account's settings layer.
 #                <name> holds only ASCII letters, digits, `_` and `-`, and
-#                is not `backup`. Without it, an inherited
-#                CLAUDE_CONFIG_DIR is left as it is.
+#                is not `backup`. It also exports GH_CONFIG_DIR as the
+#                account's gh config directory,
+#                ${XDG_CONFIG_HOME:-$HOME/.config}/cc-tools/gh/<name>,
+#                which must exist, so the session's gh uses that account's
+#                logins. Without --as, an inherited CLAUDE_CONFIG_DIR and
+#                an inherited or unset GH_CONFIG_DIR are left as they are.
 #   <name-word>  the arguments up to the next `-`-prefixed one, joined
 #                with spaces into the session name's prefix; with none,
 #                the prefix is a `%b%d-%H:%M` date stamp
@@ -112,6 +116,17 @@ while [ "$#" -gt 0 ]; do
   esac
   shift
 done
+
+# cr never logs in or switches the active login itself: each account holds
+# its own logins, so sessions under different accounts run side by side.
+if [ -n "$account" ]; then
+  gh_config="${XDG_CONFIG_HOME:-$HOME/.config}/cc-tools/gh/$account"
+  if [ ! -d "$gh_config" ]; then
+    echo "cr: --as: no gh config directory $gh_config; log in once per host with: GH_CONFIG_DIR=$gh_config gh auth login --hostname <host>" >&2
+    exit 1
+  fi
+  export GH_CONFIG_DIR="$gh_config"
+fi
 
 for tool in git gh jq; do
   if ! command -v "$tool" >/dev/null 2>&1; then
