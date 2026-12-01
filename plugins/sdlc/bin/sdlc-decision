@@ -68,8 +68,9 @@
 #      pending
 #   1  a command the script ran failed, jq is not on PATH, ask or a
 #      question with no stored question file found no mikefarah v4+ yq on
-#      PATH, or ask found the repository's state at both its old-layout
-#      and its current path
+#      PATH, or, in ask, laying out the repository's state directory
+#      failed, with that step's own line, such as the refusal when the
+#      repository's state is at both its old-layout and its current path
 #   2  a usage error; nothing was stored
 #   3  the record, or the answer, was refused, or question found no
 #      record it can print; stderr names each failing slot, one per line,

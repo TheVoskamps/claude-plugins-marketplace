@@ -32,7 +32,8 @@
 # Exit statuses, the ones the file sourced below names for every script
 # that reports through it:
 #   0  the mode did what it says
-#   1  a command the script ran failed; the line names it
+#   1  a command the script ran failed; the line names it; or laying out
+#      the repository's state directory failed, with that step's own line
 #   2  a usage error; nothing was read
 #   3  the script's own negative outcome, one of:
 #      - a read that finds nothing: print or print-in-flight with no

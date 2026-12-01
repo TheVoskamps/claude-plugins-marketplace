@@ -37,7 +37,10 @@
 #
 # Exit statuses, those of the sourced file:
 #   0  done
-#   1  a command the script ran failed, with a line naming it
+#   1  a command the script ran failed, with a line naming it; or, in
+#      begin, laying out the repository's state directory failed, with
+#      that step's own line, such as the refusal when the repository's
+#      state is at both its old-layout and its current path
 #   2  a usage error; nothing was stored
 #   3  result refused a reviewer the pass's begin did not name, a second
 #      result for one reviewer, or a pass that does not exist;

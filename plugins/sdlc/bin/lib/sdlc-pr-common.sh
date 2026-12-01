@@ -23,9 +23,10 @@
 #   3  the script's own negative outcome, which its contract names
 # sdlc-pr-post-theorem-records shares 0 and 2, widens 1 to any
 # unexpected failure, including ones no command reported, and names its
-# own exits from 3 on, in its header. sdlc-decision and
-# sdlc-final-review-persist also exit 1 when a layout function below
-# fails, on that function's message alone.
+# own exits from 3 on, in its header. A script that calls a layout
+# function below also exits 1, on that function's message alone, when the
+# function returns 1, and when it returns 3 unless the script refuses that
+# case by a status of its own.
 
 SP_PROGRAM=${0##*/}
 

@@ -637,7 +637,9 @@ three statuses, each with a message on stderr:
 
 - **1** — a command the script ran failed, one it did not handle
   included, such as a read of a `--from` file that cannot be read or a
-  failed write; the message names the command or the path.
+  failed write; the message names the command or the path. Laying out
+  the repository's state directory, per the layout above, exits 1 too
+  when a step of it fails, with that step's own line.
 - **2** — a usage error, and nothing was read: an unknown mode or flag,
   a missing required flag, a flag or operand the mode refuses, a
   malformed value, a `--pr`, repository or `--issues` member
