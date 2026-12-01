@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+#
+# sdlc-posted-by -- sign a body file sdlc is about to post on a PR, in
+# place, with the line `Posted by <poster> for <user>`, <user> being the
+# name github-whoami, which the github-tools plugin puts on PATH, prints
+# for the checkout's repository. Runs under the bash 3.2 macOS ships.
+#
+# Usage: sdlc-posted-by <poster> <file>
+#
+#   <poster>  the agent that posts the file, or the skill when the main
+#             session posts it
+#   <file>    the body file, rewritten in place
+#
+# A last line beginning `Posted by ` is removed before the line is
+# appended, so a file signed twice carries one. A blank line separates
+# the line from the text above it, so Markdown renders it as a paragraph
+# of its own; a file left ending in a blank line gets no second one, and
+# a file left empty gets none. The file always ends in a newline.
+#
+# Exit statuses:
+#   0  <file> ends in the line
+#   1  github-whoami is not on PATH or exited non-zero, its message
+#      relayed on stderr; no file is at <file>; or a command the script
+#      ran failed, its own error on stderr above the script's line
+#   2  a usage error; nothing was read
+# On every status but 0, <file> is unchanged.
+set -uo pipefail
+
+PROGRAM=${0##*/}
+
+# fail <status> <message> -- print the message on stderr, prefixed with
+# the program name, and exit with the status.
+fail() {
+  printf '%s: %s\n' "$PROGRAM" "$2" >&2
+  exit "$1"
+}
+
+# A command that fails where the script does not handle it exits 1
+# naming the command. `set -E` carries the trap into command
+# substitutions.
+set -E
+trap 'fail 1 "\`$BASH_COMMAND\` failed (exit $?)"' ERR
+
+usage="usage: $PROGRAM <poster> <file>"
+[ "$#" -eq 2 ] || fail 2 "$PROGRAM takes 2 arguments, not $#. $usage"
+poster=$1
+file=$2
+case "$poster" in
+  '' | *$'\n'*) fail 2 "<poster> must be one non-empty line. $usage" ;;
+esac
+
+[ -f "$file" ] || fail 1 "no file at $file"
+command -v github-whoami >/dev/null 2>&1 ||
+  fail 1 "github-whoami is not on PATH; enable the github-tools plugin"
+
+work=$(mktemp -d "${TMPDIR:-/tmp}/$PROGRAM.XXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+
+rc=0
+user=$(github-whoami 2>"$work/err" || exit) || rc=$?
+if [ "$rc" -ne 0 ]; then
+  cat -- "$work/err" >&2
+  [ -z "$user" ] || printf '%s\n' "$user" >&2
+  fail 1 "github-whoami failed (exit $rc); $file is unchanged"
+fi
+
+# The signed text is built beside the file and moved over it, so a
+# failure partway leaves the file as it was. The line reaches awk
+# through the environment, since -v would read a backslash in it as an
+# escape.
+signed=$(mktemp "$file.XXXXXX")
+trap 'rm -rf -- "$work" "$signed"' EXIT
+SDLC_POSTED_BY_LINE="Posted by $poster for $user" awk '
+{ line[NR] = $0 }
+END {
+  n = NR
+  if (n > 0 && index(line[n], "Posted by ") == 1) n--
+  for (i = 1; i <= n; i++) print line[i]
+  if (n > 0 && line[n] != "") print ""
+  print ENVIRON["SDLC_POSTED_BY_LINE"]
+}' "$file" >"$signed"
+mv -- "$signed" "$file"

@@ -1232,6 +1232,18 @@ standing ruling that resolves it lets the fix proceed with no question.
    not posted until every put-to-human finding has its answer, so a
    fixer never runs on a pending question.
 
+   Write the brief to a file under `.claude/tmp/<task-slug>/` and sign
+   it immediately before you post it — this brief, a rebase round's, a
+   style-fix round's and a documentation round's alike:
+
+   ```bash
+   sdlc-posted-by orchestrate <path>
+   ```
+
+   On a non-zero exit, post nothing and spawn no fixer: report the
+   failure with the message it printed, as any failed step. Then post
+   it with `/github-prs:pr-comment <PR_REF> --body-file <path>`.
+
    Post it, and post nothing else on the PR until the fixer has run:
    `issue-fixer` reads the PR's **most recent** comment and stops if
    that comment is not a fixer brief, so a review-adjustments comment

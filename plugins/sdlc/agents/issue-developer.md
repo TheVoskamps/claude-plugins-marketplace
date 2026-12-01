@@ -198,6 +198,15 @@ field.
     safe resolution at all. If the caller supplies a title/summary,
     pass it through; otherwise let the skill synthesize one.
 
+    - Sign the body file the skill writes, after it is written and
+      before the skill's script posts it:
+
+      ```bash
+      sdlc-posted-by issue-developer <body-file>
+      ```
+
+      On a non-zero exit, open no PR, and report the failure with the
+      message it printed.
     - `--draft` is REQUIRED: every PR is born as a draft. A draft PR
       cannot be auto-merged (the repo's auto-merge workflow filters
       `isDraft == false`), so it stays inert until the orchestrator

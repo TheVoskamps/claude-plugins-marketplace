@@ -289,9 +289,11 @@ ruled `— in scope`. A `not met` criterion is a finding even when the
 review approved, so it alone makes a fixer round. A regression the PR's
 diff introduces in code or instruction Markdown is never on this brief:
 `skills/orchestrate/SKILL.md` → "Handling review findings — the fix
-loop" returns the PR to the code loop for it. Post the brief, post
-nothing else on the PR, then spawn `docs-writer` with this address and
-nothing more:
+loop" returns the PR to the code loop for it. Sign the brief file as
+`orchestrate` with `sdlc-posted-by` immediately before you post it, as
+that section says, posting nothing when signing fails. Post the brief,
+post nothing else on the PR, then spawn `docs-writer` with this address
+and nothing more:
 
 ```text
 PR #<n> has a fixer brief waiting on it.

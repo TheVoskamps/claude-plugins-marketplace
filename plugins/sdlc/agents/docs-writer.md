@@ -183,7 +183,8 @@ branch it names, per "Setup", then:
   and one put to the human exactly as the answer on its line says. Fix
   none settled with no fix.
 - A finding line with no ruling is a malformed brief: stop and report
-  it, quoting the line, and fix nothing.
+  it, quoting the line, and fix nothing. The brief's closing
+  `Posted by <poster> for <user>` line is its signature, not a finding.
 - Carry out every owner ruling. One that names a finding class — its
   theorem or its file, and the finding ids it recurred under — covers
   every instance of that class in the documentation at head, not only
@@ -222,7 +223,16 @@ reviews it from there.
 4. Open the PR as a draft with
    `/github-prs:pr-create <N…> <branch-name>`, passing every member's
    number as step 1 does,
-   with a summary of the documentation as it stands.
+   with a summary of the documentation as it stands. Sign the body
+   file the skill writes, after it is written and before the skill's
+   script posts it:
+
+   ```bash
+   sdlc-posted-by docs-writer <body-file>
+   ```
+
+   On a non-zero exit, open no PR, and report the failure with the
+   message it printed.
 
 Then clean up and report per "Output", adding the PR
 URL, the branch name and the issue set the PR closes, as

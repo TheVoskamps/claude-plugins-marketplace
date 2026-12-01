@@ -111,7 +111,9 @@ below are their canonical references.
    a quoted sentence is fixed as that sentence calls for, one ruled
    `resolved by outside-criteria-finding: fix-in-pr` is fixed as the
    finding states it, and one ruled `put to the human` exactly as the
-   answer on its line says, and none otherwise.
+   answer on its line says, and none otherwise. The brief's closing
+   `Posted by <poster> for <user>` line is its signature, not a
+   finding.
 
    A brief that carries no findings but names the round as a rebase
    round, or names a merge state, is a rebase brief, and "Rebase

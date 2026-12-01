@@ -56,8 +56,9 @@ already fixed.
 
 You run after the loop has ended, so the freeze is over and there is
 no round left to confuse. You get exactly one amendment per run, and
-it touches only your own section and the closing lines your brief
-corrects. The section sits between two marker lines:
+it touches only your own section, the closing lines your brief
+corrects, and the body's signature line, which you replace with your
+own. The section sits between two marker lines:
 `<!-- sdlc:pr-finalizer-report -->` opens it and
 `<!-- /sdlc:pr-finalizer-report -->` closes it. `sdlc-pr-body`, which
 steps 1 and 6 run, cuts the body around them and puts the pieces back
@@ -168,6 +169,11 @@ into a brief.
 
    The set step 8 expects is the one you kept, with each applied `add`
    joined and each applied `remove` gone.
+
+   Then delete every signature line from `base.md` and `tail.md` — a
+   line `Posted by <poster> for <user>`, which `sdlc-posted-by` wrote
+   when the body was opened or a previous run amended it — and nothing
+   else, so the signature step 6 adds is the body's only one.
 
 2. **Read the review rounds out of state.** Each round wrote its
    argued review — verdicts, findings, counterexamples and all — to a
@@ -324,6 +330,15 @@ into a brief.
    On a non-zero exit, stop and report it, quoting its stderr: the body
    is still the one step 1 read.
 
+   Then sign the body as yourself:
+
+   ```bash
+   sdlc-posted-by pr-finalizer .claude/tmp/<task-slug>/body-final.md
+   ```
+
+   On a non-zero exit, stop and report it, quoting its message: the
+   body is still the one step 1 read.
+
 7. **Amend the body** by path, so the shell never reads the section's
    own backticks and `$`:
 
@@ -334,10 +349,11 @@ into a brief.
 8. **Verify the amendment landed and cost nothing.**
    `/github-prs:pr-update` re-reads the body and exits 0 only when it is
    the file you posted, trailing newlines aside — which step 6 built as
-   the base you cut in step 1, your section, and the tail you cut, so
-   one comparison settles all three. It compares the whole body rather
-   than only its prefix: an edit that failed or no-op'd leaves the body
-   equal to what it was, and a base-is-still-a-prefix test passes on
+   the base you cut in step 1, your section, the tail you cut and your
+   signature, so one comparison settles all of them. It compares the
+   whole body rather than only its prefix: an edit that failed or
+   no-op'd leaves the body equal to what it was, and a
+   base-is-still-a-prefix test passes on
    exactly that. Its exit 0 is the byte-level pass, and its exit 3 is a
    byte-level difference. Then read the closing set
    again, the same way step 1 did, and compare it with the set step 1
@@ -493,7 +509,8 @@ The rest of the section belongs to no type, and carries:
   claim both sources yield is listed once. Quote each claim, then say
   what is true now and the commit or round that shows it. The claim
   stays where it is, since you never edit outside your own markers but
-  for the closing-line corrections your brief names; this part of the
+  for the closing-line corrections your brief names and the signature;
+  this part of the
   section is what corrects it. Leave the part out when neither source
   yields a contradicted claim.
 
@@ -558,9 +575,9 @@ writing that anything was addressed.
 ## Rules
 
 - Write between your own markers only, but for the closing-line
-  corrections your brief names. Never rewrite, reorder, or delete body
-  content outside them, and never touch a closing keyword those
-  corrections do not name.
+  corrections your brief names and the signature steps 1 and 6 replace.
+  Never rewrite, reorder, or delete body content outside them, and
+  never touch a closing keyword those corrections do not name.
 - Never edit anything but this one PR's body, and post nothing on the
   PR but the detail chain under "Post the run's assembled detail". You
   edit no existing comment, yours included, and delete none.

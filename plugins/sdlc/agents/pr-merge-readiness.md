@@ -211,15 +211,24 @@ literal by which `issue-fixer`'s read recognizes a brief, so a change to
 it sweeps every file `git grep -n 'sdlc:fixer-brief'` returns — and
 whose body is the gate's report **verbatim** — the state and, for
 `DIRTY`, the `pr-merge-conflicts` output — followed by the ruling when your brief
-carries one the gate's report consumes, and nothing you authored. The
+carries one the gate's report consumes, and nothing you authored but
+the signature line below. The
 brief is the only route by which a ruling reaches the fixer, and a
 `BEHIND` or a `DIRTY` whose fixer escalated comes back with one, so a
 brief that dropped it on any state would send the fixer back to the
 same question. Write the body to a file under
-`.claude/tmp/<task-slug>/` and post it with `/github-prs:pr-comment
-<PR_REF> --body-file <path>`: the report quotes check names and hunks, and
-a body spelled inline on a command line is read by the shell, backtick
-and `$` alike.
+`.claude/tmp/<task-slug>/`, sign it, and post it with
+`/github-prs:pr-comment <PR_REF> --body-file <path>`: the report quotes
+check names and hunks, and a body spelled inline on a command line is
+read by the shell, backtick and `$` alike.
+
+```bash
+sdlc-posted-by pr-merge-readiness <path>
+```
+
+On a non-zero exit from `sdlc-posted-by`, post nothing and spawn no
+fixer: return with the state as the question, its cause the failed
+signing, quoting the message `sdlc-posted-by` printed.
 
 Post it, and post nothing else on the PR until the fixer has run:
 `issue-fixer` reads the PR's **most recent** comment and stops if that

@@ -54,6 +54,10 @@
 # chunk has no room for any part of a line, the layout fails and nothing
 # is posted.
 #
+# Every chunk is signed as pr-finalizer by sdlc-posted-by before any is
+# posted, and the layout leaves room for the signature, so a signed chunk
+# stays within MAX_CHUNK_BYTES too.
+#
 # On success it exits 0 and prints on stdout:
 #
 #   existing chain: rounds <first>-<last>, <N> comments
@@ -68,7 +72,8 @@
 #
 # Every other exit writes its reason to stderr:
 #
-#   1  an unexpected failure not covered below
+#   1  an unexpected failure not covered below, a chunk sdlc-posted-by
+#      could not sign included; nothing was posted when signing failed
 #   2  a usage error: the argument is missing, or is a reference
 #      github-ref refuses
 #   3  a required command is not on PATH; stderr names it
@@ -80,9 +85,9 @@
 #      number; nothing was posted
 #
 # It reaches the state directory through sdlc-agent-result-persist and
-# the result-file paths that script prints, and calls it, pr-comment and
-# sdlc-records-chain by name off PATH. Runs under the bash 3.2 macOS
-# ships.
+# the result-file paths that script prints, and calls it, pr-comment,
+# sdlc-posted-by and sdlc-records-chain by name off PATH. Runs under the
+# bash 3.2 macOS ships.
 set -euo pipefail
 # shellcheck source-path=SCRIPTDIR source=lib/sdlc-pr-common.sh
 . "${BASH_SOURCE[0]%/*}/lib/sdlc-pr-common.sh"
@@ -102,7 +107,7 @@ usage() {
 [ "$#" -eq 1 ] || sp_usage_error "Pass exactly one PR."
 sp_parse_pr "$1"
 
-for cmd in pr-comment sdlc-records-chain sdlc-agent-result-persist; do
+for cmd in pr-comment sdlc-posted-by sdlc-records-chain sdlc-agent-result-persist; do
   command -v "$cmd" >/dev/null 2>&1 || sp_fail 3 "\`$cmd\` is not on PATH."
 done
 
@@ -567,7 +572,15 @@ END {
 }
 
 widest=$(sp_records_marker "$first" "$last" "$MAX_CHUNKS" "$MAX_CHUNKS")
-budget=$((MAX_CHUNK_BYTES - ${#widest} - 1))
+# The signature's room: the line sdlc-posted-by signs an empty file with,
+# and the blank line it puts above that line in a chunk.
+: >"$work/signature"
+rc=0
+sdlc-posted-by pr-finalizer "$work/signature" || rc=$?
+[ "$rc" -eq 0 ] ||
+  sp_fail 1 "sdlc-posted-by failed (exit $rc); nothing was posted."
+signature_bytes=$(($(wc -c <"$work/signature") + 1))
+budget=$((MAX_CHUNK_BYTES - ${#widest} - 1 - signature_bytes))
 chunks=$(layout "$budget" || exit) ||
   sp_fail 1 "laying out the chunks failed; nothing was posted."
 
@@ -581,6 +594,10 @@ while [ "$i" -le "$chunks" ]; do
     printf '\n'
     cat -- "$work/body-$i"
   } >"$work/chunk-$i"
+  rc=0
+  sdlc-posted-by pr-finalizer "$work/chunk-$i" || rc=$?
+  [ "$rc" -eq 0 ] ||
+    sp_fail 1 "sdlc-posted-by failed (exit $rc) signing chunk $i of $chunks; nothing was posted."
   bytes=$(wc -c <"$work/chunk-$i")
   [ "$bytes" -le "$MAX_CHUNK_BYTES" ] ||
     sp_fail 1 "chunk $i of $chunks came to $bytes bytes, over $MAX_CHUNK_BYTES; nothing was posted."

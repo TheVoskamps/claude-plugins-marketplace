@@ -118,7 +118,15 @@ Level: <level>
 ```
 
 Leave the `Level:` line out for a skill other than `code-review`. The
-body carries no review-round marker. Post it as a comment review:
+body carries no review-round marker. Sign it:
+
+```bash
+sdlc-posted-by skill-pr-reviewer .claude/tmp/<task-slug>/body.md
+```
+
+When it exits non-zero, post nothing and write no result: report its
+message verbatim and end with no `Return:` line, as for a failed post
+below. Then post it as a comment review:
 
 ```text
 /github-prs:pr-review-submit <PR_REF> --verdict comment --body-file .claude/tmp/<task-slug>/body.md
