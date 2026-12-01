@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 #
 # git-default-branch -- print the name of the current repository's
-# default branch: the GitHub repository setting `gh repo view` reports,
-# else the branch the refs/remotes/origin/HEAD symref points at.
-# Read-only. Runs under the bash 3.2 macOS ships.
+# default branch: the GitHub repository setting github-repo-view reports
+# for the checkout's origin, on origin's own host, else the branch the
+# refs/remotes/origin/HEAD symref points at. Read-only. Runs under the
+# bash 3.2 macOS ships; github-repo-view is on PATH where the github-tools
+# plugin is enabled.
 #
 # The setting comes first because it is the live answer: the symref is a
 # local copy, which a fetch under remote.origin.followRemoteHEAD's default
@@ -41,10 +43,10 @@ trap 'fail 1 "\`$BASH_COMMAND\` failed (exit $?)"' ERR
 
 [ "$#" -eq 0 ] || fail 2 "\`$1\` is not an argument $PROGRAM takes. usage: $PROGRAM"
 
-# gh's own error is dropped: a gh that is missing, unauthenticated or
-# pointed at a non-GitHub remote is the case the symref is the fallback
-# for.
-name=$(gh repo view --json defaultBranchRef --jq '.defaultBranchRef.name // empty' 2>/dev/null || exit) ||
+# github-repo-view's error is dropped, whatever its exit: a
+# github-repo-view or gh that is missing or unauthenticated, or an origin
+# that is not on GitHub, is the case the symref is the fallback for.
+name=$(github-repo-view --json defaultBranchRef --jq '.defaultBranchRef.name // empty' 2>/dev/null || exit) ||
   name=
 
 if [ -z "$name" ]; then
@@ -54,6 +56,6 @@ if [ -z "$name" ]; then
 fi
 
 [ -n "$name" ] ||
-  fail 1 "neither \`gh repo view\` nor refs/remotes/origin/HEAD names a default branch"
+  fail 1 "neither \`github-repo-view\` nor refs/remotes/origin/HEAD names a default branch"
 
 printf '%s\n' "$name"

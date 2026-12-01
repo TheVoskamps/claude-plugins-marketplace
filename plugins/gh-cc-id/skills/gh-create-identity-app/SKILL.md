@@ -70,7 +70,7 @@ All optional; the skill prompts for anything it needs and cannot infer.
   and the bot identity. Prompted if absent.
 - `--owner=<org-or-user>`: the GitHub org (or user) that will own the
   App. Defaults to the current repo's owner
-  (`gh repo view --json owner -q .owner.login`).
+  (`github-repo-view --json owner --jq .owner.login`).
 - `--config-dir=<path>` (default `~/.config/claude-github-app`): the
   un-mirrored per-machine directory the helper scripts and secrets live
   in. Changing it is unusual; the `gh_wrapper`, `git_wrapper`,
@@ -119,8 +119,8 @@ to run `gh auth login`. Resolve `--owner` and `--repo` from the current
 repo when not supplied:
 
 ```bash
-gh repo view --json nameWithOwner -q .nameWithOwner
-gh repo view --json owner -q .owner.login
+github-repo-view --json nameWithOwner --jq .nameWithOwner
+github-repo-view --json owner --jq .owner.login
 ```
 
 Resolve `--app-name` (prompt if absent). Echo the resolved plan back:

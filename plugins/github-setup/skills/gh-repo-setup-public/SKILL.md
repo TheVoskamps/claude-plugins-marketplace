@@ -102,7 +102,7 @@ target repo, since renaming and visibility changes require admin).
 Read the repo's current visibility:
 
 ```bash
-gh repo view --json visibility -q .visibility
+github-repo-view --json visibility --jq .visibility
 ```
 
 - If the value is `PRIVATE`: this is the intended use. Note it and
@@ -119,7 +119,7 @@ gh repo view --json visibility -q .visibility
 Capture the owner and short name for later steps:
 
 ```bash
-gh repo view --json owner,name -q '.owner.login + "/" + .name'
+github-repo-view --json owner,name --jq '.owner.login + "/" + .name'
 ```
 
 ## Step 2: Run the converge setup skills

@@ -112,7 +112,7 @@ run `gh auth login` first.
 Read the repo's visibility:
 
 ```bash
-gh repo view --json visibility -q .visibility
+github-repo-view --json visibility --jq .visibility
 ```
 
 - If the value is `PRIVATE`: this is the normal, intended use. Note it
