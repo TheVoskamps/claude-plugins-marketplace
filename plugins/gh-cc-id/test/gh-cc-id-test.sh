@@ -971,6 +971,18 @@ fresh
 mint github.com acme widgets
 check "$RC|$OUT" "0|ghs_8888888_81" "the mint signs with the pulled App"
 
+rm -f "$CONFIG" "$CONFIG_DIR"/*.pem
+run gh-cc-id-1password-pull --account=USERONE --vault=Shared --item=org:github.com/acme-rui-contributor
+check "$RC|$ERR|$(yq eval -o=json -I=0 '.' "$CONFIG")" \
+  '0||{"schema-version":2,"default-role":"contributor","identities":{"org:github.com/acme":{"contributor":{"app-id":8888888,"private-key":"github.com-acme-acme-cc-contrib-rui-contributor.pem"}}}}' \
+  "a contributor-only pull writes no agent-roles"
+fresh
+mint github.com acme widgets
+check "$RC|$OUT|$ERR" "0|ghs_8888888_81|" "the mint accepts the config a contributor-only pull wrote"
+run gh-cc-id-1password-pull --account=USERONE --vault=Shared --item=org:github.com/acme-rui-approver
+check "$RC|$ERR|$(yq eval -o=json -I=0 '.["agent-roles"]' "$CONFIG")" '0||{"sdlc:pr-approver":"approver"}' \
+  "a later pull that adds an approver role writes agent-roles"
+
 config 'schema-version: 2
 default-role: approver
 agent-roles: {}
