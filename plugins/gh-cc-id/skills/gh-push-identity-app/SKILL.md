@@ -1,6 +1,6 @@
 ---
 name: gh-push-identity-app
-description: "Put one gh-cc-id App, from the App directory /gh-create-identity-app saved, into one 1Password vault as an SSH Key item tagged gh-cc-id, so the people sharing that vault can pull it onto their machines. Updates the item when the vault already holds it."
+description: "Put one gh-cc-id App, from the App directory /gh-create-identity-app saved, into one 1Password vault as an API Credential item tagged gh-cc-id, so the people sharing that vault can pull it onto their machines. Updates the item when the vault already holds it."
 ---
 
 # GH Push Identity App

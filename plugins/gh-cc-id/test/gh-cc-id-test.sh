@@ -898,11 +898,13 @@ check "$RC|$OUT|$ERR" "0|org:github.com/acme-rui-contributor created in the vaul
   "push creates the item, the account matched by URL ignoring case"
 ITEM="$ITEMS/VAULTA-1.json"
 check "$(yq eval -p=json -o=json -I=0 '[.title, .category, .tags]' "$ITEM")" \
-  '["org:github.com/acme-rui-contributor","SSH_KEY",["gh-cc-id"]]' "the item is an SSH Key item tagged gh-cc-id, titled as specified"
+  '["org:github.com/acme-rui-contributor","API_CREDENTIAL",["gh-cc-id"]]' "the item is an API Credential item tagged gh-cc-id, titled as specified"
 check "$(yq eval -p=json -o=yaml '.fields[] | select(.label == "app-id") | .value' "$ITEM")" 8888888 \
   "the item carries an app-id field"
-check "$(yq eval -p=json -o=yaml '.fields[] | select(.id == "private_key") | .value' "$ITEM" | head -n 1)" \
-  "-----BEGIN PRIVATE KEY-----" "the item holds the private key, in PKCS#8"
+check "$(yq eval -p=json -o=json -I=0 '[.fields[] | select(.id == "private-key") | .type]' "$ITEM")" '["CONCEALED"]' \
+  "the item holds one concealed field with ID private-key"
+check "$(yq eval -p=json '.fields[] | select(.id == "private-key") | .value' "$ITEM")" \
+  "$(cat "$APP1/private-key.pem")" "that field holds the App's private key as private-key.pem holds it"
 check "$(grep -c 'BEGIN' "$SANDBOX/op.argv")" 0 "the private key is in no op argument"
 check "$(grep -vc -e '^account list' -e '--account USERONE' "$SANDBOX/op.argv")" 0 \
   "every op call after account list names the account by its user ID"
@@ -974,7 +976,8 @@ check "$(yq eval -o=json -I=0 '.' "$CONFIG")" \
   '{"schema-version":2,"default-role":"contributor","agent-roles":{"sdlc:pr-approver":"approver"},"identities":{"org:github.com/acme":{"contributor":{"app-id":8888888,"private-key":"github.com-acme-acme-cc-contrib-rui-contributor.pem"},"approver":{"app-id":8888889,"private-key":"github.com-acme-acme-cc-approve-rui-approver.pem"}}}}' \
   "each item becomes a role of the org: entry, with its app-id and key file"
 check "$(find "$KEY" -perm 600 | wc -l | tr -d ' ')" 1 "the key file is mode 600"
-check "$(openssl pkey -in "$KEY" -noout 2>/dev/null && echo key)" key "the key file holds a private key openssl reads"
+check "$(cmp -s "$KEY" "$APP1/private-key.pem" && echo same)" same \
+  "the pulled key file is, byte for byte, the key the push stored"
 installed 8888888 "$GH" acme widgets 81
 fresh
 mint github.com acme widgets
