@@ -281,6 +281,10 @@ The file holds one YAML document, a map. All of it is checked on every
 run, so an entry that breaks a rule fails the run for every repository,
 not only for the ones its key matches.
 
+An empty `XDG_CONFIG_HOME` counts as unset, so the path is then under
+`$HOME/.config`. With `HOME` unset as well the config has no path, and
+the run exits 1 without falling back to git.
+
 ### Which name wins
 
 A key matches a repository when each of its parts equals the
@@ -311,14 +315,15 @@ git configuration decides the answer.
 The two sources hold different kinds of name. A config value is a
 GitHub user name, and `user.name` is whatever the human gave git,
 usually a full name with spaces. A `user.name` that holds a line break
-is refused, since the output is one line.
+is refused, since the output is one line, and an empty one counts as
+unset.
 
 ### Exit statuses
 
 | Exit | Meaning | Output |
 | --- | --- | --- |
 | 0 | A name resolved. | Stdout is the name. |
-| 1 | A command failed in a way no status below covers: `github-ref` is not on `PATH`, `github-ref origin` exited with a status other than 0 or 3, `git config user.name` failed for a reason other than being unset, or `user.name` holds a line break. | Stderr names the command. |
+| 1 | A command failed in a way no status below covers: `github-ref` is not on `PATH`, `github-ref origin` exited with a status other than 0 or 3, `XDG_CONFIG_HOME` is empty or unset while `HOME` is unset, `git config user.name` failed for a reason other than being unset, or `user.name` holds a line break. | Stderr names the command or the condition. |
 | 2 | A usage error: more than one argument, or an argument that is not `<host>/<owner>/<repo>` or has a part the part rules refuse. | Stderr says why. |
 | 3 | Nothing resolved: no config key matches and `user.name` is unset, or no argument was given and `github-ref origin` exited 3. | One line on stdout says which. |
 | 4 | The config cannot be read, is malformed YAML, or breaks a rule under "The config". | Stderr names the config's path, and the key where one is at fault. |
