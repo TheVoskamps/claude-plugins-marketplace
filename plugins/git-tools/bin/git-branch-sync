@@ -189,7 +189,13 @@ EOF
 
 # holder_block <want-ref> <path> <ref> <lock> -- the worktree-list block
 # for <path>: when it is the first to hold <want-ref>, set HOLDER and
-# HOLDER_LOCK.
+# HOLDER_LOCK. A worktree whose rebase-state read prints nothing holds
+# nothing, so return without setting HOLDER: one with neither a working
+# tree nor an administrative directory, as when both vanished mid-walk,
+# and one whose directory vanished between has_working_tree and git's
+# read. One whose directory is already gone when has_working_tree checks
+# it, while its administrative directory remains, is read from that
+# administrative directory.
 holder_block() {
   local want=$1 path=$2 ref=$3 lock=$4 state file
   [ -n "$path" ] && [ -z "$HOLDER" ] || return 0
@@ -199,7 +205,13 @@ holder_block() {
   fi
   for state in rebase-merge rebase-apply; do
     file=$(worktree_git_path "$path" "$state/head-name") || exit
-    if [ -n "$file" ] && [ -f "$file" ] && [ "$(cat "$file")" = "$want" ]; then
+    # Nothing printed: the worktree has neither a working tree nor an
+    # administrative directory, or its directory was removed between
+    # has_working_tree and git's read. Either way it holds nothing;
+    # reading on through its administrative directory could name a
+    # holder that is gone.
+    [ -n "$file" ] || return 0
+    if [ -f "$file" ] && [ "$(cat "$file")" = "$want" ]; then
       HOLDER=$path HOLDER_LOCK=$lock
       return 0
     fi
@@ -228,11 +240,20 @@ has_working_tree() {
 # worktree_git_path <path> <name> -- print where the worktree at <path>
 # keeps <name> in its git dir: as git run in it reports when it has a
 # working tree, and under its administrative directory otherwise.
-# Print nothing for a worktree with neither.
+# Print nothing for a worktree with neither, and for one whose directory
+# another session removed between has_working_tree and the read; a read
+# that fails while the directory is still there exits 1.
 worktree_git_path() {
-  local admin
+  local admin err status=0
   if has_working_tree "$1"; then
-    git -C "$1" rev-parse --path-format=absolute --git-path "$2"
+    # git's stderr is held back, and its stdout passes through on fd 3,
+    # so a read that failed only because the directory went is silent.
+    { err=$(git -C "$1" rev-parse --path-format=absolute --git-path "$2" 2>&1 >&3 || exit); } 3>&1 ||
+      status=$?
+    [ "$status" -eq 0 ] || [ ! -d "$1" ] || {
+      printf '%s\n' "$err" >&2
+      fail 1 "\`git -C $1 rev-parse --path-format=absolute --git-path $2\` failed (exit $status)"
+    }
     return 0
   fi
   admin=$(find_admin_dir "$1") || exit

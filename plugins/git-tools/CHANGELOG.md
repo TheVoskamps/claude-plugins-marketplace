@@ -1,5 +1,15 @@
 # git-tools changelog
 
+## 0.12.3 — 2026-11-30
+
+A worktree removed during the holder search no longer aborts
+`git-branch-sync`. `checkout` and `reclaim` list the clone's worktrees
+and then read each one, and a worktree another session removed in
+between made the read fail and the whole command exit 1. Such a
+worktree now counts as holding no branch, and is never named as the
+holder. A read that fails while the worktree's directory is still there
+exits 1 as before, relaying git's error.
+
 ## 0.12.2 — 2026-11-25
 
 `git-branch-sync abort` and `continue` now exit 1, naming the failed
