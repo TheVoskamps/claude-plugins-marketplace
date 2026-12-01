@@ -20,7 +20,8 @@
 #                symlink to one, and add the account's settings layer.
 #                <name> holds only ASCII letters, digits, `_` and `-`, and
 #                is not `backup`. Without it, an inherited
-#                CLAUDE_CONFIG_DIR is left as it is.
+#                CLAUDE_CONFIG_DIR and GH_CONFIG_DIR are each left as they
+#                are.
 #   <name-word>  the arguments up to the next `-`-prefixed one, joined
 #                with spaces into the session name's prefix; with none,
 #                the prefix is a `%b%d-%H:%M` date stamp
@@ -30,6 +31,18 @@
 # --cr-strict and --as come before the name words, in either order; after
 # the first name word or other argument each passes to claude. Before it,
 # cr refuses a second --as, and `--as=<name>`.
+#
+# An account's gh login: under --as <name>, when $HOME/.claude.<name>/gh
+# is a directory, cr exports GH_CONFIG_DIR as that directory for itself and
+# the session. Then, before it resolves the identity below, it asks
+# `github-ref origin-host` for origin's host, and with one, checks the login
+# with `gh auth status --hostname <host>`. When that fails it runs
+# `gh auth login --hostname <host>` in the terminal, and when that fails
+# too, refuses to launch. With no host -- no git repo, no `origin`, or
+# origin-host failing -- it checks no login. Without that directory, cr
+# exports no GH_CONFIG_DIR, leaves an inherited one as it is, and runs no
+# gh auth command. cr never switches gh's active account, and runs
+# `gh auth login` only with GH_CONFIG_DIR set to the account's directory.
 #
 # Outside a git repo, cr runs `git init` in the current directory so the
 # session has a repo, and removes that .git again on exit, interrupt or
@@ -70,7 +83,8 @@
 set -uo pipefail
 
 # hooks/cr-resolver parses --as by these same rules and messages before it
-# execs this script, so a change here belongs there too. The letters are
+# execs this script, so a change here belongs there too. The account's gh
+# login, below, is this script's alone. The letters are
 # spelled out because a bracket range can follow the locale's collation.
 strict=0
 account=
@@ -137,6 +151,18 @@ fi
 
 if [ -z "${GIT_CONFIG_GLOBAL:-}" ] && [ -r "$HOME/.gitconfig-claude" ]; then
   export GIT_CONFIG_GLOBAL="$HOME/.gitconfig-claude"
+fi
+
+# Before the identity below, so the gh call `github-ref origin` makes runs
+# under the login checked here.
+if [ -n "$account" ] && [ -d "$CLAUDE_CONFIG_DIR/gh" ]; then
+  export GH_CONFIG_DIR="$CLAUDE_CONFIG_DIR/gh"
+  if login_host=$("$BASH" "$github_tools/bin/github-ref" origin-host 2>/dev/null) &&
+    ! gh auth status --hostname "$login_host" >/dev/null 2>&1 &&
+    ! gh auth login --hostname "$login_host"; then
+    echo "cr: --as: no gh login for $login_host in $GH_CONFIG_DIR; log in with: GH_CONFIG_DIR=$GH_CONFIG_DIR gh auth login --hostname $login_host" >&2
+    exit 1
+  fi
 fi
 
 name_words=()

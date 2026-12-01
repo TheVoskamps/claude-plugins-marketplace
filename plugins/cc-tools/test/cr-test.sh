@@ -8,7 +8,7 @@
 # handling, repo detection, repository identity, ssh host aliases included,
 # settings layers and their merge, its refusals, a missing or disabled
 # github-tools among them, GIT_CONFIG_GLOBAL, --as and the config
-# directory, and exit status; the resolver's exec of the
+# directory, an account's gh login and GH_CONFIG_DIR, and exit status; the resolver's exec of the
 # enabled cc-tools, its --as, its refusals and its failed execs; and the
 # deploy hook's missing, differing, current and
 # unwritable targets and its unset or empty HOME.
@@ -89,7 +89,8 @@ JQ="$(command -v jq)"
 # CLAUDE_CONFIG_DIR to $SANDBOX/list.ccd. Any other call is a launch: it
 # writes its arguments one per line to $SANDBOX/claude.args, the file each
 # --settings names to $SANDBOX/claude.settings, its directory,
-# GIT_CONFIG_GLOBAL, CLAUDE_CONFIG_DIR, `unset` when it is, and whether
+# GIT_CONFIG_GLOBAL, CLAUDE_CONFIG_DIR and GH_CONFIG_DIR, each of the last
+# two `unset` when it is, and whether
 # ./.git exists to $SANDBOX/claude.env, sends the signal named in $SANDBOX/claude.signal
 # to its parent when that file exists, and then to itself -- or, when
 # $SANDBOX/claude.survive exists, instead survives it, waits a second and
@@ -120,6 +121,7 @@ done
   echo "pwd=\$(/bin/pwd -P)"
   echo "gcg=\${GIT_CONFIG_GLOBAL-}"
   echo "ccd=\${CLAUDE_CONFIG_DIR-unset}"
+  echo "ghcd=\${GH_CONFIG_DIR-unset}"
   if [ -d .git ]; then echo "git=yes"; else echo "git=no"; fi
 } >"$SANDBOX/claude.env"
 if [ -f "$SANDBOX/claude.signal" ]; then
@@ -140,14 +142,22 @@ EOF
 chmod +x "$SANDBOX/bin/claude"
 
 # The stub gh appends its arguments, one line per call, to
-# $SANDBOX/gh.calls, prints the contents of $SANDBOX/gh.url, or when that
-# file is absent the https:// URL `repo view` was given, without `.git`,
-# or https://github.com/upstream/upstream-repo when it was given none, as
-# a real gh can pick a fork's `upstream`; it exits with the status in
-# $SANDBOX/gh.rc, 0 when absent.
+# $SANDBOX/gh.calls, and GH_CONFIG_DIR, `unset` when it is, to
+# $SANDBOX/gh.ghcd. `auth status` and `auth login` print nothing and exit
+# with the status in $SANDBOX/gh-status.rc and $SANDBOX/gh-login.rc, 0
+# when absent. Any other call prints the contents of $SANDBOX/gh.url, or
+# when that file is absent the https:// URL `repo view` was given, without
+# `.git`, or https://github.com/upstream/upstream-repo when it was given
+# none, as a real gh can pick a fork's `upstream`; it exits with the status
+# in $SANDBOX/gh.rc, 0 when absent.
 cat >"$SANDBOX/bin/gh" <<EOF
 #!/bin/sh
 printf '%s\n' "\$*" >>"$SANDBOX/gh.calls"
+echo "\${GH_CONFIG_DIR-unset}" >>"$SANDBOX/gh.ghcd"
+case "\$1 \$2" in
+  "auth status") exit "\$(/bin/cat "$SANDBOX/gh-status.rc" 2>/dev/null || echo 0)" ;;
+  "auth login") exit "\$(/bin/cat "$SANDBOX/gh-login.rc" 2>/dev/null || echo 0)" ;;
+esac
 case "\$3" in
   https://*) u=\${3%.git} ;;
   *) u=https://github.com/upstream/upstream-repo ;;
@@ -179,8 +189,8 @@ chmod +x "$SANDBOX/bin/ssh"
 # reset -- forget the previous launch.
 reset() {
   rm -f "$SANDBOX/claude.args" "$SANDBOX/claude.env" "$SANDBOX/claude.rc" "$SANDBOX/claude.signal" \
-    "$SANDBOX/claude.survive" "$SANDBOX/claude.settings" "$SANDBOX/gh.calls" "$SANDBOX/ssh.calls" \
-    "$SANDBOX/list.ccd"
+    "$SANDBOX/claude.survive" "$SANDBOX/claude.settings" "$SANDBOX/gh.calls" "$SANDBOX/gh.ghcd" \
+    "$SANDBOX/ssh.calls" "$SANDBOX/list.ccd"
 }
 
 # entry <id> <enabled> <path> -- one `claude plugin list --json` element.
@@ -617,6 +627,86 @@ check "$(merged .order)" '["host"]' "no --as, inherited CLAUDE_CONFIG_DIR: no ac
 run_cr "$LOCAL" --as work_1-a x
 check "$(merged .order)" '["host","account"]' "--as, no origin: the account layer applies"
 rm -r "$CFG" "$REPO/.cc-tools"
+
+# --- bin/cr: an account's gh login ------------------------------------------
+GH_DIR="$ACCOUNT/gh"
+VIEW="repo view https://github.com/owner/my-repo.git --json url --jq .url"
+DETECTED="cr: detected existing git repo; cd to repo root $REPO"
+
+# ghcd_lines <n> <value> -- <n> lines of <value>, as gh.ghcd holds them
+# after <n> gh calls under that GH_CONFIG_DIR.
+ghcd_lines() {
+  local i
+  for ((i = 0; i < $1; i++)); do printf '%s\n' "$2"; done
+}
+
+run_cr "$REPO" --as work_1-a x
+check "$RC:$GH:$ERR" "0:$VIEW:$DETECTED" "--as, no gh directory: no gh auth command, nothing said about gh"
+check_contains "$ENV" "ghcd=unset
+" "--as, no gh directory: GH_CONFIG_DIR stays unset"
+GH_CONFIG_DIR="$HOME/inherited-gh" run_cr "$REPO" --as work_1-a x
+check_contains "$RC:$ENV" "ghcd=$HOME/inherited-gh
+" "--as, no gh directory, inherited GH_CONFIG_DIR: left as it is"
+check "$GH" "$VIEW" "--as, no gh directory, inherited GH_CONFIG_DIR: no gh auth command"
+
+mkdir "$GH_DIR"
+run_cr "$REPO" --as work_1-a x
+check "$RC:$GH" "0:auth status --hostname github.com
+$VIEW" "--as, gh directory logged in: the login checked before github-ref origin's gh call, no login run"
+check "$(cat "$SANDBOX/gh.ghcd")" "$(ghcd_lines 2 "$GH_DIR")" "--as, gh directory: every gh call runs with GH_CONFIG_DIR the account's"
+check_contains "$ENV" "ghcd=$GH_DIR
+" "--as, gh directory logged in: claude runs with GH_CONFIG_DIR the account's"
+GH_CONFIG_DIR="$HOME/inherited-gh" run_cr "$REPO" --as work_1-a x
+check_contains "$RC:$ENV" "ghcd=$GH_DIR
+" "--as, gh directory, inherited GH_CONFIG_DIR: the account's replaces it"
+
+git -C "$REPO" remote set-url origin git@github-work:owner/my-repo.git
+run_cr "$REPO" --as work_1-a x
+check "$(sed -n 1p "$SANDBOX/gh.calls")" "auth status --hostname github.com" \
+  "--as, gh directory, ssh alias origin: the login checked for the alias's real host"
+git -C "$REPO" remote set-url origin git@github.com:owner/my-repo.git
+
+echo 1 >"$SANDBOX/gh-status.rc"
+run_cr "$REPO" --as work_1-a x
+check "$RC:$GH" "0:auth status --hostname github.com
+auth login --hostname github.com
+$VIEW" "--as, gh directory not logged in: gh auth login runs before github-ref origin's gh call"
+check "$(cat "$SANDBOX/gh.ghcd")" "$(ghcd_lines 3 "$GH_DIR")" "--as, gh directory not logged in: the login runs with GH_CONFIG_DIR the account's"
+check_contains "$ENV" "ghcd=$GH_DIR
+" "--as, gh directory not logged in, login succeeds: claude runs"
+
+echo 1 >"$SANDBOX/gh-login.rc"
+run_cr "$REPO" --as work_1-a x
+check "$RC:$(no_claude)" "1:" "--as, gh login declined or failed: exit 1, claude does not run"
+check "$ERR" "cr: --as: no gh login for github.com in $GH_DIR; log in with: GH_CONFIG_DIR=$GH_DIR gh auth login --hostname github.com" \
+  "--as, gh login declined or failed: the refusal line"
+check "$GH" "auth status --hostname github.com
+auth login --hostname github.com" "--as, gh login declined or failed: github-ref origin makes no gh call"
+
+# No host: no git repo, no origin, or an origin with no host.
+for dir in "$LOCAL" "$SANDBOX/outside"; do
+  run_cr "$dir" --as work_1-a x
+  check "$RC:$GH" "0:" "--as, gh directory, no host (${dir##*/}): no gh auth command, claude runs"
+  check_contains "$ENV" "ghcd=$GH_DIR
+" "--as, gh directory, no host (${dir##*/}): GH_CONFIG_DIR is the account's"
+done
+git -C "$REPO" remote set-url origin /srv/git/my-repo.git
+run_cr "$REPO" --as work_1-a x
+check_lacks "$GH" "auth" "--as, gh directory, origin-host fails: no gh auth command"
+check_contains "$ENV" "ghcd=$GH_DIR
+" "--as, gh directory, origin-host fails: claude runs with GH_CONFIG_DIR the account's"
+git -C "$REPO" remote set-url origin git@github.com:owner/my-repo.git
+
+# Without --as, the account's gh directory and login state change nothing.
+run_cr "$REPO" x
+check "$RC:$GH" "0:$VIEW" "no --as, a gh directory present: no gh auth command"
+check_contains "$ENV" "ghcd=unset
+" "no --as: GH_CONFIG_DIR stays unset"
+GH_CONFIG_DIR="$HOME/inherited-gh" run_cr "$REPO" x
+check_contains "$ENV" "ghcd=$HOME/inherited-gh
+" "no --as, inherited GH_CONFIG_DIR: left as it is"
+rm "$SANDBOX/gh-status.rc" "$SANDBOX/gh-login.rc"
+rm -r "$GH_DIR"
 
 # --- bin/cr: exit status ----------------------------------------------------
 reset

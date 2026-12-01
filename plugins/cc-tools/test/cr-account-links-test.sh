@@ -2,7 +2,7 @@
 #
 # cr-account-links-test.sh -- drive plugins/cc-tools/bin/cr-account-links
 # under the bash 3.2 macOS ships, with HOME pointed at a scratch directory:
-# what list reports, what add creates, keeps and refuses, what remove
+# what list reports, each account's gh directory included, what add creates, keeps and refuses, what remove
 # removes and leaves, and the refusals over arguments, the whitelist and yq.
 #
 # Needs mikefarah yq v4 or higher on PATH.
@@ -245,6 +245,7 @@ echo mine >"$WORK/settings.json"
 ln -s "$CLAUDE/extra" "$WORK/extra"
 ln -s "$CLAUDE/gone/deep" "$WORK/.hidden"
 ln -s "$HOME/elsewhere" "$WORK/outside"
+mkdir "$WORK/gh"
 before=$(tree)
 run list
 check "$RC:$ERR:$OUT" "0::linked  $HOME/.claude.linked
@@ -254,6 +255,7 @@ $(row missing skills)
 $(row missing docs)
 $(row missing plugins)
 $(row missing settings.json)
+$(row "gh missing" "$HOME/.claude.linked/gh")
 work  $WORK
 $(row linked CLAUDE.md)
 $(row "wrong target" "rules -> $CLAUDE/extra")
@@ -262,9 +264,17 @@ $(row "real directory" docs)
 $(row missing plugins)
 $(row "real file" settings.json)
 $(row "not whitelisted" ".hidden -> $CLAUDE/gone/deep")
-$(row "not whitelisted" "extra -> $CLAUDE/extra")" \
-  "list: every state, unlisted links into ~/.claude, no backup directory, no plain file"
+$(row "not whitelisted" "extra -> $CLAUDE/extra")
+$(row "gh present" "$WORK/gh")" \
+  "list: every state, unlisted links into ~/.claude, the gh directory last, no backup directory, no plain file"
 check "$(tree)" "$before" "list: nothing changed"
+
+# A gh that is a plain file is no gh directory.
+rmdir "$WORK/gh"
+echo text >"$WORK/gh"
+run list
+check "$(printf '%s\n' "$OUT" | tail -n 1)" "$(row "gh missing" "$WORK/gh")" "list, gh a plain file: gh missing"
+rm "$WORK/gh"
 
 whitelist extra
 run list

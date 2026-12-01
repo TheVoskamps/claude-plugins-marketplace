@@ -3,8 +3,9 @@
 # github-ref-test.sh -- drive plugins/github-tools/bin/github-ref under the
 # bash 3.2 macOS ships, with a stub gh and a stub ssh first on PATH: every
 # item and repository form, every part rule, --type, --in and --prefix,
-# `name`, exits 2 and 3 with nothing on stderr, the locale case, and `origin`
-# for each URL shape, an ssh alias, a second remote and each exit.
+# `name`, exits 2 and 3 with nothing on stderr, the locale case, `origin`
+# for each URL shape, an ssh alias, a second remote and each exit, and
+# `origin-host` for each URL shape, an ssh alias, and each exit.
 #
 # Needs git on PATH. Reaches no network.
 #
@@ -378,6 +379,41 @@ for case in "https://github.com/acme/..|.." "https://github.com/ac%20me/widgets|
   check "$RC|$OUT|$ERR" "2|$case|" "origin returning ${case%|*}: exit 2 naming the part"
 done
 rm "$SANDBOX/gh.url"
+
+# --- origin-host ------------------------------------------------------------
+# The host `origin` would resolve from the same remote, with no gh call;
+# gh.rc makes any gh call that did happen fail.
+echo 1 >"$SANDBOX/gh.rc"
+for form in git@github.com:acme/widgets.git org-1@github.com:acme/widgets.git github.com:acme/widgets.git \
+  ssh://git@github.com/acme/widgets.git ssh://git@github.com:22/acme/widgets.git \
+  git+ssh://git@github.com/acme/widgets.git ssh+git://git@github.com/acme/widgets.git \
+  https://user@github.com/acme/widgets.git https://github.com:443/acme/widgets \
+  git@github-work:acme/widgets.git ssh://git@github-work:22/acme/widgets.git git@github-443:acme/widgets.git; do
+  git -C "$REPO" remote set-url origin "$form"
+  accepts github.com origin-host
+  check "$GH" "" "origin-host $form: no gh call"
+done
+git -C "$REPO" remote set-url origin https://ghe.example.com/corp/tools.git
+accepts ghe.example.com origin-host
+git -C "$REPO" remote set-url origin git@ghe.example.com:corp/tools.git
+accepts ghe.example.com origin-host
+git -C "$REPO" remote set-url origin https://github-work/acme/widgets.git
+accepts github-work origin-host
+check "$([ -e "$SANDBOX/ssh.calls" ] && echo ssh)" "" "origin-host, https origin: no ssh call"
+git -C "$REPO" remote set-url origin https://h_x.example/acme/widgets.git
+refuses 2 origin-host
+git -C "$REPO" remote set-url origin /srv/git/widgets.git
+refuses 2 origin-host
+git -C "$REPO" remote set-url origin git@github.com:acme/widgets.git
+rm "$SANDBOX/gh.rc"
+# Negative control: origin, given the same remote, does call gh.
+ref origin
+check "$GH" "repo view https://github.com/acme/widgets.git --json url --jq .url" "origin, same remote: gh is called"
+
+refuses 3 --dir "$NO_ORIGIN" origin-host
+refuses 3 --dir "$PLAIN" origin-host
+refuses 2 origin-host x
+refuses 2 origin-host --in h.example/o/r
 
 # --- usage ------------------------------------------------------------------
 refuses 2

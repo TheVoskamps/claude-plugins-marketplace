@@ -1,6 +1,6 @@
 ---
 name: cr-account-list
-description: List the Claude Code accounts on this machine and the state of each account's symlinks into ~/.claude — linked, missing, wrong target, dangling, a real file or directory, or not whitelisted.
+description: List the Claude Code accounts on this machine, the state of each account's symlinks into ~/.claude — linked, missing, wrong target, dangling, a real file or directory, or not whitelisted — and whether each account has its own gh config directory, as gh present or gh missing.
 allowed-tools: Bash(cr-account-links list)
 ---
 

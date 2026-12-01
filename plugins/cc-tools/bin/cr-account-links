@@ -11,7 +11,9 @@
 #   list    for each account, report each whitelisted entry as linked,
 #           missing, wrong target, dangling, real file or real directory,
 #           and each symlink into $HOME/.claude that the whitelist does
-#           not name as not whitelisted
+#           not name as not whitelisted; then the account's gh config
+#           directory, $HOME/.claude.<name>/gh, as gh present when it is a
+#           directory and gh missing otherwise
 #   add     create the account directory if absent and each missing link,
 #           and keep each real file or directory. Changes nothing when a
 #           whitelisted symlink is dangling or has a wrong target, or when
@@ -212,6 +214,11 @@ if [ "$mode" = list ]; then
         say "not whitelisted" "${path##*/} -> $(readlink "$path")"
       fi
     done
+    if [ -d "$account/gh" ]; then
+      say "gh present" "$account/gh"
+    else
+      say "gh missing" "$account/gh"
+    fi
   done
   [ "$found" -eq 1 ] || echo "no accounts"
   exit 0
