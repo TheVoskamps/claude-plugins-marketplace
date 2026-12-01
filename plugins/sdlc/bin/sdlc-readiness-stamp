@@ -28,13 +28,13 @@
 # `github-ref`. The remote
 # default branch is the one `git-default-branch`, of git-tools, names; it
 # is fetched from origin into refs/remotes/origin/<branch> on every run
-# but a Jira one, and that fetch is the only ref either mode moves. The
-# tracker is Jira when the `issues:` front-matter key of the repository's
-# .issues/repo-config.md reads `Jira`, in any case. Runs under the bash
-# 3.2 macOS ships.
+# but a Jira one, and, but for write --fast-forward's pull, that fetch is
+# the only ref either mode moves. The tracker is Jira when the `issues:`
+# front-matter key of the repository's .issues/repo-config.md reads
+# `Jira`, in any case. Runs under the bash 3.2 macOS ships.
 #
 # Usage: sdlc-readiness-stamp check <N>
-#        sdlc-readiness-stamp write <N> --commit <sha> [--file <path>]...
+#        sdlc-readiness-stamp write <N> --commit <sha> [--fast-forward] [--file <path>]...
 #
 # <N> is the issue in any form `github-ref item --type issue` accepts, a
 # form that leaves out its repository taking the checkout's `origin`; it
@@ -70,6 +70,19 @@
 # no commit, or HEAD, --commit and the fetched remote default branch are
 # not one commit.
 #
+# write --fast-forward moves the checkout: in place of the fetch, it runs
+# `git pull --ff-only origin <branch>`, and stamps the new HEAD rather than
+# --commit when the diff from --commit to the new HEAD touches none of the
+# stamp's files, a rename counting under its old and its new path. It
+# keeps write's other refusals but the not-one-commit one, the clean-tree
+# one ahead of the pull, and refuses, writing no stamp, when the working
+# tree is not on the default branch, moving nothing; when the pull fails,
+# quoting the pull's error after the refusal line; when --commit is not an
+# ancestor of the new HEAD; and when that diff touches a stamp file,
+# printing one `touched <path>` line per such file after the refusal line,
+# so the issue is to be graded again at the new HEAD. Those last two
+# refusals leave the checkout at the new HEAD.
+#
 # Exit statuses:
 #   0  check printed its verdict, or write wrote the stamp; write's stdout
 #      is issue-comment's
@@ -77,11 +90,12 @@
 #      git-default-branch or github-ref is not on PATH
 #   2  a usage error, an issue in another repository than the
 #      checkout's `origin` included; the issue was not read
-#   3  write refused; one line on stdout says why, and nothing was written
+#   3  write refused; the first line on stdout says why, any line after it
+#      is the pull's error or a touched path, and no stamp was written
 set -uo pipefail
 
 PROGRAM=${0##*/}
-USAGE="usage: $PROGRAM check <N> | $PROGRAM write <N> --commit <sha> [--file <path>]..."
+USAGE="usage: $PROGRAM check <N> | $PROGRAM write <N> --commit <sha> [--fast-forward] [--file <path>]..."
 MARKER='## Orchestrate readiness'
 
 # fail <status> <message> -- print the message on stderr, prefixed with
@@ -91,10 +105,22 @@ fail() {
   exit "$1"
 }
 
-# refuse <reason> -- print write's refusal on stdout and exit 3.
+# refuse <reason> [<detail>] -- print write's refusal on stdout, then the
+# detail when there is one, and exit 3.
 refuse() {
   printf 'refused: %s; no stamp was written\n' "$1"
+  [ -z "${2:-}" ] || printf '%s\n' "$2"
   exit 3
+}
+
+# changed_paths <from> <to> -- print every path the diff between the two
+# commits touches, one per line, a rename's old and new path both.
+changed_paths() {
+  git diff --name-status -z -M "$1" "$2" | tr '\0' '\n' | awk '
+    /^[RC][0-9]*$/ { take = 2; next }
+    take == 0 && /^[A-Z][0-9]*$/ { take = 1; next }
+    take > 0 { print; take-- }
+  '
 }
 
 [ "$#" -ge 2 ] || fail 2 "$USAGE"
@@ -102,12 +128,17 @@ mode=$1
 arg=$2
 shift 2
 commit_arg=''
+fast_forward=''
 files=()
 case "$mode" in
   check) [ "$#" -eq 0 ] || fail 2 "$USAGE" ;;
   write)
     while [ "$#" -gt 0 ]; do
       case "$1" in
+        --fast-forward)
+          fast_forward=yes
+          shift
+          ;;
         --commit | --file)
           [ "$#" -ge 2 ] && [ -n "$2" ] || fail 2 "$1 needs a value; $USAGE"
           case "$2" in
@@ -196,17 +227,34 @@ if [ "$mode" = write ]; then
 fi
 
 branch=$(git-default-branch) || fail 1 "git-default-branch named no default branch"
-git fetch --quiet origin "+refs/heads/$branch:refs/remotes/origin/$branch" ||
-  fail 1 "git fetch origin $branch failed"
-head=$(git rev-parse --verify --quiet "refs/remotes/origin/$branch^{commit}") ||
-  fail 1 "origin/$branch names no commit after the fetch"
+if [ -n "$fast_forward" ]; then
+  on=$(git symbolic-ref --quiet --short HEAD) || on=''
+  [ "$on" = "$branch" ] || refuse "the working tree is on ${on:-a detached HEAD}, not the default branch $branch"
+  pulled=$(git pull --ff-only --quiet origin "$branch" 2>&1) ||
+    refuse "git pull --ff-only origin $branch failed" "$pulled"
+  head=$(git rev-parse --verify HEAD) || fail 1 "git rev-parse HEAD failed"
+else
+  git fetch --quiet origin "+refs/heads/$branch:refs/remotes/origin/$branch" ||
+    fail 1 "git fetch origin $branch failed"
+  head=$(git rev-parse --verify --quiet "refs/remotes/origin/$branch^{commit}") ||
+    fail 1 "origin/$branch names no commit after the fetch"
+fi
 
 if [ "$mode" = write ]; then
   commit=$(git rev-parse --verify --quiet "$commit_arg^{commit}") ||
     refuse "--commit $commit_arg names no commit in this clone"
   here=$(git rev-parse --verify HEAD) || fail 1 "git rev-parse HEAD failed"
-  [ "$here" = "$commit" ] && [ "$commit" = "$head" ] ||
-    refuse "HEAD ($here), --commit ($commit) and origin/$branch ($head) are not one commit"
+  if [ -n "$fast_forward" ]; then
+    git merge-base --is-ancestor "$commit" "$here"
+    case $? in
+      0) ;;
+      1) refuse "--commit ($commit) is not an ancestor of HEAD ($here) after the pull" ;;
+      *) fail 1 "git merge-base --is-ancestor $commit $here failed" ;;
+    esac
+  else
+    [ "$here" = "$commit" ] && [ "$commit" = "$head" ] ||
+      refuse "HEAD ($here), --commit ($commit) and origin/$branch ($head) are not one commit"
+  fi
 fi
 
 view=$(issue-view "$issue") || fail 1 "issue-view $issue failed"
@@ -263,6 +311,26 @@ if [ "$mode" = write ]; then
   ' <<<"$body") || fail 1 "awk failed reading the files-affected section"
   [ "${#files[@]}" -eq 0 ] || listed=$(printf '%s\n' "${files[@]}" "$listed") || fail 1 "printf failed joining the --file paths"
   all=$(awk 'length' <<<"$listed" | LC_ALL=C sort -u) || fail 1 "awk or sort failed listing the stamp's files"
+
+  # Under --fast-forward, the grade carries to the new HEAD only when the
+  # diff from --commit touches none of the stamp's files.
+  if [ -n "$fast_forward" ] && [ "$commit" != "$here" ]; then
+    changed=$(changed_paths "$commit" "$here") || fail 1 "git diff $commit $here failed"
+    touched=''
+    while IFS= read -r f; do
+      [ -n "$f" ] || continue
+      grep -Fxq -- "$f" <<<"$changed"
+      case $? in
+        0) touched=$touched"touched $f"$'\n' ;;
+        1) ;;
+        *) fail 1 "grep failed matching $f against the diff" ;;
+      esac
+    done <<<"$all"
+    [ -z "$touched" ] ||
+      refuse "a stamped file changed between --commit ($commit) and HEAD ($here); grade the issue again at HEAD" \
+        "${touched%$'\n'}"
+    commit=$here
+  fi
 
   tmp=$(mktemp -d "${TMPDIR:-/tmp}/sdlc-readiness-stamp.XXXXXX") || fail 1 "mktemp failed"
   {
@@ -325,11 +393,7 @@ if ! git cat-file -e "$s_commit^{commit}" 2>/dev/null || ! git merge-base --is-a
 fi
 
 # Every path the diff touches, a rename's old and new path both.
-changed=$(git diff --name-status -z -M "$s_commit" "$head" | tr '\0' '\n' | awk '
-  /^[RC][0-9]*$/ { take = 2; next }
-  take == 0 && /^[A-Z][0-9]*$/ { take = 1; next }
-  take > 0 { print; take-- }
-') || fail 1 "git diff $s_commit $head failed"
+changed=$(changed_paths "$s_commit" "$head") || fail 1 "git diff $s_commit $head failed"
 
 touched=''
 kept=''

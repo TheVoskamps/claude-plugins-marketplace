@@ -15,7 +15,12 @@
 # with nothing written, a dirty tree, an untracked file, a HEAD origin
 # lacks, a --commit that is not HEAD, an unknown --commit, an absolute
 # --file outside the tree, a --file with a `..` component and a Jira
-# tracker; the issue's short, full and URL forms naming the same stamp;
+# tracker; `write --fast-forward` pulling a clone behind origin and
+# stamping the new HEAD when no stamped file changed, and refusing, with
+# nothing written, a stamped file changed or renamed onto, a --commit that
+# is not an ancestor, another branch, a detached HEAD, a dirty tree and a
+# pull that cannot fast-forward, the last four leaving the checkout where
+# it was; the issue's short, full and URL forms naming the same stamp;
 # and the usage errors, an issue in another repository included.
 #
 # Needs bash, git, jq, the POSIX utilities,
@@ -343,6 +348,86 @@ ROOT=$(git -C "$REPO" rev-parse --show-toplevel)
 run write 7 --commit "$TIP" --file "$ROOT/src/a.sh"
 check "$RC" 0 "write: the clean tip writes again"
 check "$(grep -c '^  - src/a.sh$' "$SANDBOX/comment")" 1 "write: an absolute --file inside the tree is stored repo-relative"
+
+# --- write --fast-forward -------------------------------------------------
+
+# A clone behind origin, by a change touching no stamped file.
+printf 'u\n' >"$PUSHER/unstamped.txt"
+push_change "touch an unstamped file" add -A
+FF1=$(git -C "$PUSHER" rev-parse HEAD)
+before=$(writes)
+run write 7 --commit "$TIP" --file other.txt
+check "$RC" 3 "fast-forward: without it, a clone behind origin still refuses"
+check "$(git -C "$REPO" rev-parse HEAD)" "$TIP" "fast-forward: without it, the checkout does not move"
+run write 7 --fast-forward --commit "$TIP" --file other.txt
+check "$RC:$(writes)" "0:$((before + 1))" "fast-forward: an untouched diff writes the stamp"
+check "$(git -C "$REPO" rev-parse HEAD)" "$FF1" "fast-forward: the checkout is pulled to origin's tip"
+check "$(grep '^commit: ' "$SANDBOX/comment")" "commit: $FF1" "fast-forward: the stamp carries the new HEAD"
+
+# A change to a stamped file, and a rename onto a --file path.
+printf 'a2\n' >"$PUSHER/src/a.sh"
+push_change "touch a stamped file" add -A
+push_change "rename onto a --file path" mv unstamped.txt other.txt
+FF2=$(git -C "$PUSHER" rev-parse HEAD)
+before=$(writes)
+run write 7 --fast-forward --commit "$FF1" --file other.txt
+check "$RC:$OUT" "3:refused: a stamped file changed between --commit ($FF1) and HEAD ($FF2); grade the issue again at HEAD; no stamp was written
+touched other.txt
+touched src/a.sh" "fast-forward: a touched stamped file refuses, one line per touched path"
+check "$(writes)" "$before" "fast-forward: a touched stamped file writes nothing"
+check "$(git -C "$REPO" rev-parse HEAD)" "$FF2" "fast-forward: the refusal leaves the checkout at the new HEAD"
+
+# A --commit that is not an ancestor of the new HEAD.
+git -C "$REPO" checkout -q -b side
+printf 'side\n' >"$REPO/side.txt"
+git -C "$REPO" add side.txt
+git -C "$REPO" commit -q -m side
+SIDE=$(git -C "$REPO" rev-parse HEAD)
+git -C "$REPO" checkout -q main
+run write 7 --fast-forward --commit "$SIDE"
+check "$RC:$OUT" "3:refused: --commit ($SIDE) is not an ancestor of HEAD ($FF2) after the pull; no stamp was written" \
+  "fast-forward: a --commit that is not an ancestor refuses"
+
+# Refusals that move nothing, each with origin ahead of the clone.
+printf 'more\n' >"$PUSHER/more.txt"
+push_change "move origin on" add -A
+git -C "$REPO" checkout -q side
+run write 7 --fast-forward --commit "$SIDE"
+check "$RC:$OUT" "3:refused: the working tree is on side, not the default branch main; no stamp was written" \
+  "fast-forward: another branch refuses"
+check "$(git -C "$REPO" rev-parse HEAD)" "$SIDE" "fast-forward: another branch is not moved"
+git -C "$REPO" checkout -q --detach main
+run write 7 --fast-forward --commit "$FF2"
+check "$RC:$OUT" "3:refused: the working tree is on a detached HEAD, not the default branch main; no stamp was written" \
+  "fast-forward: a detached HEAD refuses"
+git -C "$REPO" checkout -q main
+printf 'dirty\n' >>"$REPO/src/new.sh"
+run write 7 --fast-forward --commit "$FF2"
+check "$RC:$OUT" "3:refused: the working tree has uncommitted changes or untracked files; no stamp was written" \
+  "fast-forward: a modified file refuses"
+git -C "$REPO" checkout -q -- .
+printf 'new\n' >"$REPO/untracked.txt"
+run write 7 --fast-forward --commit "$FF2"
+check "$RC" 3 "fast-forward: an untracked file refuses"
+rm "$REPO/untracked.txt"
+check "$(git -C "$REPO" rev-parse HEAD)" "$FF2" "fast-forward: a dirty tree is not moved"
+
+# A local commit origin lacks: the pull cannot fast-forward.
+printf 'local\n' >"$REPO/local2.txt"
+git -C "$REPO" add local2.txt
+git -C "$REPO" commit -q -m local2
+LOCAL2=$(git -C "$REPO" rev-parse HEAD)
+run write 7 --fast-forward --commit "$LOCAL2"
+check "$RC" 3 "fast-forward: a failed pull refuses"
+check "$(printf '%s\n' "$OUT" | head -n 1)" "refused: git pull --ff-only origin main failed; no stamp was written" \
+  "fast-forward: the refusal names the pull"
+[ "$(printf '%s\n' "$OUT" | grep -c '')" -gt 1 ] && P=ok || P=bad
+check "$P" ok "fast-forward: the pull's error follows the refusal line"
+check "$(git -C "$REPO" rev-parse HEAD)" "$LOCAL2" "fast-forward: a failed pull does not move the checkout"
+check "$(writes)" "$before" "fast-forward: no refusal wrote anything"
+git -C "$REPO" fetch -q origin
+git -C "$REPO" reset -q --hard origin/main
+TIP=$(git -C "$REPO" rev-parse HEAD)
 
 # --- Jira ----------------------------------------------------------------
 

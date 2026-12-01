@@ -365,8 +365,11 @@ a side-effect issue — is an approval, not a decision.
    naming each problem its stderr names. On exit 0, write the stamp
    from the final `ready` verdict, per `sdlc:orchestrate-readiness` →
    "Writing the stamp", unless its `Stamp:` line reads `match` — the
-   stamp is written whether or not the flip below runs. Then, unless
-   the flip is skipped:
+   stamp is written whether or not the flip below runs. A write that
+   does not exit 0, after the re-check that skill calls for on touched
+   paths, ends the session here: set no status, and report the issue as
+   not ready with the script's output verbatim. Then, once the write
+   exited 0 or was not needed, and unless the flip is skipped:
 
    ```text
    /issue-set-status <N> <status-name>
@@ -381,11 +384,14 @@ a side-effect issue — is an approval, not a decision.
    changes, not a diff), each gap the rewrite repaired and its repair,
    which
    side-effect issues you created and
-   where, whether the stamp was written, left as it matched, or
-   refused and why, the status you set and that you confirmed it by
-   re-reading, and the issue URL. When step 6 was skipped because a gap is still
+   where, whether the stamp was written or left as it matched, the
+   status you set and that you confirmed it by re-reading, and the
+   issue URL. When step 6 was skipped because a gap is still
    open, say instead that the issue is not ready, name the gaps still
-   open, and say the status is unchanged. When it was skipped only
+   open, and say the status is unchanged. When the stamp write did not
+   exit 0, say the issue is not ready, give the script's output
+   verbatim, and say the status is unchanged; never call that issue
+   ready. When it was skipped only
    because the `status` slot reports unconfigured, say the issue is
    ready and that the repo has no status to flip, and when the user
    picked leaving the status where it is, say the issue is ready and
