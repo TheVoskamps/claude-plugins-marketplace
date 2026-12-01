@@ -600,7 +600,7 @@ check "$GH" "$REPO_VIEW" "--as, no gh directory: no gh auth call"
 GH_CONFIG_DIR="$HOME/inherited-gh" run_cr "$REPO" --as nogh x
 check_contains "$ENV" "gcd=$HOME/inherited-gh
 " "--as, no gh directory, inherited GH_CONFIG_DIR: left as it is"
-# A gh directory where the earlier design put it is not the account's.
+# A gh directory under XDG_CONFIG_HOME is not the account's.
 mkdir -p "$XDG_CONFIG_HOME/cc-tools/gh/nogh"
 run_cr "$REPO" --as nogh x
 check "$(printf '%s' "$ENV" | grep '^gcd='):$GH" "gcd=unset:$REPO_VIEW" \

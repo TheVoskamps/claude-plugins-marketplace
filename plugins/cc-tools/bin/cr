@@ -22,9 +22,10 @@
 #                is not `backup`. When the account directory holds a gh/
 #                directory, cr also exports GH_CONFIG_DIR as it, so the
 #                session's gh uses that account's logins, and checks the
-#                login for origin's host, below. Without --as, or with no
-#                gh/ in the account directory, an inherited
-#                CLAUDE_CONFIG_DIR or GH_CONFIG_DIR is left as it is.
+#                login for origin's host, below. Without --as, an
+#                inherited CLAUDE_CONFIG_DIR or GH_CONFIG_DIR is left as
+#                it is; with no gh/ in the account directory, an
+#                inherited GH_CONFIG_DIR is.
 #   <name-word>  the arguments up to the next `-`-prefixed one, joined
 #                with spaces into the session name's prefix; with none,
 #                the prefix is a `%b%d-%H:%M` date stamp

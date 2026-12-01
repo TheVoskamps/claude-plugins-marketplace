@@ -247,7 +247,7 @@ ln -s "$CLAUDE/extra" "$WORK/extra"
 ln -s "$CLAUDE/gone/deep" "$WORK/.hidden"
 ln -s "$HOME/elsewhere" "$WORK/outside"
 mkdir "$WORK/gh"
-# A gh directory where the earlier design put it is not the account's.
+# A gh directory under XDG_CONFIG_HOME is not the account's.
 mkdir -p "$XDG_CONFIG_HOME/cc-tools/gh/linked"
 before=$(tree)
 run list
