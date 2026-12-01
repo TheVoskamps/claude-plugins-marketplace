@@ -30,9 +30,10 @@
 #
 # Exit status:
 #   0  the name is on stdout, and nothing else is
-#   1  github-ref is not on PATH, git config user.name holds a line break,
-#      or a command failed in a way no status below covers, github-ref
-#      origin's exit statuses other than 0 and 3 included; stderr names it
+#   1  github-ref is not on PATH, XDG_CONFIG_HOME is empty or unset and HOME
+#      is unset, git config user.name holds a line break, or a command
+#      failed in a way no status below covers, github-ref origin's exit
+#      statuses other than 0 and 3 included; stderr names it
 #   2  a usage error, or a repository github-ref's part rules refuse
 #   3  nothing resolved: no name, or no repository given and the checkout's
 #      did not resolve; one line on stdout says which
@@ -97,6 +98,8 @@ t_repo=$(lower "$target")
 t_owner=${t_repo%/*}
 t_host=${t_owner%/*}
 
+[ -n "${XDG_CONFIG_HOME-}" ] || [ -n "${HOME+set}" ] ||
+  die 1 "XDG_CONFIG_HOME is empty or unset and HOME is unset, so the config has no path"
 config=${XDG_CONFIG_HOME:-$HOME/.config}/github-tools/config.yml
 name=
 

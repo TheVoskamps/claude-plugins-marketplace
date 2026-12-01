@@ -187,6 +187,19 @@ check "$RC|$OUT" "2|" "a misshapen target with no github-ref on PATH exits 2"
 whoami --path "$SANDBOX/noref" github.com/acme/widgets
 check "$RC|$OUT|$ERR" "1||github-whoami: github-ref is not on PATH; enable the github-tools plugin" \
   "no github-ref on PATH: exit 1 naming github-ref"
+for xdg in unset empty; do
+  OUT=$(
+    unset HOME
+    [ "$xdg" = unset ] && unset XDG_CONFIG_HOME
+    [ "$xdg" = empty ] && XDG_CONFIG_HOME=
+    cd "$REPO" && PATH="$SANDBOX/bin:$BIN:$PATH" /bin/bash "$WHOAMI" github.com/acme/widgets 2>"$SANDBOX/stderr"
+  )
+  RC=$?
+  ERR=$(cat "$SANDBOX/stderr")
+  check "$RC|$OUT|$ERR" \
+    "1||github-whoami: XDG_CONFIG_HOME is empty or unset and HOME is unset, so the config has no path" \
+    "XDG_CONFIG_HOME $xdg and HOME unset: exit 1 naming both"
+done
 
 # --- validation -------------------------------------------------------------
 invalid "no schema-version" schema-version 'users:
