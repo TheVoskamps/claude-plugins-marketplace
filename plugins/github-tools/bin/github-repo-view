@@ -17,8 +17,9 @@
 # Exit status:
 #   0  stdout is gh's output
 #   1  github-ref is not on PATH, `github-ref origin` failed other than by
-#      not resolving, or gh repo view failed; gh's own stderr, when gh ran,
-#      is above the script's line
+#      not resolving, `github-ref repo` failed other than by refusing or
+#      not resolving, or gh repo view failed; gh's own stderr, when gh
+#      ran, is above the script's line
 #   2  a usage error, or a repository github-ref refuses; stderr says which,
 #      and no gh repo view ran
 #   3  the checkout's repository is needed and does not resolve: no
