@@ -37,8 +37,8 @@
 #   2  a usage error, or a repository github-ref's part rules refuse
 #   3  nothing resolved: no name, or no repository given and the checkout's
 #      did not resolve; one line on stdout says which
-#   4  the config is malformed or fails validation; stderr names the path,
-#      and the key where one is at fault
+#   4  the config cannot be read, is malformed or fails validation; stderr
+#      names the path, and the key where one is at fault
 #   5  a config exists and yq is absent or not mikefarah yq v4 or higher;
 #      stderr names yq, and the config is not read
 
