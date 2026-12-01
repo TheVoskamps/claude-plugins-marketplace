@@ -84,7 +84,8 @@
 # is not an ancestor of the new HEAD; and when that diff touches a stamp
 # file, printing one `touched <path>` line per such file after the refusal
 # line, so the issue is to be graded again at the new HEAD. Those last
-# three refusals leave the checkout where the pull put it.
+# three refusals, and the one for a --commit naming no commit, leave the
+# checkout where the pull put it.
 #
 # Exit statuses:
 #   0  check printed its verdict, or write wrote the stamp; write's stdout
