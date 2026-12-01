@@ -15,7 +15,15 @@
 # with nothing written, a dirty tree, an untracked file, a HEAD origin
 # lacks, a --commit that is not HEAD, an unknown --commit, an absolute
 # --file outside the tree, a --file with a `..` component and a Jira
-# tracker; the issue's short, full and URL forms naming the same stamp;
+# tracker; `write --fast-forward` pulling a clone behind origin and
+# stamping the new HEAD when no stamped file changed, a clone whose fetch
+# refspec maps only another branch included, and refusing, with
+# nothing written, a stamped file changed or renamed onto, a --commit that
+# is not an ancestor, another branch, a detached HEAD, a dirty tree, a
+# pull that cannot fast-forward and a clean clone ahead of an unmoved
+# origin, the last five leaving the checkout where it was, and a stamped
+# path named like a rename status read as a path; the issue's short, full
+# and URL forms naming the same stamp;
 # and the usage errors, an issue in another repository included.
 #
 # Needs bash, git, jq, the POSIX utilities,
@@ -343,6 +351,127 @@ ROOT=$(git -C "$REPO" rev-parse --show-toplevel)
 run write 7 --commit "$TIP" --file "$ROOT/src/a.sh"
 check "$RC" 0 "write: the clean tip writes again"
 check "$(grep -c '^  - src/a.sh$' "$SANDBOX/comment")" 1 "write: an absolute --file inside the tree is stored repo-relative"
+
+# --- write --fast-forward -------------------------------------------------
+
+# A clone behind origin, by a change touching no stamped file.
+printf 'u\n' >"$PUSHER/unstamped.txt"
+push_change "touch an unstamped file" add -A
+FF1=$(git -C "$PUSHER" rev-parse HEAD)
+before=$(writes)
+run write 7 --commit "$TIP" --file other.txt
+check "$RC" 3 "fast-forward: without it, a clone behind origin still refuses"
+check "$(git -C "$REPO" rev-parse HEAD)" "$TIP" "fast-forward: without it, the checkout does not move"
+run write 7 --fast-forward --commit "$TIP" --file other.txt
+check "$RC:$(writes)" "0:$((before + 1))" "fast-forward: an untouched diff writes the stamp"
+check "$(git -C "$REPO" rev-parse HEAD)" "$FF1" "fast-forward: the checkout is pulled to origin's tip"
+check "$(grep '^commit: ' "$SANDBOX/comment")" "commit: $FF1" "fast-forward: the stamp carries the new HEAD"
+
+# A change to a stamped file, and a rename onto a --file path.
+printf 'a2\n' >"$PUSHER/src/a.sh"
+push_change "touch a stamped file" add -A
+push_change "rename onto a --file path" mv unstamped.txt other.txt
+FF2=$(git -C "$PUSHER" rev-parse HEAD)
+before=$(writes)
+run write 7 --fast-forward --commit "$FF1" --file other.txt
+check "$RC:$OUT" "3:refused: a stamped file changed between --commit ($FF1) and HEAD ($FF2); grade the issue again at HEAD; no stamp was written
+touched other.txt
+touched src/a.sh" "fast-forward: a touched stamped file refuses, one line per touched path"
+check "$(writes)" "$before" "fast-forward: a touched stamped file writes nothing"
+check "$(git -C "$REPO" rev-parse HEAD)" "$FF2" "fast-forward: the refusal leaves the checkout at the new HEAD"
+
+# A --commit that is not an ancestor of the new HEAD.
+git -C "$REPO" checkout -q -b side
+printf 'side\n' >"$REPO/side.txt"
+git -C "$REPO" add side.txt
+git -C "$REPO" commit -q -m side
+SIDE=$(git -C "$REPO" rev-parse HEAD)
+git -C "$REPO" checkout -q main
+run write 7 --fast-forward --commit "$SIDE"
+check "$RC:$OUT" "3:refused: --commit ($SIDE) is not an ancestor of HEAD ($FF2) after the pull; no stamp was written" \
+  "fast-forward: a --commit that is not an ancestor refuses"
+
+# Refusals that move nothing, each with origin ahead of the clone.
+printf 'more\n' >"$PUSHER/more.txt"
+push_change "move origin on" add -A
+git -C "$REPO" checkout -q side
+run write 7 --fast-forward --commit "$SIDE"
+check "$RC:$OUT" "3:refused: the working tree is on side, not the default branch main; no stamp was written" \
+  "fast-forward: another branch refuses"
+check "$(git -C "$REPO" rev-parse HEAD)" "$SIDE" "fast-forward: another branch is not moved"
+git -C "$REPO" checkout -q --detach main
+run write 7 --fast-forward --commit "$FF2"
+check "$RC:$OUT" "3:refused: the working tree is on a detached HEAD, not the default branch main; no stamp was written" \
+  "fast-forward: a detached HEAD refuses"
+check "$(git -C "$REPO" rev-parse HEAD)" "$FF2" "fast-forward: a detached HEAD is not moved"
+git -C "$REPO" checkout -q main
+printf 'dirty\n' >>"$REPO/src/new.sh"
+run write 7 --fast-forward --commit "$FF2"
+check "$RC:$OUT" "3:refused: the working tree has uncommitted changes or untracked files; no stamp was written" \
+  "fast-forward: a modified file refuses"
+git -C "$REPO" checkout -q -- .
+printf 'new\n' >"$REPO/untracked.txt"
+run write 7 --fast-forward --commit "$FF2"
+check "$RC" 3 "fast-forward: an untracked file refuses"
+rm "$REPO/untracked.txt"
+check "$(git -C "$REPO" rev-parse HEAD)" "$FF2" "fast-forward: a dirty tree is not moved"
+
+# A local commit origin lacks: the pull cannot fast-forward.
+printf 'local\n' >"$REPO/local2.txt"
+git -C "$REPO" add local2.txt
+git -C "$REPO" commit -q -m local2
+LOCAL2=$(git -C "$REPO" rev-parse HEAD)
+run write 7 --fast-forward --commit "$LOCAL2"
+check "$RC" 3 "fast-forward: a failed pull refuses"
+check "$(printf '%s\n' "$OUT" | head -n 1)" "refused: git pull --ff-only origin main failed; no stamp was written" \
+  "fast-forward: the refusal names the pull"
+[ "$(printf '%s\n' "$OUT" | grep -c '')" -gt 1 ] && P=ok || P=bad
+check "$P" ok "fast-forward: the pull's error follows the refusal line"
+check "$(git -C "$REPO" rev-parse HEAD)" "$LOCAL2" "fast-forward: a failed pull does not move the checkout"
+check "$(writes)" "$before" "fast-forward: no refusal wrote anything"
+git -C "$REPO" fetch -q origin
+git -C "$REPO" reset -q --hard origin/main
+TIP=$(git -C "$REPO" rev-parse HEAD)
+
+# A clean clone ahead of an unmoved origin: the pull succeeds and moves
+# nothing, and HEAD is not origin's main.
+printf 'ahead\n' >"$REPO/ahead.txt"
+git -C "$REPO" add ahead.txt
+git -C "$REPO" commit -q -m ahead
+AHEAD=$(git -C "$REPO" rev-parse HEAD)
+run write 7 --fast-forward --commit "$TIP"
+check "$RC:$OUT" "3:refused: HEAD ($AHEAD) is not origin/main ($TIP) after the pull; the checkout holds commits origin does not have; no stamp was written" \
+  "fast-forward: a clone ahead of origin refuses"
+check "$(writes)" "$before" "fast-forward: a clone ahead of origin writes nothing"
+check "$(git -C "$REPO" rev-parse HEAD)" "$AHEAD" "fast-forward: a clone ahead of origin is not moved"
+git -C "$REPO" reset -q --hard "$TIP"
+
+# A stamped file whose name is a rename status token, added beside another.
+printf 'r\n' >"$PUSHER/R"
+printf 'x\n' >"$PUSHER/x"
+push_change "add files named like status tokens" add -A
+FF3=$(git -C "$PUSHER" rev-parse HEAD)
+run write 7 --fast-forward --commit "$TIP" --file R
+check "$RC:$OUT" "3:refused: a stamped file changed between --commit ($TIP) and HEAD ($FF3); grade the issue again at HEAD; no stamp was written
+touched R" "fast-forward: a path named like a rename status is read as a path"
+check "$(writes)" "$before" "fast-forward: a path named like a rename status writes nothing"
+TIP=$FF3
+
+# A clone whose fetch refspec maps only another branch: the pull alone
+# would leave origin/main at the old tip.
+git -C "$PUSHER" push -q origin HEAD:refs/heads/other
+git -C "$REPO" config remote.origin.fetch '+refs/heads/other:refs/remotes/origin/other'
+printf 'n\n' >"$PUSHER/narrow.txt"
+push_change "move origin under a narrowed refspec" add -A
+FF4=$(git -C "$PUSHER" rev-parse HEAD)
+before=$(writes)
+run write 7 --fast-forward --commit "$TIP" --file other.txt
+check "$RC:$(writes)" "0:$((before + 1))" "fast-forward: a narrowed fetch refspec still writes the stamp"
+check "$(git -C "$REPO" rev-parse HEAD)" "$FF4" "fast-forward: a narrowed fetch refspec pulls to origin's tip"
+check "$(git -C "$REPO" rev-parse refs/remotes/origin/main)" "$FF4" "fast-forward: a narrowed fetch refspec still moves origin/main"
+check "$(grep '^commit: ' "$SANDBOX/comment")" "commit: $FF4" "fast-forward: a narrowed fetch refspec stamps the pulled tip"
+git -C "$REPO" config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
+TIP=$FF4
 
 # --- Jira ----------------------------------------------------------------
 

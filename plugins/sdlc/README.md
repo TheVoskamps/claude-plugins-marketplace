@@ -159,8 +159,8 @@ re-run.
 A `ready` verdict is then recorded on the issue as a stamp, so that a
 later check repeats only what could have changed. The stamp is one
 comment headed `## Orchestrate readiness`. It holds a hash of the body
-and the issue's blocked-by edges, the commit of the default branch that
-was graded, the sdlc version that graded it, and the files the verdict
+and the issue's blocked-by edges, the commit of the default branch the
+verdict holds at, the sdlc version that graded it, and the files the verdict
 relied on, the body's files-affected paths among them. Any account's
 stamp counts, so one person can groom an issue and another can run it.
 
@@ -182,11 +182,24 @@ full.
 `/sdlc:orchestrate-ready` writes the stamp after its final `ready`
 verdict, once no design question waits on your answer.
 `/sdlc:orchestrate` writes it after a `ready` verdict from a narrowed
-or full check. After a skipped check neither writes. The write is
-refused unless the working tree is clean and at the tip of the freshly
-fetched default branch, so a stamp never names a commit other than the
-one that was read. A refused write is reported and leaves the verdict
-`ready`.
+or full check. After a skipped check neither writes.
+
+The write first brings the checkout to the tip of the default branch
+with `git pull --ff-only`, so a clone that has fallen behind origin
+still gets its stamp. It pulls only in a clean working tree on the
+default branch, and refuses anywhere else without moving anything.
+When the commits it pulled change none of the stamp's files, the
+verdict still holds, and the stamp names the new tip. When they change
+one, nothing is stamped: the readiness check runs again at the new tip,
+and a `ready` verdict from it is stamped by a second write, unless
+that check was itself skipped on a stamp that already matches.
+
+Any other write that fails, that second write included, leaves the
+issue not ready, because an issue reported ready with no stamp would be
+graded from scratch by the run that picks it up.
+`/sdlc:orchestrate-ready` then sets no status and reports the issue as
+not ready, and `/sdlc:orchestrate` stops before any branch, spawn or
+status change. Each prints the script's output verbatim.
 
 ### The plan
 
@@ -780,7 +793,7 @@ issue's state, and an issue whose state is unread counts as open.
 | `sdlc-final-review-persist` | Stores a PR's independent passes: `begin` starts a pass on a head with the reviewers it expects, `result` stores one reviewer's verdict and detail, `print-pass` prints the latest pass, or the latest on a given head, with its verdict and each reviewer's, and `print-detail` prints one reviewer's detail. |
 | `sdlc-decision` | Checks and stores a decision record and prints its question, stores your answer, prints a record or its question again, and reports whether a design question still waits on you. |
 | `sdlc-readiness-check` | Refuses an issue that is closed, closed by an open PR, named by a local branch or at a status not allowed; otherwise grades the mechanical acceptance bullets of its body against the tree and prints one line per gap. |
-| `sdlc-readiness-stamp` | `check` reads an issue's readiness stamp and prints whether a re-check can be skipped, narrowed to a diff, or has to run in full; `write` records a `ready` verdict as the stamp, refusing unless the working tree is clean and at the tip of the default branch. |
+| `sdlc-readiness-stamp` | `check` reads an issue's readiness stamp and prints whether a re-check can be skipped, narrowed to a diff, or has to run in full; `write` records a `ready` verdict as the stamp, refusing unless the working tree is clean and at the tip of the default branch; `write --fast-forward` brings the checkout to the tip of the default branch before stamping, and refuses when a file the stamp lists changed on the way there. |
 | `sdlc-orchestrate-cleanup` | Removes worktrees, local branches and scratch for one merged or closed PR, or for the whole repository, keeping what a running agent may still use, then brings the default branch up to date. |
 | `sdlc-orchestrate-analysis` | Prints the time report and the per-class decisions table behind `/sdlc:orchestrate-analysis`. Writes nothing. |
 | `sdlc-pr-monitor` | Polls one ready PR until it merges, closes unmerged, falls behind or into conflict, or sits unchanged for the configured number of polls, retrying a poll that fails on a transient error. Changes nothing on GitHub or in the repository; its one write is a temporary file it removes on exit. |

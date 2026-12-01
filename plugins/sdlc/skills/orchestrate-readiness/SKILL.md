@@ -349,14 +349,25 @@ The check returns its verdict and writes nothing; the skill that called
 it writes the stamp, at the moment that skill names, with:
 
 ```bash
-sdlc-readiness-stamp write <N> --commit <graded commit> --file <path>...
+sdlc-readiness-stamp write <N> --fast-forward --commit <graded commit> --file <path>...
 ```
 
 `<N>` the issue's number field, as in the check, and
-one `--file` per `Relied on:` path. Exit 3 is a refusal,
-printed on stdout; any other non-zero exit is a failure, its stderr the
-detail. Either one leaves the verdict `ready`: report what it printed
-and carry on.
+one `--file` per `Relied on:` path. `--fast-forward` pulls the checkout
+to the tip of the default branch before it stamps.
+
+A write that does not exit 0 is a hard failure, never a `ready` to go
+on from: the issue is not orchestrate-ready, so relay the script's
+stdout and stderr verbatim, and stop.
+
+The one exception is a first write that exits 3 with `touched <path>`
+lines: a file the verdict relied on changed between the graded commit
+and the new HEAD. Run the check again, at the new HEAD. A verdict other
+than `ready` — gaps, refused, or none — leaves the issue not
+orchestrate-ready: relay that verdict as it stands, and stop. On
+`ready`, write the stamp from that verdict as from the first, unless its
+`Stamp:` line reads `match`. That second write gets no exception, so
+`touched` lines on it are a hard failure like any other.
 
 ## Mechanical gaps
 

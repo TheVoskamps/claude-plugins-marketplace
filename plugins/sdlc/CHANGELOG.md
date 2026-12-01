@@ -1,5 +1,38 @@
 # sdlc changelog
 
+## 0.114.0 — 2026-12-01
+
+The readiness stamp could not be written from a clone that had fallen
+behind the default branch, and the missing stamp was treated as
+harmless: `/sdlc:orchestrate-ready` set the issue's ready status and
+reported it ready with no stamp on it. The write now catches the clone
+up itself, and a write that fails stops the run.
+
+- **`sdlc-readiness-stamp write --fast-forward`.** With the option,
+  `write` runs `git pull --ff-only` on the default branch before it
+  stamps, in a clean working tree on that branch and nowhere else. When
+  the commits it pulled change none of the stamp's files, it stamps the
+  new tip. When they change one, it writes no stamp and prints a
+  `touched <path>` line per changed file. It also refuses when the pull
+  fails, printing the pull's error, when the checkout holds commits
+  origin lacks, and when `--commit` is not an ancestor of the new tip.
+  Without the option, `write` behaves as before.
+- **The pull moves `origin/<default branch>` in any clone.** It updates
+  that ref even where the clone's fetch refspec does not map the
+  default branch, so the stamp names the tip that was pulled.
+- **Both skills that write the stamp pass the option.** A run on a
+  clone behind origin stamps the issue rather than leaving it
+  unstamped. When a file the verdict relied on changed in the pulled
+  commits, the readiness check runs again at the new tip. A `ready`
+  verdict from it is stamped by a second write, unless that check was
+  itself skipped on a stamp that already matches. Any other verdict
+  leaves the issue not ready.
+- **A failed stamp write is a hard stop.** `/sdlc:orchestrate-ready`
+  sets the status only after the stamp is written. When the write
+  fails, it sets no status and reports the issue as not ready.
+  `/sdlc:orchestrate` stops at its readiness gate, before any branch,
+  spawn or status change. Each prints the script's output verbatim.
+
 ## 0.113.0 — 2026-11-30
 
 Every PR post sdlc makes now names its poster and the user it ran for.

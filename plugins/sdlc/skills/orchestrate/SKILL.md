@@ -207,7 +207,10 @@ print what each such issue returned:
 For each issue whose `ready` verdict came from a full or diff-only
 check — its `Stamp:` line is anything but `match` — write the stamp per
 `sdlc:orchestrate-readiness` → "Writing the stamp", whether or not
-another issue stops the run here.
+another issue stops the run here. When the stamp write leaves an issue
+not orchestrate-ready, the run stops as on a refusal — no branch, no
+spawn and no status change — and the output the write relays is
+printed verbatim.
 
 ### Read each issue, in parallel
 
