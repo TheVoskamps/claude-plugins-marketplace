@@ -12,8 +12,8 @@
 #           missing, wrong target, dangling, real file or real directory,
 #           and each symlink into $HOME/.claude that the whitelist does
 #           not name as not whitelisted; then the account's gh config
-#           directory, ${XDG_CONFIG_HOME:-$HOME/.config}/cc-tools/gh/<name>,
-#           as gh present when it is a directory and gh missing otherwise
+#           directory, $HOME/.claude.<name>/gh, as gh present when it is a
+#           directory and gh missing otherwise
 #   add     create the account directory if absent and each missing link,
 #           and keep each real file or directory. Changes nothing when a
 #           whitelisted symlink is dangling or has a wrong target, or when
@@ -214,7 +214,7 @@ if [ "$mode" = list ]; then
         say "not whitelisted" "${path##*/} -> $(readlink "$path")"
       fi
     done
-    gh_config="${XDG_CONFIG_HOME:-$HOME/.config}/cc-tools/gh/${account##*/.claude.}"
+    gh_config="$account/gh"
     if [ -d "$gh_config" ]; then
       say "gh present" "$gh_config"
     else

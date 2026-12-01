@@ -8,12 +8,13 @@
 # handling, repo detection, repository identity, ssh host aliases included,
 # settings layers and their merge, its refusals, a missing or disabled
 # github-tools among them, GIT_CONFIG_GLOBAL, --as, the config
-# directory and the gh config directory, and exit status; the resolver's exec of the
+# directory and the account's gh login, on a terminal and off one, and
+# exit status; the resolver's exec of the
 # enabled cc-tools, its --as, its refusals and its failed execs; and the
 # deploy hook's missing, differing, current and
 # unwritable targets and its unset or empty HOME.
 #
-# Needs git and jq on PATH, and plugins/github-tools/bin/github-ref in
+# Needs git, jq and script on PATH, and plugins/github-tools/bin/github-ref in
 # the same checkout. Reaches no network.
 #
 # Usage: cr-test.sh    (exit 0 when every case passes)
@@ -145,9 +146,22 @@ chmod +x "$SANDBOX/bin/claude"
 # file is absent the https:// URL `repo view` was given, without `.git`,
 # or https://github.com/upstream/upstream-repo when it was given none, as
 # a real gh can pick a fork's `upstream`; it exits with the status in
-# $SANDBOX/gh.rc, 0 when absent.
+# $SANDBOX/gh.rc, 0 when absent. An `auth status` or `auth login` call
+# appends its arguments and `gcd=` with GH_CONFIG_DIR, `unset` when it is,
+# prints nothing, and exits with the status in $SANDBOX/gh-status.rc or
+# $SANDBOX/gh-login.rc, 0 when absent; when $SANDBOX/gh-login.int exists,
+# `auth login` first sends SIGINT to its parent and to itself, as a Ctrl-C
+# at its prompt reaches the terminal's foreground process group.
 cat >"$SANDBOX/bin/gh" <<EOF
 #!/bin/sh
+if [ "\$1" = auth ]; then
+  printf '%s gcd=%s\n' "\$*" "\${GH_CONFIG_DIR-unset}" >>"$SANDBOX/gh.calls"
+  if [ "\$2" = login ] && [ -f "$SANDBOX/gh-login.int" ]; then
+    kill -INT "\$PPID"
+    kill -INT \$\$
+  fi
+  exit "\$(/bin/cat "$SANDBOX/gh-\$2.rc" 2>/dev/null || echo 0)"
+fi
 printf '%s\n' "\$*" >>"$SANDBOX/gh.calls"
 case "\$3" in
   https://*) u=\${3%.git} ;;
@@ -199,13 +213,45 @@ echo "$PLUGINS_WITH_GITHUB_TOOLS" >"$SANDBOX/plugins.json"
 # run_cr <dir> [<arg>…] -- run bin/cr from <dir> with the stub claude,
 # gh and ssh first on PATH; leaves ARGS (claude's arguments, one per
 # line), SETTINGS (the content of each --settings file at launch), ENV,
-# GH (gh's calls), SSH (ssh's calls), ERR and RC.
+# GH (gh's calls), SSH (ssh's calls), ERR and RC. Its stdin is /dev/null,
+# so cr never has a terminal.
 run_cr() {
   local dir=$1
   shift
   reset
-  (cd "$dir" && PATH="$SANDBOX/bin:$PATH" /bin/bash "$CR" "$@") >/dev/null 2>"$SANDBOX/stderr"
+  (cd "$dir" && PATH="$SANDBOX/bin:$PATH" /bin/bash "$CR" "$@") </dev/null >/dev/null 2>"$SANDBOX/stderr"
   RC=$?
+  collect
+}
+
+# on_tty <command>… -- run the command on a pseudo-terminal, under
+# util-linux script or BSD script, whichever is on PATH.
+on_tty() {
+  if script --version >/dev/null 2>&1; then
+    script -qec "$(printf '%q ' "$@")" /dev/null
+  else
+    script -q /dev/null "$@"
+  fi
+}
+
+# The command run_cr_tty puts on the terminal: bin/cr, with its stderr
+# kept apart from the terminal's output.
+cat >"$SANDBOX/tty-cr" <<EOF
+exec /bin/bash "$CR" "\$@" 2>"$SANDBOX/stderr"
+EOF
+
+# run_cr_tty <dir> [<arg>…] -- run_cr with stdin and stdout a terminal.
+run_cr_tty() {
+  local dir=$1
+  shift
+  reset
+  (cd "$dir" && PATH="$SANDBOX/bin:$PATH" on_tty /bin/bash "$SANDBOX/tty-cr" "$@") </dev/null >/dev/null 2>&1
+  RC=$?
+  collect
+}
+
+# collect -- set what run_cr leaves from the files the stubs wrote.
+collect() {
   ERR=$(cat "$SANDBOX/stderr")
   ARGS=$(cat "$SANDBOX/claude.args" 2>/dev/null)
   SETTINGS=$(cat "$SANDBOX/claude.settings" 2>/dev/null)
@@ -508,12 +554,13 @@ check_contains "$(cat "$SANDBOX/claude.env")" "gcg=
 
 # --- bin/cr: --as and the config directory ----------------------------------
 ACCOUNT="$HOME/.claude.work_1-a"
-GH_DIRS="$XDG_CONFIG_HOME/cc-tools/gh"
+GH_DIR="$ACCOUNT/gh"
 mkdir "$ACCOUNT" "$HOME/elsewhere" "$HOME/.claude.backup" "$HOME/.claude.a.b" "$HOME/.claude.nogh"
 ln -s "$HOME/elsewhere" "$HOME/.claude.linked"
 ln -s "$HOME/nowhere" "$HOME/.claude.dangling"
 echo '{}' >"$HOME/.claude.json"
-mkdir -p "$GH_DIRS/work_1-a" "$GH_DIRS/linked"
+mkdir "$GH_DIR"
+REPO_VIEW="repo view https://github.com/owner/my-repo.git --json url --jq .url"
 
 rm -rf "$HOME/.claude"
 run_cr "$REPO" x
@@ -521,6 +568,7 @@ check_contains "$ENV" "ccd=unset
 " "no --as: CLAUDE_CONFIG_DIR stays unset"
 check_contains "$ENV" "gcd=unset
 " "no --as: GH_CONFIG_DIR stays unset"
+check "$GH" "$REPO_VIEW" "no --as: no gh auth call"
 check "$([ -d "$HOME/.claude/logs" ] && echo there)" "there" "no --as: ~/.claude/logs is created"
 GH_CONFIG_DIR="$HOME/inherited-gh" run_cr "$REPO" x
 check_contains "$ENV" "gcd=$HOME/inherited-gh
@@ -534,23 +582,90 @@ for flags in "--as work_1-a" "--as work_1-a --cr-strict" "--cr-strict --as work_
     "$flags: the name words follow it, and the debug log is the account's"
   check_contains "$ENV" "ccd=$ACCOUNT
 " "$flags: claude runs with CLAUDE_CONFIG_DIR set to the account's directory"
-  check_contains "$ENV" "gcd=$GH_DIRS/work_1-a
-" "$flags: claude runs with GH_CONFIG_DIR set to the account's gh config directory"
+  check_contains "$ENV" "gcd=$GH_DIR
+" "$flags, logged in to origin's host: claude runs with GH_CONFIG_DIR set to the account's gh directory"
+  check "$GH" "auth status --hostname github.com gcd=$GH_DIR
+$REPO_VIEW" "$flags, logged in to origin's host: the login is checked before github-ref origin, and no login runs"
 done
-GH_CONFIG_DIR="$HOME/inherited-gh" run_cr "$REPO" --as work_1-a x
-check_contains "$ENV" "gcd=$GH_DIRS/work_1-a
-" "--as over an inherited GH_CONFIG_DIR: the account's gh config directory"
-mkdir -p "$HOME/.config/cc-tools/gh/work_1-a"
-XDG_CONFIG_HOME='' run_cr "$REPO" --as work_1-a x
-check_contains "$ENV" "gcd=$HOME/.config/cc-tools/gh/work_1-a
-" "--as, XDG_CONFIG_HOME empty: the gh config directory is under ~/.config"
-rm -r "$HOME/.config"
-run_cr "$REPO" --as nogh x
-check "$RC:$ERR:$(no_claude)" \
-  "1:cr: --as: no gh config directory $GH_DIRS/nogh; log in once per host with: GH_CONFIG_DIR=$GH_DIRS/nogh gh auth login --hostname <host>:" \
-  "--as, no gh config directory: exit 1 with the login command, claude does not run"
-check "$([ -e "$SANDBOX/list.ccd" ] && echo asked)" "" "--as, no gh config directory: refused before the plugin list"
 check "$([ -d "$ACCOUNT/logs" ] && echo there)" "there" "--as: the account's logs directory is created"
+
+# --- bin/cr: --as and the account's gh login --------------------------------
+# No gh directory in the account directory: GH_CONFIG_DIR as cr found it,
+# and no gh auth call.
+run_cr "$REPO" --as nogh x
+check "$RC:$(no_claude)" "0:ran" "--as, no gh directory: claude runs"
+check_contains "$ENV" "gcd=unset
+" "--as, no gh directory: GH_CONFIG_DIR stays unset"
+check "$GH" "$REPO_VIEW" "--as, no gh directory: no gh auth call"
+GH_CONFIG_DIR="$HOME/inherited-gh" run_cr "$REPO" --as nogh x
+check_contains "$ENV" "gcd=$HOME/inherited-gh
+" "--as, no gh directory, inherited GH_CONFIG_DIR: left as it is"
+# A gh directory where the earlier design put it is not the account's.
+mkdir -p "$XDG_CONFIG_HOME/cc-tools/gh/nogh"
+run_cr "$REPO" --as nogh x
+check "$(printf '%s' "$ENV" | grep '^gcd='):$GH" "gcd=unset:$REPO_VIEW" \
+  "--as, a gh directory under ~/.config only: not the account's"
+rm -r "$XDG_CONFIG_HOME/cc-tools/gh"
+
+GH_CONFIG_DIR="$HOME/inherited-gh" run_cr "$REPO" --as work_1-a x
+check_contains "$ENV" "gcd=$GH_DIR
+" "--as over an inherited GH_CONFIG_DIR: the account's gh directory"
+
+# Not logged in to origin's host.
+GH_REFUSAL="cr: --as: no gh login for github.com in $GH_DIR; log in with: GH_CONFIG_DIR=$GH_DIR gh auth login --hostname github.com"
+echo 1 >"$SANDBOX/gh-status.rc"
+run_cr "$REPO" --as work_1-a x
+check "$RC:$ERR:$(no_claude)" "1:$GH_REFUSAL:" "--as, not logged in, no terminal: exit 1 with the login command, claude does not run"
+check "$GH" "auth status --hostname github.com gcd=$GH_DIR" "--as, not logged in, no terminal: no login runs"
+
+run_cr_tty "$REPO" --as work_1-a x
+check "$RC:$ERR:$(no_claude)" "0:cr: detected existing git repo; cd to repo root $REPO:ran" \
+  "--as, not logged in, a terminal, the login succeeds: claude runs"
+check "$GH" "auth status --hostname github.com gcd=$GH_DIR
+auth login --hostname github.com gcd=$GH_DIR
+$REPO_VIEW" "--as, not logged in, a terminal: the login runs in the account's gh directory before github-ref origin"
+check_contains "$ENV" "gcd=$GH_DIR
+" "--as, not logged in, a terminal, the login succeeds: claude runs with the account's gh directory"
+
+echo 1 >"$SANDBOX/gh-login.rc"
+run_cr_tty "$REPO" --as work_1-a x
+check "$RC:$ERR:$(no_claude)" "1:$GH_REFUSAL:" "--as, the login fails or is declined: exit 1 with the login command, claude does not run"
+check "$GH" "auth status --hostname github.com gcd=$GH_DIR
+auth login --hostname github.com gcd=$GH_DIR" "--as, the login fails or is declined: nothing after the login"
+rm "$SANDBOX/gh-login.rc"
+
+: >"$SANDBOX/gh-login.int"
+run_cr_tty "$REPO" --as work_1-a x
+check "$RC:$ERR:$(no_claude)" "1:$GH_REFUSAL:" "--as, the login is interrupted: exit 1 with the login command, claude does not run"
+rm "$SANDBOX/gh-login.int"
+
+# Logged in on the terminal too: the negative control for the login runs
+# above.
+rm "$SANDBOX/gh-status.rc"
+run_cr_tty "$REPO" --as work_1-a x
+check "$RC:$GH" "0:auth status --hostname github.com gcd=$GH_DIR
+$REPO_VIEW" "--as, logged in, a terminal: no login runs"
+echo 1 >"$SANDBOX/gh-status.rc"
+
+# No host: GH_CONFIG_DIR is exported, and no login is checked.
+for dir in "$LOCAL" "$SANDBOX/plain-gh"; do
+  mkdir -p "$dir"
+  run_cr "$dir" --as work_1-a x
+  check "$RC:$(no_claude):$GH" "0:ran:" "--as, no origin (${dir##*/}): no gh call, claude runs"
+  check_contains "$ENV" "gcd=$GH_DIR
+" "--as, no origin (${dir##*/}): claude runs with the account's gh directory"
+done
+rm -rf "$SANDBOX/plain-gh"
+git -C "$REPO" remote set-url origin /srv/git/my-repo.git
+run_cr "$REPO" --as work_1-a x
+check "$RC:$(no_claude)" "0:ran" "--as, origin-host fails: claude runs"
+check_lacks "$GH" "auth" "--as, origin-host fails: no gh auth call"
+git -C "$REPO" remote set-url origin git@github-work:owner/my-repo.git
+run_cr "$REPO" --as work_1-a x
+check "$RC:$ERR" "1:cr: --as: no gh login for github.com in $GH_DIR; log in with: GH_CONFIG_DIR=$GH_DIR gh auth login --hostname github.com" \
+  "--as, an ssh alias origin: the login is checked for the alias's real host"
+git -C "$REPO" remote set-url origin git@github.com:owner/my-repo.git
+rm "$SANDBOX/gh-status.rc"
 
 run_cr "$LOCAL" --cr-strict --as work_1-a x
 check "$RC:$ERR" "1:cr: --cr-strict: this git repo has no 'origin' remote" "--cr-strict --as: both apply"

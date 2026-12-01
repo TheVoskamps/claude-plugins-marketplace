@@ -13,8 +13,8 @@
 # It accepts and refuses --as by the rules bin/cr applies to the option
 # and the account directory, passes it on with the other arguments, and
 # reads nothing else in them but the --cr-strict that may precede it.
-# The refusal of a missing gh config directory is bin/cr's alone, applied
-# after this script execs it.
+# The account's gh login -- GH_CONFIG_DIR, the login check and its
+# refusal -- is bin/cr's alone, after this script execs it.
 #
 # The deploy hook copies this file byte for byte, so it must not depend
 # on where it lives. It sits under hooks/ rather than bin/ because bin/ is

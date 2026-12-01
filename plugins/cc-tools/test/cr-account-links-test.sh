@@ -52,7 +52,6 @@ WORK="$HOME/.claude.work"
 # The whitelist is $HOME/.claude's whatever this holds.
 export CLAUDE_CONFIG_DIR="$SANDBOX/decoy"
 export XDG_CONFIG_HOME="$SANDBOX/config"
-GH_DIRS="$XDG_CONFIG_HOME/cc-tools/gh"
 
 # whitelist <name>… -- write a whitelist naming the arguments.
 whitelist() {
@@ -247,7 +246,9 @@ echo mine >"$WORK/settings.json"
 ln -s "$CLAUDE/extra" "$WORK/extra"
 ln -s "$CLAUDE/gone/deep" "$WORK/.hidden"
 ln -s "$HOME/elsewhere" "$WORK/outside"
-mkdir -p "$GH_DIRS/work"
+mkdir "$WORK/gh"
+# A gh directory where the earlier design put it is not the account's.
+mkdir -p "$XDG_CONFIG_HOME/cc-tools/gh/linked"
 before=$(tree)
 run list
 check "$RC:$ERR:$OUT" "0::linked  $HOME/.claude.linked
@@ -257,7 +258,7 @@ $(row missing skills)
 $(row missing docs)
 $(row missing plugins)
 $(row missing settings.json)
-$(row "gh missing" "$GH_DIRS/linked")
+$(row "gh missing" "$HOME/.claude.linked/gh")
 work  $WORK
 $(row linked CLAUDE.md)
 $(row "wrong target" "rules -> $CLAUDE/extra")
@@ -267,32 +268,10 @@ $(row missing plugins)
 $(row "real file" settings.json)
 $(row "not whitelisted" ".hidden -> $CLAUDE/gone/deep")
 $(row "not whitelisted" "extra -> $CLAUDE/extra")
-$(row "gh present" "$GH_DIRS/work")" \
+$(row "gh present" "$WORK/gh")" \
   "list: every state, unlisted links into ~/.claude, a gh config directory present and missing, no backup directory, no plain file"
 check "$(tree)" "$before" "list: nothing changed"
-
-mkdir -p "$HOME/.config/cc-tools/gh/linked"
-OUT=$(XDG_CONFIG_HOME='' /bin/bash "$LINKS" list 2>/dev/null)
-check "$OUT" "linked  $HOME/.claude.linked
-$(row missing CLAUDE.md)
-$(row missing rules)
-$(row missing skills)
-$(row missing docs)
-$(row missing plugins)
-$(row missing settings.json)
-$(row "gh present" "$HOME/.config/cc-tools/gh/linked")
-work  $WORK
-$(row linked CLAUDE.md)
-$(row "wrong target" "rules -> $CLAUDE/extra")
-$(row dangling "skills -> $CLAUDE/gone")
-$(row "real directory" docs)
-$(row missing plugins)
-$(row "real file" settings.json)
-$(row "not whitelisted" ".hidden -> $CLAUDE/gone/deep")
-$(row "not whitelisted" "extra -> $CLAUDE/extra")
-$(row "gh missing" "$HOME/.config/cc-tools/gh/work")" \
-  "list, XDG_CONFIG_HOME empty: the gh config directory is under ~/.config"
-rm -r "$HOME/.config"
+rm -r "$XDG_CONFIG_HOME"
 
 whitelist extra
 run list
