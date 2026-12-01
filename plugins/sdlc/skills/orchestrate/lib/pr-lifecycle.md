@@ -281,9 +281,9 @@ when the style-fix loop posts one, and each criterion the round's
 `docs-writer` report graded `not met`, quoted, tagged to its member and
 ruled `— in scope`. A `not met` criterion is a finding even when the
 review approved, so it alone makes a fixer round. A regression the PR's
-diff introduces is never on this brief: `skills/orchestrate/SKILL.md` →
-"Handling review findings — the fix loop" returns the PR to the code
-loop for it. Post the brief, post
+diff introduces in code or instruction Markdown is never on this brief:
+`skills/orchestrate/SKILL.md` → "Handling review findings — the fix
+loop" returns the PR to the code loop for it. Post the brief, post
 nothing else on the PR, then spawn `docs-writer` with this address and
 nothing more:
 
@@ -414,8 +414,8 @@ Only the human may reopen the review loop once a close-out has run, at
 any point before merge; never reopen it on your own judgment, whatever
 the gate, the monitor or a later comment turns up — save a regression
 the PR's diff introduces, for which `skills/orchestrate/SKILL.md` →
-"Handling review findings — the fix loop" reopens the code loop with
-no word from the human. A PR already marked ready goes back to draft
+"Handling review findings — the fix loop" reopens the loop that fixes
+it with no word from the human. A PR already marked ready goes back to draft
 before the loop reopens:
 
 ```text

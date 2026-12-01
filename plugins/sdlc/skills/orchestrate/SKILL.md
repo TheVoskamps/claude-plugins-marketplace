@@ -1069,22 +1069,33 @@ reaches the human in one case only: when its fix conflicts with an
 issue sentence, put it to the human before the next fixer round, as a
 decision of class `design-gap` whose every option carries the issue
 edit it needs. A regression is never carried as a scope note and never
-deferred to the close-out. While one is unfixed, neither loop ends, at
-its cap or otherwise, and the PR is not flipped ready.
+deferred to the close-out. While one is unfixed, the loop that fixes
+it does not end, at its cap or otherwise, and the PR is not flipped
+ready.
 
-Its fixer is `issue-fixer` on a code-loop brief, and its review a
-code-loop round, wherever it is found: a documentation round, a
-`pr-merge-readiness` report, the independent pass, the close-out, or
-anything that reaches you while `pr-monitor` watches. Found outside the
-code loop, it returns the PR there with no word from the human: spawn
-nothing more for the stage it was found in, put a PR already ready back
-to draft with `/github-prs:pr-draft <PR_REF>`, and run the code loop's
-rounds, from the brief that carries it, until a round closes it. That
-loop's end resumes the run as any code loop's end does — the
-documentation loop, then the stages from the `pr-merge-readiness` spawn
-on. A regression is never put on a `docs-writer` brief, never carried
-in a ruling for `pr-merge-readiness`, and never left on a posted review
-for the close-out to pass over.
+The class of the file it lives in names that loop, wherever it is
+found — a code or documentation round, a `pr-merge-readiness` report,
+the independent pass, the close-out, or anything that reaches you while
+`pr-monitor` watches. One in code or instruction Markdown is the code
+loop's: `issue-fixer` on a code-loop brief, reviewed by a round under
+`--mode code-and-instruction-markdown`. One in documentation is the
+documentation loop's: `docs-writer` on that loop's fixer brief,
+reviewed by a round under `--mode documentation`. Found in the code
+loop, one in documentation goes on the `Deferred to docs-writer:` list
+of the documentation loop's writing brief in place of a fixer brief,
+and the code loop runs on.
+Found anywhere else outside its loop, it returns the PR to that loop
+with no word from the human: spawn nothing more for the stage it was
+found in, stop a `pr-monitor` still watching the PR with `TaskStop` and
+discard any hand-back it sends after, put a PR already ready back to
+draft with `/github-prs:pr-draft <PR_REF>`, and run that loop's rounds,
+from the brief that carries it, until a round closes it. That loop's
+end resumes the run as any end of that loop does — a code loop's with
+the documentation loop and then the stages from the
+`pr-merge-readiness` spawn on, a documentation loop's with those
+stages. A regression is never carried in a ruling for
+`pr-merge-readiness`, and never left on a posted review for the
+close-out to pass over.
 
 **If APPROVED with no findings**: No further action needed for this
 PR, unless a regression the PR's diff introduces is open, which the
@@ -1314,8 +1325,9 @@ the review adjustments — with these differences:
   rebase round.
 - **`docs-writer` is the loop's implementer**, in `issue-fixer`'s place
   for review and style findings alike, save a regression the PR's diff
-  introduces, which the regression paragraph of "Handling review
-  findings — the fix loop" sends to the code loop. Its briefs, how a
+  introduces in code or instruction Markdown, which the regression
+  paragraph of "Handling review findings — the fix loop" sends to the
+  code loop. Its briefs, how a
   round's fixer brief is posted, and when the loop ends are in
   `skills/orchestrate/lib/pr-lifecycle.md` → "The documentation loop".
 - **Scope rulings read the finding against the issue's
@@ -1538,7 +1550,7 @@ are none.
      ruling, spawn `pr-merge-readiness` again with it in the brief,
      keyed to the state and cause the question named; it runs the gate
      afresh and carries on from there. Nothing else is spawned for the
-     PR until it returns with a terminal state, save the code loop a
+     PR until it returns with a terminal state, save the loop a
      question naming a regression the PR's diff introduces returns it
      to.
    - **`documentation loop needed`** — a fixer round deferred a
