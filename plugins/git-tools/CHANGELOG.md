@@ -1,5 +1,19 @@
 # git-tools changelog
 
+## 0.12.4 — 2026-11-30
+
+`git-default-branch` now reads the default-branch setting of `origin`'s
+repository, on `origin`'s own host. It asked `gh` with no repository
+named, so on a GitHub Enterprise checkout, or in a fork whose `gh`
+default repository is another remote's, it could print another
+repository's default branch.
+
+The read goes through `github-repo-view`, so the plugin now depends on
+the `github-tools` plugin. Any failure of that read, `github-repo-view`
+being absent from `PATH` included, still falls back to the branch
+`origin`'s `HEAD` symref points at. When neither names a branch, the
+error line names `github-repo-view` where it named `gh repo view`.
+
 ## 0.12.3 — 2026-11-30
 
 A worktree removed during the holder search no longer aborts

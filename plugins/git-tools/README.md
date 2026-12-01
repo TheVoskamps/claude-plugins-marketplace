@@ -83,13 +83,18 @@ nothing says the holder is still at work.
 - **An authenticated `gh`, and the `issues` plugin.** Creating a
   branch asks the `issues` plugin for the prefix and for each issue's
   state and title, so this plugin declares `issues` as a dependency.
+- **The `github-tools` plugin.** `git-default-branch` reads the
+  repository's default-branch setting through that plugin's
+  `github-repo-view`, so this plugin declares `github-tools` as a
+  dependency too.
 
 `/git-range` and `/git-branch-sync` need only the working tree and its
 `origin`: each takes every ref it needs as an argument and never asks
-GitHub. `git-default-branch` needs either an authenticated `gh` or an
-`origin` whose `HEAD` symref is set, so a checkout that has only one
-of them still gets an answer. `test-generate` needs none of these: it
-works on the code in front of it.
+GitHub. `git-default-branch` needs either a `github-repo-view` that can
+read the repository, which takes an authenticated `gh`, or an `origin`
+whose `HEAD` symref is set, so a checkout that has only one of them
+still gets an answer. `test-generate` needs none of these: it works on
+the code in front of it.
 
 The scripts run under the bash 3.2 macOS ships.
 
@@ -157,14 +162,18 @@ Enabling the plugin puts these scripts on `PATH`:
   refused push can each be told from a broken checkout.
 - **`git-default-branch`** — prints the name of the repository's
   default branch on one line, and takes no argument. It has no skill
-  in front of it. The GitHub repository setting wins, through `gh`;
-  when `gh` fails or names nothing, the branch `origin`'s `HEAD`
-  symref points at is used instead. The setting is first because it is
-  the live answer, where the symref is a local copy that a rename on
-  GitHub does not update. The symref is the fallback because it is
-  what a checkout with no `gh`, an unauthenticated one, or a
-  non-GitHub remote still has. When neither names a branch, or a
-  command fails, it exits non-zero and prints no name. It exists so
+  in front of it. The GitHub repository setting wins, read through
+  `github-repo-view`, which asks about `origin`'s repository on
+  `origin`'s own host and never about another remote `gh` would
+  prefer. When that read fails for any reason, `github-repo-view`
+  being absent from `PATH` included, or names nothing, the branch
+  `origin`'s `HEAD` symref points at is used instead. The setting is
+  first because it is the live answer, where the symref is a local
+  copy that a rename on GitHub does not update. The symref is the
+  fallback because it is what a checkout with no `gh`, an
+  unauthenticated one, or a non-GitHub remote still has. When neither
+  names a branch, or a command fails, it exits non-zero and prints no
+  name. It exists so
   that a script removing branches can name the one it must keep: a
   hardcoded `main` deletes the wrong branch on the first repo whose
   default is something else.

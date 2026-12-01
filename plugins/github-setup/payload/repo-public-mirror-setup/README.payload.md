@@ -15,8 +15,8 @@ which IS an installed template (the mirror's read-only banner).
 
 | Placeholder | Meaning | Resolution |
 | --- | --- | --- |
-| `__GH_ORG__` | GitHub org/user that owns the source repo | inferred: `gh repo view --json owner -q .owner.login` |
-| `__GH_REPO__` | Source repo short name; also the mirror name (`__GH_REPO__-public`) and the `__GH_REPO__.local` mailmap domain | inferred: `gh repo view --json name -q .name` |
+| `__GH_ORG__` | GitHub org/user that owns the source repo | inferred: `github-repo-view --json owner --jq .owner.login` |
+| `__GH_REPO__` | Source repo short name; also the mirror name (`__GH_REPO__-public`) and the `__GH_REPO__.local` mailmap domain | inferred: `github-repo-view --json name --jq .name` |
 | `__GH_OWNER_NAME__` | Human owner name embedded in the `PATENTS` / `PRIOR_ART.md` prior-art notice | prompted from the user |
 | `__RELEASE_DATE__` | Public-release date in the `PATENTS` / `PRIOR_ART.md` prior-art notice | prompted from the user |
 

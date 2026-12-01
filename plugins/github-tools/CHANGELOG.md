@@ -1,5 +1,27 @@
 # github-tools changelog
 
+## 0.3.0 — 2026-11-30
+
+`github-repo-view [<repo>] --json <fields> [--jq <expr>]` is new, with
+a `/github-tools:github-repo-view` skill that runs it. It reports a
+repository's fields, such as its owner, name, default branch or
+visibility, and always names the repository to `gh`, host included. A
+`gh repo view --json …` with no repository lets `gh` pick the remote
+and the host, so it can answer for the wrong repository on a GitHub
+Enterprise checkout, or in a fork whose `gh` default repository is
+another remote's.
+
+- `<repo>` is a repository in any form `github-ref repo` accepts. With
+  none, the repository is the checkout's `origin`, on `origin`'s host,
+  an ssh-alias `origin` included.
+- `--json` and `--jq` mean what they mean to `gh repo view`, and stdout
+  is `gh`'s own.
+- Exit 1 means `gh` or `github-ref` failed, exit 2 a usage error or a
+  repository `github-ref` refuses, and exit 3 that the checkout's
+  repository was needed and did not resolve. Each says why on stderr.
+
+The plugin now ships a skill, where it shipped executables only.
+
 ## 0.2.0 — 2026-11-30
 
 `github-whoami [<host>/<owner>/<repo>]` is new. It prints the name of
