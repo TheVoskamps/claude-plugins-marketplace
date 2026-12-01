@@ -129,6 +129,14 @@ its first question. From there:
   to you as a question, one per turn. Each names the place in the
   repository that already does the thing, or the search that found
   none.
+- A sentence that forbids changing a named file, directory, component
+  or behavior is such a gap, whatever its wording: "unchanged", "as
+  is", "do not touch". A frozen artifact can be left broken by the
+  change around it, and the sentence would then excuse the breakage.
+  The question proposes the behavior that must still hold after the
+  change, such as "`/gh-create-identity-app` still creates a working
+  identity". The restatement you accept replaces the sentence, and a
+  criterion that tests the behavior joins the acceptance criteria.
 - The acceptance criteria and the files-affected list are settled in
   one closing approval, which `ready-rewrite-approval: auto` skips.
 
@@ -229,7 +237,9 @@ adjustments comment, and the next round reads it.
 A loop ends when a round approves with no findings, or at its round
 cap, where every finding still open reaches you as one decision.
 Whether a clean end waits for you is set by `loop-end` for the code
-loop and `docs-loop-end` for the documentation loop.
+loop and `docs-loop-end` for the documentation loop. Neither end comes
+while a regression the PR introduces is open in what the loop reviews,
+per "A regression the PR introduces" below.
 
 ### A base that moves during the code loop
 
@@ -313,7 +323,8 @@ rather than asking:
   finding whose fix lies outside the issue's acceptance criteria, when
   every file the fix touches is in this repository, the PR is still a
   draft, and the fix leaves no choice open. A finding that fails any of
-  those is put to you.
+  those is put to you. A regression the PR introduces is never such a
+  finding, whatever the criteria cover.
 - `recurring-finding-class: fix-class` has the next fix cover every
   instance of a class of finding once that class has been filed on two
   consecutive rounds. A class that recurs after that is put to you.
@@ -329,12 +340,15 @@ the change calls for, and the loop reviews it in rounds of its own:
 `style-checker` over the documentation files the PR touched, then the
 reviewer, working from the issues' `## Documentation acceptance`
 criteria and from each place documentation restates a fact the PR
-changed. `docs-writer` fixes what a round finds. Its report grades
+changed. `docs-writer` fixes what a round finds, except a regression
+the PR introduces in code or instruction Markdown, which sends the PR
+back to the code loop. Its report grades
 each documentation criterion met or not met, and a criterion it grades
 not met is fixed in the next round even when the review approved.
 
 The loop has a round cap of its own, `docs-review-max-rounds`, which
-no code round counts against.
+no code round counts against, and which it runs past while a
+regression the PR introduces in documentation is open.
 
 ### From approval to merge
 
@@ -347,7 +361,9 @@ ready. One PR at a time then goes through these stages:
    rebase, and the gate runs again. A conflict the fixer cannot
    settle, or a required check that is not green, comes back as a
    question. A remedy that changed documentation gets a
-   documentation loop over it before the gate runs again.
+   documentation loop over it before the gate runs again. A regression
+   the fixer reports takes the PR out of this stage instead, to the
+   loop that fixes it.
 2. Unless `independent-review` is `off`, the independent pass runs on
    the PR's head, per "The independent pass" below.
 3. `pr-finalizer` posts the review detail on the PR and writes the
@@ -371,6 +387,10 @@ ready. One PR at a time then goes through these stages:
    at once: a dropped connection says nothing about the PR, while an
    error such as a refused login would fail the same way on every
    retry.
+
+A regression the PR introduces, found at any of these stages, sends
+the PR back to the loop that fixes it, per "A regression the PR
+introduces" below.
 
 ### The independent pass
 
@@ -396,8 +416,10 @@ more than the PR's own commits, and its review says so.
 
 The reviewers run one at a time, in list order, each as one
 `skill-pr-reviewer`, and every one runs whatever an earlier one
-reported. A reviewer is named by its position in the list and its
-entry, such as `1:code-review:high`, so one entry can appear twice.
+reported, unless that was a regression the PR introduces, which ends
+the pass with the later reviewers unrun. A reviewer is named by its
+position in the list and its entry, such as `1:code-review:high`, so
+one entry can appear twice.
 Each posts one comment review on the PR, opening with its verdict:
 
 - `PASS` when its skill reports no finding.
@@ -408,10 +430,13 @@ Each posts one comment review on the PR, opening with its verdict:
 The pass is `PASS` only when every reviewer reported `PASS`. A reviewer
 that left no result shows as `MISSING` and makes the pass `FAIL`.
 
-The pass decides nothing. Whatever its verdict, no fixer runs, no
-question is asked, and the PR goes on to be marked ready: the findings
-are on the posted reviews, and what to do about them before you merge
-is yours. A pass's review never requests changes or approves.
+The pass's verdict decides nothing. On a `PASS` or a `FAIL` alike, no
+fixer runs, no question is asked, and the PR goes on to be marked
+ready: the findings are on the posted reviews, and what to do about
+them before you merge is yours. A pass's review never requests changes
+or approves. The exception is a regression the PR introduces: a
+reviewer that reports one sends the PR back to the loop that fixes it,
+per "A regression the PR introduces" below.
 
 A pass belongs to one head. A PR that comes back through merge
 readiness on the same head reuses its pass and runs no reviewer again;
@@ -428,6 +453,54 @@ relays its verdict and detail. `--skill` takes the skill's name,
 `code-review`, `security-review` or another, and `--level` goes with
 `code-review` alone, which requires it. A brief that breaks either rule
 is refused with nothing posted.
+
+### A regression the PR introduces
+
+A regression is behavior that works on the default branch and that the
+PR's head breaks. One the PR's own diff introduces is fixed in that PR,
+whatever the issue's acceptance criteria cover and whatever the issue
+says about the file or component that broke. An issue describes the
+change that was wanted, and no sentence of it is read as leave to ship
+something the change broke. So the run:
+
+- never rules one a finding outside the issue, so
+  `outside-criteria-finding` does not apply to it;
+- never settles one with no fix by quoting the issue;
+- never carries one as a note, a follow-up issue or something for you
+  to pick up after the PR is ready;
+- fixes it without asking you, an agent's escalation about it included.
+
+It reaches you in one case: the fix conflicts with a sentence of the
+issue. That is put to you before the next fix round, and each option
+carries the edit to the issue that it needs.
+
+The class of the file the regression is in names the loop that fixes
+it: the code loop for code and instruction Markdown, the documentation
+loop for documentation. While one is open that loop does not end, at
+its round cap or otherwise, and the PR is not marked ready. A fix round
+that reports it still unfixed is followed by another.
+
+A regression can be found outside its loop:
+
+- **In the code loop, one in documentation** joins the edits handed to
+  `docs-writer` when the documentation loop starts, and the code loop
+  runs on.
+- **Anywhere else**, the PR goes back to the regression's loop without
+  a question. That covers a documentation round that finds one in code,
+  the merge-readiness stage, the independent pass, the close-out, and a
+  ready PR being watched. Nothing more runs for the stage it was found
+  in, a `pr-monitor` watching the PR is stopped, and a PR already
+  marked ready goes back to draft. The loop runs until a round closes
+  the regression, and the stages after that loop then run again: after
+  the code loop, the documentation loop and everything from merge
+  readiness on.
+
+A regression is open whatever the review's verdict. A review round
+that holds one as a follow-up suggestion, not a finding, recommends
+the fix in this PR and never a new issue, and its report lists it
+apart, so an approving review does not hide it. `issue-fixer`'s report
+lists each one it found and did not fix, and each one it was given and
+left unfixed.
 
 ### Cleanup and the summary
 
@@ -505,8 +578,9 @@ recommendations.
   test, no linter and no command an issue names.
 - **A review round writes nothing to the branch it reviews.** Every
   change to a branch is a commit by an implementing agent.
-- **The independent pass blocks nothing.** A `FAIL` is reported on the
-  PR and in the summary, and the PR is marked ready all the same.
+- **The independent pass's verdict blocks nothing.** A `FAIL` is
+  reported on the PR and in the summary, and the PR is marked ready all
+  the same, unless a reviewer reported a regression the PR introduces.
 - **Cleanup touches nothing on `origin`.** It deletes no remote branch
   and pushes nothing, never removes the default branch, and refuses a
   PR of another repository. Its per-PR form runs only for a merged or
@@ -537,8 +611,8 @@ A key set at no tier takes its default.
 | `seed-review` | `ask`, `accept-as-emitted`, `accept-recommended` | `accept-recommended` | How the seed theorem list is settled. `auto-accept` is a deprecated alias for `accept-as-emitted`. |
 | `loop-end` | `ask`, `auto-when-clean` | `auto-when-clean` | Whether the end of the code loop waits for you. |
 | `docs-loop-end` | `ask`, `auto-when-clean` | `auto-when-clean` | Whether the end of the documentation loop, before the PR is marked ready, waits for you. |
-| `code-review-max-rounds` | positive integer, `unlimited` | `10` | The most review rounds the code loop runs per PR. |
-| `docs-review-max-rounds` | positive integer, `unlimited` | `5` | The most review rounds the documentation loop runs per PR. |
+| `code-review-max-rounds` | positive integer, `unlimited` | `10` | The most review rounds the code loop runs per PR, passed only while a regression the PR introduces is open. |
+| `docs-review-max-rounds` | positive integer, `unlimited` | `5` | The most review rounds the documentation loop runs per PR, passed only while a regression the PR introduces in documentation is open. |
 | `independent-review` | `off`, `on` | `on` | Whether a PR gets an independent pass after merge readiness and before it is marked ready. |
 | `independent-review-reviewers` | list of one or more reviewer entries | `['code-review:high']` | The reviewers an independent pass runs, in list order. |
 | `merge-wait` | `monitor`, `skip` | `monitor` | Whether the run watches a ready PR until it merges. |
@@ -623,7 +697,7 @@ from the `/` menu:
 | `code-documenter` | Corrects the comments in the files a round changed, before its review. |
 | `style-checker` | Reports a round's style-guide violations: in code and instruction Markdown in the code loop, in documentation in the documentation loop. |
 | `docs-writer` | Writes a PR's documentation in the documentation loop and fixes what that loop's rounds find in it; for a batch with no code to implement, also creates the branch and opens the PR. |
-| `pr-merge-readiness` | Drives one PR through the merge-readiness gate, sending a branch that is behind or in conflict to `issue-fixer`, and returns a state that needs a ruling as a question. |
+| `pr-merge-readiness` | Drives one PR through the merge-readiness gate, sending a branch that is behind or in conflict to `issue-fixer`, and returns a state that needs a ruling, or a regression the fixer names, as a question. |
 | `skill-pr-reviewer` | Reviews one PR as one reviewer of an independent pass: invokes the one review skill its brief names, posts one comment review carrying the skill's findings and a `PASS` or `FAIL` verdict, and stores the result. Leaves nothing on the branch. |
 | `pr-finalizer` | Posts the run's review detail on a finished PR and writes the run's final section into its body. |
 | `pr-monitor` | Watches one ready PR until it merges, closes unmerged, falls behind or into conflict, or sits unchanged long enough to ask whether to keep waiting. |

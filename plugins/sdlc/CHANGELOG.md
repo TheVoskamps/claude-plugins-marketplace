@@ -1,5 +1,58 @@
 # sdlc changelog
 
+## 0.112.0 — 2026-11-30
+
+An issue body could carry a sentence that froze a file or component,
+such as "the skill moves with its content unchanged". The readiness
+check accepted it, and a run could then quote it to leave unfixed
+something the PR broke. Both ends are closed.
+
+- **No prohibitions in an issue body.** The readiness bar gains an
+  item, **No prohibitions**. It fails a sentence that forbids changing,
+  moving, editing or touching a named file, directory, component or
+  behavior, whatever its wording: "unchanged", "as is", "do not touch",
+  "leave alone", "out of scope to edit". A sentence stating a behavior
+  that must still hold after the change passes. The gap quotes the
+  sentence and asks for it restated as that behavior.
+- **Grooming restates one.** `/sdlc:orchestrate-ready` puts the gap to
+  you with the restatement it proposes. The one you accept replaces
+  the prohibition in the body, and a criterion that tests the behavior
+  joins the acceptance criteria.
+- **A regression the PR introduces is fixed in the PR.** A regression
+  is behavior that works on the default branch and that the PR's head
+  breaks. One the PR's diff introduces is in scope whatever the issue's
+  acceptance criteria cover. It is never a finding outside the issue,
+  so `outside-criteria-finding` does not apply to it, and no sentence
+  of the issue settles it with no fix. The run fixes it without asking
+  you, an agent's escalation about it included. It is put to you only
+  when its fix conflicts with a sentence of the issue, before the next
+  fix round, each option carrying the issue edit it needs. It is never
+  carried as a note or left for after the PR is ready.
+- **The file it is in names the loop that fixes it.** One in code or
+  instruction Markdown is the code loop's, and one in documentation
+  the documentation loop's. A documentation regression found in the
+  code loop joins the edits handed to `docs-writer`, and the code loop
+  runs on. One found anywhere else outside its loop sends the PR back
+  to that loop without a question: a documentation round, merge
+  readiness, the independent pass, the close-out, or a ready PR being
+  watched. A `pr-monitor` watching the PR is stopped, a PR already
+  marked ready goes back to draft, and the stages after the loop run
+  again once a round closes the regression.
+- **Nothing ends while one is open.** Its loop runs past
+  `code-review-max-rounds` or `docs-review-max-rounds`, the latter for
+  a regression in documentation, and the PR is not marked ready.
+- **The independent pass can now send a PR back.** A reviewer that
+  reports a regression the PR introduces ends the pass, and no later
+  reviewer runs. A `FAIL` for any other reason still holds nothing
+  back.
+- **Reports name regressions.** `issue-fixer`'s report gains a
+  `Regressions:` line, for each one it found and did not fix or was
+  given and left unfixed. The reviewer's report gains a
+  `Regression follow-ups:` line, for each follow-up suggestion that
+  reports one, and such a suggestion recommends the fix in the PR,
+  never a new issue. `pr-merge-readiness` returns a regression its
+  fixer names as a question, ahead of `documentation loop needed`.
+
 ## 0.111.0 — 2026-11-30
 
 A PR now gets an **independent pass** before it is marked ready: a
