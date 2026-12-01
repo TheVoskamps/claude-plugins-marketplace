@@ -22,11 +22,14 @@ unlock it.
   passed as given; the script refuses one matching no account or more
   than one. Bare, with no value, stop: `--account needs a value`.
   Absent, run `gh-cc-id-1password-pull --list-accounts`, show the lines
-  it prints, each an account's URL and email, and ask the user to pick.
+  it prints, each an account's user ID, URL and email, ask the user to
+  pick, and pass the picked line's user ID.
 - `--vault=<v>`: the name or ID of a vault of that account, passed as
-  given. Bare, stop: `--vault needs a value`. Absent, run
+  given; the script refuses a name more than one vault carries. Bare,
+  stop: `--vault needs a value`. Absent, run
   `gh-cc-id-1password-pull --account='<a>' --list-vaults`, show the
-  names it prints, and ask the user to pick.
+  lines it prints, each a vault's ID and name, ask the user to pick, and
+  pass the picked line's ID.
 - `--label=<X>`: selects every gh-cc-id item in the vault carrying that
   label. Bare, stop: `--label needs a value`. Absent, the user picks.
 
@@ -34,12 +37,14 @@ unlock it.
 
 1. Without `--label`, run
    `gh-cc-id-1password-pull --account='<a>' --vault='<v>' --list`, show
-   the titles it prints, and ask the user to pick one or more.
-2. Run, with `--label=<X>` or with one `--item=<title>` per pick:
+   the lines it prints, each an item's ID and title, and ask the user to
+   pick one or more.
+2. Run, with `--label=<X>` or with one `--item=<id>` per pick, `<id>`
+   the picked line's ID:
 
    ```bash
    gh-cc-id-1password-pull --account='<a>' --vault='<v>' --label='<X>'
-   gh-cc-id-1password-pull --account='<a>' --vault='<v>' --item='<title>'...
+   gh-cc-id-1password-pull --account='<a>' --vault='<v>' --item='<id>'...
    ```
 
 3. Report its stdout, which names each entry written, its key file, and

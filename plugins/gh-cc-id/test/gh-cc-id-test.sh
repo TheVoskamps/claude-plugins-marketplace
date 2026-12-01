@@ -770,12 +770,12 @@ FORM="$SANDBOX/form/register.html"
 APPS="$STATE/apps"
 
 # conversion <code> <app-id> <slug> <name> <key-file> -- the stub answers
-# the code exchange for <code> with that App, its private key, a client
-# secret and a webhook secret.
+# the code exchange for <code> with that App, its private key ending in a
+# newline as GitHub's does, a client secret and a webhook secret.
 conversion() {
   api anon POST "$GH/app-manifests/$1/conversions" 201 "$(PEM=$(cat "$5") I=$2 S=$3 N=$4 yq eval -n -o=json -I=0 \
     '{"id": env(I), "slug": strenv(S), "name": strenv(N), "client_id": "Iv1.client" + strenv(I),
-      "client_secret": "CLIENTSECRET", "webhook_secret": "WEBHOOKSECRET", "pem": strenv(PEM)}')"
+      "client_secret": "CLIENTSECRET", "webhook_secret": "WEBHOOKSECRET", "pem": strenv(PEM) + "\n"}')"
 }
 
 # register <code> <arg>... -- run gh-cc-id-app-register in the background,
@@ -917,10 +917,10 @@ check "$RC|$OUT|$ERR" \
   "an account value matching two accounts exits 1 naming both"
 run gh-cc-id-1password-push --app-dir="$APP1" --account=nobody --vault=Shared
 check "$RC|$OUT|$ERR" \
-  "1||gh-cc-id-1password-push: --account nobody matches no account op reports: my.1password.com rui@example.com, team.1password.com rui@example.com" \
+  "1||gh-cc-id-1password-push: --account nobody matches no account op reports: USERONE my.1password.com rui@example.com, USERTWO team.1password.com rui@example.com" \
   "an account value matching none exits 1"
 run gh-cc-id-1password-push --app-dir="$APP1" --account=USERONE --vault=Nope
-check "$RC|$OUT|$ERR" "1||gh-cc-id-1password-push: --vault Nope is not a vault of the account: Shared, Other" \
+check "$RC|$OUT|$ERR" "1||gh-cc-id-1password-push: --vault Nope is not a vault of the account: VAULTA Shared, VAULTB Other" \
   "a vault op vault list does not report exits 1"
 run gh-cc-id-1password-push --app-dir="$APP2" --account=USERONE --vault=Shared
 check "$RC|$OUT" "0|enterprise:github.com/bigcorp-approver created in the vault Shared" \
@@ -946,9 +946,9 @@ check "$RC|$OUT" "0|org:github.com/acme-rui-approver created in the vault Shared
 # --- gh-cc-id-1password-pull ------------------------------------------------
 rm -f "$CONFIG" "$CONFIG_DIR"/*.pem
 run gh-cc-id-1password-pull --account=USERONE --vault=Shared --list
-check "$RC|$(printf '%s\n' "$OUT" | sort | tr '\n' ' ')" \
-  "0|enterprise:github.com/bigcorp-approver org:github.com/acme-ana-contributor org:github.com/acme-rui-approver org:github.com/acme-rui-contributor " \
-  "--list prints every gh-cc-id item's title"
+check "$RC|$(printf '%s\n' "$OUT" | sort | tr '\n' ';')" \
+  "0|VAULTA-1 org:github.com/acme-rui-contributor;VAULTA-2 enterprise:github.com/bigcorp-approver;VAULTA-3 org:github.com/acme-ana-contributor;VAULTA-4 org:github.com/acme-rui-approver;" \
+  "--list prints every gh-cc-id item's ID and title"
 check "$(test -e "$CONFIG" && echo written || echo none)" none "--list writes nothing"
 
 run gh-cc-id-1password-pull --account=USERONE --vault=Shared --item=enterprise:github.com/bigcorp-approver
@@ -977,7 +977,7 @@ check "$(yq eval -o=json -I=0 '.' "$CONFIG")" \
   "each item becomes a role of the org: entry, with its app-id and key file"
 check "$(find "$KEY" -perm 600 | wc -l | tr -d ' ')" 1 "the key file is mode 600"
 check "$(cmp -s "$KEY" "$APP1/private-key.pem" && echo same)" same \
-  "the pulled key file is, byte for byte, the key the push stored"
+  "the pulled key file is, byte for byte, the key register saved from GitHub's newline-ended pem and the push stored"
 installed 8888888 "$GH" acme widgets 81
 fresh
 mint github.com acme widgets
@@ -1043,11 +1043,11 @@ check "$RC" 2 "--label and --list together exit 2"
 # --- listing accounts and vaults --------------------------------------------
 for exe in gh-cc-id-1password-push gh-cc-id-1password-pull; do
   run "$exe" --list-accounts
-  check "$RC|$OUT|$ERR" "0|my.1password.com rui@example.com
-team.1password.com rui@example.com|" "$exe --list-accounts prints each account's URL and email"
+  check "$RC|$OUT|$ERR" "0|USERONE my.1password.com rui@example.com
+USERTWO team.1password.com rui@example.com|" "$exe --list-accounts prints each account's user ID, URL and email"
   run "$exe" --account=My.1Password.com --list-vaults
-  check "$RC|$OUT|$ERR" "0|Shared
-Other|" "$exe --list-vaults prints the names of the account's vaults"
+  check "$RC|$OUT|$ERR" "0|VAULTA Shared
+VAULTB Other|" "$exe --list-vaults prints the ID and name of each of the account's vaults"
   run "$exe" --account=nobody --list-vaults
   check "$RC|$OUT" "1|" "$exe --list-vaults with an account matching none exits 1"
   for args in "--list-accounts --account=USERONE" "--list-vaults" "--account=USERONE --vault=Shared --list-vaults" \
@@ -1057,6 +1057,66 @@ Other|" "$exe --list-vaults prints the names of the account's vaults"
     check "$RC|$OUT" "2|" "$exe $args exits 2"
   done
 done
+
+# --- each listed ID selects its own row -------------------------------------
+# Accounts whose URLs and emails overlap, two vaults of one name, and two
+# items of one title: the ID each listing prints resolves to that row alone.
+printf '%s' '[{"url":"x.1password.com","email":"a@example.com","user_uuid":"USERONE"},
+{"url":"x.1password.com","email":"b@example.com","user_uuid":"USERXB"},
+{"url":"y.1password.com","email":"a@example.com","user_uuid":"USERYA"}]' >"$SANDBOX/op/accounts.json"
+printf '%s' '[{"id":"VAULTA","name":"Shared"},{"id":"VAULTC","name":"Shared"}]' >"$SANDBOX/op/vaults.json"
+rm -f "$CONFIG" "$CONFIG_DIR"/*.pem
+for exe in gh-cc-id-1password-push gh-cc-id-1password-pull; do
+  run "$exe" --list-accounts
+  check "$RC|$OUT" "0|USERONE x.1password.com a@example.com
+USERXB x.1password.com b@example.com
+USERYA y.1password.com a@example.com" "$exe --list-accounts prints accounts whose URL and email overlap"
+  for id in $(printf '%s\n' "$OUT" | cut -d' ' -f1); do
+    rm -f "$SANDBOX/op.argv"
+    run "$exe" --account="$id" --list-vaults
+    check "$(grep '^vault list' "$SANDBOX/op.argv")" "vault list --account $id --format=json" \
+      "$exe --account=$id selects the account that line lists"
+  done
+  run "$exe" --account=USERONE --list-vaults
+  check "$RC|$OUT" "0|VAULTA Shared
+VAULTC Shared" "$exe --list-vaults prints two vaults of one name, each with its ID"
+  for id in $(printf '%s\n' "$OUT" | cut -d' ' -f1); do
+    rm -f "$SANDBOX/op.argv"
+    if [ "$exe" = gh-cc-id-1password-push ]; then
+      run "$exe" --app-dir="$APP1" --account=USERONE --vault="$id"
+    else
+      run "$exe" --account=USERONE --vault="$id" --list
+    fi
+    check "$RC|$(grep '^item list' "$SANDBOX/op.argv" | sed 's/ --tags.*//')" "0|item list --account USERONE --vault $id" \
+      "$exe --vault=$id selects the vault that line lists"
+  done
+  if [ "$exe" = gh-cc-id-1password-push ]; then
+    run "$exe" --app-dir="$APP1" --account=USERONE --vault=Shared
+  else
+    run "$exe" --account=USERONE --vault=Shared --list
+  fi
+  check "$RC|$OUT|$ERR" "1||$exe: --vault Shared names more than one vault: VAULTA VAULTC" \
+    "$exe refuses a vault name two vaults carry"
+done
+yq eval -p=json -o=json '.id = "VAULTA-5"' "$ITEMS/VAULTA-1.json" >"$ITEMS/VAULTA-5.json"
+run gh-cc-id-1password-pull --account=USERONE --vault=VAULTA --list
+check "$RC|$(printf '%s\n' "$OUT" | grep -- '-rui-contributor$' | sort | tr '\n' ';')" \
+  "0|VAULTA-1 org:github.com/acme-rui-contributor;VAULTA-5 org:github.com/acme-rui-contributor;" \
+  "--list prints two items of one title, each with its ID"
+for id in VAULTA-1 VAULTA-5; do
+  rm -f "$SANDBOX/op.argv" "$CONFIG" "$CONFIG_DIR"/*.pem
+  run gh-cc-id-1password-pull --account=USERONE --vault=VAULTA --item="$id"
+  check "$RC|$(grep '^item get' "$SANDBOX/op.argv" | cut -d' ' -f3 | sort -u)" "0|$id" \
+    "--item=$id selects the item that line lists"
+done
+run gh-cc-id-1password-pull --account=USERONE --vault=VAULTA --item=org:github.com/acme-rui-contributor
+check "$RC|$OUT|$ERR" \
+  "1||gh-cc-id-1password-pull: --item org:github.com/acme-rui-contributor matches more than one gh-cc-id item in the vault VAULTA: VAULTA-1 VAULTA-5" \
+  "--item refuses a title two items carry"
+run gh-cc-id-1password-pull --account=USERONE --vault=VAULTA --item=org:github.com/nobody-contributor
+check "$RC|$OUT|$ERR" \
+  "1||gh-cc-id-1password-pull: --item org:github.com/nobody-contributor matches no gh-cc-id item in the vault VAULTA" \
+  "--item refuses a value naming no item"
 
 # --- no secret on any output ------------------------------------------------
 check "$(grep -cE 'ghs_[0-9]+_[0-9]+|eyJ' "$SANDBOX/all.stderr")" 0 "no run printed a token or a JWT on stderr"

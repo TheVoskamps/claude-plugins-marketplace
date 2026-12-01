@@ -24,12 +24,14 @@ ask the user to unlock it.
   passed as given; the script refuses one matching no account or more
   than one. Bare, with no value, stop: `--account needs a value`.
   Absent, run `gh-cc-id-1password-push --list-accounts`, show the lines
-  it prints, each an account's URL and email, and ask the user to pick.
+  it prints, each an account's user ID, URL and email, ask the user to
+  pick, and pass the picked line's user ID.
 - `--vault=<v>`: the name or ID of a vault of that account, passed as
-  given; the script refuses one `op vault list` does not report. Bare,
-  stop: `--vault needs a value`. Absent, run
-  `gh-cc-id-1password-push --account='<a>' --list-vaults`, show the
-  names it prints, and ask the user to pick.
+  given; the script refuses one `op vault list` does not report, and a
+  name more than one vault carries. Bare, stop: `--vault needs a value`.
+  Absent, run `gh-cc-id-1password-push --account='<a>' --list-vaults`,
+  show the lines it prints, each a vault's ID and name, ask the user to
+  pick, and pass the picked line's ID.
 
 ## Steps
 

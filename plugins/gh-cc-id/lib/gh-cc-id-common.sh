@@ -179,47 +179,52 @@ item_title() {
 }
 
 # op_account <value> -- set OP_USER to the user ID of the one account
-# `op account list` reports whose URL or email matches <value> ignoring
-# case, or whose user ID is <value>; exit 1 naming the rows when none or
-# more than one does.
+# `op account list` reports whose user ID is <value>, or failing that whose
+# URL or email matches <value> ignoring case; exit 1 naming the rows when
+# none or more than one does.
 op_account() {
   local rows matches
   rows=$(op account list --format=json 2>/dev/null) || die 1 "op account list failed"
-  matches=$(printf '%s' "$rows" | V=$1 L=$(lower "$1") json \
-    '.[] | select((.url | downcase) == strenv(L) or (.email | downcase) == strenv(L) or .user_uuid == strenv(V)) | .user_uuid + " " + .url + " " + .email')
+  matches=$(printf '%s' "$rows" | V=$1 json '.[] | select(.user_uuid == strenv(V)) | .user_uuid + " " + .url + " " + .email')
+  [ -n "$matches" ] || matches=$(printf '%s' "$rows" | L=$(lower "$1") json \
+    '.[] | select((.url | downcase) == strenv(L) or (.email | downcase) == strenv(L)) | .user_uuid + " " + .url + " " + .email')
   case "$matches" in
-    '') die 1 "--account $1 matches no account op reports: $(printf '%s' "$rows" | json '[.[] | .url + " " + .email] | join(", ")')" ;;
+    '') die 1 "--account $1 matches no account op reports: $(printf '%s' "$rows" | json '[.[] | .user_uuid + " " + .url + " " + .email] | join(", ")')" ;;
     *$'\n'*) die 1 "--account $1 matches more than one account: $(printf '%s' "$matches" | tr '\n' ';')" ;;
   esac
   OP_USER=${matches%% *}
 }
 
-# op_list_accounts -- print the URL and email of each account `op account
-# list` reports, separated by a space, one account per line; exit 1 when op
-# fails.
+# op_list_accounts -- print the user ID, URL and email of each account `op
+# account list` reports, separated by spaces, one account per line; exit 1
+# when op fails. The user ID is the value op_account resolves to that one
+# account however the URLs and emails overlap.
 op_list_accounts() {
   local rows
   rows=$(op account list --format=json 2>/dev/null) || die 1 "op account list failed"
-  printf '%s' "$rows" | json '.[] | .url + " " + .email'
+  printf '%s' "$rows" | json '.[] | .user_uuid + " " + .url + " " + .email'
 }
 
-# op_list_vaults -- print the name of each vault of OP_USER's account, one
-# per line; exit 1 when op fails.
+# op_list_vaults -- print the ID and name of each vault of OP_USER's
+# account, separated by a space, one vault per line; exit 1 when op fails.
+# The ID is the value op_vault resolves to that one vault however the names
+# repeat.
 op_list_vaults() {
   local rows
   rows=$(op vault list --account "$OP_USER" --format=json 2>/dev/null) || die 1 "op vault list failed"
-  printf '%s' "$rows" | json '.[].name'
+  printf '%s' "$rows" | json '.[] | .id + " " + .name'
 }
 
 # op_vault <value> -- set OP_VAULT to the ID of the one vault of OP_USER's
-# account whose name or ID is <value>; exit 1 naming the vaults when none or
-# more than one is.
+# account whose ID is <value>, or failing that whose name is <value>; exit 1
+# naming the vaults when none or more than one is.
 op_vault() {
   local rows matches
   rows=$(op vault list --account "$OP_USER" --format=json 2>/dev/null) || die 1 "op vault list failed"
-  matches=$(printf '%s' "$rows" | V=$1 json '.[] | select(.name == strenv(V) or .id == strenv(V)) | .id')
+  matches=$(printf '%s' "$rows" | V=$1 json '.[] | select(.id == strenv(V)) | .id')
+  [ -n "$matches" ] || matches=$(printf '%s' "$rows" | V=$1 json '.[] | select(.name == strenv(V)) | .id')
   case "$matches" in
-    '') die 1 "--vault $1 is not a vault of the account: $(printf '%s' "$rows" | json '[.[].name] | join(", ")')" ;;
+    '') die 1 "--vault $1 is not a vault of the account: $(printf '%s' "$rows" | json '[.[] | .id + " " + .name] | join(", ")')" ;;
     *$'\n'*) die 1 "--vault $1 names more than one vault: $(printf '%s' "$matches" | tr '\n' ' ')" ;;
   esac
   OP_VAULT=$matches

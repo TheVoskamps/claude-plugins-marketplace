@@ -186,7 +186,10 @@ esac
 umask 077
 mkdir -p "$app_dir" || die 1 "cannot create $app_dir"
 tmp=$(mktemp "$app_dir/.private-key.XXXXXX") || die 1 "cannot write in $app_dir"
-if ! { printf '%s' "$BODY" | json '.pem // ""' >"$tmp" && [ -s "$tmp" ] && chmod 600 "$tmp" &&
+pem=$(printf '%s' "$BODY" | json '.pem // ""')
+# The key is saved ending in exactly one newline, however many the pem
+# field carries, as the push strips them and the pull writes back one.
+if ! { [ -n "$pem" ] && printf '%s\n' "$pem" >"$tmp" && chmod 600 "$tmp" &&
   mv -f "$tmp" "$app_dir/private-key.pem"; }; then
   rm -f "$tmp"
   die 1 "the App $app_id was registered, and its private key could not be saved in $app_dir"
