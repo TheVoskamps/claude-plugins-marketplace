@@ -27,6 +27,13 @@ so round 0's state lands where later rounds read it.
 `<PR_REF>` from here on is its canonical reference, and `<n>` its
 number field, which every brief you write names the PR by as `#<n>`.
 
+A report carrying a `Re-sign failed:` line names a PR that is open
+with the body `/github-prs:pr-create` posted, its signature above the
+closing lines. Re-sign nothing: carry the line, verbatim, into the
+scope notes you hand `pr-finalizer`, and carry on with that PR —
+`pr-finalizer`'s rewrite of the body at the close-out puts the
+signature last.
+
 Then, before spawning the follow-up agents, call
 `/github-prs:pr-link-issue <PR_REF> <N…>`, passing the `<N>` of each
 issue in the set
@@ -289,9 +296,11 @@ ruled `— in scope`. A `not met` criterion is a finding even when the
 review approved, so it alone makes a fixer round. A regression the PR's
 diff introduces in code or instruction Markdown is never on this brief:
 `skills/orchestrate/SKILL.md` → "Handling review findings — the fix
-loop" returns the PR to the code loop for it. Post the brief, post
-nothing else on the PR, then spawn `docs-writer` with this address and
-nothing more:
+loop" returns the PR to the code loop for it. Sign the brief file as
+`orchestrate` with `sdlc-posted-by` immediately before you post it, as
+that section says, posting nothing when signing fails. Post the brief,
+post nothing else on the PR, then spawn `docs-writer` with this address
+and nothing more:
 
 ```text
 PR #<n> has a fixer brief waiting on it.
@@ -337,8 +346,9 @@ first spawn>
 
 Drive the PR to a merge-ready state per your agent definition. Report
 back the state you reached, the question you stopped on — its state
-and cause, with the gate's report verbatim — or that a documentation
-loop is needed, with the fixer's entries that need it; any ruling this
+and cause, with the gate's report verbatim — that a documentation
+loop is needed, with the fixer's entries that need it, or the step
+that failed, with its message; any ruling this
 brief carried that went unconsumed — by the gate's report, with what
 the gate reported instead, or by the fixer's rebase on whatever state
 its brief named, as the fixer reported it — quoted; every issue-fixer

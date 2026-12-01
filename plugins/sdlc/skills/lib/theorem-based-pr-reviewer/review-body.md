@@ -192,7 +192,15 @@ sdlc-agent-result-persist --mode summary \
   --out .claude/tmp/<task-slug>/summary.md
 ```
 
-**Post that file unedited**, by the same path:
+Sign it:
+
+```bash
+sdlc-posted-by theorem-based-pr-reviewer .claude/tmp/<task-slug>/summary.md
+```
+
+On a non-zero exit, post nothing: report the command and its message
+verbatim and stop. Then **post that file with no other edit**, by the
+same path:
 
 ```text
 /github-prs:pr-review-submit <PR_REF> --verdict <approve|request_changes> --body-file .claude/tmp/<task-slug>/summary.md

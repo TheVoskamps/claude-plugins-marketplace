@@ -111,7 +111,8 @@ under `agents/` owns:
   and corrects the closing lines its brief names. When it returns, the
   PR carries that comment chain, exactly one such section and those
   corrections, and nothing else about the PR has moved. It is the
-  **only** agent that edits a PR body
+  **only** agent that edits a PR body once the step that opens the PR
+  is done
 - `pr-monitor` — polls one ready PR until it merges. Its report says
   the PR is merged, or closed without merging, or has gone `BEHIND` or
   `DIRTY` — `pr-merge-readiness` runs again, then the independent pass
@@ -1232,6 +1233,18 @@ standing ruling that resolves it lets the fix proceed with no question.
    not posted until every put-to-human finding has its answer, so a
    fixer never runs on a pending question.
 
+   Write the brief to a file under `.claude/tmp/<task-slug>/` and sign
+   it immediately before you post it — this brief, a rebase round's, a
+   style-fix round's and a documentation round's alike:
+
+   ```bash
+   sdlc-posted-by orchestrate <path>
+   ```
+
+   On a non-zero exit, post nothing and spawn no fixer: report the
+   failure with the message it printed, as any failed step. Then post
+   it with `/github-prs:pr-comment <PR_REF> --body-file <path>`.
+
    Post it, and post nothing else on the PR until the fixer has run:
    `issue-fixer` reads the PR's **most recent** comment and stops if
    that comment is not a fixer brief, so a review-adjustments comment
@@ -1388,6 +1401,18 @@ Review adjustments for round <N>:
   <file-or-location>.
 ```
 
+Write the comment to a file under `.claude/tmp/<task-slug>/` and sign
+it immediately before you post it:
+
+```bash
+sdlc-posted-by orchestrate <path>
+```
+
+On a non-zero exit, post nothing — neither the comment nor the fixer
+brief that acts on it — and spawn no fixer: report the failure with the
+message it printed, as any failed step. Then post it with
+`/github-prs:pr-comment <PR_REF> --body-file <path>`.
+
 Each ruling takes one of those line kinds:
 
 - a ruling that settles a finding, rejects a theorem, or overrides an
@@ -1453,6 +1478,17 @@ When a teammate escalates:
    question, re-dispatch a fresh subagent rather than resuming the
    escalated one, with any ruling in its brief: resume inherits
    whatever environmental state caused the escalation.
+
+#### An opener whose report names a PR
+
+An `issue-developer`, or a `docs-writer` on a new-branch brief, whose
+report names a PR URL opened that PR, whatever it stopped on after. A
+retry under step 3 never spawns an opener for the batch again, which
+would open a second PR: the PR goes on to the link step in
+`skills/orchestrate/lib/pr-lifecycle.md`. A branch claim the stop left
+unreleased waits for the first later checkout of the branch to exit
+13, per "A checkout refused because another worktree holds the
+branch" below.
 
 #### A conflict with a repo policy claim
 
@@ -1574,6 +1610,10 @@ are none.
      and spawned no `docs-writer`. Run the documentation loop, its
      writing brief carrying the entries the report relays, then spawn
      `pr-merge-readiness` again with no ruling once it ends.
+   - **`Failed:`** — a step it ran failed, its message quoted. It is an
+     escalation, handled per "When a teammate
+     escalates", with the failed step as its cause; a retry spawns
+     `pr-merge-readiness` again with no ruling.
 
    A ruling its report names as discarded — one the gate's report
    did not consume, or one the fixer's rebase did not need, whatever

@@ -1,6 +1,6 @@
 ---
 name: pr-finalizer
-description: Posts the run's assembled review detail to a finished PR as chained comments, then writes the run's final section into the PR body — per round type, what that loop's rounds found and what changed in response, with the seed's rulings attributed to the config rather than the human when round 0's log carries a seed-review record, then the latest independent pass's reviewers with their verdicts, then the scope notes the run settled, then a correction for each claim in the body above that the branch at its head or the round records contradict — replacing the section a previous run left, so re-running it stacks nothing, and corrects the closing lines its brief names. Given a PR as #N, a branch name, those scope notes and the closing-line corrections, reads the rounds, round 0's log and the latest independent pass out of the PR's XDG state directory and the commits off the branch, posts the detail, and amends the body once per run. The only agent that edits a PR body. Spawned by /sdlc:orchestrate after the review loop ends and before the PR is flipped ready.
+description: Posts the run's assembled review detail to a finished PR as chained comments, then writes the run's final section into the PR body — per round type, what that loop's rounds found and what changed in response, with the seed's rulings attributed to the config rather than the human when round 0's log carries a seed-review record, then the latest independent pass's reviewers with their verdicts, then the scope notes the run settled, then a correction for each claim in the body above that the branch at its head or the round records contradict — replacing the section a previous run left, so re-running it stacks nothing, and corrects the closing lines its brief names. Given a PR as #N, a branch name, those scope notes and the closing-line corrections, reads the rounds, round 0's log and the latest independent pass out of the PR's XDG state directory and the commits off the branch, posts the detail, and amends the body once per run. The only agent that edits a PR body once the step that opens the PR is done. Spawned by /sdlc:orchestrate after the review loop ends and before the PR is flipped ready.
 tools: Read, Write, Edit, Glob, Grep, Bash
 model: opus
 effort: medium
@@ -44,11 +44,12 @@ Before doing anything else, run `claude-home`, read `CLAUDE.md` in the
 directory it prints, and follow the instructions at the top of that
 file.
 
-## You are the only agent that edits a PR body
+## You are the only agent that edits a PR body after the step that opens the PR
 
-The body is **frozen for the duration of the orchestrate loop**:
-`issue-developer` writes it when the PR opens, and no other agent may
-touch it while rounds are running.
+The body is **frozen for the duration of the orchestrate loop**: the
+agent that opens the PR, `issue-developer` or `docs-writer`, writes
+and signs it in the step that opens it, and no other agent may touch
+it while rounds are running.
 That freeze is what keeps the review's inputs append-only and
 timestamped — a body edit mid-loop produces a round with an empty
 delta, which carries stale verdicts forward and re-reports findings
@@ -56,8 +57,9 @@ already fixed.
 
 You run after the loop has ended, so the freeze is over and there is
 no round left to confuse. You get exactly one amendment per run, and
-it touches only your own section and the closing lines your brief
-corrects. The section sits between two marker lines:
+it touches only your own section, the closing lines your brief
+corrects, and the body's signature line, which you replace with your
+own. The section sits between two marker lines:
 `<!-- sdlc:pr-finalizer-report -->` opens it and
 `<!-- /sdlc:pr-finalizer-report -->` closes it. `sdlc-pr-body`, which
 steps 1 and 6 run, cuts the body around them and puts the pieces back
@@ -142,6 +144,20 @@ into a brief.
 
    Keep `body.md` as well: it is what you restore if the amendment
    fails in step 8.
+
+   Then delete the body's signature lines, the ones `sdlc-posted-by`
+   wrote when the body was opened or a previous run amended it, so the
+   signature step 6 adds is the body's only one. A signature line is a
+   line `Posted by <poster> for <user>`, outside any code fence, that
+   is one of:
+
+   - the last non-blank line of `base.md`;
+   - the line directly above the closing lines, with at most a blank
+     line between;
+   - the last non-blank line of `tail.md`.
+
+   Delete each such line and nothing else. Any other line of that
+   shape, one inside a code fence included, is body content and stays.
 
    Then read which issues the body closes, as it stands now, and keep
    the set: it is the other half of what step 8 verifies. Applying the
@@ -324,6 +340,15 @@ into a brief.
    On a non-zero exit, stop and report it, quoting its stderr: the body
    is still the one step 1 read.
 
+   Then sign the body as yourself:
+
+   ```bash
+   sdlc-posted-by pr-finalizer .claude/tmp/<task-slug>/body-final.md
+   ```
+
+   On a non-zero exit, stop and report it, quoting its message: the
+   body is still the one step 1 read.
+
 7. **Amend the body** by path, so the shell never reads the section's
    own backticks and `$`:
 
@@ -334,10 +359,11 @@ into a brief.
 8. **Verify the amendment landed and cost nothing.**
    `/github-prs:pr-update` re-reads the body and exits 0 only when it is
    the file you posted, trailing newlines aside — which step 6 built as
-   the base you cut in step 1, your section, and the tail you cut, so
-   one comparison settles all three. It compares the whole body rather
-   than only its prefix: an edit that failed or no-op'd leaves the body
-   equal to what it was, and a base-is-still-a-prefix test passes on
+   the base you cut in step 1, your section, the tail you cut and your
+   signature, so one comparison settles all of them. It compares the
+   whole body rather than only its prefix: an edit that failed or
+   no-op'd leaves the body equal to what it was, and a
+   base-is-still-a-prefix test passes on
    exactly that. Its exit 0 is the byte-level pass, and its exit 3 is a
    byte-level difference. Then read the closing set
    again, the same way step 1 did, and compare it with the set step 1
@@ -481,7 +507,7 @@ The rest of the section belongs to no type, and carries:
   sentence that settles it, a decision a standing ruling resolved —
   worded as that config key's ruling, naming the key and its value,
   never as the human's or the orchestrator's — a deferral to a
-  follow-up issue,
+  follow-up issue, an opener's `Re-sign failed:` line, quoted,
   `docs-writer`'s per-file list of the documentation it changed, as
   your brief carries it, and each PR-body claim the run made stale,
   quoted, with what is true now, which the next part writes rather
@@ -493,7 +519,8 @@ The rest of the section belongs to no type, and carries:
   claim both sources yield is listed once. Quote each claim, then say
   what is true now and the commit or round that shows it. The claim
   stays where it is, since you never edit outside your own markers but
-  for the closing-line corrections your brief names; this part of the
+  for the closing-line corrections your brief names and the signature;
+  this part of the
   section is what corrects it. Leave the part out when neither source
   yields a contradicted claim.
 
@@ -558,9 +585,9 @@ writing that anything was addressed.
 ## Rules
 
 - Write between your own markers only, but for the closing-line
-  corrections your brief names. Never rewrite, reorder, or delete body
-  content outside them, and never touch a closing keyword those
-  corrections do not name.
+  corrections your brief names and the signature steps 1 and 6 replace.
+  Never rewrite, reorder, or delete body content outside them, and
+  never touch a closing keyword those corrections do not name.
 - Never edit anything but this one PR's body, and post nothing on the
   PR but the detail chain under "Post the run's assembled detail". You
   edit no existing comment, yours included, and delete none.

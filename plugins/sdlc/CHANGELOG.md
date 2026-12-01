@@ -1,5 +1,49 @@
 # sdlc changelog
 
+## 0.113.0 — 2026-11-30
+
+Every PR post sdlc makes now names its poster and the user it ran for.
+Once GitHub writes run as an App, every PR body, comment and review
+shows the same `<slug>[bot]` author, so each one ends with a signature
+line:
+
+```text
+Posted by <poster> for <user>
+```
+
+- **What is signed.** The PR body as it is opened and as
+  `pr-finalizer` rewrites it, every fixer brief, every
+  review-adjustments comment, the review of each round, each
+  reviewer's comment review in an independent pass, and each
+  review-detail comment. Issue bodies and issue comments, the
+  readiness stamp included, are not signed, and commits keep the
+  identity git gives them.
+- **Who it names.** `<poster>` is the agent that posted the body, or
+  `orchestrate` for a post the main session makes; a review-detail
+  comment names `pr-finalizer`. `<user>` is the name `github-whoami`,
+  from the `github-tools` plugin, prints for the checkout's
+  repository, whether or not an App identity is configured.
+- **New executable, `sdlc-posted-by <poster> <file>`.** It signs a
+  body file in place. A signature the file already ends in is
+  replaced, so a body signed twice carries one line.
+- **An unsigned body is not posted.** When `github-whoami` is missing
+  or exits non-zero, the file is left as it was, nothing is posted,
+  and the step fails: with `sdlc-posted-by`'s own message, which says
+  to enable the `github-tools` plugin, when `github-whoami` is
+  missing, and with `github-whoami`'s message when it exits non-zero.
+- **An opened PR body is signed twice.** The closing lines are
+  appended below the body as the PR is opened, so `issue-developer`
+  and `docs-writer` sign the posted body again and put it back, and
+  the signature comes last. When that second signing fails the PR
+  stays open, the agent's report gains a `Re-sign failed:` line, the
+  run carries on with that PR, and `pr-finalizer`'s rewrite of the
+  body puts the signature last and records the failure in the final
+  section.
+- **`pr-merge-readiness` has a `Failed:` outcome.** It returns one
+  when it cannot sign the fixer brief: it posts nothing, spawns no
+  fixer, and names the failed step with its message. The run treats
+  it as an escalation, and a retry spawns `pr-merge-readiness` again.
+
 ## 0.112.0 — 2026-11-30
 
 An issue body could carry a sentence that froze a file or component,

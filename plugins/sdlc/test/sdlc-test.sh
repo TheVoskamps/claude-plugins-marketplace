@@ -2309,6 +2309,13 @@ check "$RC" "0" "fixer-brief --all: exit 0"
 check "$OUT" "$(printf -- '--- comment 2026-01-01T00:00:00Z ---\n<!-- sdlc:fixer-brief -->\nPR h.example/o/r#7, round 1.\nFindings to address: one\n--- comment 2026-01-03T00:00:00Z ---\n<!-- sdlc:fixer-brief -->\r\nPR h.example/o/r#7, round 2.')" \
   "fixer-brief --all: every brief, oldest first, each under its comment line"
 
+BRIEF_SIGNED='<!-- sdlc:fixer-brief -->\nPR h.example/o/r#7, round 1.\n\nPosted by orchestrate for Test User'
+pr_case brief-signed "{\"comments\": [
+  {\"createdAt\": \"2026-01-01T00:00:00Z\", \"body\": \"$BRIEF_SIGNED\"}]}"
+pr_read sdlc-fixer-brief 'h.example/o/r#7'
+check "$RC:$OUT" "0:$(printf '<!-- sdlc:fixer-brief -->\nPR h.example/o/r#7, round 1.\n\nPosted by orchestrate for Test User')" \
+  "fixer-brief: a signed brief is read as an unsigned one, its signature printed with it"
+
 pr_case brief-not-last "{\"comments\": [
   {\"createdAt\": \"2026-01-01T00:00:00Z\", \"body\": \"$BRIEF_OLD\"},
   {\"createdAt\": \"2026-01-02T00:00:00Z\", \"body\": \"Review adjustments for round 1:\\n- T3 rejected\"}]}"
@@ -2481,21 +2488,33 @@ done
 # sdlc-pr-post-theorem-records runs against the real
 # sdlc-agent-result-persist and a state root of the case's own, with a
 # stub sdlc-records-chain answering from the case's chain and chain-rc
-# files and a stub pr-comment that keeps each body it is handed. PATH
+# files and a stub pr-comment that keeps each body it is handed, under
+# signed/ as it was handed and under posted/ with its signature and the
+# blank line above it taken off. The real sdlc-posted-by signs each chunk,
+# asking a stub github-whoami ahead of the real one for the name. PATH
 # holds the stubs, github-ref and the system directories alone, so no real
 # pr-comment is reachable and bash is the one /usr/bin/env finds there.
 
 POST="$TEST_DIR/../bin/sdlc-pr-post-theorem-records"
 POST_PATH_TAIL=$GITHUB_TOOLS_BIN:/usr/bin:/bin
 PR_DIR_REL=sdlc/h.example/o/r/pr7
+POST_SIGNATURE='Posted by pr-finalizer for Test User'
 
 # post_case <name> [<chain lines> <chain exit>]: a case whose PR carries
 # the chains sdlc-records-chain reports, by default none. Its pr-comment
 # refuses the post numbered in the case's comment-fails-at file, when the
-# case writes one.
+# case writes one, and its github-whoami exits 3 when the case writes a
+# whoami-fails file.
 post_case() {
   new_case "$1"
-  mkdir -p "$CASE/bin" "$CASE/posted"
+  mkdir -p "$CASE/bin" "$CASE/posted" "$CASE/signed"
+  cat >"$CASE/bin/github-whoami" <<STUB
+#!/bin/sh
+if [ -e "$CASE/whoami-fails" ]; then echo "no name resolved"; exit 3; fi
+echo "Test User"
+STUB
+  printf '#!/bin/sh\nexec "%s" "$@"\n' "$TEST_DIR/../bin/sdlc-posted-by" >"$CASE/bin/sdlc-posted-by"
+  chmod +x "$CASE/bin/github-whoami" "$CASE/bin/sdlc-posted-by"
   printf '%s' "${2-}" >"$CASE/chain"
   printf '%s' "${3-3}" >"$CASE/chain-rc"
   cat >"$CASE/bin/sdlc-records-chain" <<STUB
@@ -2508,7 +2527,8 @@ STUB
 #!/bin/sh
 n=\$(( \$(ls "$CASE/posted" | wc -l) + 1 ))
 if [ "\$n" = "\$(cat "$CASE/comment-fails-at" 2>/dev/null)" ]; then echo "stub pr-comment: refused" >&2; exit 1; fi
-cp "\$3" "$CASE/posted/\$n"
+cp "\$3" "$CASE/signed/\$n"
+awk '{ l[NR] = \$0 } END { n = NR; if (n && index(l[n], "Posted by ") == 1) n--; if (n && l[n] == "") n--; for (i = 1; i <= n; i++) print l[i] }' "\$3" >"$CASE/posted/\$n"
 echo "pr-comment \$1 \$2" >>"$CASE/calls"
 echo "https://h.example/o/r/pull/7#issuecomment-\$n"
 STUB
@@ -2640,6 +2660,9 @@ check "$(sed -n '3,5p' "$CASE/posted/1")" "## \`round1/records\`
 
 T1" "post: the records piece leaves out print-records' round line"
 check_contains "$CALLS" "pr-comment h.example/o/r#7 --body-file" "post: posts on the reference's PR by body file"
+check "$(tail -n 2 "$CASE/signed/1")" "
+$POST_SIGNATURE" "post: a chunk ends in a blank line and the pr-finalizer signature"
+check "$(grep -c '^Posted by ' "$CASE/signed/1")" "1" "post: a chunk carries one signature"
 
 # The seed's round-0 records are the latest, and round 1 has a log: the
 # records ride in the chain, and its range names round 1 alone.
@@ -2724,7 +2747,7 @@ https://h.example/o/r/pull/7#issuecomment-3" "post: several chunks print one URL
 check "$(for n in 1 2 3; do head -n 1 "$CASE/posted/$n"; done)" '<!-- sdlc:theorem-records 1-1 1/3 -->
 <!-- sdlc:theorem-records 1-1 2/3 -->
 <!-- sdlc:theorem-records 1-1 3/3 -->' "post: each chunk opens with its marker, the chain complete"
-check "$(for n in 1 2 3; do [ "$(wc -c <"$CASE/posted/$n")" -le 60000 ] || echo "$n over"; done)" "" \
+check "$(for n in 1 2 3; do [ "$(wc -c <"$CASE/signed/$n")" -le 60000 ] || echo "$n over"; done)" "" \
   "post: no chunk exceeds 60,000 bytes"
 check "$(posted_headers 2)" "<!-- sdlc:theorem-records 1-1 2/3 -->
 ## \`round1/T1-theorem-disprover\`
@@ -2740,6 +2763,17 @@ put_state() {
   [ -e "${at%/*}/log" ] || printf 'anchor 2026-01-01T00:00:00Z abc\n' >"${at%/*}/log"
   cp -- "$2" "$at"
 }
+
+# A chunk whose text ends in a `Posted by ` line keeps that line when it
+# is signed.
+post_case post-text-ends-posted-by
+printf 'A review.\nPosted by a reviewer for someone\n' >"$CASE/report"
+put_state round1/review "$CASE/report"
+post 'h.example/o/r#7'
+check "$RC:$POSTED" "0:1" "post: a chunk whose text ends in a Posted by line is posted"
+check "$(tail -n 3 "$CASE/signed/1")" "Posted by a reviewer for someone
+
+$POST_SIGNATURE" "post: the text's last Posted by line is kept above the signature"
 
 # A report of about 80,000 bytes, most of it one code fence of 99-byte
 # lines of y, between two small pieces.
@@ -2757,7 +2791,7 @@ put_state round1/T1-theorem-disprover "$CASE/report"
 state_file round1/T2-theorem-disprover 50
 post 'h.example/o/r#7'
 check "$RC:$POSTED" "0:3" "post: a piece over the chunk limit is split across consecutive chunks"
-check "$(for n in 1 2 3; do [ "$(wc -c <"$CASE/posted/$n")" -le 60000 ] || echo "$n over"; done)" "" \
+check "$(for n in 1 2 3; do [ "$(wc -c <"$CASE/signed/$n")" -le 60000 ] || echo "$n over"; done)" "" \
   "post: no chunk of a split piece exceeds 60,000 bytes"
 check "$(posted_headers 2)" "<!-- sdlc:theorem-records 1-1 2/3 -->
 ## \`round1/T1-theorem-disprover\`" "post: a split piece starts a chunk of its own"
@@ -2789,7 +2823,7 @@ post 'h.example/o/r#7'
 check "$RC:$POSTED" "0:2" "post: a split piece breaking at a file after an unclosed fence is posted"
 check "$(tail -n 1 "$CASE/posted/1")" '```' "post: a fence a file leaves open is closed at that file's end"
 check "$(grep -c '^```' "$CASE/posted/1")" "2" "post: the chunk a file's open fence ends in balances its fences"
-check "$(for n in 1 2; do [ "$(wc -c <"$CASE/posted/$n")" -le 60000 ] || echo "$n over"; done)" "" \
+check "$(for n in 1 2; do [ "$(wc -c <"$CASE/signed/$n")" -le 60000 ] || echo "$n over"; done)" "" \
   "post: no chunk with a fence closed at a file's end exceeds 60,000 bytes"
 
 # A theorem's disprover report ends inside a fence it never closes, in a
@@ -2819,7 +2853,7 @@ printf 'a%s\n' "$wide" >"$CASE/report"
 put_state round1/T1-theorem-disprover "$CASE/report"
 post 'h.example/o/r#7'
 check "$RC:$POSTED" "0:3" "post: a line over the chunk limit is cut across chunks"
-check "$(for n in 1 2 3; do [ "$(wc -c <"$CASE/posted/$n")" -le 60000 ] || echo "$n over"; done)" "" \
+check "$(for n in 1 2 3; do [ "$(wc -c <"$CASE/signed/$n")" -le 60000 ] || echo "$n over"; done)" "" \
   "post: no chunk of a cut line exceeds 60,000 bytes"
 grep -h -v -e '^<!--' -e '^## ' -e '^$' "$CASE/posted/1" "$CASE/posted/2" "$CASE/posted/3" >"$CASE/parts"
 check "$(LC_ALL=C awk '{ gsub(/é/, "") } $0 != "" && $0 != "a" { bad++ } END { print NR, bad + 0 }' "$CASE/parts")" "3 0" \
@@ -2827,10 +2861,11 @@ check "$(LC_ALL=C awk '{ gsub(/é/, "") } $0 != "" && $0 != "a" { bad++ } END { 
 check "$(tr -d '\n' <"$CASE/parts")" "a$wide" "post: the cut line's parts rejoin to the whole line"
 
 # A chunk body's budget, the room a one-round chain's widest marker line
-# leaves; the heading of round1/T1-theorem-disprover; and the room a
-# continuation chunk of that file leaves after its heading.
+# and the signature, with the blank line above it, leave; the heading of
+# round1/T1-theorem-disprover; and the room a continuation chunk of that
+# file leaves after its heading.
 POST_WIDEST='<!-- sdlc:theorem-records 1-1 9999/9999 -->'
-POST_BUDGET=$((60000 - ${#POST_WIDEST} - 1))
+POST_BUDGET=$((60000 - ${#POST_WIDEST} - 1 - ${#POST_SIGNATURE} - 2))
 POST_HEADING="## \`round1/T1-theorem-disprover\`
 
 "
@@ -2868,6 +2903,9 @@ check "$(awk '/^x+$/ { print length }' "$CASE/posted/1" "$CASE/posted/2")" "$((P
   "post: a line that fits a continuation chunk's room is not cut"
 check "$(tail -n +2 "$CASE/posted/2" | wc -c | tr -d ' ')" "$POST_BUDGET" \
   "post: that line fills its continuation chunk's budget"
+marker='<!-- sdlc:theorem-records 1-1 2/2 -->'
+check "$(wc -c <"$CASE/signed/2" | tr -d ' ')" "$((60000 - ${#POST_WIDEST} + ${#marker}))" \
+  "post: signed, the chunk that fills its budget stops short of 60,000 bytes by its marker's unused room alone"
 
 # One byte longer, the line fits no continuation chunk, so it is cut, its
 # first part filling the chunk it follows the short lines in.
@@ -2876,7 +2914,7 @@ short_then_long "$POST_ROOM"
 put_state round1/T1-theorem-disprover "$CASE/report"
 post 'h.example/o/r#7'
 check "$RC:$POSTED" "0:2" "post: a line one byte over a continuation chunk's room is cut across two chunks"
-check "$(for n in 1 2; do [ "$(wc -c <"$CASE/posted/$n")" -le 60000 ] || echo "$n over"; done)" "" \
+check "$(for n in 1 2; do [ "$(wc -c <"$CASE/signed/$n")" -le 60000 ] || echo "$n over"; done)" "" \
   "post: no chunk of a line cut after other lines exceeds 60,000 bytes"
 check "$(tail -n 1 "$CASE/posted/1" | grep -c '^x')" "1" "post: the cut line's first part ends the chunk the short lines are in"
 check "$(grep -h '^x' "$CASE/posted/1" "$CASE/posted/2" | tr -d '\n')" "$(x_line "$POST_ROOM")" \
@@ -2898,7 +2936,7 @@ fence_open='```'$(x_line $((POST_BUDGET - 1 - ${#POST_HEADING} - 1 - 4 - 3)))
 put_state round1/T1-theorem-disprover "$CASE/report"
 post 'h.example/o/r#7'
 check "$RC:$POSTED" "0:2" "post: a fence-opening line that leaves a continuation chunk no room is posted"
-check "$(for n in 1 2; do [ "$(wc -c <"$CASE/posted/$n")" -le 60000 ] || echo "$n over"; done)" "" \
+check "$(for n in 1 2; do [ "$(wc -c <"$CASE/signed/$n")" -le 60000 ] || echo "$n over"; done)" "" \
   "post: no chunk after a fence-opening line that leaves no room exceeds 60,000 bytes"
 check "$(sed -n '3,5p' "$CASE/posted/2")" "## \`round1/T1-theorem-disprover\` (continued)
 
@@ -2917,7 +2955,7 @@ fence_open='```'$(x_line 70000)
 put_state round1/T1-theorem-disprover "$CASE/report"
 post 'h.example/o/r#7'
 check "$RC:$POSTED" "0:2" "post: a fence-opening line over the chunk limit is cut across chunks"
-check "$(for n in 1 2; do [ "$(wc -c <"$CASE/posted/$n")" -le 60000 ] || echo "$n over"; done)" "" \
+check "$(for n in 1 2; do [ "$(wc -c <"$CASE/signed/$n")" -le 60000 ] || echo "$n over"; done)" "" \
   "post: no chunk of a cut fence-opening line exceeds 60,000 bytes"
 check "$(tail -n 1 "$CASE/posted/1")" '```' "post: the fence a cut opening line opens is closed in its chunk"
 check "$(sed -n '3,5p' "$CASE/posted/2")" "## \`round1/T1-theorem-disprover\` (continued)
@@ -2950,6 +2988,21 @@ post 'h.example/o/r#7'
 check "$RC:$OUT" "3:" "post: a missing pr-comment exits 3"
 check_contains "$ERR" "pr-comment" "post: stderr names the missing pr-comment"
 check "$CALLS" "" "post: a missing command is found before anything is read"
+
+post_case post-no-posted-by
+rm "$CASE/bin/sdlc-posted-by"
+state_file round1/review 100
+post 'h.example/o/r#7'
+check "$RC:$OUT" "3:" "post: a missing sdlc-posted-by exits 3"
+check_contains "$ERR" "sdlc-posted-by" "post: stderr names the missing sdlc-posted-by"
+
+post_case post-sign-fails
+state_file round1/review 40000
+state_file round1/T1-theorem-disprover 40000
+: >"$CASE/whoami-fails"
+post 'h.example/o/r#7'
+check "$RC:$POSTED" "1:0" "post: a chunk sdlc-posted-by cannot sign exits 1 and posts nothing"
+check_contains "$ERR" "no name resolved" "post: stderr relays github-whoami's message"
 
 post_case post-command-fails
 state_file round1/review 100

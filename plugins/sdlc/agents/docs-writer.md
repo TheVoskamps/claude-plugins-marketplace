@@ -11,6 +11,7 @@ skills:
   - github-prs:pr-diff
   - github-prs:pr-view
   - github-prs:pr-create
+  - github-prs:pr-update
   - git-tools:git-branch-create
   - git-tools:git-branch-sync
   - sdlc:pr-read-cli-interface
@@ -183,7 +184,8 @@ branch it names, per "Setup", then:
   and one put to the human exactly as the answer on its line says. Fix
   none settled with no fix.
 - A finding line with no ruling is a malformed brief: stop and report
-  it, quoting the line, and fix nothing.
+  it, quoting the line, and fix nothing. The brief's closing
+  `Posted by <poster> for <user>` line is its signature, not a finding.
 - Carry out every owner ruling. One that names a finding class — its
   theorem or its file, and the finding ids it recurred under — covers
   every instance of that class in the documentation at head, not only
@@ -222,11 +224,48 @@ reviews it from there.
 4. Open the PR as a draft with
    `/github-prs:pr-create <N…> <branch-name>`, passing every member's
    number as step 1 does,
-   with a summary of the documentation as it stands.
+   with a summary of the documentation as it stands. Sign the body
+   file the skill writes, after it is written and before the skill's
+   script posts it:
+
+   ```bash
+   sdlc-posted-by docs-writer <body-file>
+   ```
+
+   On a non-zero exit, open no PR, and report the failure with the
+   message it printed.
+
+   The skill's script appends the closing lines below the file, so
+   once it returns, re-sign the posted body so the signature ends it.
+   Read the body into a file under `.claude/tmp/<task-slug>/`:
+
+   ```text
+   /github-prs:pr-view <PR> --json body --jq .body
+   ```
+
+   In that file, delete the `Posted by docs-writer for <user>` line,
+   the signature the body file carried, that sits directly above
+   the closing lines and the blank line between it and them, and change
+   nothing else, so every closing line stays byte for byte. Then sign
+   it and put it back:
+
+   ```bash
+   sdlc-posted-by docs-writer <posted-body-file>
+   ```
+
+   ```text
+   /github-prs:pr-update <PR> --body-file <posted-body-file>
+   ```
+
+   On a non-zero exit of any of these three, the PR is open with the
+   body the skill posted: run no more of this step, and add to the
+   report a `Re-sign failed:` line naming the command and quoting the
+   message it printed.
 
 Then clean up and report per "Output", adding the PR
 URL, the branch name and the issue set the PR closes, as
-`/github-prs:pr-create` reported them.
+`/github-prs:pr-create` reported them — whether or not the re-signing
+failed.
 
 ## The PR body is not yours to edit
 
@@ -234,7 +273,9 @@ Never run `/github-prs:pr-update`, and never change the PR description
 by any other route. The body stays frozen until the
 `pr-finalizer` agent amends it, after you; your report-back is how a
 body change reaches it. The one body you write is the one
-`/github-prs:pr-create` opens a PR with, on a new-branch brief.
+`/github-prs:pr-create` opens a PR with, on a new-branch brief, and
+its re-signing, the one `/github-prs:pr-update` you run, in the same
+step.
 
 ## Output
 

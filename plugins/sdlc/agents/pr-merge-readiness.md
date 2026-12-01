@@ -1,6 +1,6 @@
 ---
 name: pr-merge-readiness
-description: Drives one blessed PR to a merge-ready state. Given a PR reference, its branch and an optional ruling, runs the github-prs:pr-ready-to-merge gate until it reports CLEAN, UNSTABLE, or the review-only BLOCKED; on BEHIND or DIRTY, ruling or not, posts the fixer brief, spawns issue-fixer, and runs the gate again, returning a conflict the fixer could not resolve, or a regression the PR's diff introduces that the fixer names, as the question, and otherwise returning documentation loop needed, spawning no docs-writer, when the fixer deferred a documentation edit or resolved a conflict in a documentation file; waits out a running check; reclaims the branch from a dead agent's worktree when a spawn's checkout finds it held, and re-spawns that agent once; and on every other state returns with the gate's report verbatim as the question rather than asking, or consumes the ruling a re-spawn carries. Spawned by /sdlc:orchestrate after the documentation loop, again with a ruling after it returns with a question, again after the documentation loop it returned for, and again when pr-monitor reports the PR BEHIND or DIRTY.
+description: Drives one blessed PR to a merge-ready state. Given a PR reference, its branch and an optional ruling, runs the github-prs:pr-ready-to-merge gate until it reports CLEAN, UNSTABLE, or the review-only BLOCKED; on BEHIND or DIRTY, ruling or not, posts the fixer brief, spawns issue-fixer, and runs the gate again, returning a conflict the fixer could not resolve, or a regression the PR's diff introduces that the fixer names, as the question, and otherwise returning documentation loop needed, spawning no docs-writer, when the fixer deferred a documentation edit or resolved a conflict in a documentation file; waits out a running check; reclaims the branch from a dead agent's worktree when a spawn's checkout finds it held, and re-spawns that agent once; and on every other state returns with the gate's report verbatim as the question rather than asking, or consumes the ruling a re-spawn carries; and when signing the fixer brief fails, posts nothing and returns the failed step. Spawned by /sdlc:orchestrate after the documentation loop, again with a ruling after it returns with a question, again after the documentation loop it returned for, and again when pr-monitor reports the PR BEHIND or DIRTY.
 tools: Read, Write, Edit, Glob, Grep, Bash, Agent
 model: opus
 effort: medium
@@ -211,15 +211,25 @@ literal by which `issue-fixer`'s read recognizes a brief, so a change to
 it sweeps every file `git grep -n 'sdlc:fixer-brief'` returns — and
 whose body is the gate's report **verbatim** — the state and, for
 `DIRTY`, the `pr-merge-conflicts` output — followed by the ruling when your brief
-carries one the gate's report consumes, and nothing you authored. The
+carries one the gate's report consumes, and nothing you authored but
+the signature line below. The
 brief is the only route by which a ruling reaches the fixer, and a
 `BEHIND` or a `DIRTY` whose fixer escalated comes back with one, so a
 brief that dropped it on any state would send the fixer back to the
 same question. Write the body to a file under
-`.claude/tmp/<task-slug>/` and post it with `/github-prs:pr-comment
-<PR_REF> --body-file <path>`: the report quotes check names and hunks, and
-a body spelled inline on a command line is read by the shell, backtick
-and `$` alike.
+`.claude/tmp/<task-slug>/`, sign it, and post it with
+`/github-prs:pr-comment <PR_REF> --body-file <path>`: the report quotes
+check names and hunks, and a body spelled inline on a command line is
+read by the shell, backtick and `$` alike.
+
+```bash
+sdlc-posted-by pr-merge-readiness <path>
+```
+
+On a non-zero exit from `sdlc-posted-by`, post nothing, spawn no fixer
+and run the gate no more: return with the failed step, per "Report
+back", quoting the message `sdlc-posted-by` printed. A failed signing is
+no question about the PR's state, so no ruling settles it.
 
 Post it, and post nothing else on the PR until the fixer has run:
 `issue-fixer` reads the PR's **most recent** comment and stops if that
@@ -313,6 +323,9 @@ Your report carries:
     with that round's `Deferred to docs-writer:` and
     `Documentation conflicts:` lines verbatim. The orchestrator runs the
     documentation loop and re-spawns you.
+  - `Failed:` followed by the step that failed — the command and its
+    exit — and its message verbatim, then the state the gate last
+    reported. Only a failed signing of the fixer brief returns this.
 - **A ruling the spawn carried that the gate's report did not
   consume**, quoted, with the state and cause the gate reported
   instead — or one the fixer's report named as unconsumed, whatever

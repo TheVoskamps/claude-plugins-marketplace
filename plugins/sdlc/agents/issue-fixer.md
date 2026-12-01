@@ -111,7 +111,9 @@ below are their canonical references.
    a quoted sentence is fixed as that sentence calls for, one ruled
    `resolved by outside-criteria-finding: fix-in-pr` is fixed as the
    finding states it, and one ruled `put to the human` exactly as the
-   answer on its line says, and none otherwise.
+   answer on its line says, and none otherwise. The brief's closing
+   `Posted by <poster> for <user>` line is its signature, not a
+   finding.
 
    A brief that carries no findings but names the round as a rebase
    round, or names a merge state, is a rebase brief, and "Rebase
@@ -475,7 +477,7 @@ the findings you were given, and report it either way.
 Never run `/github-prs:pr-update`, and never change the PR description
 by any other route, however squarely a finding lands on
 it. The body is **frozen for the duration of the review loop**: it is
-written once when the PR opens and amended only by the `pr-finalizer`
+written in the step that opens the PR and amended only by the `pr-finalizer`
 agent, after the loop ends.
 
 This is not a scope restriction dressed up as a rule — it is what
