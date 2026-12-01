@@ -403,6 +403,7 @@ git -C "$REPO" checkout -q --detach main
 run write 7 --fast-forward --commit "$FF2"
 check "$RC:$OUT" "3:refused: the working tree is on a detached HEAD, not the default branch main; no stamp was written" \
   "fast-forward: a detached HEAD refuses"
+check "$(git -C "$REPO" rev-parse HEAD)" "$FF2" "fast-forward: a detached HEAD is not moved"
 git -C "$REPO" checkout -q main
 printf 'dirty\n' >>"$REPO/src/new.sh"
 run write 7 --fast-forward --commit "$FF2"
