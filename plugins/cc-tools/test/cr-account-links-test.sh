@@ -2,8 +2,9 @@
 #
 # cr-account-links-test.sh -- drive plugins/cc-tools/bin/cr-account-links
 # under the bash 3.2 macOS ships, with HOME pointed at a scratch directory:
-# what list reports, each account's gh directory included, what add creates, keeps and refuses, what remove
-# removes and leaves, and the refusals over arguments, the whitelist and yq.
+# what list reports, each account's gh directory included, what add
+# creates, keeps and refuses, what remove removes and leaves, and the
+# refusals over arguments, the whitelist and yq.
 #
 # Needs mikefarah yq v4 or higher on PATH.
 #

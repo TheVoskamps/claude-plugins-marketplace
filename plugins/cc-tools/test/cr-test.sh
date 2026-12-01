@@ -8,9 +8,9 @@
 # handling, repo detection, repository identity, ssh host aliases included,
 # settings layers and their merge, its refusals, a missing or disabled
 # github-tools among them, GIT_CONFIG_GLOBAL, --as and the config
-# directory, an account's gh login and GH_CONFIG_DIR, and exit status; the resolver's exec of the
-# enabled cc-tools, its --as, its refusals and its failed execs; and the
-# deploy hook's missing, differing, current and
+# directory, an account's gh login and GH_CONFIG_DIR, and exit status; the
+# resolver's exec of the enabled cc-tools, its --as, its refusals and its
+# failed execs; and the deploy hook's missing, differing, current and
 # unwritable targets and its unset or empty HOME.
 #
 # Needs git and jq on PATH, and plugins/github-tools/bin/github-ref in
@@ -90,9 +90,9 @@ JQ="$(command -v jq)"
 # writes its arguments one per line to $SANDBOX/claude.args, the file each
 # --settings names to $SANDBOX/claude.settings, its directory,
 # GIT_CONFIG_GLOBAL, CLAUDE_CONFIG_DIR and GH_CONFIG_DIR, each of the last
-# two `unset` when it is, and whether
-# ./.git exists to $SANDBOX/claude.env, sends the signal named in $SANDBOX/claude.signal
-# to its parent when that file exists, and then to itself -- or, when
+# two `unset` when it is, and whether ./.git exists to $SANDBOX/claude.env,
+# sends the signal named in $SANDBOX/claude.signal to its parent when that
+# file exists, and then to itself -- or, when
 # $SANDBOX/claude.survive exists, instead survives it, waits a second and
 # appends to claude.env whether ./.git and the --settings file are still
 # there -- and exits with the status in $SANDBOX/claude.rc, 0 when absent.

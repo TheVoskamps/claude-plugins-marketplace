@@ -6,8 +6,8 @@
 # `cr` with no redeploy. It carries no launcher logic, with one exception:
 # it sets CLAUDE_CONFIG_DIR from --as, because the plugin lookup reads it.
 # It leaves GH_CONFIG_DIR as it finds it and runs no gh command: the
-# account's gh login is bin/cr's alone. It never falls back to plain claude. Runs under the bash 3.2 macOS
-# ships.
+# account's gh login is bin/cr's alone. It never falls back to plain
+# claude. Runs under the bash 3.2 macOS ships.
 #
 # Usage: cr [--cr-strict] [--as <name>] [<name-word>…] [<claude-argument>…]
 #
