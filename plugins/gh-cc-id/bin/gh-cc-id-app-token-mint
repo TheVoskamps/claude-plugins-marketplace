@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 #
 # gh-cc-id-app-token-mint -- print a GitHub App installation token for a
-# repository, from the App the per-machine config names for its host, owner
-# or repository, and role. Runs under the bash 3.2 macOS ships. Needs
-# mikefarah yq v4 or higher, github-ref (the github-tools plugin), openssl
-# and curl on PATH.
+# repository, from the App the per-machine config names for the repository,
+# its org or an enterprise on its host, and role. Runs under the bash 3.2
+# macOS ships. Needs mikefarah yq v4 or higher, github-ref (the
+# github-tools plugin), openssl and curl on PATH.
 #
 # Usage: gh-cc-id-app-token-mint <host> <owner> <repo> [<pr-number>]
 #
