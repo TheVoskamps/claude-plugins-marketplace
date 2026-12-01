@@ -37,7 +37,9 @@ The marketplace currently ships these plugins (one entry each in
   `~/.claude`.
 - **`gh-cc-id`** — GitHub identity for Claude Code: mint GitHub App
   installation tokens, by command or git credential helper, from a
-  per-machine config keyed by host, owner, repository and role.
+  per-machine config keyed by repository, org or enterprise, and role,
+  and register the Apps and carry them through 1Password onto a
+  machine.
 - **`guardrails`** — compiled PreToolUse permission-gate hook: command
   classification and worktree/cross-repo path containment, three-tiered
   (deny-with-teaching, positive-grounds allow, enumerated hard asks)
