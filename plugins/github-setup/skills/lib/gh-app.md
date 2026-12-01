@@ -62,7 +62,7 @@ The caller passes:
   need, not just the ones its direct API calls need.
 - **`target_repo`** (optional) -- the `owner/repo` to verify
   installation on. Defaults to the current repo
-  (`gh repo view --json nameWithOwner -q .nameWithOwner`).
+  (`github-repo-view --json nameWithOwner --jq .nameWithOwner`).
 
 ## Starter permission set
 

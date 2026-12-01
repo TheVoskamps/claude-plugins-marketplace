@@ -3,9 +3,11 @@
 How a GitHub item is named, and who a session works for. The plugin
 ships `github-ref`, which parses and validates a reference to an issue,
 a pull request or a repository, and resolves a checkout's `origin`
-remote to the repository it names, and `github-whoami`, which prints
-the human's name for a repository. It ships no skill, agent or hook: it
-is there for other plugins' scripts to call.
+remote to the repository it names, `github-whoami`, which prints the
+human's name for a repository, and `github-repo-view`, which reports a
+repository's fields, read on that repository's own host. The
+`/github-repo-view` skill runs the last of them; the plugin ships no
+agent and no hook.
 
 ## Why it exists
 
@@ -31,12 +33,23 @@ learn the name from `gh`. The name is therefore read from the machine:
 a config that maps hosts, owners and repositories to user names, and
 git's `user.name` where the config says nothing.
 
+`github-repo-view` closes the gap `github-ref` leaves for a caller that
+wants more than a repository's host, owner and name: its default
+branch, say, or its visibility. The short way to read those is
+`gh repo view --json <fields>` with no repository, which names no host
+and lets `gh` pick the remote, so on a GitHub Enterprise checkout, or
+in a fork whose `gh` default repository is another remote's, it can
+answer for the wrong repository. `github-repo-view` names the
+repository on every call, host included.
+
 ## Requirements
 
 - bash 3.2 or later, the version macOS ships.
 - `git` and `gh`, authenticated for the checkout's host, where the
   checkout's repository has to be resolved. `github-ref` needs neither
   for a reference that names every part.
+- `gh`, authenticated for the host of the repository asked about, for
+  every `github-repo-view` run.
 - `git`, for `github-whoami` wherever the config gives no name for the
   repository, an argument that names every part included: the name is
   then git's.
@@ -47,9 +60,9 @@ git's `user.name` where the config says nothing.
 
 ## Running it
 
-With the plugin enabled, `github-ref` and `github-whoami` are on the
-`PATH` of the Bash tool in every session, and are run by bare name.
-`github-ref` takes:
+With the plugin enabled, `github-ref`, `github-whoami` and
+`github-repo-view` are on the `PATH` of the Bash tool in every session,
+and are run by bare name. `github-ref` takes:
 
 ```text
 github-ref item --type issue|pr [--in <host>/<owner>/<repo>] [--prefix <P>] [--] <text>
@@ -62,9 +75,9 @@ A process started outside the Bash tool, such as a hook or a launcher
 run from a shell, has no plugin directory on its `PATH`. It finds the
 scripts in `<installPath>/bin`, where `<installPath>` is the one
 `claude plugin list --json` reports for the enabled
-`github-tools@thevoskamps`. `github-whoami` runs `github-ref` by bare
-name, so such a process puts that directory on its `PATH` before
-running it.
+`github-tools@thevoskamps`. `github-whoami` and `github-repo-view` run
+`github-ref` by bare name, so such a process puts that directory on its
+`PATH` before running either.
 
 | Subcommand | What it does |
 | --- | --- |
@@ -234,6 +247,47 @@ repository: for `https://github.com/owner/repo/extra`, `origin` prints
 `origin` given any argument other than a lone `--` exits 2 and prints
 nothing, as does a run with no subcommand or an unknown one. A caller
 of `origin` therefore reads stdout as a repository only on exit 0.
+
+## Reading a repository's fields: `github-repo-view`
+
+```text
+github-repo-view [<repo>] --json <fields> [--jq <expr>]
+```
+
+It prints fields of one repository, as `gh repo view --json` does, and
+always says which repository it means. `<repo>` is a repository
+reference in any form the grammar above lists. With none, the
+repository is the checkout's, as `github-ref origin` resolves it, so an
+ssh alias is followed to its real host and a second remote that `gh`
+prefers is ignored.
+
+Once the repository is resolved it runs
+`gh repo view <host>/<owner>/<repo> --json <fields>`, with `--jq <expr>`
+when one was given. `--json` and `--jq` reach `gh` unchanged, so every
+field `gh repo view --json` offers is available, and stdout is `gh`'s
+own, byte for byte. `--json` is required. The options may stand on
+either side of the repository, and a `--` ends them, so a repository
+beginning with `-` can follow it.
+
+A `<repo>` that names host, owner and repository needs no checkout, and
+costs the one `gh` call. A short form, or no `<repo>`, costs
+`github-ref`'s resolving call as well.
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | Stdout is `gh`'s output. |
+| 1 | `github-ref` is not on `PATH`, `github-ref` failed in a way statuses 2 and 3 do not cover, or `gh repo view` failed. In the last case `gh`'s own stderr stands above the script's line. |
+| 2 | A usage error, or a repository `github-ref` refuses: the one given, or the checkout's, when none was given or a short form resolves through it. The script's own `gh repo view` was not run, though `github-ref`'s resolving `gh` call may have been. |
+| 3 | The checkout's repository is needed, because no repository or a short form was given, and it does not resolve. |
+
+On every exit but 0 the script's own line is on stderr and begins
+`github-repo-view:`. On exit 2 for a refused repository it says whether
+the refused one is the argument or the checkout's, and ends with the
+reason `github-ref` printed.
+
+The `/github-tools:github-repo-view` skill takes the same arguments,
+runs the script with them, and relays its stdout, or its stderr when it
+fails.
 
 ## Naming the human: `github-whoami`
 

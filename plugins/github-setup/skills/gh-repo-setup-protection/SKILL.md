@@ -218,10 +218,10 @@ Step 5a hard-stops if it is missing.
 Resolve the repo identifiers (these feed the placeholders):
 
 ```bash
-gh repo view --json nameWithOwner -q .nameWithOwner   # __GH_ORG__/__GH_REPO__
-gh repo view --json defaultBranchRef -q .defaultBranchRef.name  # __DEFAULT_BRANCH__
-gh repo view --json visibility -q .visibility
-gh repo view --json isPrivate -q .isPrivate
+github-repo-view --json nameWithOwner --jq .nameWithOwner   # __GH_ORG__/__GH_REPO__
+github-repo-view --json defaultBranchRef --jq .defaultBranchRef.name  # __DEFAULT_BRANCH__
+github-repo-view --json visibility --jq .visibility
+github-repo-view --json isPrivate --jq .isPrivate
 ```
 
 ## Step 2: Scan package ecosystems present in the repo (informational)

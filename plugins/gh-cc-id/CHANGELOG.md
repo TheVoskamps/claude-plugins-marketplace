@@ -1,5 +1,14 @@
 # gh-cc-id changelog
 
+## 0.2.1 — 2026-11-30
+
+`/gh-create-identity-app` now names `github-repo-view`, of the
+`github-tools` plugin, as how it reads the current repository's owner
+and name, where it named `gh repo view` with no repository. The values
+are then those of the checkout's `origin` repository, on `origin`'s own
+host. The skill still aborts at its first step, before it reads either,
+so no run behaves differently.
+
 ## 0.2.0 — 2026-11-30
 
 The plugin is renamed from `github-claude-identity` to `gh-cc-id`,

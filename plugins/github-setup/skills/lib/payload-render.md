@@ -42,9 +42,9 @@ grep -oE '__[A-Z][A-Z0-9_]*__' <template-file> | sort -u
 
    | Placeholder | Inference command |
    | --- | --- |
-   | `__GH_ORG__` | `gh repo view --json owner -q .owner.login` |
-   | `__GH_REPO__` | `gh repo view --json name -q .name` |
-   | `__DEFAULT_BRANCH__` | `gh repo view --json defaultBranchRef -q .defaultBranchRef.name` |
+   | `__GH_ORG__` | `github-repo-view --json owner --jq .owner.login` |
+   | `__GH_REPO__` | `github-repo-view --json name --jq .name` |
+   | `__DEFAULT_BRANCH__` | `github-repo-view --json defaultBranchRef --jq .defaultBranchRef.name` |
 
 2. **Passed** by the caller, through an input the skill's `SKILL.md`
    maps to the placeholder.

@@ -72,8 +72,9 @@ The marketplace currently ships these plugins (one entry each in
 - **`github-tools`** — how a GitHub item is named: the `github-ref`
   executable parses and validates issue, pull-request and repository
   references against one grammar, and resolves a checkout's `origin`
-  remote to its repository, and `github-whoami` prints the human's name
-  for a repository, both for other plugins' scripts to call.
+  remote to its repository, `github-whoami` prints the human's name for
+  a repository, and `github-repo-view`, with a skill of the same name,
+  reports a repository's fields read on that repository's own host.
 
 ## Add this marketplace
 

@@ -110,9 +110,9 @@ a missing org scope.
 Infer the environment placeholders from the target repo:
 
 ```bash
-gh_org="$(gh repo view --json owner -q .owner.login)"
-gh_repo="$(gh repo view --json name -q .name)"
-default_branch="$(gh repo view --json defaultBranchRef -q .defaultBranchRef.name)"
+gh_org="$(github-repo-view --json owner --jq .owner.login)"
+gh_repo="$(github-repo-view --json name --jq .name)"
+default_branch="$(github-repo-view --json defaultBranchRef --jq .defaultBranchRef.name)"
 ```
 
 These resolve `__GH_ORG__`, `__GH_REPO__`, and `__DEFAULT_BRANCH__`.

@@ -19,6 +19,10 @@ it. A skill may ask you something lesser that its section leaves out.
   organization secrets needs the `admin:org` scope on the `gh` token; an
   enterprise-owned App needs an enterprise owner.
 - `git`.
+- The `github-tools` plugin, which this plugin declares as a
+  dependency. The skills read the repository's owner, name, default
+  branch and visibility through its `github-repo-view`, which asks
+  about the checkout's `origin` on `origin`'s own host.
 - A target repository, checked out locally. Run each skill from inside
   it.
 - `git-filter-repo`, for `/repo-public-mirror-setup` and

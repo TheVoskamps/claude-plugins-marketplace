@@ -54,11 +54,11 @@ infer.
   doc. If omitted, the skill asks for it before registration.
 - `--owner=<org-or-enterprise-slug>`: the org or enterprise login that
   will own the App. Defaults to the current repo's owner
-  (`gh repo view --json owner -q .owner.login`) for `--scope=org`;
+  (`github-repo-view --json owner --jq .owner.login`) for `--scope=org`;
   prompted for `--scope=enterprise`.
 - `--target-repo=<owner/repo>`: the repo to install the App on and set
   secrets on. Defaults to the current repo
-  (`gh repo view --json nameWithOwner -q .nameWithOwner`).
+  (`github-repo-view --json nameWithOwner --jq .nameWithOwner`).
 - `--secret-scope=repository|organization` (default `repository`):
   where the App ID and private-key secrets are stored. `organization`
   sets them as org secrets (shared across repos); `repository` sets
@@ -121,9 +121,9 @@ abort message when the relevant scope is selected.
 Resolve identifiers and inputs:
 
 ```bash
-gh repo view --json nameWithOwner -q .nameWithOwner   # default --target-repo
-gh repo view --json owner -q .owner.login             # default --owner (org scope)
-gh repo view --json defaultBranchRef -q .defaultBranchRef.name
+github-repo-view --json nameWithOwner --jq .nameWithOwner   # default --target-repo
+github-repo-view --json owner --jq .owner.login             # default --owner (org scope)
+github-repo-view --json defaultBranchRef --jq .defaultBranchRef.name
 ```
 
 Resolve `--scope` (prompt if absent), `--app-name` (prompt if absent),

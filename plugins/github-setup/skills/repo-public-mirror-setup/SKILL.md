@@ -34,10 +34,10 @@ file bodies inline — it renders them from the payload.
 Placeholders used by this skill's templates:
 
 - `__GH_ORG__` — owner of the source repo. Inferred:
-  `gh repo view --json owner -q .owner.login`.
+  `github-repo-view --json owner --jq .owner.login`.
 - `__GH_REPO__` — source repo short name; also the
   `__GH_REPO__-public` mirror name and the `__GH_REPO__.local`
-  mailmap domain. Inferred: `gh repo view --json name -q .name`.
+  mailmap domain. Inferred: `github-repo-view --json name --jq .name`.
 - `__GH_OWNER_NAME__` — human owner name in the `PATENTS` /
   `PRIOR_ART.md` prior-art notice. Prompted from the user.
 - `__RELEASE_DATE__` — public-release date in the `PATENTS` /
@@ -108,7 +108,7 @@ with:
 Then verify the source repo is **private**:
 
 ```bash
-gh repo view --json visibility -q .visibility
+github-repo-view --json visibility --jq .visibility
 ```
 
 If the value is anything other than `PRIVATE`, abort with:
@@ -169,7 +169,7 @@ them to run `gh auth login` (with `repo` scope, plus
 From the source repo, derive the conventional names:
 
 - **Source repo full name**: read with
-  `gh repo view --json nameWithOwner -q .nameWithOwner` (e.g.
+  `github-repo-view --json nameWithOwner --jq .nameWithOwner` (e.g.
   `TheVoskamps/global-claude-config`).
 - **Source repo short name**: the part after the slash (e.g.
   `global-claude-config`).

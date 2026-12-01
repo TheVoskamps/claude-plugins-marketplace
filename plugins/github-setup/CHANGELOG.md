@@ -1,5 +1,19 @@
 # github-setup changelog
 
+## 0.11.10 — 2026-11-30
+
+The skills now read the repository's owner, name, default branch and
+visibility from the checkout's `origin` repository, on `origin`'s own
+host. They asked `gh` with no repository named, so on a GitHub
+Enterprise checkout, or in a fork whose `gh` default repository is
+another remote's, a skill could resolve another repository's values.
+This covers `/gh-create-app`, `/gh-repo-setup-pr-automation`,
+`/gh-repo-setup-protection`, `/gh-repo-setup-public`,
+`/repo-public-mirror-setup` and `/gh-repo-scrub-history`.
+
+The read goes through `github-repo-view`, so the plugin now depends on
+the `github-tools` plugin.
+
 ## 0.11.9 — 2026-11-29
 
 The plugin's shell scripts are reformatted to the repo's shell style,

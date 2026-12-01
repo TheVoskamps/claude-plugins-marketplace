@@ -1,0 +1,120 @@
+#!/usr/bin/env bash
+#
+# github-repo-view -- report a repository's fields, read on that
+# repository's own host. A bare `gh repo view` names no repository, so gh
+# picks one by its own remote priority rules and its own default host; this
+# names the repository, host included, on every call.
+#
+# Usage: github-repo-view [<repo>] --json <fields> [--jq <expr>]
+#
+# <repo> is a repository in any form `github-ref repo` accepts, resolved
+# through github-ref; with none, the checkout's, as `github-ref origin`
+# resolves it. The script then runs
+#   gh repo view <host>/<owner>/<repo> --json <fields> [--jq <expr>]
+# passing --json and --jq through unchanged, so stdout is gh's own. A `--`
+# ends the options, so a repository that begins with `-` can follow it.
+#
+# Exit status:
+#   0  stdout is gh's output
+#   1  github-ref is not on PATH, `github-ref origin` or `github-ref repo`
+#      failed other than by refusing or not resolving, or the script's
+#      gh repo view failed; gh's own stderr, when that call ran, is above
+#      the script's line
+#   2  a usage error, or github-ref refuses the repository: the one given,
+#      or the checkout's, when none was given or a short form resolves
+#      through it; stderr says which. The script's gh repo view did not
+#      run, though github-ref's own resolving gh call may have
+#   3  the checkout's repository is needed and does not resolve: no
+#      repository was given, or a short form was, and `github-ref` exits 3
+#
+# Runs under the bash 3.2 macOS ships. Needs github-ref and gh on PATH.
+
+set -uo pipefail
+
+readonly PROG=github-repo-view
+readonly USAGE="usage: $PROG [<repo>] --json <fields> [--jq <expr>]"
+
+# die <status> <message> -- print <message> on stderr and exit <status>.
+die() {
+  printf '%s: %s\n' "$PROG" "$2" >&2
+  exit "$1"
+}
+
+repo=
+repo_given=
+json=
+json_given=
+jq=
+jq_given=
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --json | --jq)
+      [ "$#" -ge 2 ] || die 2 "\`$1\` needs a value. $USAGE"
+      if [ "$1" = --json ]; then
+        [ -z "$json_given" ] || die 2 "\`--json\` is given twice. $USAGE"
+        json=$2 json_given=1
+      else
+        [ -z "$jq_given" ] || die 2 "\`--jq\` is given twice. $USAGE"
+        jq=$2 jq_given=1
+      fi
+      shift 2
+      continue
+      ;;
+    --)
+      shift
+      [ "$#" -ne 0 ] || break
+      [ "$#" -eq 1 ] && [ -z "$repo_given" ] || die 2 "more than one repository was given. $USAGE"
+      repo=$1 repo_given=1
+      break
+      ;;
+    -*) die 2 "\`$1\` is not an option $PROG takes. $USAGE" ;;
+    *)
+      [ -z "$repo_given" ] || die 2 "more than one repository was given. $USAGE"
+      repo=$1 repo_given=1
+      ;;
+  esac
+  shift
+done
+[ -n "$json_given" ] || die 2 "\`--json\` is required. $USAGE"
+
+command -v github-ref >/dev/null 2>&1 || die 1 "github-ref is not on PATH; enable the github-tools plugin"
+
+rc=0
+if [ -n "$repo_given" ]; then
+  line=$(github-ref repo -- "$repo" 2>/dev/null) || rc=$?
+  case "$rc" in
+    0) ;;
+    2)
+      # github-ref checks the operand's own parts before resolving the
+      # checkout's repository for a short form, so an operand it accepts
+      # against a stand-in context, which resolves nothing, means the
+      # refused repository is the checkout's.
+      if github-ref repo --in github.com/github/github -- "$repo" >/dev/null 2>&1; then
+        die 2 "github-ref refuses the checkout's repository, which $repo resolves through: $line"
+      fi
+      die 2 "github-ref refuses the repository $repo: $line"
+      ;;
+    3) die 3 "the repository $repo names no owner or host, and the checkout's repository did not resolve" ;;
+    *) die 1 "github-ref repo failed (exit $rc)" ;;
+  esac
+else
+  line=$(github-ref origin 2>/dev/null) || rc=$?
+  case "$rc" in
+    0) ;;
+    2) die 2 "github-ref refuses the checkout's repository: $line" ;;
+    3) die 3 "no repository was given, and the checkout's repository did not resolve" ;;
+    *) die 1 "github-ref origin failed (exit $rc)" ;;
+  esac
+fi
+# github-ref repo and github-ref origin both print host|owner|repo.
+host=${line%%|*}
+rest=${line#*|}
+target=$host/${rest%%|*}/${rest#*|}
+
+rc=0
+if [ -n "$jq_given" ]; then
+  gh repo view "$target" --json "$json" --jq "$jq" || rc=$?
+else
+  gh repo view "$target" --json "$json" || rc=$?
+fi
+[ "$rc" -eq 0 ] || die 1 "gh repo view $target failed (exit $rc)"
