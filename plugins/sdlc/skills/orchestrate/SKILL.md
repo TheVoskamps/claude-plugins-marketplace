@@ -1056,18 +1056,25 @@ recommendation about it.
 
 **A regression this PR's diff introduces is in scope and fixed in this
 PR** — behavior that works on the default branch and that the PR's
-head breaks. No issue sentence settles one with no fix: its finding
-line never ends `— settled, no fix`, whatever the issue says about the
-file or component it breaks. When the fix conflicts
-with an issue sentence, put it to the human before the next fixer
-round, as a decision of class `design-gap` whose every option carries
-the issue edit it needs. A regression is never carried as a scope note
-and never deferred to the close-out. While one is unfixed, neither loop
-ends, at its cap or otherwise, and the PR is not flipped ready; one a
-fixer round reports unfixed, or one still open at the cap, goes to the
-human as that decision at once.
+head breaks — whatever the issue's acceptance criteria cover. It is
+never an `outside-criteria-finding` decision, and no issue sentence
+settles one with no fix: its finding line never ends `— settled, no
+fix`, whatever the issue says about the file or component it breaks.
+You fix it with no question to the human, an escalation about one
+included: it goes on the next fixer brief, ruled `— in scope` on its
+finding line when a review filed it and as an owner ruling otherwise,
+and you start that fixer round even after a review APPROVED with no
+findings, and again after a fixer round that reports it unfixed. It
+reaches the human in one case only: when its fix conflicts with an
+issue sentence, put it to the human before the next fixer round, as a
+decision of class `design-gap` whose every option carries the issue
+edit it needs. A regression is never carried as a scope note and never
+deferred to the close-out. While one is unfixed, neither loop ends, at
+its cap or otherwise, and the PR is not flipped ready.
 
-**If APPROVED with no findings**: No further action needed for this PR.
+**If APPROVED with no findings**: No further action needed for this
+PR, unless a regression the PR's diff introduces is open, which the
+regression paragraph above rules.
 
 **If NEEDS_CHANGES (any open Critical/High/Medium finding, on any
 member), or APPROVED with an open Low**, run the steps below. A Low is
@@ -1184,8 +1191,7 @@ standing ruling that resolves it lets the fix proceed with no question.
    posted. An observation no review filed is ruled the same way, on the
    same three conditions, and a resolved one goes on the brief as an
    owner ruling — except one of a regression the PR's diff introduces,
-   which the regression paragraph above rules; one whose fix needs no
-   human decision goes on the brief as an owner ruling.
+   which the regression paragraph above rules.
 
    Per-finding rulings live only on the finding lines, and the brief is
    not posted until every put-to-human finding has its answer, so a
