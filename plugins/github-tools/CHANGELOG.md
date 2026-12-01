@@ -1,5 +1,29 @@
 # github-tools changelog
 
+## 0.2.0 — 2026-11-30
+
+`github-whoami [<host>/<owner>/<repo>]` is new. It prints the name of
+the human a session works for in a repository, which `gh` cannot give
+once GitHub writes run as an App: the API's current user is then the
+App's bot.
+
+- With no argument it names the human for the checkout's repository.
+- The name comes from
+  `${XDG_CONFIG_HOME:-$HOME/.config}/github-tools/config.yml`, which
+  maps a host, a host and owner, or a whole repository to a GitHub user
+  name under `users`, and can set a `default-user`. The most specific
+  matching key wins, then `default-user`, and keys match without regard
+  to ASCII letter case.
+- With no config file, or nothing in it for the repository, the name is
+  `git config user.name` as git resolves it in the current directory.
+- Exit 3 means nothing resolved, with one line on stdout saying whether
+  the name or the checkout's repository is missing. Exit 4 means the
+  config is malformed or breaks a rule, and exit 5 that the config
+  exists and `yq` cannot read it; both say why on stderr.
+
+Reading the config needs mikefarah `yq` v4 or later on `PATH`. A
+machine with no config file needs no `yq`.
+
 ## 0.1.0 — 2026-11-29
 
 The plugin is new. It holds the one grammar for naming a GitHub issue,

@@ -1,10 +1,11 @@
 # github-tools
 
-How a GitHub item is named. The plugin ships one executable,
-`github-ref`, which parses and validates a reference to an issue, a
-pull request or a repository, and resolves a checkout's `origin` remote
-to the repository it names. It ships no skill, agent or hook: it is
-there for other plugins' scripts to call.
+How a GitHub item is named, and who a session works for. The plugin
+ships `github-ref`, which parses and validates a reference to an issue,
+a pull request or a repository, and resolves a checkout's `origin`
+remote to the repository it names, and `github-whoami`, which prints
+the human's name for a repository. It ships no skill, agent or hook: it
+is there for other plugins' scripts to call.
 
 ## Why it exists
 
@@ -22,6 +23,14 @@ ssh aliases, and the rest took whichever remote `gh` chose.
 type a caller accepts, which forms, and the words of its refusal stay
 with the caller.
 
+`github-whoami` answers a question the API stops answering once GitHub
+writes run as an App. The API's current user is then the App's bot, so
+`gh api user` and `gh auth status` report `<slug>[bot]`, and a script
+that has to name the human, to sign a posted body for instance, cannot
+learn the name from `gh`. The name is therefore read from the machine:
+a config that maps hosts, owners and repositories to user names, and
+git's `user.name` where the config says nothing.
+
 ## Requirements
 
 - bash 3.2 or later, the version macOS ships.
@@ -29,11 +38,15 @@ with the caller.
   checkout's repository has to be resolved. A reference that names
   every part needs neither.
 - `ssh` is optional. It is used to resolve the host of an ssh `origin`.
+- [mikefarah `yq`](https://github.com/mikefarah/yq) v4 or later, for
+  `github-whoami` on a machine that has its config file. Without that
+  file `yq` is never run.
 
 ## Running it
 
-With the plugin enabled, `github-ref` is on the `PATH` of the Bash tool
-in every session, and is run by bare name:
+With the plugin enabled, `github-ref` and `github-whoami` are on the
+`PATH` of the Bash tool in every session, and are run by bare name.
+`github-ref` takes:
 
 ```text
 github-ref item --type issue|pr [--in <host>/<owner>/<repo>] [--prefix <P>] [--] <text>
@@ -44,9 +57,11 @@ github-ref origin
 
 A process started outside the Bash tool, such as a hook or a launcher
 run from a shell, has no plugin directory on its `PATH`. It finds the
-script at `<installPath>/bin/github-ref`, where `<installPath>` is the
-one `claude plugin list --json` reports for the enabled
-`github-tools@thevoskamps`.
+scripts in `<installPath>/bin`, where `<installPath>` is the one
+`claude plugin list --json` reports for the enabled
+`github-tools@thevoskamps`. `github-whoami` runs `github-ref` by bare
+name, so such a process puts that directory on its `PATH` before
+running it.
 
 | Subcommand | What it does |
 | --- | --- |
@@ -155,7 +170,7 @@ repository and not `origin`'s. `gh`'s argument parser also takes an
 scp-like URL only when it begins `git@`, which is why every one is
 rewritten.
 
-## Output and exit statuses
+## `github-ref`'s output and exit statuses
 
 | Exit | Meaning | Stdout |
 | --- | --- | --- |
@@ -163,7 +178,7 @@ rewritten.
 | 2 | The text or an argument is malformed, the subcommand is missing or unknown, `item` has no `--type`, a URL names the other type, or the checkout's repository has a part the rules refuse. | A reason line for `item` and `repo`, the refused URL and part for `origin` when the checkout's repository is refused, nothing otherwise. |
 | 3 | The checkout's repository is needed and cannot be resolved: the directory is not in a git work tree, it has no `origin` remote, or `gh` cannot resolve its URL. | Nothing. |
 
-Nothing is ever written to stderr, on any exit, so each caller words
+`github-ref` never writes to stderr, on any exit, so each caller words
 its own refusal.
 
 On exit 0 the line's fields are separated by `|`:
@@ -216,3 +231,94 @@ repository: for `https://github.com/owner/repo/extra`, `origin` prints
 `origin` given any argument other than a lone `--` exits 2 and prints
 nothing, as does a run with no subcommand or an unknown one. A caller
 of `origin` therefore reads stdout as a repository only on exit 0.
+
+## Naming the human: `github-whoami`
+
+```text
+github-whoami [<host>/<owner>/<repo>]
+```
+
+It prints the name of the human a session works for in a repository,
+as one line on stdout and nothing else. With no argument the repository
+is the checkout's, as `github-ref origin` resolves it. An argument
+names every part, since no short form and no URL is accepted, and is
+checked against the part rules; a run given one makes no `gh` call.
+
+The name is the config's when the config has one for the repository,
+and git's otherwise. `github-whoami` never asks `gh` who the user is.
+
+### The config
+
+The config is per machine and optional, at
+`${XDG_CONFIG_HOME:-$HOME/.config}/github-tools/config.yml`:
+
+```yaml
+schema-version: 1
+default-user: mona
+users:
+  github.com/octo-org: mona-work
+  octo.ghe.com: mona-cat_octo
+  octo.ghe.com/hubbers/attic: mona-alt
+```
+
+- `schema-version` is required: a decimal integer of 1 or more. Hex,
+  octal and `_`-grouped notation, a fraction and an exponent are each
+  refused. No value is too high to be read.
+- `users` is optional, a map. Each key is `<host>`, `<host>/<owner>` or
+  `<host>/<owner>/<repo>`, every part passing the part rule for its
+  kind.
+- `default-user` is optional.
+- Each `users` value, and `default-user`, is a GitHub user name: a
+  string that passes the owner rule. An empty or null value, a number
+  and a list are each refused.
+
+The file holds one YAML document, a map. All of it is checked on every
+run, so an entry that breaks a rule fails the run for every repository,
+not only for the ones its key matches.
+
+### Which name wins
+
+A key matches a repository when each of its parts equals the
+repository's part of the same kind. Parts are compared without regard
+to ASCII letter case, as GitHub compares names, so
+`GitHub.com/Octo-Org` matches `github.com/octo-org/attic`.
+
+The most specific match wins, in this order:
+
+1. a `<host>/<owner>/<repo>` key
+2. a `<host>/<owner>` key
+3. a `<host>` key
+4. `default-user`
+5. git's `user.name`
+
+Where keys of the same kind differ only in letter case, the first in
+the file wins.
+
+### The git fallback
+
+With no config file, or with one in which no key matches and
+`default-user` is absent, the name is `git config user.name` as git
+resolves it in the current directory. A repository's own `user.name`
+therefore wins over the global one. `github-whoami` passes git no `-c`
+and sets no `GIT_CONFIG_COUNT` of its own, so nothing but the caller's
+git configuration decides the answer.
+
+The two sources hold different kinds of name. A config value is a
+GitHub user name, and `user.name` is whatever the human gave git,
+usually a full name with spaces. A `user.name` that holds a line break
+is refused, since the output is one line.
+
+### Exit statuses
+
+| Exit | Meaning | Output |
+| --- | --- | --- |
+| 0 | A name resolved. | Stdout is the name. |
+| 1 | A command failed in a way no status below covers: `github-ref` is not on `PATH`, `github-ref origin` exited with a status other than 0 or 3, `git config user.name` failed for a reason other than being unset, or `user.name` holds a line break. | Stderr names the command. |
+| 2 | A usage error: more than one argument, or an argument that is not `<host>/<owner>/<repo>` or has a part the part rules refuse. | Stderr says why. |
+| 3 | Nothing resolved: no config key matches and `user.name` is unset, or no argument was given and `github-ref origin` exited 3. | One line on stdout says which. |
+| 4 | The config cannot be read, is malformed YAML, or breaks a rule under "The config". | Stderr names the config's path, and the key where one is at fault. |
+| 5 | The config file exists and `yq` is not on `PATH`, or is not mikefarah `yq` v4 or later. The config is not read. | Stderr names `yq`. |
+
+A refusal goes to stdout and an abort to stderr. Exit 3 is a refusal: a
+caller can show its line as the reason no name was found. Exits 1, 2, 4
+and 5 leave stdout empty, and each stderr line begins `github-whoami:`.
