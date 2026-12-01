@@ -26,8 +26,8 @@
 #
 # A role is `contributor` or `approver`. Every identities key carries its
 # kind as a prefix, and a key's host and owner match ignoring case, its
-# repository exactly; two keys that name the same thing ignoring case make
-# the config invalid. For a repository the repo: entry applies, else its
+# repository exactly; two keys of one kind that match each other that way
+# make the config invalid. For a repository the repo: entry applies, else its
 # owner's org: entry, else the first enterprise: entry on its host, in file
 # order, that defines the role and whose App is installed on the
 # repository. An entry of `user`, or no entry, means no App. default-role,
