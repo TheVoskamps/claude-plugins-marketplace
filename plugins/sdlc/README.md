@@ -191,7 +191,8 @@ default branch, and refuses anywhere else without moving anything.
 When the commits it pulled change none of the stamp's files, the
 verdict still holds, and the stamp names the new tip. When they change
 one, nothing is stamped: the readiness check runs again at the new tip,
-and a `ready` verdict from it is stamped by a second write.
+and a `ready` verdict from it is stamped by a second write, unless
+that check was itself skipped on a stamp that already matches.
 
 Any other write that fails, that second write included, leaves the
 issue not ready, because an issue reported ready with no stamp would be
