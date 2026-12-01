@@ -4,7 +4,8 @@
 # bash 3.2 macOS ships, with a stub gh and a stub ssh first on PATH: every
 # item and repository form, every part rule, --type, --in and --prefix,
 # `name`, exits 2 and 3 with nothing on stderr, the locale case, and `origin`
-# for each URL shape, an ssh alias, a second remote and each exit.
+# and `origin-host` for each URL shape, an ssh alias and each exit, and a
+# second remote for `origin`.
 #
 # Needs git on PATH. Reaches no network.
 #
@@ -378,6 +379,46 @@ for case in "https://github.com/acme/..|.." "https://github.com/ac%20me/widgets|
   check "$RC|$OUT|$ERR" "2|$case|" "origin returning ${case%|*}: exit 2 naming the part"
 done
 rm "$SANDBOX/gh.url"
+
+# --- origin-host ------------------------------------------------------------
+# Each form resolves to the host `origin` resolves it to, and gh is never
+# asked: with gh refusing every call, a gh call would show in GH.
+echo 1 >"$SANDBOX/gh.rc"
+for case in git@github.com:acme/widgets.git org-1@github.com:acme/widgets.git github.com:acme/widgets.git \
+  ssh://git@github.com/acme/widgets.git ssh://git@github.com:22/acme/widgets.git \
+  git+ssh://git@github.com/acme/widgets.git ssh+git://git@github.com/acme/widgets.git \
+  https://user@github.com/acme/widgets.git https://github.com/acme/widgets \
+  https://github.com:443/acme/widgets git@github-work:acme/widgets.git \
+  ssh://git@github-work:22/acme/widgets.git git@github-443:acme/widgets.git \
+  "https://github-work/acme/widgets.git|github-work" "https://tenant.ghe.com/acme/widgets|tenant.ghe.com"; do
+  form=${case%|*}
+  want=github.com
+  [ "$form" = "$case" ] || want=${case#*|}
+  git -C "$REPO" remote set-url origin "$form"
+  ref origin-host
+  check "$RC|$OUT|$ERR|$GH" "0|$want||" "origin-host $form: $want, no gh call"
+done
+
+git -C "$REPO" remote set-url origin git@github-work:acme/widgets.git
+echo 255 >"$SANDBOX/ssh.rc"
+ref origin-host
+check "$RC|$OUT" "0|github-work" "origin-host, ssh -G fails: the host as written"
+rm "$SANDBOX/ssh.rc"
+
+# No host, or one the host part rule refuses: exit 2, nothing printed.
+for form in /srv/git/widgets.git file:///srv/git/widgets.git "https://-h.example/acme/widgets" \
+  "ssh://git@bad_host/acme/widgets.git"; do
+  git -C "$REPO" remote set-url origin "$form"
+  ref origin-host
+  check "$RC|$OUT|$ERR|$GH" "2|||" "origin-host $form: exit 2, nothing printed"
+done
+git -C "$REPO" remote set-url origin git@github.com:acme/widgets.git
+rm "$SANDBOX/gh.rc"
+
+refuses 3 --dir "$NO_ORIGIN" origin-host
+refuses 3 --dir "$PLAIN" origin-host
+refuses 2 origin-host x
+refuses 2 origin-host --in h.example/o/r
 
 # --- usage ------------------------------------------------------------------
 refuses 2

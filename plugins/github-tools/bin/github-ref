@@ -11,6 +11,7 @@
 #   github-ref repo [--in <host>/<owner>/<repo>] [--] <text>
 #   github-ref name [--] <text>
 #   github-ref origin
+#   github-ref origin-host
 #
 # An item reference is one of
 #   N, #N, and <P>N under --prefix <P>
@@ -71,11 +72,16 @@
 #      owner and repository at its first two `/` after the scheme, and
 #      checks each against the part rules, in that order.
 #
+# `origin-host` runs steps 1 and 2 of `origin` and prints the host of the
+# URL step 2 gives, checked against the host part rule. It makes no gh
+# call, so it answers before any gh login is in place.
+#
 # Exit statuses:
 #   0  one line on stdout, its fields separated by `|`:
 #      host|owner|repo|number|type for `item`, type being `issue` or `pr`;
-#      host|owner|repo for `repo` and `origin`; nothing for `name`. No part
-#      can contain `|`, and no field is ever omitted.
+#      host|owner|repo for `repo` and `origin`; the host alone for
+#      `origin-host`; nothing for `name`. No part can contain `|`, and no
+#      field is ever omitted.
 #   2  the text or an argument is malformed, `item` has no --type, or a URL
 #      names the other type; no gh call is made. `item` and `repo` print
 #      one line saying why:
@@ -89,13 +95,16 @@
 #      <the URL gh returned>|<the refused part>, and a short form the
 #      line above for that part of the URL: `part|<kind>|<value>`, or
 #      `shape` when the URL is not https://host/owner/repo.
+#      Also, for `origin-host`, the URL step 2 gives has no host, as for a
+#      local path, or one the host part rule refuses. Nothing is printed.
 #   3  the checkout's repository is needed and cannot be resolved: not in
-#      a git work tree, no `origin` remote, or gh cannot resolve its URL.
-#      Nothing is printed.
+#      a git work tree, no `origin` remote, or, for all but `origin-host`,
+#      gh cannot resolve its URL. Nothing is printed.
 # Nothing is ever written to stderr, so each caller words its own refusal.
 #
 # Runs under the bash 3.2 macOS ships, and needs git and gh on PATH only
-# where the context repository is resolved.
+# where the context repository is resolved, and git alone for
+# `origin-host`.
 
 set -u
 
@@ -270,16 +279,24 @@ https_url() {
   printf 'https://%s/%s\n' "$host" "${path#/}"
 }
 
+# origin_url -- set O_REMOTE to the `origin` remote's URL as https_url
+# rewrites it. Returns 3 when there is no git work tree or no `origin`.
+origin_url() {
+  local url
+  git rev-parse --is-inside-work-tree >/dev/null 2>&1 || return 3
+  url=$(git remote get-url origin 2>/dev/null) || return 3
+  [ -n "$url" ] || return 3
+  O_REMOTE=$(https_url "$url")
+}
+
 # resolve_origin -- set O_HOST, O_OWNER and O_REPO to the checkout's
 # repository. Returns 3 when it cannot be resolved, and 2 when a part of
 # what gh returned is refused, with O_URL the URL gh returned, O_PART the
 # refused part and O_WHY the reason line a short form prints for it.
 resolve_origin() {
-  local url rest
-  git rev-parse --is-inside-work-tree >/dev/null 2>&1 || return 3
-  url=$(git remote get-url origin 2>/dev/null) || return 3
-  [ -n "$url" ] || return 3
-  O_URL=$(gh repo view "$(https_url "$url")" --json url --jq .url 2>/dev/null) || return 3
+  local rest
+  origin_url || return 3
+  O_URL=$(gh repo view "$O_REMOTE" --json url --jq .url 2>/dev/null) || return 3
   [ -n "$O_URL" ] || return 3
   rest=${O_URL#https://}
   rest=${rest%/}
@@ -399,6 +416,20 @@ case "$sub" in
       2) printf '%s|%s\n' "$O_URL" "$O_PART" ;;
     esac
     exit "$rc"
+    ;;
+  origin-host)
+    [ -z "$text_given$type_given$prefix_given$in_given" ] || refuse
+    origin_url || exit 3
+    host=
+    case "$O_REMOTE" in
+      https://*)
+        host=${O_REMOTE#https://}
+        host=${host%%/*}
+        ;;
+    esac
+    valid_host "$host" || refuse
+    printf '%s\n' "$host"
+    exit 0
     ;;
   *) refuse ;;
 esac
