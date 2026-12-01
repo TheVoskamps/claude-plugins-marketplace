@@ -35,9 +35,9 @@ The marketplace currently ships these plugins (one entry each in
   `.cc-tools/cr-settings.json` into one `--settings` file; and skills
   that list, add and remove an account directory's symlinks into
   `~/.claude`.
-- **`github-claude-identity`** — run git + gh against GitHub as Claude's
-  own bot identity (a dedicated GitHub App account) distinct from the
-  user's personal identity.
+- **`gh-cc-id`** — GitHub identity for Claude Code: mint GitHub App
+  installation tokens, by command or git credential helper, from a
+  per-machine config keyed by host, owner, repository and role.
 - **`guardrails`** — compiled PreToolUse permission-gate hook: command
   classification and worktree/cross-repo path containment, three-tiered
   (deny-with-teaching, positive-grounds allow, enumerated hard asks)

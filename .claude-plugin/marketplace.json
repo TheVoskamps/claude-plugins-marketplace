@@ -13,7 +13,7 @@
     { "name": "github-setup", "source": "./plugins/github-setup" },
     { "name": "git-tools", "source": "./plugins/git-tools" },
     { "name": "cc-tools", "source": "./plugins/cc-tools" },
-    { "name": "github-claude-identity", "source": "./plugins/github-claude-identity" },
+    { "name": "gh-cc-id", "source": "./plugins/gh-cc-id" },
     { "name": "guardrails", "source": "./plugins/guardrails" },
     { "name": "claude-vm", "source": "./plugins/claude-vm" },
     { "name": "show-loaded-rules", "source": "./plugins/show-loaded-rules" },
