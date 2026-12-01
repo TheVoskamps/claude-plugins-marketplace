@@ -34,8 +34,8 @@ has.
 
 - Claude Code with this plugin enabled. Its dependencies, the `issues`,
   `git-tools`, `github-prs`, `cc-tools` and `github-tools` plugins, are
-  installed and enabled with it; `issues` has to be 0.20.0 or later and
-  `cc-tools` 0.12.0 or later.
+  installed and enabled with it; `issues` has to be 0.20.0 or later,
+  `cc-tools` 0.12.0 or later and `github-tools` 0.2.0 or later.
 - A repository whose pull requests are on GitHub. Every PR is opened,
   read, reviewed and commented on through `github-prs`, which works
   through `gh`.
@@ -791,7 +791,7 @@ issue's state, and an issue whose state is unread counts as open.
 | `sdlc-pr-post-theorem-records` | Posts a PR's review detail as a chain of comments, each within GitHub's comment size limit, covering the rounds no earlier chain holds. |
 | `sdlc-pr-body` | Splits a PR body file around the final section, and joins the parts back into one file. |
 | `sdlc-extract-lines` | Copies a line range of one file, verbatim, into another. |
-| `sdlc-posted-by` | Signs a body file in place with the line `Posted by <poster> for <user>`, replacing a signature the file already ends in. Leaves the file unchanged when `github-whoami` gives no name. |
+| `sdlc-posted-by` | Signs a body file in place with the line `Posted by <poster> for <user>`, replacing a signature the file already ends in. Leaves the file unchanged when `github-whoami` is missing or exits non-zero. |
 
 ## Hooks
 
@@ -845,10 +845,13 @@ carry no signature, and commits keep the identity git gives them.
 
 A body is signed immediately before it is posted, and a body that
 cannot be signed, because `github-whoami` is missing or exits
-non-zero, is not posted: the step fails with `github-whoami`'s
-message. The body of a PR is signed a second time once the PR is open,
-because the closing lines are appended below the body as it is
-opened, and the signature belongs last. When that second signing
+non-zero, is not posted. When `github-whoami` is missing the step
+fails with `sdlc-posted-by`'s own message, which says to enable the
+`github-tools` plugin; when it exits non-zero the step fails with
+`github-whoami`'s message. The body of a PR is signed a second time
+once the PR is open, because the closing lines are appended below the
+body as it is opened, and the signature belongs last. When that second
+signing
 fails the PR stays open with its signature above the closing lines,
 the run carries on with it, and `pr-finalizer`'s rewrite of the body
 moves the signature to the end. The final section of the body records

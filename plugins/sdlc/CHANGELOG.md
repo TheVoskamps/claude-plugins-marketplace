@@ -28,7 +28,9 @@ Posted by <poster> for <user>
   replaced, so a body signed twice carries one line.
 - **An unsigned body is not posted.** When `github-whoami` is missing
   or exits non-zero, the file is left as it was, nothing is posted,
-  and the step fails with `github-whoami`'s message.
+  and the step fails: with `sdlc-posted-by`'s own message, which says
+  to enable the `github-tools` plugin, when `github-whoami` is
+  missing, and with `github-whoami`'s message when it exits non-zero.
 - **An opened PR body is signed twice.** The closing lines are
   appended below the body as the PR is opened, so `issue-developer`
   and `docs-writer` sign the posted body again and put it back, and
