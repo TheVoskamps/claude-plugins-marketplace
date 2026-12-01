@@ -37,9 +37,9 @@
 # one, a mid-rebase one whose directory is then deleted, which is still
 # refused, and one whose directory is gone with no rebase each run once
 # with worktree.useRelativePaths off and once with it on. A checkout
-# walks past a worktree removed between the listing and its read, which
-# it never names as holder, and exits 1 when the read of a worktree still
-# present fails.
+# walks past a worktree whose directory and administrative directory are
+# removed between the listing and its read, which it never names as
+# holder, and exits 1 when the read of a worktree still present fails.
 #
 # Needs git on PATH. Reaches no network.
 #

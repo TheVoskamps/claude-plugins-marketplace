@@ -189,9 +189,13 @@ EOF
 
 # holder_block <want-ref> <path> <ref> <lock> -- the worktree-list block
 # for <path>: when it is the first to hold <want-ref>, set HOLDER and
-# HOLDER_LOCK. A worktree whose rebase-state read prints nothing, because
-# it has nowhere to read or its directory vanished mid-walk, holds
-# nothing: return without setting HOLDER.
+# HOLDER_LOCK. A worktree whose rebase-state read prints nothing holds
+# nothing, so return without setting HOLDER: one with neither a working
+# tree nor an administrative directory, as when both vanished mid-walk,
+# and one whose directory vanished between has_working_tree and git's
+# read. One whose directory is already gone when has_working_tree checks
+# it, while its administrative directory remains, is read from that
+# administrative directory.
 holder_block() {
   local want=$1 path=$2 ref=$3 lock=$4 state file
   [ -n "$path" ] && [ -z "$HOLDER" ] || return 0
@@ -201,9 +205,11 @@ holder_block() {
   fi
   for state in rebase-merge rebase-apply; do
     file=$(worktree_git_path "$path" "$state/head-name") || exit
-    # Nothing printed: the worktree has nowhere to read, or was removed
-    # during this read, and so holds nothing; reading on through its
-    # administrative directory could name a holder that is gone.
+    # Nothing printed: the worktree has neither a working tree nor an
+    # administrative directory, or its directory was removed between
+    # has_working_tree and git's read. Either way it holds nothing;
+    # reading on through its administrative directory could name a
+    # holder that is gone.
     [ -n "$file" ] || return 0
     if [ -f "$file" ] && [ "$(cat "$file")" = "$want" ]; then
       HOLDER=$path HOLDER_LOCK=$lock
