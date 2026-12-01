@@ -165,8 +165,8 @@ rm -f "$SANDBOX/gh.rc"
 
 for args in '' '--jq .name' '--json' '--json a --json b' '--json a --jq b --jq c' '--repo x --json a' \
   'a b --json n' 'a --json n -- b' '-x --json n'; do
-  # shellcheck disable=SC2086
-  view $args
+  read -r -a argv <<<"$args"
+  view ${argv[@]+"${argv[@]}"}
   check "$RC|$OUT|$([ -e "$SANDBOX/gh.calls" ] && echo gh)" "2||" "usage '$args': exit 2, no gh call"
 done
 view --jq .name
