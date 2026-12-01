@@ -841,7 +841,10 @@ does not check that a quote is verbatim; the verifier does.
   else. It takes the two identifying flags and an optional
   `--out <path>`, under which it writes the body to that path and prints
   nothing. It exits 3, printing nothing, when the round lacks either
-  file or the review lacks a section it copies.
+  file, when the review lacks a section it copies, or when a line of a
+  section it copies, less one trailing carriage return, is the marker
+  `<!-- sdlc:independent-review <k> <position>:<entry> -->`, which would
+  make the posted review read as an independent pass's.
 
   The bytes `--out` writes are the bytes the mode prints without it. The
   body is rendered whole, then replaces whatever file is at the path, so

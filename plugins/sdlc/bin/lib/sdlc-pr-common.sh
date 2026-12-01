@@ -3,7 +3,8 @@
 # sdlc-pr-common.sh -- sourced by the sdlc scripts that read a PR's
 # reviews and comments, by sdlc-pr-post-theorem-records, which posts the
 # review detail, by sdlc-agent-result-persist, which writes the
-# review-round marker, by sdlc-decision, which puts a decision to the
+# review-round marker and keeps the independent-review marker out of the
+# review it renders, by sdlc-decision, which puts a decision to the
 # human, and by sdlc-final-review-persist, which stores the independent
 # passes. It spells the markers sdlc writes, parses the
 # PR or issue reference those scripts take, makes the one `gh` read
@@ -11,7 +12,7 @@
 # an exit status mean the same thing in every one of them. It also
 # holds the state root's repository layout, which sdlc-agent-result-persist,
 # sdlc-decision and sdlc-final-review-persist write under.
-# sdlc-agent-result-persist takes only the marker and the layout: its
+# sdlc-agent-result-persist takes only those two markers and the layout: its
 # own ERR trap replaces this file's. Runs under the bash 3.2 macOS ships.
 #
 # Exit statuses, shared by the scripts that report through it:
@@ -22,8 +23,9 @@
 #   3  the script's own negative outcome, which its contract names
 # sdlc-pr-post-theorem-records shares 0 and 2, widens 1 to any
 # unexpected failure, including ones no command reported, and names its
-# own exits from 3 on, in its header. sdlc-decision also exits 1 when a
-# layout function below fails, on that function's message alone.
+# own exits from 3 on, in its header. sdlc-decision and
+# sdlc-final-review-persist also exit 1 when a layout function below
+# fails, on that function's message alone.
 
 SP_PROGRAM=${0##*/}
 

@@ -48,7 +48,9 @@ the marker `<!-- sdlc:independent-review <k> <position>:<entry> -->` an
 independent pass's reviewer writes, whatever else its body holds. Any
 other review is a pipeline review when a line of its body, any line, is
 the stamp `<!-- sdlc:review-round <n> -->` that
-`sdlc-agent-result-persist --mode summary` writes, naming round `<n>`.
+`sdlc-agent-result-persist --mode summary` writes, naming round `<n>`;
+that mode refuses a review whose copied sections hold the
+independent-review marker, so no review it renders is ruled out.
 One with no stamp is a pipeline review only when its body has both a
 line exactly `## Verdicts` and a line exactly `## Review method`, as a
 review posted before the stamp existed does.

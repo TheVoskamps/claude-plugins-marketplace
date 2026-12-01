@@ -53,12 +53,13 @@
 #      - dispose with a live theorem that has no result file for its
 #        stage and no --loop-exited, or a severity-override that is no
 #        severity;
-#      - summary over a review lacking a section it copies;
+#      - summary over a review lacking a section it copies, or with a
+#        line in one that is the independent-review marker;
 #      - any mode but repos finding the repository's state at both its
 #        old-layout and its current path.
 set -euo pipefail
-# For the review-round marker --mode summary writes, and the state
-# root's repository layout.
+# For the review-round marker --mode summary writes, the independent-review
+# marker it refuses to copy, and the state root's repository layout.
 # shellcheck source-path=SCRIPTDIR source=lib/sdlc-pr-common.sh
 . "${BASH_SOURCE[0]%/*}/lib/sdlc-pr-common.sh"
 
@@ -1552,7 +1553,8 @@ readonly dispose_prog='
 # (prev_file) and one "<round> <theorem> <name>" line per result file of
 # this round and every round below (results_file). It opens with the
 # round's review-round marker (marker), copies four review sections
-# through unchanged and writes one line per theorem and per finding, each
+# through unchanged, refusing one with a line that is the
+# independent-review marker (independent), and writes one line per theorem and per finding, each
 # ending with the paths of the files holding its detail, relative to the
 # PR's state root (root) it names once.
 summary_prog() {
@@ -1599,6 +1601,18 @@ summary_prog() {
     split("Verdicts|Review method|Overall verdict|Closing-line corrections", need, "|")
     for (i = 1; i <= 4; i++)
       if (!(need[i] in body)) refuse("the review of round " round " has no \"## " need[i] "\" section")
+    # A copied line that is the independent-review marker would make the
+    # posted review read as an independent pass's rather than this round's.
+    # The marker's jq regex loses its named groups to become an ERE.
+    gsub(/\(\?<[a-z]+>/, "(", independent)
+    for (i = 1; i <= 4; i++) {
+      nl = split(body[need[i]], ln, "\n")
+      for (j = 1; j <= nl; j++) {
+        l = ln[j]; sub(/\r$/, "", l)
+        if (l ~ independent)
+          refuse("the review of round " round " has an independent-review marker line in its \"## " need[i] "\" section")
+      }
+    }
     print marker; print ""
     print chomp(body["Verdicts"]); print ""
     print chomp(body["Review method"]); print ""
@@ -2012,6 +2026,7 @@ case "$mode" in
     awk -v prog="$PROGRAM" -v round="$round" -v review_file="$review_file" \
       -v records_file="$records_file" -v prev_file="$prev_file" -v results_file="$work/results" \
       -v root="$state_root_form/$host/$owner/$repo/pr$pr/" -v marker="$(sp_review_round_marker "$round")" \
+      -v independent="$SP_INDEPENDENT_REVIEW_MARKER_RE" \
       "$(summary_prog)" "$review_file" "$records_file" "$prev_file" "$work/results" >"$work/summary" ||
       status=$?
     [ "$status" -eq 0 ] || awk_failed "$status" "rendering the summary of round $round"

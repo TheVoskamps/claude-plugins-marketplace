@@ -84,6 +84,6 @@ Reach it only through the modes above.
 | Exit | Meaning |
 | --- | --- |
 | 0 | done |
-| 1 | a command the script ran failed, with a line naming the command |
+| 1 | a command the script ran failed, with a line naming the command; or, in `begin`, laying out the repository's state directory failed, with that step's own line, such as the refusal when the repository's state is at both its old-layout and its current path |
 | 2 | a usage error; nothing was stored |
 | 3 | the mode's own negative outcome, as each mode above names it; nothing was stored |
