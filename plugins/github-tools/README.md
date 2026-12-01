@@ -35,8 +35,11 @@ git's `user.name` where the config says nothing.
 
 - bash 3.2 or later, the version macOS ships.
 - `git` and `gh`, authenticated for the checkout's host, where the
-  checkout's repository has to be resolved. A reference that names
-  every part needs neither.
+  checkout's repository has to be resolved. `github-ref` needs neither
+  for a reference that names every part.
+- `git`, for `github-whoami` wherever the config gives no name for the
+  repository, an argument that names every part included: the name is
+  then git's.
 - `ssh` is optional. It is used to resolve the host of an ssh `origin`.
 - [mikefarah `yq`](https://github.com/mikefarah/yq) v4 or later, for
   `github-whoami` on a machine that has its config file. Without that
@@ -263,7 +266,9 @@ users:
 
 - `schema-version` is required: a decimal integer of 1 or more. Hex,
   octal and `_`-grouped notation, a fraction and an exponent are each
-  refused. No value is too high to be read.
+  refused. A higher value is accepted, up to the largest a 64-bit float
+  holds, about 1.8 × 10^308: `yq` reads a decimal beyond that as a
+  string, which is refused.
 - `users` is optional, a map. Each key is `<host>`, `<host>/<owner>` or
   `<host>/<owner>/<repo>`, every part passing the part rule for its
   kind.
@@ -321,4 +326,7 @@ is refused, since the output is one line.
 
 A refusal goes to stdout and an abort to stderr. Exit 3 is a refusal: a
 caller can show its line as the reason no name was found. Exits 1, 2, 4
-and 5 leave stdout empty, and each stderr line begins `github-whoami:`.
+and 5 leave stdout empty, and stderr begins `github-whoami:`. A message
+quotes the text at fault as it was given, such as the argument or a
+config key, so stderr is one line only where that text holds no line
+break, and a line after the first carries no prefix.
