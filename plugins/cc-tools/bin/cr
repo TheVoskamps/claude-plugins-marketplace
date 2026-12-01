@@ -122,7 +122,8 @@ done
 if [ -n "$account" ]; then
   gh_config="${XDG_CONFIG_HOME:-$HOME/.config}/cc-tools/gh/$account"
   if [ ! -d "$gh_config" ]; then
-    echo "cr: --as: no gh config directory $gh_config; log in once per host with: GH_CONFIG_DIR=$gh_config gh auth login --hostname <host>" >&2
+    echo "cr: --as: no gh config directory $gh_config; log in once per host with: GH_CONFIG_DIR=$gh_config gh auth" \
+      "login --hostname <host>" >&2
     exit 1
   fi
   export GH_CONFIG_DIR="$gh_config"
