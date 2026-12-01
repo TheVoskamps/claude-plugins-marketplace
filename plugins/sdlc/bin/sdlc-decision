@@ -8,7 +8,8 @@
 # waits on the human's answer. Runs under the bash 3.2 macOS ships.
 #
 # Usage:
-#   sdlc-decision ask      (--pr <ref> | --issue <ref>) [--ruling <class>=<value>]... <record-file>
+#   sdlc-decision ask      (--pr <ref> | --issue <ref>) [--ruling <class>=<value>]... [--supersedes <n>]
+#                          <record-file>
 #   sdlc-decision answer   (--pr <ref> | --issue <ref>) --decision <n> [--pick <P>=<option-id|none>]...
 #                          --reply-file <path>
 #   sdlc-decision question (--pr <ref> | --issue <ref>) --decision <n>
@@ -54,14 +55,21 @@
 #   resolved P<i> <value>
 #   answered <instant>
 #   pick P<i> <option id | none | unanswered>
+#   superseded P<i> <record number>
 # and, once answered, reply, the human's replies verbatim, oldest first.
 #
-# A problem is open while no ruling resolved it and its latest pick is
-# absent or `unanswered`. `answer` takes a record while any of its
-# problems is open, so a problem a reply left unanswered can be answered
-# on the same record later; each answer appends an `answered` line and a
-# pick line per problem open before it. A `design-gap` problem is
-# pending while it is open.
+# A problem is open while no ruling resolved it, no later record
+# superseded it, and its latest pick is absent or `unanswered`. `answer`
+# takes a record while any of its problems is open, so a problem a reply
+# left unanswered can be answered on the same record later; each answer
+# appends an `answered` line and a pick line per problem open before it.
+# A `design-gap` problem is pending while it is open.
+#
+# `ask --supersedes <n>` asks a record that stands in for record <n> of
+# the same PR or issue: it stores the new record and appends to record
+# <n>'s log a `superseded` line naming the new record for each problem
+# open in it, or does neither. It refuses when record <n> does not exist
+# or has no open problem.
 #
 # Exit statuses:
 #   0  the script did what it says; for pending, no design-gap problem is
@@ -72,9 +80,9 @@
 #      failed, with that step's own line, such as the refusal when the
 #      repository's state is at both its old-layout and its current path
 #   2  a usage error; nothing was stored
-#   3  the record, or the answer, was refused, or question found no
-#      record it can print; stderr names each failing slot, one per line,
-#      and nothing was stored
+#   3  the record, the record --supersedes names, or the answer, was
+#      refused, or question found no record it can print; stderr names
+#      each failing slot, one per line, and nothing was stored
 #   4  pending found a pending design-gap problem; stderr names each one,
 #      one per line
 set -uo pipefail
@@ -89,7 +97,7 @@ readonly CLASSES='outside-criteria-finding recurring-finding-class loop-cap-reac
 
 usage() {
   cat <<EOF
-usage: $SP_PROGRAM ask      (--pr <ref> | --issue <ref>) [--ruling <class>=<value>]... <record-file>
+usage: $SP_PROGRAM ask      (--pr <ref> | --issue <ref>) [--ruling <class>=<value>]... [--supersedes <n>] <record-file>
        $SP_PROGRAM answer   (--pr <ref> | --issue <ref>) --decision <n> [--pick <P>=<option-id|none>]... --reply-file <path>
        $SP_PROGRAM question (--pr <ref> | --issue <ref>) --decision <n>
        $SP_PROGRAM print    (--pr <ref> | --issue <ref>)
@@ -115,13 +123,14 @@ readonly NL='
 pr_ref=
 issue_ref=
 decision=
+supersedes=
 reply_file=
 record_file=
 rulings='{}'
 picks=
 while [ "$#" -gt 0 ]; do
   case "$1" in
-    --pr | --issue | --ruling | --decision | --pick | --reply-file)
+    --pr | --issue | --ruling | --decision | --supersedes | --pick | --reply-file)
       [ "$#" -ge 2 ] || sp_usage_error "$1 needs a value."
       ;;
   esac
@@ -129,6 +138,10 @@ while [ "$#" -gt 0 ]; do
     --pr) pr_ref=$2 ;;
     --issue) issue_ref=$2 ;;
     --decision) decision=$2 ;;
+    --supersedes)
+      [ -n "$2" ] || sp_usage_error "--supersedes takes <n>, a positive number: $2"
+      supersedes=$2
+      ;;
     --reply-file) reply_file=$2 ;;
     --ruling)
       class=${2%%=*}
@@ -169,6 +182,10 @@ done
 
 # Each flag belongs to the modes that read it.
 [ "$mode" = ask ] || [ "$rulings" = '{}' ] || sp_usage_error "--ruling is accepted only by ask."
+[ "$mode" = ask ] || [ -z "$supersedes" ] || sp_usage_error "--supersedes is accepted only by ask."
+case "$supersedes" in
+  0* | *[!0-9]*) sp_usage_error "--supersedes takes <n>, a positive number: $supersedes" ;;
+esac
 [ "$mode" = ask ] || [ -z "$record_file" ] || sp_usage_error "$mode takes no record file: $record_file"
 [ "$mode" = answer ] || [ -z "$picks$reply_file" ] ||
   sp_usage_error "--pick and --reply-file are accepted only by answer."
@@ -226,6 +243,21 @@ numbers() {
   done | awk '/^[1-9][0-9]*$/' | sort -n
 }
 
+# open_problems -- the problems open in the log on stdin, in record order,
+# one "<P> <option count> <class>" line each.
+open_problems() {
+  awk '
+    $1 == "problem" {np++; id[np] = $2; count[$2] = $5; class[$2] = $3}
+    $1 == "resolved" || $1 == "superseded" {closed[$2] = 1}
+    $1 == "pick" {pick[$2] = $3}
+    END {
+      for (i = 1; i <= np; i++) {
+        p = id[i]
+        if (!(p in closed) && (!(p in pick) || pick[p] == "unanswered")) print p " " count[p] " " class[p]
+      }
+    }'
+}
+
 # need_yq -- the failure exit unless a mikefarah v4+ yq is on PATH.
 need_yq() {
   command -v yq >/dev/null 2>&1 || sp_fail 1 "yq (mikefarah v4+) is required and is not on PATH"
@@ -280,9 +312,9 @@ render() {
 # print
 #
 # One block per record, then a blank line:
-#   decision <n> asked <instant> (resolved | answered <instant> | open)
+#   decision <n> asked <instant> (resolved | superseded by <m> | answered <instant> | open)
 #     record: <path to record.yml>
-#     P<i> <class> recommended <id> (resolved <value> | picked <pick> | open)
+#     P<i> <class> recommended <id> (resolved <value> | superseded by <m> | picked <pick> | open)
 #     reply:              (once answered, then the reply indented by four)
 # sdlc-orchestrate-analysis counts the P<i> lines by field position, so
 # their field order is fixed.
@@ -300,17 +332,19 @@ if [ "$mode" = print ]; then
       $1 == "answered" {answered = $2}
       $1 == "problem" {np++; id[np] = $2; class[$2] = $3; rec[$2] = $4}
       $1 == "resolved" {res[$2] = $3}
+      $1 == "superseded" {sup[$2] = $3; by = $3}
       $1 == "pick" {pick[$2] = $3}
       END {
         open = 0
         for (i = 1; i <= np; i++) if (!(id[i] in res)) open++
-        state = (open == 0) ? "resolved" : (answered != "") ? ("answered " answered) : "open"
+        state = (open == 0) ? "resolved" : (by != "") ? ("superseded by " by) : (answered != "") ? ("answered " answered) : "open"
         print "decision " n " asked " asked " " state
         print "  record: " record
         for (i = 1; i <= np; i++) {
           p = id[i]
           out = "  " p " " class[p] " recommended " rec[p]
           if (p in res) out = out " resolved " res[p]
+          else if (p in sup) out = out " superseded by " sup[p]
           else if (p in pick) out = out " picked " pick[p]
           else out = out " open"
           print out
@@ -335,17 +369,8 @@ if [ "$mode" = pending ]; then
   [ -d "$dir" ] || exit 0
   waiting=$(numbers | while IFS= read -r n; do
     [ -f "$dir/$n/log" ] || continue
-    awk -v n="$n" '
-      $1 == "problem" && $3 == "design-gap" {np++; id[np] = $2}
-      $1 == "resolved" {res[$2] = 1}
-      $1 == "pick" {pick[$2] = $3}
-      END {
-        for (i = 1; i <= np; i++) {
-          p = id[i]
-          if (!(p in res) && (!(p in pick) || pick[p] == "unanswered"))
-            print "decision " n " " p ": a design gap with no answer from the human"
-        }
-      }' "$dir/$n/log"
+    open_problems <"$dir/$n/log" | awk -v n="$n" '
+      $3 == "design-gap" {print "decision " n " " $1 ": a design gap with no answer from the human"}'
   done)
   [ -z "$waiting" ] && exit 0
   printf '%s\n' "$waiting" | while IFS= read -r line; do
@@ -388,19 +413,12 @@ if [ "$mode" = answer ]; then
   [ -f "$at/log" ] || refuse "decision $decision: no such record for $SP_REF"
   log=$(cat "$at/log")
   [ -f "$reply_file" ] || refuse "--reply-file: not a readable file: $reply_file"
-  # The problems still open, one "<P> <option count>" line each.
-  open=$(printf '%s\n' "$log" | awk '
-    $1 == "problem" {np++; id[np] = $2; count[$2] = $5}
-    $1 == "resolved" {res[$2] = 1}
-    $1 == "pick" {pick[$2] = $3}
-    END {
-      for (i = 1; i <= np; i++) {
-        p = id[i]
-        if (!(p in res) && (!(p in pick) || pick[p] == "unanswered")) print p " " count[p]
-      }
-    }')
+  open=$(printf '%s\n' "$log" | open_problems)
+  by=$(printf '%s\n' "$log" | awk '$1 == "superseded" {by = $3} END {print by}')
   errors=
-  if [ -z "$open" ] && printf '%s\n' "$log" | grep -q '^answered '; then
+  if [ -z "$open" ] && [ -n "$by" ]; then
+    errors="decision $decision: was superseded by decision $by; answer that record instead"
+  elif [ -z "$open" ] && printf '%s\n' "$log" | grep -q '^answered '; then
     errors="decision $decision: is already answered"
   elif [ -z "$open" ]; then
     errors="decision $decision: every problem was resolved by a ruling, so there is nothing to answer"
@@ -572,6 +590,19 @@ $evidence
 EOF
 fi
 
+# The record --supersedes names exists and has a problem open to close.
+if [ -n "$supersedes" ]; then
+  old="$dir/$supersedes"
+  if [ ! -f "$old/log" ]; then
+    errors="$errors${errors:+$NL}--supersedes $supersedes: no such record for $SP_REF"
+  else
+    old_log=$(cat -- "$old/log") || sp_fail 1 "cannot read $old/log"
+    old_open=$(printf '%s\n' "$old_log" | open_problems)
+    [ -n "$old_open" ] ||
+      errors="$errors${errors:+$NL}--supersedes $supersedes: decision $supersedes has no open problem"
+  fi
+fi
+
 [ -z "$errors" ] || refuse "$errors"
 
 # The record is sound: number it, store it, then print it. The
@@ -612,6 +643,28 @@ fi
 question=$(render "$n" "$docs" "$log" pattern) || sp_fail 1 "jq failed to render decision $n"
 put "$dir/$n/question" "$question
 " || sp_fail 1 "cannot store $dir/$n/question"
-put "$dir/$n/log" "$log
+
+# A supersede closes record <supersedes>'s open problems before the new
+# log makes the new record exist, and each failure undoes the other half:
+# a failed close removes the new record's directory, and a failed new log
+# puts the old log back as it was read.
+if [ -n "$supersedes" ]; then
+  # drop_new <message> -- removes the new record's directory and every
+  # partial file this ask left beside the old log, then exits 1.
+  drop_new() {
+    rm -rf -- "${dir:?}/${n:?}" "$old/log.partial-$$" ||
+      sp_fail 1 "$1; $dir/$n or $old/log.partial-$$ could not be removed"
+    sp_fail 1 "$1"
+  }
+  closing=$(printf '%s\n' "$old_open" | awk -v m="$n" '{print "superseded " $1 " " m}')
+  put "$old/log" "$old_log$NL$closing$NL" || drop_new "cannot store $old/log"
+  put "$dir/$n/log" "$log$NL" || {
+    put "$old/log" "$old_log$NL" ||
+      drop_new "cannot store $dir/$n/log, and cannot restore $old/log, which now records decision $supersedes as superseded by a record that is not stored"
+    drop_new "cannot store $dir/$n/log"
+  }
+else
+  put "$dir/$n/log" "$log
 " || sp_fail 1 "cannot store $dir/$n/log"
+fi
 printf '%s\n' "$question"

@@ -134,9 +134,9 @@ a side-effect issue — is an approval, not a decision.
    user. Exit 4 names each one on stderr, by record and problem: put
    each such record to the user again on that record, one record per
    turn, as `skills/lib/decision-record.md` says for a problem still
-   open, and raise no new record for a gap it covers. A record an
-   earlier session wrote with several problems is put again whole,
-   since its problems cannot move to a new record. On any other exit,
+   open, and raise no new record for a gap it covers other than one
+   that supersedes it. A record an earlier session wrote with several
+   problems is put again whole. On any other exit,
    relay its stderr verbatim and stop.
 
    **A gap the rewrite repairs is not raised.** Each such gap is

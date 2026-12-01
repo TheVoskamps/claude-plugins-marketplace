@@ -1,5 +1,36 @@
 # sdlc changelog
 
+## 0.115.0 — 2026-12-01
+
+When you answered a decision with a question, the discussion that
+followed could change the decision, and the run had no way to put the
+changed decision to you. It could only print the stored record again,
+so you read a recommendation in the run's own words above a stored one
+for something else. A new record did not help, because the old one
+stayed open and kept being reported as waiting on you.
+
+- **A reshaped decision is asked as a new record.** When a discussion
+  changes any part of an open decision, its problem statement, an
+  option, the recommendation or the reason, the run asks the decision
+  as it now stands as a new record that supersedes the old one. A
+  record is printed again as stored only when the run still stands
+  behind every part of it.
+- **`sdlc-decision ask --supersedes <n>`.** One call stores the new
+  record and closes every problem still open on record `<n>` as
+  superseded by it, or does neither. It refuses, storing nothing, when
+  record `<n>` does not exist or has no open problem. A problem you
+  had already picked for keeps its pick.
+- **A superseded problem is closed.** `sdlc-decision pending` no
+  longer reports it, and `sdlc-decision answer` refuses the superseded
+  record, naming the record that replaced it.
+- **`sdlc-decision print` shows it.** A superseded problem's line ends
+  `superseded by <m>` after its recommendation, and so does the
+  `decision` line of a record with one. The fields before it are where
+  they were.
+- **`/sdlc:orchestrate-analysis` counts it apart.** The per-class
+  decisions table gains a `Superseded` column. A superseded problem
+  counts as asked, and in no pick column.
+
 ## 0.114.0 — 2026-12-01
 
 The readiness stamp could not be written from a clone that had fallen

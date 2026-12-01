@@ -1947,6 +1947,137 @@ OUT=$(XDG_STATE_HOME=$NL_STATE "$DECISION" print --pr 'h.example/o/r#7' 2>&1 </d
 check_contains "$OUT" "  record: $NL_STATE/$DECISIONS_REL/1/record.yml
   P1 design-gap recommended P1.1 open" "decision print: names the record under a state root whose path holds a newline"
 
+# ask --supersedes stores a record standing in for an open one and closes
+# the old record's open problems, so pending and answer pass them over and
+# print names the record that superseded them.
+decision_case decision-supersede
+record design-gap
+decision ask --pr 'h.example/o/r#7' "$CASE/record.yml"
+AT=$XDG_STATE_HOME/$DECISIONS_REL
+decision ask --pr 'h.example/o/r#7' --supersedes 1 "$CASE/record.yml"
+check "$RC:$ERR" "0:" "decision ask --supersedes: superseding an open record exits 0"
+check_contains "$OUT" "Decision 2" "decision ask --supersedes: prints the new record's question"
+check "$([ -f "$AT/2/log" ] && echo stored || echo none)" "stored" "decision ask --supersedes: stores the new record"
+check "$(grep '^superseded ' "$AT/1/log")" "superseded P1 2" \
+  "decision ask --supersedes: the old log closes its open problem as superseded by the new record"
+decision pending --pr 'h.example/o/r#7'
+check "$RC:$ERR" "4:sdlc-decision: decision 2 P1: a design gap with no answer from the human" \
+  "decision pending: a superseded design gap is not pending, and the one superseding it is"
+printf 'P1.1\n' >"$CASE/reply"
+decision answer --pr 'h.example/o/r#7' --decision 1 --pick P1=P1.1 --reply-file "$CASE/reply"
+check "$RC" "3" "decision answer: a superseded record is refused"
+check_contains "$ERR" "decision 1: was superseded by decision 2" "decision answer: the refusal names the superseding record"
+decision print --pr 'h.example/o/r#7'
+check_contains "$OUT" "superseded by 2
+  record: $AT/1/record.yml
+  P1 design-gap recommended P1.1 superseded by 2" \
+  "decision print: a superseded record and its problem show the record that superseded them"
+check "$(printf '%s\n' "$OUT" | awk '$1 == "P1" && $5 == "superseded" {print $1, $2, $3, $4}')" \
+  "P1 design-gap recommended P1.1" "decision print: a superseded line keeps fields 1 to 4"
+decision answer --pr 'h.example/o/r#7' --decision 2 --pick P1=P1.1 --reply-file "$CASE/reply"
+decision pending --pr 'h.example/o/r#7'
+check "$RC:$ERR" "0:" "decision pending: answering the superseding record settles the design gap"
+
+# A supersede closes only the problems still open: one the human already
+# picked for keeps its pick.
+decision_case decision-supersede-partial
+cat >"$CASE/record.yml" <<EOF
+problems:
+  - class: unclassified
+    problem: First.
+    options:
+      - {does: A, evidence: {command: "true", output: ""}, cost: none}
+      - {does: B, evidence: {command: "true", output: ""}, cost: none}
+    recommendation: P1.1
+    why: A.
+  - class: design-gap
+    problem: Second.
+    existing-pattern: "grep -rn 'second' . found none"
+    options:
+      - {does: C, evidence: {command: "true", output: ""}, cost: none}
+      - {does: D, evidence: {command: "true", output: ""}, cost: none}
+    recommendation: P2.1
+    why: C.
+EOF
+decision ask --pr 'h.example/o/r#7' "$CASE/record.yml"
+printf 'P1.2; and what does D cost?\n' >"$CASE/reply"
+decision answer --pr 'h.example/o/r#7' --decision 1 --pick P1=P1.2 --reply-file "$CASE/reply"
+record design-gap
+decision ask --pr 'h.example/o/r#7' --supersedes 1 "$CASE/record.yml"
+check "$RC:$(grep '^superseded ' "$XDG_STATE_HOME/$DECISIONS_REL/1/log")" "0:superseded P2 2" \
+  "decision ask --supersedes: closes only the problems still open"
+decision print --pr 'h.example/o/r#7'
+check_contains "$OUT" "  P1 unclassified recommended P1.1 picked P1.2
+  P2 design-gap recommended P2.1 superseded by 2" "decision print: a picked problem keeps its pick beside a superseded one"
+
+# supersede_refused <name> <stderr> <n>: an ask superseding record <n> is
+# refused, naming why, storing no record and leaving every log as it was.
+supersede_refused() {
+  local before
+  before=$(cat "$XDG_STATE_HOME/$DECISIONS_REL"/*/log)
+  decision ask --pr 'h.example/o/r#7' --supersedes "$3" "$CASE/record.yml"
+  check "$RC" "3" "decision ask --supersedes: refuses $1"
+  check_contains "$ERR" "$2" "decision ask --supersedes: the refusal of $1 names it"
+  check "$(find "$XDG_STATE_HOME/$DECISIONS_REL" -mindepth 1 -maxdepth 1 | sed 's,.*/,,')" "1" \
+    "decision ask --supersedes: $1 stores no record"
+  check "$(cat "$XDG_STATE_HOME/$DECISIONS_REL"/*/log)" "$before" "decision ask --supersedes: $1 leaves the log as it was"
+}
+decision_case decision-supersede-missing
+record design-gap
+decision ask --pr 'h.example/o/r#7' "$CASE/record.yml"
+supersede_refused "a record that does not exist" "--supersedes 5: no such record for h.example/o/r#7" 5
+decision_case decision-supersede-answered
+record design-gap
+decision ask --pr 'h.example/o/r#7' "$CASE/record.yml"
+printf 'P1.1\n' >"$CASE/reply"
+decision answer --pr 'h.example/o/r#7' --decision 1 --pick P1=P1.1 --reply-file "$CASE/reply"
+supersede_refused "an answered record" "--supersedes 1: decision 1 has no open problem" 1
+decision_case decision-supersede-resolved
+record merge-state
+decision ask --pr 'h.example/o/r#7' --ruling merge-state=rebase "$CASE/record.yml"
+supersede_refused "a record a ruling resolved" "--supersedes 1: decision 1 has no open problem" 1
+
+decision_case decision-supersede-usage
+record design-gap
+for bad in 0 x ''; do
+  decision ask --pr 'h.example/o/r#7' --supersedes "$bad" "$CASE/record.yml"
+  check "$RC" "2" "decision ask --supersedes: \`$bad\` is a usage error"
+done
+decision print --pr 'h.example/o/r#7' --supersedes 1
+check "$RC" "2" "decision print: --supersedes is a usage error"
+
+# supersede_stubbed <name> <log glob>: an ask superseding record 1 whose
+# move onto a path matching <log glob> fails exits 1, stores no record
+# and leaves record 1's log as it was asked, with no partial file left.
+supersede_stubbed() {
+  decision_case "$1"
+  record design-gap
+  decision ask --pr 'h.example/o/r#7' "$CASE/record.yml"
+  AT=$XDG_STATE_HOME/$DECISIONS_REL
+  cp "$AT/1/log" "$CASE/log.before"
+  mkdir -p "$CASE/fakebin"
+  cat >"$CASE/fakebin/mv" <<STUB
+#!/bin/sh
+for a in "\$@"; do last=\$a; done
+case \$last in $2) exit 1 ;; esac
+exec /bin/mv "\$@"
+STUB
+  chmod +x "$CASE/fakebin/mv"
+  OUT=$(PATH="$CASE/fakebin:$PATH" "$DECISION" ask --pr 'h.example/o/r#7' --supersedes 1 "$CASE/record.yml" \
+    2>"$CASE/err" </dev/null)
+  RC=$?
+  ERR=$(cat "$CASE/err")
+  check "$RC:$OUT" "1:" "decision ask --supersedes: $1 exits 1 and prints no question"
+  check "$([ -e "$AT/2" ] && echo stored || echo none)" "none" "decision ask --supersedes: $1 stores no new record"
+  cmp -s "$CASE/log.before" "$AT/1/log"
+  check "$?" "0" "decision ask --supersedes: $1 leaves the old log as it was"
+  check "$(find "$AT" -name '*.partial-*')" "" "decision ask --supersedes: $1 leaves no partial file behind"
+}
+supersede_stubbed decision-supersede-close-fails '*/1/log'
+check "$ERR" "sdlc-decision: cannot store $AT/1/log" "decision ask --supersedes: a failed close names the old log"
+supersede_stubbed decision-supersede-store-fails '*/2/log'
+check "$ERR" "sdlc-decision: cannot store $AT/2/log" "decision ask --supersedes: a failed store names the new log"
+
 # The agreement report counts each class's problems from the PR's
 # records and from those of each issue of its batch: the issue it closes,
 # which the stub pr-view names by URL, and issue 8, which its head branch
@@ -1973,6 +2104,7 @@ decision answer --pr 'h.example/o/r#7' --decision 1 --pick P1=P1.1 --reply-file 
 decision ask --pr 'h.example/o/r#7' "$CASE/record.yml"
 decision answer --pr 'h.example/o/r#7' --decision 2 --pick P1=P1.2 --reply-file "$CASE/reply"
 decision ask --pr 'h.example/o/r#7' "$CASE/record.yml"
+decision ask --pr 'h.example/o/r#7' --supersedes 3 "$CASE/record.yml"
 record merge-state
 decision ask --pr 'h.example/o/r#7' --ruling merge-state=rebase "$CASE/record.yml"
 record rebase-conflict
@@ -1983,12 +2115,13 @@ decision ask --issue 'h.example/o/r#8' "$CASE/record.yml"
 decision answer --issue 'h.example/o/r#8' --decision 1 --pick P1=none --reply-file "$CASE/reply"
 OUT=$(PATH="$CASE/bin:$PATH" "$TEST_DIR/../bin/sdlc-orchestrate-analysis" 7 2>"$CASE/err" </dev/null)
 check "$?" "0" "analysis: a PR with decision records exits 0"
-check_contains "$OUT" "| design-gap | 3 | 0 | 1 | 1 | 0 |" \
-  "analysis: per class, the questions asked, the resolved, and the picks equal to and differing from the recommendation"
-check_contains "$OUT" "| merge-state | 0 | 1 | 0 | 0 | 0 |" "analysis: a record a ruling resolved counts as resolved, not asked"
-check_contains "$OUT" "| rebase-conflict | 1 | 0 | 1 | 0 | 0 |" \
+check_contains "$OUT" "| Answered in free text | Superseded |" "analysis: the agreement table has a superseded column"
+check_contains "$OUT" "| design-gap | 4 | 0 | 1 | 1 | 0 | 1 |" \
+  "analysis: per class, the questions asked, the resolved, the picks equal to and differing from the recommendation, and the superseded, counted in no pick column"
+check_contains "$OUT" "| merge-state | 0 | 1 | 0 | 0 | 0 | 0 |" "analysis: a record a ruling resolved counts as resolved, not asked"
+check_contains "$OUT" "| rebase-conflict | 1 | 0 | 1 | 0 | 0 | 0 |" \
   "analysis: a record keyed on an issue the PR closes, which its branch also names, is counted once"
-check_contains "$OUT" "| loop-cap-reached | 1 | 0 | 0 | 0 | 1 |" \
+check_contains "$OUT" "| loop-cap-reached | 1 | 0 | 0 | 0 | 1 | 0 |" \
   "analysis: a record keyed on a batch member the PR does not close is counted"
 # A closing-issue URL github-ref refuses is reported as a source missing,
 # and the issues it reads besides are still counted.
@@ -2004,7 +2137,7 @@ OUT=$(PATH="$CASE/bin:$PATH" "$TEST_DIR/../bin/sdlc-orchestrate-analysis" 7 2>"$
 check "$?" "0" "analysis: a refused closing-issue URL exits 0"
 check_contains "$OUT" "a closing issue of PR #7: github-ref refuses its URL, \`https://h.example/o/r+s/issues/9\`; its decision records are not counted" \
   "analysis: a refused closing-issue URL is reported as missing"
-check_contains "$OUT" "| rebase-conflict | 1 | 0 | 1 | 0 | 0 |" \
+check_contains "$OUT" "| rebase-conflict | 1 | 0 | 1 | 0 | 0 | 0 |" \
   "analysis: beside a refused closing-issue URL, the issue a valid URL names is counted"
 
 # --- unhandled failures in the persist and analysis scripts ---------------
