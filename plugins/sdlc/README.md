@@ -92,7 +92,9 @@ In order, `/sdlc:orchestrate`:
    open a draft PR.
 7. Runs the code loop on each PR: review rounds over its code and
    instruction Markdown, each followed by fixes, until a round approves
-   with no findings or the loop reaches its round cap.
+   with no findings or the loop reaches its round cap. Neither ends the
+   loop while a regression the PR introduces is open, per "A regression
+   the PR introduces".
 8. Runs the documentation loop on each PR in the same way.
 9. Takes each PR through merge readiness and, unless
    `independent-review` is `off`, an independent pass, then marks it
@@ -573,7 +575,10 @@ recommendations.
   from one in use. Once no run is using it, delete it with
   `git branch -D <branch>` before the issue is run again.
 - **It changes no other repository.** A fix that belongs in another
-  repository, or to a PR that has left draft, is put to you.
+  repository is put to you. So is one to a PR that has left draft,
+  unless it fixes a regression the PR introduces: that PR goes back to
+  draft and to the loop that fixes it without a question, per "A
+  regression the PR introduces".
 - **The readiness check runs nothing from an issue body.** It runs no
   test, no linter and no command an issue names.
 - **A review round writes nothing to the branch it reviews.** Every
@@ -611,7 +616,7 @@ A key set at no tier takes its default.
 | `seed-review` | `ask`, `accept-as-emitted`, `accept-recommended` | `accept-recommended` | How the seed theorem list is settled. `auto-accept` is a deprecated alias for `accept-as-emitted`. |
 | `loop-end` | `ask`, `auto-when-clean` | `auto-when-clean` | Whether the end of the code loop waits for you. |
 | `docs-loop-end` | `ask`, `auto-when-clean` | `auto-when-clean` | Whether the end of the documentation loop, before the PR is marked ready, waits for you. |
-| `code-review-max-rounds` | positive integer, `unlimited` | `10` | The most review rounds the code loop runs per PR, passed only while a regression the PR introduces is open. |
+| `code-review-max-rounds` | positive integer, `unlimited` | `10` | The most review rounds the code loop runs per PR, passed only while a regression the PR introduces in code or instruction Markdown is open. |
 | `docs-review-max-rounds` | positive integer, `unlimited` | `5` | The most review rounds the documentation loop runs per PR, passed only while a regression the PR introduces in documentation is open. |
 | `independent-review` | `off`, `on` | `on` | Whether a PR gets an independent pass after merge readiness and before it is marked ready. |
 | `independent-review-reviewers` | list of one or more reviewer entries | `['code-review:high']` | The reviewers an independent pass runs, in list order. |
@@ -634,7 +639,9 @@ A key set at no tier takes its default.
 - `auto-when-clean` skips the wait only for a clean end: a last round
   that approved with no open finding of any severity. A loop at its
   round cap, and one your ruling ended, still asks. Under `unlimited` a
-  loop has no cap and runs until a round approves with no findings.
+  loop has no cap and runs until a round approves with no findings and
+  no regression the PR introduces is open, per "A regression the PR
+  introduces".
 - A plan that does not wait says so, naming the value that let it
   through.
 - A status list is replaced whole by a higher tier's, never merged with
