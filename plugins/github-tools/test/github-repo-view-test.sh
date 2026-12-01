@@ -173,9 +173,13 @@ view --jq .name
 check "$ERR" "github-repo-view: \`--json\` is required. usage: github-repo-view [<repo>] --json <fields> [--jq <expr>]" \
   "usage: no --json is named"
 
-for target in github.com/-acme/widgets bad_host/acme/widgets github.com/acme/.. a/b/c/d; do
+for form in 'github.com/-acme/widgets|part|owner|-acme' 'bad_host/acme/widgets|part|host|bad_host' \
+  'github.com/acme/..|part|repo|..' 'https://github.com/-acme/widgets|part|owner|-acme' 'a/b/c/d|shape' \
+  '..|part|repo|..' 'acme/..|part|repo|..'; do
+  target=${form%%|*}
   view "$target" --json name
-  check "$RC|$OUT|$VIEWS" "2||" "repository '$target' refused: exit 2, no gh repo view"
+  check "$RC|$OUT|$ERR|$VIEWS" "2||github-repo-view: github-ref refuses the repository $target: ${form#*|}|" \
+    "repository '$target' refused: exit 2 naming it, no gh repo view"
 done
 
 view --dir "$NO_ORIGIN" --json name
@@ -189,8 +193,17 @@ view --json name
 check "$RC|$OUT|$ERR|$VIEWS" \
   "2||github-repo-view: github-ref refuses the checkout's repository: https://github.com/-acme/widgets|-acme|" \
   "origin resolves to a refused repository: exit 2, no gh repo view"
-view gadgets --json name
-check "$RC|$OUT|$VIEWS" "2||" "a short form through a refused origin: exit 2, no gh repo view"
+for target in gadgets acme/gadgets; do
+  view "$target" --json name
+  check "$RC|$OUT|$ERR|$VIEWS" \
+    "2||github-repo-view: github-ref refuses the checkout's repository, which $target resolves through: part|owner|-acme|" \
+    "short form '$target' through a refused origin: exit 2 naming the checkout's repository, no gh repo view"
+done
+view .. --json name
+check "$RC|$OUT|$ERR|$VIEWS" "2||github-repo-view: github-ref refuses the repository ..: part|repo|..|" \
+  "a refused short form and a refused origin: exit 2 naming the short form"
+view github.com/acme/gadgets --json name
+check "$RC|$VIEWS" "0|repo view github.com/acme/gadgets --json name" "a full form ignores a refused origin"
 rm -f "$SANDBOX/gh.url"
 
 mkdir -p "$SANDBOX/noref"
