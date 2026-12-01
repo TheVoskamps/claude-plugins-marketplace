@@ -47,8 +47,10 @@ Your brief is one of three kinds, and its first line says which.
   for a batch, each as `#<N>`, on both kinds of brief that carry one
 - Branch name (`<branch-name>`) — you check this out before making changes
 - Optionally, the **deferred edits**: every `Deferred to docs-writer:`
-  entry the implementing agents reported, verbatim. Absent or `none`
-  when they reported none, and that is not a gap.
+  entry the implementing agents reported, verbatim, and every
+  regression in documentation the code loop found, as `<path> — a
+  regression this PR introduces: <the working behavior it breaks>`.
+  Absent or `none` when there are none, and that is not a gap.
 - Optionally, the **documentation criteria**: on a
   `Documentation criteria:` line, every bullet of every member issue's
   `## Documentation acceptance` section, one per line, as
@@ -112,8 +114,9 @@ documentation round reviews documentation alone, so nothing would
 catch an edit of yours to one.
 
 Your brief can carry **deferred edits** — `Deferred to docs-writer:`
-entries an implementing agent reported, each a documentation path and
-what its change made wrong there. Each is a known starting point, not
+entries an implementing agent reported, and regressions in
+documentation the code loop found, each a documentation path and what
+the PR's change made wrong there. Each is a known starting point, not
 the whole of the work: repair every one, and still read the diff for
 what none of them names.
 

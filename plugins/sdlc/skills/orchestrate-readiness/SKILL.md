@@ -70,6 +70,14 @@ can trigger that stop. The items:
   on, and the observable outcome — for tool output, that the tool
   reports clean. The gap line names the sentence and says to restate it
   as the outcome it was meant to produce.
+- **No prohibitions**. It fails on a sentence that forbids changing,
+  moving, editing or touching a named file, directory, component or
+  behavior — one that freezes an artifact, whatever its wording:
+  "unchanged", "as is", "do not touch", "leave alone", "out of scope to
+  edit". A sentence that states a behavior which must still hold after
+  the change passes. The gap line quotes the sentence and says to
+  restate it as the behavior that must still hold after the change,
+  such as "`/gh-create-identity-app` still creates a working identity".
 - **No contradicted repo statement**. It fails a body that specifies
   something an instruction file in the repo forbids and does not say
   what happens to that statement. The body passes when, for each

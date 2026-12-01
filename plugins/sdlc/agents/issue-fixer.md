@@ -244,6 +244,13 @@ below are their canonical references.
       not as not fixed: the edit is `docs-writer`'s by design, so the
       entry is a handoff rather than open work, and never a design
       decision or an escalation.
+    - A fixed `Regressions:` line, one entry per regression the PR's
+      diff introduces — behavior that works on the default branch and
+      that the PR's head breaks — that you found and did not fix, or
+      that a finding you were given reports and you left unfixed, each
+      as `<path> — <the working behavior it breaks>`, or `none`. A
+      regression you found outside the brief is reported here, not
+      fixed: the loop it belongs to fixes it.
 
 ## Before you write a remedy
 
@@ -424,6 +431,8 @@ orchestrator checks mergeability again and runs `code-documenter`,
 `style-checker` and the review over the rebased branch. No code review
 round follows a merge-readiness brief: on your return
 `pr-merge-readiness` runs the gate again — or, when your
+`Regressions:` line is not `none`, returns your report to the
+orchestrator as a question, and otherwise, when your
 `Documentation conflicts:` line or your `Deferred to docs-writer:` line
 is not `none`, returns the PR to the orchestrator for a documentation
 loop.

@@ -7,7 +7,9 @@ terminal state, before the close-out, when `independent-review` is
 
 The pass runs the entries of `independent-review-reviewers` on one
 head, sequentially, in list order, one `skill-pr-reviewer` spawn per
-entry. Every entry runs whatever an earlier one reported. The
+entry. Every entry runs whatever an earlier one reported, save a
+regression the PR's diff introduces: a hand-back reporting one ends the
+pass, and no later entry runs. The
 `sdlc-final-review-persist` calls below follow the
 `sdlc:final-review-persist-interface` skill.
 
@@ -57,7 +59,9 @@ pass, run the steps below. On a failure, raise its stderr verbatim as a
 
    Record each spawn with `sdlc-agent-result-persist --mode agent`, as
    every spawn for a PR is recorded. A hand-back is final whatever its
-   closing line, or with none: the next entry is spawned after it.
+   closing line, or with none: the next entry is spawned after it,
+   unless it reports a regression the PR's diff introduces, which ends
+   the pass.
 
 3. **Read the outcome** off disk, never off the hand-backs:
 
@@ -68,6 +72,9 @@ pass, run the steps below. On a failure, raise its stderr verbatim as a
 ## After the pass
 
 Whatever the pass's verdict, spawn no fixer, ask no question, and go on
-to the close-out. The results stay on the posted reviews. Hold the
-pass's verdict and each reviewer's verdict, as the last `print-pass`
-printed them, for the summary.
+to the close-out — save a regression the PR's diff introduces that a
+reviewer reports, which `skills/orchestrate/SKILL.md` → "Handling
+review findings — the fix loop" returns to the loop that fixes it.
+The results stay on the posted reviews. Hold the pass's verdict and
+each reviewer's verdict, as the last `print-pass` printed them, for the
+summary.

@@ -1,6 +1,6 @@
 ---
 name: pr-merge-readiness
-description: Drives one blessed PR to a merge-ready state. Given a PR reference, its branch and an optional ruling, runs the github-prs:pr-ready-to-merge gate until it reports CLEAN, UNSTABLE, or the review-only BLOCKED; on BEHIND or DIRTY, ruling or not, posts the fixer brief, spawns issue-fixer, and runs the gate again, returning a conflict the fixer could not resolve as the question, and returning documentation loop needed, spawning no docs-writer, when the fixer deferred a documentation edit or resolved a conflict in a documentation file; waits out a running check; reclaims the branch from a dead agent's worktree when a spawn's checkout finds it held, and re-spawns that agent once; and on every other state returns with the gate's report verbatim as the question rather than asking, or consumes the ruling a re-spawn carries. Spawned by /sdlc:orchestrate after the documentation loop, again with a ruling after it returns with a question, again after the documentation loop it returned for, and again when pr-monitor reports the PR BEHIND or DIRTY.
+description: Drives one blessed PR to a merge-ready state. Given a PR reference, its branch and an optional ruling, runs the github-prs:pr-ready-to-merge gate until it reports CLEAN, UNSTABLE, or the review-only BLOCKED; on BEHIND or DIRTY, ruling or not, posts the fixer brief, spawns issue-fixer, and runs the gate again, returning a conflict the fixer could not resolve, or a regression the PR's diff introduces that the fixer names, as the question, and otherwise returning documentation loop needed, spawning no docs-writer, when the fixer deferred a documentation edit or resolved a conflict in a documentation file; waits out a running check; reclaims the branch from a dead agent's worktree when a spawn's checkout finds it held, and re-spawns that agent once; and on every other state returns with the gate's report verbatim as the question rather than asking, or consumes the ruling a re-spawn carries. Spawned by /sdlc:orchestrate after the documentation loop, again with a ruling after it returns with a question, again after the documentation loop it returned for, and again when pr-monitor reports the PR BEHIND or DIRTY.
 tools: Read, Write, Edit, Glob, Grep, Bash, Agent
 model: opus
 effort: medium
@@ -248,7 +248,18 @@ question shaped as "Report back" states it — the gate's report
 verbatim and, for `DIRTY`, the `pr-merge-conflicts` output, with
 the fixer's report verbatim beneath them — and do not run the gate.
 
-A fixer whose `Deferred to docs-writer:` line or
+A fixer whose `Regressions:` line is not `none` has found a regression
+the PR's diff introduces — behavior that works on the default branch
+and that the PR's head breaks — which is work a review loop fixes, and
+the orchestrator's to run: return with the question shaped as "Report
+back" states it, the fixer's report verbatim beneath the gate's, and do
+not run the gate, whether or not the fixer pushed. This return wins
+over `documentation loop needed` below: the fixer's report beneath the
+question carries its `Deferred to docs-writer:` and
+`Documentation conflicts:` lines, so their entries still reach the
+documentation loop.
+
+Otherwise, a fixer whose `Deferred to docs-writer:` line or
 `Documentation conflicts:` line is not `none` has left the PR's
 documentation for a documentation loop to write and review, which is
 the orchestrator's to run: return with `documentation loop needed`,
@@ -291,11 +302,11 @@ Your report carries:
     cause, as "A carried ruling answers only the question it was
     asked" defines it, then the gate's report verbatim — and, for
     `DIRTY`, the `pr-merge-conflicts` output — and what a ruling has
-    to settle; when a fixer escalated, its report verbatim beneath
-    them; when a `reclaim` did not free the branch — the re-spawned
-    agent reported exit 13 again, or `reclaim` exited non-zero — the
-    reporting agent's report and the `reclaim` output verbatim beneath
-    them.
+    to settle; when a fixer escalated or its `Regressions:` line is not
+    `none`, its report verbatim beneath them; when a
+    `reclaim` did not free the branch — the re-spawned agent reported
+    exit 13 again, or `reclaim` exited non-zero — the reporting
+    agent's report and the `reclaim` output verbatim beneath them.
   - `documentation loop needed` — the last `issue-fixer` round
     deferred a documentation edit or resolved a conflict in a
     documentation file, so the gate was not run after it. Follow it

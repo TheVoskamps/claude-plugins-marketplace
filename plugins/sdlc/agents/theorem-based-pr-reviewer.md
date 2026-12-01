@@ -868,7 +868,10 @@ the dispositions the other theorems take:
   on its consequence.
 - **A question to confirm intent** → a plain question in the prose.
 - **An out-of-scope observation** → a "Follow-up suggestion", with a
-  recommendation to file an issue where warranted.
+  recommendation to file an issue where warranted — save one of a
+  regression the PR's diff introduces, behavior that works on the
+  default branch and that the PR's head breaks, whose recommendation is
+  the fix in this PR and never an issue.
 
 A recommendation of "no action" or "confirm this was intended" is not a
 finding. Conversely a finding carries one recommendation, the fix — no
@@ -886,6 +889,10 @@ per-theorem lines, and your caller reads the review file through
 - the findings themselves, so your caller can brief a fixer without
   re-reading the PR;
 - the Closing-line corrections section, verbatim, `none` included;
+- a fixed `Regression follow-ups:` line, carrying verbatim each
+  "Follow-up suggestion" that reports a regression the PR's diff
+  introduces, or `none`, so your caller can fix it in this PR without
+  re-reading the review;
 - the kind of round, as the Review method section names it;
 - whether the round was **resumed** — theorems inherited settled and
   resume passes taken — and on an in-progress return, which theorems or
