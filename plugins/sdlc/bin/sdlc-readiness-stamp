@@ -13,7 +13,9 @@
 #                  each blocked-by issue's `<host>/<owner>/<repo>#<N>`
 #                  reference, lowercased, one per line, sorted and
 #                  unique under LC_ALL=C
-#   commit:        the graded commit of the remote default branch
+#   commit:        the commit of the remote default branch the verdict
+#                  holds at: the graded one, or under write
+#                  --fast-forward the new HEAD it carries to
 #   sdlc-version:  the version in this plugin's plugin.json
 #   files:         a block list, `  - <path>` per line, of repo-relative
 #                  paths, sorted and unique
@@ -392,7 +394,6 @@ if ! git cat-file -e "$s_commit^{commit}" 2>/dev/null || ! git merge-base --is-a
   exit 0
 fi
 
-# Every path the diff touches, a rename's old and new path both.
 changed=$(changed_paths "$s_commit" "$head") || fail 1 "git diff $s_commit $head failed"
 
 touched=''
