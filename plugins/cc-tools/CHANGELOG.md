@@ -1,5 +1,37 @@
 # cc-tools changelog
 
+## 0.16.0 — 2026-11-30
+
+`cr --as <name>` now selects a `gh` login as well as a Claude Code
+account. Each account has a `gh` config directory of its own,
+`${XDG_CONFIG_HOME:-~/.config}/cc-tools/gh/<name>`, and `cr` exports
+`GH_CONFIG_DIR` as that directory for itself and the session, so
+sessions under different accounts run side by side, each under its own
+login, and nobody switches the machine-wide active login.
+
+- **`cr --as <name>` now refuses an account with no `gh` config
+  directory.** It exits 1 before launching `claude`, naming the
+  directory and the command that makes a login in it, and does not fall
+  back to the machine-wide login. Before your next `cr --as <name>`,
+  log in once per host the account uses, with `<dir>` the account's
+  directory:
+
+  ```text
+  GH_CONFIG_DIR=<dir> gh auth login --hostname <host>
+  ```
+
+  Answer No to "Authenticate Git with your GitHub credentials?": Yes
+  writes a credential helper into the global git config, which changes
+  git for every session on the machine.
+- To remove an account's login, delete its directory rather than
+  running `gh auth logout` against it.
+- Without `--as`, `cr` leaves `GH_CONFIG_DIR` as it found it, unset or
+  inherited. `cr` itself never logs in and never switches the active
+  login.
+- `cr-account-links list`, and so `/cc-tools:cr-account-list`, prints
+  one more line under each account: `gh present` or `gh missing`, with
+  the directory's full path.
+
 ## 0.15.0 — 2026-11-29
 
 `cr` now needs the new `github-tools` plugin, which cc-tools depends on

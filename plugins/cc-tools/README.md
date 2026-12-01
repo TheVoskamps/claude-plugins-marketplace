@@ -29,6 +29,13 @@ Each of these gets worse the longer you leave it:
   configuration beside the state Claude Code writes for that account;
   `cr --as <name>` launches under one, and the link skills keep its
   symlinks in step with a whitelist.
+- **Every session shares one `gh` login.** `gh` acts as whichever login
+  is active on the machine at the moment a command runs, so a session's
+  GitHub writes are attributed to the login last switched to, and
+  switching it for one session switches it under every other session
+  running. Each account has a `gh` config directory of its own, and
+  `cr --as <name>` points the session's `gh` at it, so sessions under
+  different accounts run side by side, each under its own login.
 - **Your global rules are on disk but not in the session.** The
   `CLAUDE.md` in your config directory pulls in files with `@~/` lines
   that are not expanded for a model reading it with a file tool, so
@@ -50,7 +57,8 @@ Each of these gets worse the longer you leave it:
 - **`gh`, authenticated.** `cr` resolves the repo's host, owner and
   name through it, and refuses to launch without it. The skills that
   report on upstream Claude Code read `anthropics/claude-code` through
-  it.
+  it. Under `--as <name>` the login `gh` uses is the account's own,
+  which you make once per host, per "An account's `gh` login" below.
 - **The `github-tools` plugin, installed and enabled**, if you want
   `cr`. Its `github-ref` is what turns the repo's `origin` into a
   host, owner and name. It is installed with cc-tools as a dependency;
@@ -151,6 +159,43 @@ no account directory, a second `--as`, `--as=<name>` in place of
 leaves an inherited `CLAUDE_CONFIG_DIR` as it is, and the session runs
 in whatever config directory it names.
 
+**An account's `gh` login.** Each account has a `gh` config directory
+of its own, `${XDG_CONFIG_HOME:-~/.config}/cc-tools/gh/<name>`, holding
+the logins that account uses, one per host. `cr --as <name>` exports
+`GH_CONFIG_DIR` as that directory, for its own `gh` calls and for the
+session, so `gh` reads its configuration and its logins from there
+instead of from the machine-wide one. A `GH_TOKEN` in the environment
+still takes precedence over it. `cr` creates no such directory and
+never logs in or switches the active login itself; you log in once per
+host, with `<dir>` the account's directory:
+
+```text
+GH_CONFIG_DIR=<dir> gh auth login --hostname <host>
+```
+
+- **Answer No to "Authenticate Git with your GitHub credentials?".**
+  Yes makes `gh` write a credential helper for the host into the global
+  git config, which changes git for every session on the machine, the
+  ones under other accounts included.
+- **Remove an account's login by deleting its directory**, not by
+  running `gh auth logout` against it. Whether a logout there also
+  removes the same login's token for the machine-wide `gh` is not
+  established.
+
+When the directory does not exist, `cr --as <name>` exits 1 before
+launching `claude`, naming the directory and the login command:
+
+```text
+cr: --as: no gh config directory <dir>; log in once per host with: GH_CONFIG_DIR=<dir> gh auth login --hostname <host>
+```
+
+It does not fall back to the machine-wide login, because a session
+launched that way would write to GitHub as a login the account did not
+choose. `cr` checks that the directory exists and nothing more, so one
+with no login for the repo's host launches, and `gh` fails inside it as
+it does anywhere it is not logged in. Without `--as`, `cr` leaves
+`GH_CONFIG_DIR` as it found it, unset or inherited.
+
 **The settings layers.** `cr` applies these settings files, each
 optional, in this order, where `<config>` is
 `${XDG_CONFIG_HOME:-~/.config}/cc-tools/cr-settings`:
@@ -243,8 +288,11 @@ installed and execs that install's `bin/cr` with its arguments, `--as`
 included, so a
 cc-tools update reaches the very next `cr` with nothing redeployed.
 The lookup therefore answers for the account being launched, and the
-resolver accepts and refuses `--as` exactly as `bin/cr` does, so a bad
-`--as` fails the same way whichever of the two meets it first.
+resolver accepts and refuses the `--as` option and the account
+directory exactly as `bin/cr` does, so a bad `--as` fails the same way
+whichever of the two meets it first. A missing `gh` config directory is
+the exception: only `bin/cr` refuses it, after the resolver has found
+the plugin and handed over.
 When `--as` is refused, no enabled cc-tools is installed, `jq` is
 missing, or the plugin
 list cannot be read, the resolver says which on stderr and exits 1; it
@@ -293,9 +341,12 @@ break.
 - `/cc-tools:cr-account-list` reports, for each account on the machine,
   each whitelisted entry as linked, missing, wrong target, dangling, or
   a real file or directory, and each symlink into `~/.claude` that the
-  whitelist does not name. An account is a `~/.claude.<name>` directory
-  whose name passes the rule `--as` applies, so no backup directory is
-  listed.
+  whitelist does not name. Under those lines it reports the account's
+  `gh` config directory, by its full path, as `gh present` when the
+  directory exists and `gh missing` when it does not; `gh present` says
+  nothing about which hosts it holds a login for. An account is a
+  `~/.claude.<name>` directory whose name passes the rule `--as`
+  applies, so no backup directory is listed.
 - `/cc-tools:cr-account-add <name>` creates the account directory if
   absent and each missing link, and reports each real file or directory
   standing where a link would go as kept — that is how an account
@@ -433,6 +484,10 @@ takes its own yes. Decline everything and no topic changes.
   and removing an older `cr()` function are yours.
 - **`cr --as` does not create an account.** It refuses a name with no
   account directory; `cr-account-add` makes one.
+- **`cr` does not log in to `gh` or switch its login.** It runs neither
+  `gh auth login` nor `gh auth switch`, and never reads or changes the
+  machine-wide active login. Under `--as` it points `gh` at the
+  account's directory, and making the logins in it is yours.
 - **The link skills do not decide what an account shares.** The
   whitelist does, and nothing here writes it. `cr-account-remove`
   deletes symlinks only, never a real file, a real directory or the
