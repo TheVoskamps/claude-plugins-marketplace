@@ -1,0 +1,211 @@
+#!/usr/bin/env bash
+#
+# github-whoami -- print the name of the human a session works for, for a
+# repository, from the per-machine config, or else from git's user.name.
+# Under a GitHub App the API's current user is the App's bot, so this never
+# asks gh who the user is. Runs under the bash 3.2 macOS ships. Needs
+# github-ref on PATH, and mikefarah yq v4 or higher when a config exists.
+#
+# Usage: github-whoami [<host>/<owner>/<repo>]
+#
+# With no repository it uses the checkout's, as `github-ref origin`
+# resolves it.
+#
+# The config is ${XDG_CONFIG_HOME:-$HOME/.config}/github-tools/config.yml:
+#
+#   schema-version: 1
+#   default-user: <user>
+#   users:
+#     <host>: <user>
+#     <host>/<owner>: <user>
+#     <host>/<owner>/<repo>: <user>
+#
+# Every part of a users key, and every <user>, passes github-ref's part rule
+# for its kind; a <user> is checked as an owner. default-user and users are
+# both optional. A key matches when each of its parts equals the
+# repository's part of the same kind, ASCII case-insensitively. The most
+# specific matching key wins, then default-user; where two keys differ only
+# in case, the first in the file wins. With no config, or nothing matching,
+# the name is `git config user.name` as git resolves it here.
+#
+# Exit status:
+#   0  the name is on stdout, and nothing else is
+#   1  a command failed in a way no status below covers, github-ref
+#      origin's exit statuses other than 0 and 3 included; stderr names it
+#   2  a usage error, or a repository github-ref's part rules refuse
+#   3  nothing resolved: no name, or no repository given and the checkout's
+#      did not resolve; one line on stdout says which
+#   4  the config is malformed or fails validation; stderr names the path,
+#      and the key where one is at fault
+#   5  a config exists and yq is absent or not mikefarah yq v4 or higher;
+#      stderr names yq, and the config is not read
+
+set -uo pipefail
+
+readonly PROG=github-whoami
+readonly SCHEMA_PIN=1
+
+# die <status> <message> -- print <message> on stderr and exit <status>.
+die() {
+  printf '%s: %s\n' "$PROG" "$2" >&2
+  exit "$1"
+}
+
+# refuse <message> -- print <message> on stdout and exit 3.
+refuse() {
+  printf '%s\n' "$1"
+  exit 3
+}
+
+# lower <text> -- <text> with its ASCII capitals lowered. The letters are
+# spelled out, since what a range matches follows the locale's collation.
+lower() {
+  printf '%s' "$1" | tr ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz
+}
+
+[ "$#" -le 1 ] || die 2 "usage: $PROG [<host>/<owner>/<repo>]"
+
+command -v github-ref >/dev/null 2>&1 || die 1 "github-ref is not on PATH; enable the github-tools plugin"
+
+if [ "$#" -eq 1 ]; then
+  case "$1" in
+    *://* | */*/*/*) die 2 "$1 is not <host>/<owner>/<repo>" ;;
+    */*/*) ;;
+    *) die 2 "$1 is not <host>/<owner>/<repo>" ;;
+  esac
+  github-ref repo -- "$1" >/dev/null 2>&1 || die 2 "github-ref refuses the repository $1"
+  target=$1
+else
+  rc=0
+  line=$(github-ref origin 2>/dev/null) || rc=$?
+  case "$rc" in
+    0) ;;
+    3) refuse "no repository was given, and the checkout's repository did not resolve" ;;
+    *) die 1 "github-ref origin failed (exit $rc)" ;;
+  esac
+  host=${line%%|*}
+  rest=${line#*|}
+  target=$host/${rest%%|*}/${rest#*|}
+fi
+
+t_repo=$(lower "$target")
+t_owner=${t_repo%/*}
+t_host=${t_owner%/*}
+
+config=${XDG_CONFIG_HOME:-$HOME/.config}/github-tools/config.yml
+name=
+
+if [ -e "$config" ]; then
+  command -v yq >/dev/null 2>&1 || die 5 "yq is not on PATH; mikefarah yq v4 or higher is needed to read $config"
+  yq_version=$(yq --version 2>&1)
+  [[ $yq_version =~ mikefarah/yq.*version\ v?([4-9]|[1-9][0-9]+)\. ]] ||
+    die 5 "the yq on PATH is not mikefarah yq v4 or higher: $yq_version"
+
+  # bad <message> -- exit 4 naming the config.
+  bad() {
+    die 4 "$config: $1"
+  }
+
+  # query <expression> -- the expression's value over the config, empty
+  # when yq cannot evaluate it. The config is known to parse before the
+  # first call.
+  query() {
+    yq eval "$1" "$config" 2>/dev/null
+  }
+
+  # query_value <expression> -- set VALUE to the expression's value over the
+  # config, keeping the value's own trailing newlines. The x stops command
+  # substitution from stripping them along with the one yq prints after
+  # every value, so a value such as "evoskamp\n" is never read as evoskamp.
+  query_value() {
+    VALUE=$(
+      yq eval "$1" "$config" 2>/dev/null
+      printf x
+    )
+    VALUE=${VALUE%x}
+    VALUE=${VALUE%$'\n'}
+  }
+
+  # valid_user <expression> -- whether the expression's value is a string
+  # github-ref's owner part rule accepts, leaving it in VALUE. github-ref
+  # checks an owner only within a repository, so it is checked as x/<user>/x.
+  valid_user() {
+    [ "$(query "$1 | tag")" = '!!str' ] || return 1
+    query_value "$1"
+    github-ref repo -- "x/$VALUE/x" >/dev/null 2>&1
+  }
+
+  [ -r "$config" ] || bad "cannot read the config file"
+  [ "$(yq eval-all '[.] | length' "$config" 2>/dev/null)" = 1 ] || bad "malformed YAML, or not one document"
+  [ "$(query tag)" = '!!map' ] || bad "malformed: the top level is not a map"
+
+  [ "$(query '.["schema-version"] | tag')" = '!!int' ] || bad "schema-version is absent or not an integer"
+  schema=$(query '.["schema-version"]')
+  # The !!int tag also admits hex, octal and _-grouped notation, which -ge
+  # cannot compare.
+  [[ $schema =~ ^-?(0|[1-9][0-9]*)$ ]] || bad "schema-version $schema is not a decimal integer"
+  # yq tags a decimal up to 2^64-1 !!int, but test's arithmetic stops at
+  # 2^63-1 and fails both comparisons on a larger one.
+  if ! [ "$schema" -ge "$SCHEMA_PIN" ] 2>/dev/null; then
+    [ "$schema" -lt "$SCHEMA_PIN" ] 2>/dev/null &&
+      bad "schema-version $schema is lower than $SCHEMA_PIN, the lowest this reader understands"
+    bad "schema-version $schema is too large for this reader to compare"
+  fi
+
+  default_user=
+  if [ "$(query 'has("default-user")')" = true ]; then
+    valid_user '.["default-user"]' || bad "default-user is not a valid GitHub user name"
+    default_user=$VALUE
+  fi
+
+  case "$(query '.users | tag')" in
+    '!!map' | '!!null') ;;
+    *) bad "users is not a map" ;;
+  esac
+
+  # Every entry is read by its index, so no key is ever spliced into a yq
+  # expression. A key is checked as a repository, x standing in for each
+  # part it leaves out, since github-ref checks a host and an owner only
+  # within one.
+  best=0
+  count=$(query '.users | length')
+  i=0
+  while [ "$i" -lt "$count" ]; do
+    entry=".users | to_entries | .[$i]"
+    query_value "$entry.key"
+    key=$VALUE
+    shape="users key $key is not <host>, <host>/<owner> or <host>/<owner>/<repo>"
+    [ "$(query "$entry.key | tag")" = '!!str' ] || bad "$shape"
+    case "$key" in
+      */*/*) ref=$key rank=3 ;;
+      */*) ref=$key/x rank=2 ;;
+      *) ref=$key/x/x rank=1 ;;
+    esac
+    github-ref repo -- "$ref" >/dev/null 2>&1 || bad "$shape"
+    valid_user "$entry.value" || bad "users.$key is not a valid GitHub user name"
+    if [ "$rank" -gt "$best" ]; then
+      case "$rank:$(lower "$key")" in
+        "3:$t_repo" | "2:$t_owner" | "1:$t_host")
+          best=$rank
+          name=$VALUE
+          ;;
+      esac
+    fi
+    i=$((i + 1))
+  done
+  [ -n "$name" ] || name=$default_user
+fi
+
+if [ -z "$name" ]; then
+  rc=0
+  name=$(git config user.name 2>/dev/null) || rc=$?
+  case "$rc" in
+    0) ;;
+    1) ;;
+    *) die 1 "git config user.name failed (exit $rc)" ;;
+  esac
+  [ -n "$name" ] ||
+    refuse "no name resolved for $target: no config key matches, and git config user.name is unset"
+fi
+
+printf '%s\n' "$name"
