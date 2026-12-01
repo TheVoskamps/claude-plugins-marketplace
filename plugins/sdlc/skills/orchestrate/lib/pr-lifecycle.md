@@ -300,9 +300,11 @@ Its commit opens the next round.
 and whose `docs-writer` report graded no criterion `not met`, or when
 the loop has run `docs-review-max-rounds` rounds with a finding of any
 severity still open; under `unlimited` it ends only on the first.
-Either way, what moves the PR on from that end, and how a cap end
-reaches the human, is in `skills/orchestrate/SKILL.md` → "Final
-Report".
+Neither end comes while a regression the PR's diff introduces is open:
+`skills/orchestrate/SKILL.md` → "Handling review findings — the fix
+loop" rules that one. Either way, what moves the PR on from that end,
+and how a cap end reaches the human, is in
+`skills/orchestrate/SKILL.md` → "Final Report".
 
 ## The brief for `pr-merge-readiness`
 
@@ -394,7 +396,8 @@ the PR's head, and linear:
    ```
 
    This is the single point where the PR becomes mergeable; do **not**
-   call `/pr-ready` earlier in the loop.
+   call `/pr-ready` earlier in the loop, and never while a regression
+   the PR's diff introduces is open.
 
 A close-out that fails partway is re-run from the merge-readiness loop
 once the cause is settled, with no manual cleanup: a status flip

@@ -392,7 +392,9 @@ rule means for one.
   the direction that makes the run look more thorough than it was.
 - **Own the synthesis.** When reports conflict, hedge, or come back
   thin, judge them, and decide whatever the repo settles, the issue
-  body included — then report the decision, the reasoning behind
+  body included, save a regression the PR's diff introduces, which the
+  regression paragraph of "Handling review findings — the fix loop"
+  rules — then report the decision, the reasoning behind
   it, and the disagreement it resolved. What the repo leaves open is
   the human's, and reaches the human as a decision, per "Putting a
   decision to the human", with your analysis as its evidence.
@@ -427,7 +429,13 @@ rule means for one.
   in it, under the conditions a filed finding outside the issue is
   ruled on, per "Handling review findings — the fix loop".
   An option that would make the PR depart from an issue's text carries
-  the issue edit inside the same option. An observation no review filed
+  the issue edit inside the same option. An observation of a regression
+  the PR's diff introduces, filed or not, is none of these: no sentence
+  of the repo settles it with no fix, it never goes into a scope note or
+  an `outside-criteria-finding` decision, and the regression paragraph
+  of "Handling review findings — the fix loop" rules it, as a
+  `design-gap` decision when its fix conflicts with an issue sentence.
+  An observation no review filed
   never travels to the final report, and no observation becomes a
   follow-up issue on your initiative.
 
@@ -817,7 +825,10 @@ rule has already answered fix-or-ignore: do not ask.
 A finding against text the issue body requires is ruled by the issue
 body, and is your ruling: its line ends `— settled, no fix: <the issue
 sentence that requires the text>`, quoted, and it is never put to the
-human, whatever else below holds of it.
+human, whatever else below holds of it — except a finding that reports
+a regression the PR's diff introduces, which no issue sentence settles
+and which the regression paragraph of "Handling review findings — the
+fix loop" rules.
 
 Pause on any other finding only when its rule cannot settle it:
 
@@ -1153,8 +1164,9 @@ resolves it lets the fix proceed with no question.
    rejecting it, is not a human decision. You put a finding to the
    human only in the cases this section names — a Design Decision, a
    deviation from the design, a title/summary mismatch, a finding
-   outside the issue that no standing ruling resolves, and a class that
-   recurs past `recurring-finding-class`.
+   outside the issue that no standing ruling resolves, a class that
+   recurs past `recurring-finding-class`, and a regression the PR's diff
+   introduces, as the regression paragraph above puts one.
 
    **A finding outside the issue** is a decision of class
    `outside-criteria-finding`. Pass `--ruling
@@ -1175,7 +1187,11 @@ resolves it lets the fix proceed with no question.
    text, make that issue's edit with `/issue-update` before the brief is
    posted. An observation no review filed is ruled the same way, on the
    same three conditions, and a resolved one goes on the brief as an
-   owner ruling.
+   owner ruling — except one of a regression the PR's diff introduces,
+   which is never an `outside-criteria-finding` decision: it goes on the
+   brief as an owner ruling to fix it, or, when its fix conflicts with
+   an issue sentence, to the human as the regression paragraph's
+   `design-gap` decision.
 
    Per-finding rulings live only on the finding lines, and the brief is
    not posted until every put-to-human finding has its answer, so a
@@ -1357,7 +1373,8 @@ of the diff into the next round's theorem list, which is exactly what
 is the `dropped (scope ruling)` line — a ruling read off the repo, not
 a reading of the diff. Post one, keyed to the theorem and quoting the
 sentence that settles it, for every finding a review filed that the
-repo settles with no fix. Without it the next round files the theorem
+repo settles with no fix — never for a regression the PR's diff
+introduces, which no sentence settles so. Without it the next round files the theorem
 again rather than retiring it as scope-dropped. Its shape names you as
 the actor, so nothing downstream records it as the human's rejection.
 A finding the repo settles with a fix takes no such line, in any round:
