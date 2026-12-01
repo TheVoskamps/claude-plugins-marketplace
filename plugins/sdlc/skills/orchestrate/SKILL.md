@@ -111,7 +111,8 @@ under `agents/` owns:
   and corrects the closing lines its brief names. When it returns, the
   PR carries that comment chain, exactly one such section and those
   corrections, and nothing else about the PR has moved. It is the
-  **only** agent that edits a PR body
+  **only** agent that edits a PR body once the step that opens the PR
+  is done
 - `pr-monitor` — polls one ready PR until it merges. Its report says
   the PR is merged, or closed without merging, or has gone `BEHIND` or
   `DIRTY` — `pr-merge-readiness` runs again, then the independent pass

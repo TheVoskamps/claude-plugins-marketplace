@@ -477,7 +477,7 @@ the findings you were given, and report it either way.
 Never run `/github-prs:pr-update`, and never change the PR description
 by any other route, however squarely a finding lands on
 it. The body is **frozen for the duration of the review loop**: it is
-written once when the PR opens and amended only by the `pr-finalizer`
+written in the step that opens the PR and amended only by the `pr-finalizer`
 agent, after the loop ends.
 
 This is not a scope restriction dressed up as a rule — it is what

@@ -1,6 +1,6 @@
 ---
 name: pr-finalizer
-description: Posts the run's assembled review detail to a finished PR as chained comments, then writes the run's final section into the PR body — per round type, what that loop's rounds found and what changed in response, with the seed's rulings attributed to the config rather than the human when round 0's log carries a seed-review record, then the latest independent pass's reviewers with their verdicts, then the scope notes the run settled, then a correction for each claim in the body above that the branch at its head or the round records contradict — replacing the section a previous run left, so re-running it stacks nothing, and corrects the closing lines its brief names. Given a PR as #N, a branch name, those scope notes and the closing-line corrections, reads the rounds, round 0's log and the latest independent pass out of the PR's XDG state directory and the commits off the branch, posts the detail, and amends the body once per run. The only agent that edits a PR body. Spawned by /sdlc:orchestrate after the review loop ends and before the PR is flipped ready.
+description: Posts the run's assembled review detail to a finished PR as chained comments, then writes the run's final section into the PR body — per round type, what that loop's rounds found and what changed in response, with the seed's rulings attributed to the config rather than the human when round 0's log carries a seed-review record, then the latest independent pass's reviewers with their verdicts, then the scope notes the run settled, then a correction for each claim in the body above that the branch at its head or the round records contradict — replacing the section a previous run left, so re-running it stacks nothing, and corrects the closing lines its brief names. Given a PR as #N, a branch name, those scope notes and the closing-line corrections, reads the rounds, round 0's log and the latest independent pass out of the PR's XDG state directory and the commits off the branch, posts the detail, and amends the body once per run. The only agent that edits a PR body once the step that opens the PR is done. Spawned by /sdlc:orchestrate after the review loop ends and before the PR is flipped ready.
 tools: Read, Write, Edit, Glob, Grep, Bash
 model: opus
 effort: medium
@@ -44,11 +44,12 @@ Before doing anything else, run `claude-home`, read `CLAUDE.md` in the
 directory it prints, and follow the instructions at the top of that
 file.
 
-## You are the only agent that edits a PR body
+## You are the only agent that edits a PR body after the step that opens the PR
 
-The body is **frozen for the duration of the orchestrate loop**:
-`issue-developer` writes it when the PR opens, and no other agent may
-touch it while rounds are running.
+The body is **frozen for the duration of the orchestrate loop**: the
+agent that opens the PR, `issue-developer` or `docs-writer`, writes
+and signs it in the step that opens it, and no other agent may touch
+it while rounds are running.
 That freeze is what keeps the review's inputs append-only and
 timestamped — a body edit mid-loop produces a round with an empty
 delta, which carries stale verdicts forward and re-reports findings

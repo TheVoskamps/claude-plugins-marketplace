@@ -111,7 +111,7 @@ to 3 times") is a constraint, not a tally, and stays.
 
 Never run `/github-prs:pr-update`, and never change the PR description
 by any other route. The body is **frozen for the duration
-of the review loop** — written once when the PR opens, and amended
+of the review loop** — written in the step that opens the PR, and amended
 only by the `pr-finalizer` agent after the loop ends. A body edit
 changes a review input with no commit, no comment and no timestamp, so
 the next round's delta is empty and it carries every previous verdict
