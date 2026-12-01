@@ -21,25 +21,25 @@ unlock it.
 - `--account=<a>`: the URL, email or user ID of a 1Password account,
   passed as given; the script refuses one matching no account or more
   than one. Bare, with no value, stop: `--account needs a value`.
-  Absent, run `op account list`, show each account's URL and email, and
-  ask the user to pick.
+  Absent, run `gh-cc-id-1password-pull --list-accounts`, show the lines
+  it prints, each an account's URL and email, and ask the user to pick.
 - `--vault=<v>`: the name or ID of a vault of that account, passed as
   given. Bare, stop: `--vault needs a value`. Absent, run
-  `op vault list --account <a>`, show the names, and ask the user to
-  pick.
+  `gh-cc-id-1password-pull --account='<a>' --list-vaults`, show the
+  names it prints, and ask the user to pick.
 - `--label=<X>`: selects every gh-cc-id item in the vault carrying that
   label. Bare, stop: `--label needs a value`. Absent, the user picks.
 
 ## Steps
 
 1. Without `--label`, run
-   `gh-cc-id-1password-pull --account=<a> --vault=<v> --list`, show the
-   titles it prints, and ask the user to pick one or more.
+   `gh-cc-id-1password-pull --account='<a>' --vault='<v>' --list`, show
+   the titles it prints, and ask the user to pick one or more.
 2. Run, with `--label=<X>` or with one `--item=<title>` per pick:
 
    ```bash
-   gh-cc-id-1password-pull --account=<a> --vault=<v> --label=<X>
-   gh-cc-id-1password-pull --account=<a> --vault=<v> --item=<title>...
+   gh-cc-id-1password-pull --account='<a>' --vault='<v>' --label='<X>'
+   gh-cc-id-1password-pull --account='<a>' --vault='<v>' --item='<title>'...
    ```
 
 3. Report its stdout, which names each entry written, its key file, and

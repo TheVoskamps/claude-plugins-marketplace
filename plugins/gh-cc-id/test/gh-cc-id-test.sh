@@ -627,14 +627,21 @@ check "$RC|$OUT" "0|ghs_7777777_71" "with no enterprise: approver installed, a m
 # --- cache ------------------------------------------------------------------
 fresh
 mint github.com acme widgets
-CACHE="$STATE/cache/org/github.com/acme/@contributor"
+CACHE="$STATE/cache/org/github.com/acme/widgets/@contributor"
 check "$(find "$CACHE" -perm 600 | wc -l | tr -d ' ')" 1 "the cache file is mode 600"
 check "$(yq eval '.token' "$CACHE")" "ghs_1111111_51" "the cache holds the token"
 check "$(yq eval '.["installation-id"]' "$CACHE")" "51" "the cache holds the installation ID"
 mint github.com acme widgets
 check "$RC|$OUT|$CALLS" "0|ghs_1111111_51|" "a cached token is reused with no API call"
+# The org App 1111111 is installed on the selected repositories widgets and
+# gadgets, and not on notinstalled.
+mint github.com acme notinstalled
+check "$RC|$OUT|$ERR" "1||gh-cc-id-app-token-mint: the App 1111111 is not installed on github.com/acme/notinstalled" \
+  "an org entry's cached token is not served for a repository its installation does not cover"
 mint github.com acme gadgets
-check "$RC|$OUT|$CALLS" "0|ghs_1111111_51|" "the owner entry's cache serves its other repositories"
+check "$RC|$OUT|$CALLS" "0|ghs_1111111_51|1111111 GET $GH/repos/acme/gadgets/installation
+1111111 POST $GH/app/installations/51/access_tokens" \
+  "an org entry's token for one repository is not served for another; that one is minted"
 printf 'token: ghs_stale\nexpires-at: %s\ninstallation-id: 51\n' $((NOW + 200)) >"$CACHE"
 mint github.com acme widgets
 check "$RC|$OUT" "0|ghs_1111111_51" "a token with five minutes or less left is minted afresh"
@@ -647,8 +654,10 @@ mint github.com alpha app
 mint github.com epsilon app
 check "$RC|$OUT" "0|ghs_7777777_72" "an enterprise App's token for one org is not served for another"
 mint github.com alpha app
-check "$RC|$OUT" "0|ghs_7777777_71" "an enterprise App's cached token is served for its own org"
+check "$RC|$OUT" "0|ghs_7777777_71" "an enterprise App's cached token is served for its own repository"
 check "$(printf '%s\n' "$CALLS" | grep -c '^7777777')" 0 "that token is served with no call as its App"
+mint github.com alpha other
+check "$RC|$OUT" "3|" "an enterprise App's cached token is not served for a repository of the org it is not installed on"
 
 # --- credential helper ------------------------------------------------------
 # helper <operation> <stdin> -- run the helper with the stub curl and
@@ -1001,6 +1010,23 @@ check "$(yq eval -o=json -I=0 '.' "$CONFIG")" \
   '{"schema-version":2,"default-role":"approver","agent-roles":{},"note":"kept","identities":{"repo:github.com/acme/private":"user","org:github.com/acme":{"contributor":{"app-id":5555555,"private-key":"github.com-acme-acme-cc-contrib-ana-contributor.pem"}},"org:github.com/acme2":{"approver":{"app-id":3,"private-key":"other.pem"}},"enterprise:github.com/bigcorp":{"approver":{"app-id":9999999,"private-key":"github.com-bigcorp-bigcorp-cc-approve-approver.pem"}}}}' \
   "the pull keeps every key and entry it does not write, and leaves default-role and agent-roles alone"
 
+config 'schema-version: 2
+default-role: contributor
+identities:
+  org:GitHub.com/Acme:
+    approver:
+      app-id: 3
+      private-key: acme-approver.pem'
+run gh-cc-id-1password-pull --account=USERONE --vault=Shared --item=org:github.com/acme-rui-contributor
+check "$RC|$ERR|$OUT" "0||org:GitHub.com/Acme contributor: $CONFIG_DIR/github.com-acme-acme-cc-contrib-rui-contributor.pem
+config: $CONFIG" "a pull names the entry it wrote by the config's own key"
+check "$(yq eval -o=json -I=0 '.identities' "$CONFIG")" \
+  '{"org:GitHub.com/Acme":{"approver":{"app-id":3,"private-key":"acme-approver.pem"},"contributor":{"app-id":8888888,"private-key":"github.com-acme-acme-cc-contrib-rui-contributor.pem"}}}' \
+  "a pull writes the role into the existing key whose host and owner match ignoring case"
+fresh
+mint github.com acme widgets
+check "$RC|$OUT|$ERR" "0|ghs_8888888_81|" "the mint accepts the config that pull wrote"
+
 config 'schema-version: 1
 default-role: contributor
 identities: {}'
@@ -1010,6 +1036,24 @@ check "$RC|$ERR|$(yq eval '.["schema-version"]' "$CONFIG")" \
   "an existing config of schema-version 1 is refused and left alone"
 run gh-cc-id-1password-pull --account=USERONE --vault=Shared --label=rui --list
 check "$RC" 2 "--label and --list together exit 2"
+
+# --- listing accounts and vaults --------------------------------------------
+for exe in gh-cc-id-1password-push gh-cc-id-1password-pull; do
+  run "$exe" --list-accounts
+  check "$RC|$OUT|$ERR" "0|my.1password.com rui@example.com
+team.1password.com rui@example.com|" "$exe --list-accounts prints each account's URL and email"
+  run "$exe" --account=My.1Password.com --list-vaults
+  check "$RC|$OUT|$ERR" "0|Shared
+Other|" "$exe --list-vaults prints the names of the account's vaults"
+  run "$exe" --account=nobody --list-vaults
+  check "$RC|$OUT" "1|" "$exe --list-vaults with an account matching none exits 1"
+  for args in "--list-accounts --account=USERONE" "--list-vaults" "--account=USERONE --vault=Shared --list-vaults" \
+    "--list-accounts --list-vaults --account=USERONE"; do
+    read -ra argv <<<"$args"
+    run "$exe" "${argv[@]}"
+    check "$RC|$OUT" "2|" "$exe $args exits 2"
+  done
+done
 
 # --- no secret on any output ------------------------------------------------
 check "$(grep -cE 'ghs_[0-9]+_[0-9]+|eyJ' "$SANDBOX/all.stderr")" 0 "no run printed a token or a JWT on stderr"

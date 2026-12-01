@@ -194,6 +194,23 @@ op_account() {
   OP_USER=${matches%% *}
 }
 
+# op_list_accounts -- print the URL and email of each account `op account
+# list` reports, separated by a space, one account per line; exit 1 when op
+# fails.
+op_list_accounts() {
+  local rows
+  rows=$(op account list --format=json 2>/dev/null) || die 1 "op account list failed"
+  printf '%s' "$rows" | json '.[] | .url + " " + .email'
+}
+
+# op_list_vaults -- print the name of each vault of OP_USER's account, one
+# per line; exit 1 when op fails.
+op_list_vaults() {
+  local rows
+  rows=$(op vault list --account "$OP_USER" --format=json 2>/dev/null) || die 1 "op vault list failed"
+  printf '%s' "$rows" | json '.[].name'
+}
+
 # op_vault <value> -- set OP_VAULT to the ID of the one vault of OP_USER's
 # account whose name or ID is <value>; exit 1 naming the vaults when none or
 # more than one is.

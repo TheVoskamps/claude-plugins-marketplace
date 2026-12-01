@@ -55,7 +55,7 @@ Stop on any other argument, naming it.
    `run_in_background`:
 
    ```bash
-   gh-cc-id-app-register --host=<host> --org=<org> --role=<role> --name=<name> --form=<form> [--label=<X>] [--enterprise=<enterprise>]
+   gh-cc-id-app-register --host=<host> --org=<org> --role=<role> --name='<name>' --form='<form>' [--label=<X>] [--enterprise=<enterprise>]
    ```
 
    Once `<form>` exists, tell the user to open it in a browser, press
@@ -68,7 +68,7 @@ Stop on any other argument, naming it.
 
 4. **Install.** Send the user to
    `https://<host>/apps/<slug>/installations/new` to install the App on
-   `<org>`. Start `gh-cc-id-app-installed --app-dir=<app-dir>` with
+   `<org>`. Start `gh-cc-id-app-installed --app-dir='<app-dir>'` with
    `run_in_background`, and wait for it to end. Exit 3 means the hour
    passed with the App not installed on `<org>`.
 
@@ -76,7 +76,7 @@ Stop on any other argument, naming it.
    passed. Send the user to the App's **Advanced** settings,
    `https://<host>/organizations/<org>/settings/apps/<slug>/advanced`,
    to **Transfer ownership** to the enterprise `<enterprise>`. Start
-   `gh-cc-id-app-owner --app-dir=<app-dir>` with `run_in_background`,
+   `gh-cc-id-app-owner --app-dir='<app-dir>'` with `run_in_background`,
    and wait for it to end. Installing the App on the enterprise's other
    orgs is the user's, from the App's page.
 

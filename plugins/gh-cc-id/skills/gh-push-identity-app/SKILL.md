@@ -23,20 +23,20 @@ ask the user to unlock it.
 - `--account=<a>`: the URL, email or user ID of a 1Password account,
   passed as given; the script refuses one matching no account or more
   than one. Bare, with no value, stop: `--account needs a value`.
-  Absent, run `op account list`, show each account's URL and email, and
-  ask the user to pick.
+  Absent, run `gh-cc-id-1password-push --list-accounts`, show the lines
+  it prints, each an account's URL and email, and ask the user to pick.
 - `--vault=<v>`: the name or ID of a vault of that account, passed as
   given; the script refuses one `op vault list` does not report. Bare,
   stop: `--vault needs a value`. Absent, run
-  `op vault list --account <a>`, show the names, and ask the user to
-  pick.
+  `gh-cc-id-1password-push --account='<a>' --list-vaults`, show the
+  names it prints, and ask the user to pick.
 
 ## Steps
 
 1. Run:
 
    ```bash
-   gh-cc-id-1password-push --app-dir=<app-dir> --account=<a> --vault=<v>
+   gh-cc-id-1password-push --app-dir='<app-dir>' --account='<a>' --vault='<v>'
    ```
 
 2. Report its stdout, which names the item and whether it was created or

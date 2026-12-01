@@ -49,11 +49,10 @@
 # writes a marker.
 #
 # Tokens are cached under ${XDG_STATE_HOME:-$HOME/.local/state}/gh-cc-id/,
-# one file of mode 600 per applying entry and role, and for an enterprise:
-# entry per repository owner as well: an installation belongs to one
-# account, so the owner names the installation a token was minted for. A
-# cached token with more than five minutes left is printed with no network
-# call.
+# one file of mode 600 per applying entry, role and repository: an
+# installation can cover only some of its account's repositories, so a
+# token minted for one repository is never served for another. A cached
+# token with more than five minutes left is printed with no network call.
 #
 # Exit status:
 #   0  the token is on stdout, and nothing else is
@@ -299,13 +298,14 @@ if [ -n "$pr" ]; then
 fi
 
 # set_cache <index> <role> -- set cache to the cache file for the entry at
-# <index> in <role>. Each file is @<role> beside the directories below it;
-# no owner or repository name can begin with @.
+# <index> in <role>, for the repository asked about. Each file is @<role>
+# in the repository's directory; no owner or repository name can begin
+# with @.
 set_cache() {
   case "${E_KIND[$1]}" in
     repo) cache=$state_dir/cache/repo/${E_HOST[$1]}/${E_OWNER[$1]}/${E_REPO[$1]}/@$2 ;;
-    org) cache=$state_dir/cache/org/${E_HOST[$1]}/${E_OWNER[$1]}/@$2 ;;
-    enterprise) cache=$state_dir/cache/enterprise/${E_HOST[$1]}/${E_OWNER[$1]}/$lowner/@$2 ;;
+    org) cache=$state_dir/cache/org/${E_HOST[$1]}/${E_OWNER[$1]}/$repo/@$2 ;;
+    enterprise) cache=$state_dir/cache/enterprise/${E_HOST[$1]}/${E_OWNER[$1]}/$lowner/$repo/@$2 ;;
   esac
 }
 
