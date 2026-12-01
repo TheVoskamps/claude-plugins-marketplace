@@ -365,7 +365,10 @@ ready. One PR at a time then goes through these stages:
    question. A remedy that changed documentation gets a
    documentation loop over it before the gate runs again. A regression
    the fixer reports takes the PR out of this stage instead, to the
-   loop that fixes it.
+   loop that fixes it. When the brief it sends the fixer cannot be
+   signed, it posts nothing and returns the failed step, which is no
+   question about the PR's state: the failure is put to you, and a
+   retry runs the stage again.
 2. Unless `independent-review` is `off`, the independent pass runs on
    the PR's head, per "The independent pass" below.
 3. `pr-finalizer` posts the review detail on the PR and writes the
@@ -705,7 +708,7 @@ from the `/` menu:
 | `code-documenter` | Corrects the comments in the files a round changed, before its review. |
 | `style-checker` | Reports a round's style-guide violations: in code and instruction Markdown in the code loop, in documentation in the documentation loop. |
 | `docs-writer` | Writes a PR's documentation in the documentation loop and fixes what that loop's rounds find in it; for a batch with no code to implement, also creates the branch and opens the PR. |
-| `pr-merge-readiness` | Drives one PR through the merge-readiness gate, sending a branch that is behind or in conflict to `issue-fixer`, and returns a state that needs a ruling, or a regression the fixer names, as a question. |
+| `pr-merge-readiness` | Drives one PR through the merge-readiness gate, sending a branch that is behind or in conflict to `issue-fixer`, and returns a state that needs a ruling, or a regression the fixer names, as a question, and a fixer brief it could not sign as a failed step. |
 | `skill-pr-reviewer` | Reviews one PR as one reviewer of an independent pass: invokes the one review skill its brief names, posts one comment review carrying the skill's findings and a `PASS` or `FAIL` verdict, and stores the result. Leaves nothing on the branch. |
 | `pr-finalizer` | Posts the run's review detail on a finished PR and writes the run's final section into its body. |
 | `pr-monitor` | Watches one ready PR until it merges, closes unmerged, falls behind or into conflict, or sits unchanged long enough to ask whether to keep waiting. |
@@ -788,6 +791,7 @@ issue's state, and an issue whose state is unread counts as open.
 | `sdlc-pr-post-theorem-records` | Posts a PR's review detail as a chain of comments, each within GitHub's comment size limit, covering the rounds no earlier chain holds. |
 | `sdlc-pr-body` | Splits a PR body file around the final section, and joins the parts back into one file. |
 | `sdlc-extract-lines` | Copies a line range of one file, verbatim, into another. |
+| `sdlc-posted-by` | Signs a body file in place with the line `Posted by <poster> for <user>`, replacing a signature the file already ends in. Leaves the file unchanged when `github-whoami` gives no name. |
 
 ## Hooks
 
@@ -822,6 +826,33 @@ On GitHub: each draft PR, its reviews, the fixer-brief, adjustments
 and review-detail comments on it, the final section of its body, the
 status and assignee of its issues, and the readiness stamp, one comment
 on each issue a check found ready.
+
+Every PR body, PR comment and review among those ends with a signature
+line:
+
+```text
+Posted by <poster> for <user>
+```
+
+Once GitHub writes run as an App, GitHub shows the same `<slug>[bot]`
+author on all of them, so the line is what tells them apart.
+`<poster>` is the agent that posted the body, or `orchestrate` for a
+post the main session makes; a review-detail comment names
+`pr-finalizer`. `<user>` is the name `github-whoami` prints for the
+checkout's repository, and the line is written whether or not an App
+identity is configured. Issue comments, the readiness stamp included,
+carry no signature, and commits keep the identity git gives them.
+
+A body is signed immediately before it is posted, and a body that
+cannot be signed, because `github-whoami` is missing or exits
+non-zero, is not posted: the step fails with `github-whoami`'s
+message. The body of a PR is signed a second time once the PR is open,
+because the closing lines are appended below the body as it is
+opened, and the signature belongs last. When that second signing
+fails the PR stays open with its signature above the closing lines,
+the run carries on with it, and `pr-finalizer`'s rewrite of the body
+moves the signature to the end. The final section of the body records
+the failure.
 
 Outside every repository, the review state. With `<repo-dir>` for
 `${XDG_STATE_HOME:-$HOME/.local/state}/sdlc/<host>/<owner>/<repo>` and
@@ -887,7 +918,7 @@ plugin for that name finds them all.
 | `git-tools` | Branch creation, branch sync, the branch-name grammar and the default-branch lookup. |
 | `github-prs` | Every PR read and write. |
 | `cc-tools` | `claude-home`, which prints Claude Code's config directory. Version 0.12.0 or later, the first with `claude-home`. |
-| `github-tools` | `github-ref`, which parses every issue and PR reference a skill, agent or executable is given, and resolves the checkout's `origin` remote to the repository a run works in. |
+| `github-tools` | `github-ref`, which parses every issue and PR reference a skill, agent or executable is given, and resolves the checkout's `origin` remote to the repository a run works in, and `github-whoami`, which prints the user's name that every PR post is signed with. |
 
 `yq`, the mikefarah build at v4 or later, comes with no plugin and is
 installed on the machine. Without it `sdlc-decision` exits with an
