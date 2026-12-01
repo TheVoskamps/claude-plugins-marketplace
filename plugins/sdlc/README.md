@@ -93,8 +93,8 @@ In order, `/sdlc:orchestrate`:
 7. Runs the code loop on each PR: review rounds over its code and
    instruction Markdown, each followed by fixes, until a round approves
    with no findings or the loop reaches its round cap. Neither ends the
-   loop while a regression the PR introduces is open, per "A regression
-   the PR introduces".
+   loop while a regression the PR introduces is open in what the loop
+   reviews, per "A regression the PR introduces".
 8. Runs the documentation loop on each PR in the same way.
 9. Takes each PR through merge readiness and, unless
    `independent-review` is `off`, an independent pass, then marks it
@@ -575,10 +575,11 @@ recommendations.
   from one in use. Once no run is using it, delete it with
   `git branch -D <branch>` before the issue is run again.
 - **It changes no other repository.** A fix that belongs in another
-  repository is put to you. So is one to a PR that has left draft,
-  unless it fixes a regression the PR introduces: that PR goes back to
-  draft and to the loop that fixes it without a question, per "A
-  regression the PR introduces".
+  repository is put to you. So is the fix for a finding outside the
+  issue's acceptance criteria on a PR that has left draft. A regression
+  the PR introduces is never such a finding: its PR goes back to draft
+  and to the loop that fixes it without a question, per "A regression
+  the PR introduces".
 - **The readiness check runs nothing from an issue body.** It runs no
   test, no linter and no command an issue names.
 - **A review round writes nothing to the branch it reviews.** Every
