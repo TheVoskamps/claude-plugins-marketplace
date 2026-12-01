@@ -68,24 +68,8 @@ func classifyGh(args []string, sc simpleCommand, ev *Event) Decision {
 		return *early
 	}
 	if len(cmd) == 0 {
-		// Bare `gh` (no subcommand) — nothing to run; ALLOW. (The App-repo
-		// naked-gh deny below still fires when relevant.)
-		if isAppManagedRepo(ev.CWD) {
-			return denyGhNakedAppRepo()
-		}
+		// Bare `gh` (no subcommand) — nothing to run; ALLOW.
 		return allow("gh with no subcommand")
-	}
-
-	// Naked `gh` in an App-configured repo (ported from the replaced
-	// auto-approve-compound-commands.sh). When the event repo's LOCAL
-	// user.email is the App bot address (*[bot]@users.noreply.github.com), a
-	// bare `gh` would silently use the human's personal credentials and
-	// mis-attribute the action. Deny and point at the wrapper. Fires only in
-	// App repos; elsewhere the local email is not a bot address and this is a
-	// no-op. A git lookup failure is treated as "not an App repo" (the gate
-	// does not block normal gh usage just because git can't answer).
-	if isAppManagedRepo(ev.CWD) {
-		return denyGhNakedAppRepo()
 	}
 
 	// Resolve gh's own command aliases to their canonical spelling BEFORE any
@@ -106,8 +90,7 @@ func classifyGh(args []string, sc simpleCommand, ev *Event) Decision {
 			return deny("gh auth switch",
 				"Blocked: 'gh auth switch' changes the active GitHub identity and is forbidden — "+
 					"it silently re-attributes every subsequent gh action to a different account. "+
-					"Do not switch identities. If the wrong identity is active, surface it to the human; "+
-					"App-managed repos should call the gh_wrapper which mints the correct token per call.")
+					"Do not switch identities. If the wrong identity is active, surface it to the human.")
 		case "login":
 			// HARD ASK tier: login can re-target identity, and the
 			// credential surface is user-owned, so this is a human decision by
@@ -555,16 +538,6 @@ func normalizeRepoSlug(v string) string {
 		return ""
 	}
 	return owner + "/" + repo
-}
-
-// denyGhNakedAppRepo is the shared #App-repo naked-gh deny (kept as a helper so
-// the no-subcommand and subcommand paths emit the same message).
-func denyGhNakedAppRepo() Decision {
-	return deny("gh naked (App repo)",
-		"Blocked: a bare 'gh' in an App-configured repo uses your personal credentials and silently "+
-			"mis-attributes the action. Call the wrapper by absolute path instead — "+
-			"'~/.claude/.global-claude-config/bin/gh_wrapper' — which mints a fresh App installation token "+
-			"per call.")
 }
 
 // ghIrreparableDeny denies the DENY-tier gh operations: deletes of things

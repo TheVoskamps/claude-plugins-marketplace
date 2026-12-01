@@ -36,8 +36,7 @@ satisfies it inline and stop there.
 Two names are sanctioned anyway, because each is the remediation
 itself rather than prose someone else worded:
 
-- An executable the caller is sent to run, named by path, such as the
-  wrapper the naked-`gh` deny names.
+- An executable the caller is sent to run, named by path.
 - The operator's config file, `~/.config/guardrails/config.yml`, whose
   schema `operatorCarveOutDocument` owns and whose location the gate
   alone fixes. Spell it from `~`, so no `Reason` carries the host's

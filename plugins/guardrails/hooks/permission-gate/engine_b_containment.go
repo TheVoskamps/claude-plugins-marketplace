@@ -173,22 +173,6 @@ func runGit(cwd string, args ...string) (string, error) {
 	return string(out), nil
 }
 
-// isAppManagedRepo reports whether the event repo's LOCAL git user.email is
-// the App bot address (*[bot]@users.noreply.github.com). Used by the naked-gh
-// deny rule. A git failure (no repo, no local config) returns false — the
-// gate must not block normal gh usage just because git cannot answer.
-func isAppManagedRepo(eventCWD string) bool {
-	if eventCWD == "" {
-		return false
-	}
-	out, err := runGit(eventCWD, "config", "--local", "user.email")
-	if err != nil {
-		return false
-	}
-	email := strings.TrimSpace(out)
-	return strings.HasSuffix(email, "[bot]@users.noreply.github.com")
-}
-
 // sessionOriginRepo returns the `owner/repo` slug of the event repo's `origin`
 // remote, lowercased, or "" when it cannot be determined (no repo, no origin,
 // git failure, unparseable URL). It is used by the foreign-target write
@@ -198,9 +182,9 @@ func isAppManagedRepo(eventCWD string) bool {
 //
 // A "" result deliberately makes the scoping fail OPEN (the write keeps its
 // ALLOW): the scoping is a refinement on top of an already-ALLOWed own-repo
-// write, and a git failure here is the same "git cannot answer" case
-// isAppManagedRepo already treats as non-blocking. The write still had to pass
-// the enumerated-recoverable-verb allowlist to reach the scoping check, so the
+// write, and a git failure here must not block normal gh usage just because
+// git cannot answer. The write still had to pass the
+// enumerated-recoverable-verb allowlist to reach the scoping check, so the
 // floor when origin is unknown is the prior behavior, not a silent bypass of
 // the deny tier.
 func sessionOriginRepo(eventCWD string) string {
