@@ -97,6 +97,7 @@ else
     *) die 1 "github-ref origin failed (exit $rc)" ;;
   esac
 fi
+# github-ref repo and github-ref origin both print host|owner|repo.
 host=${line%%|*}
 rest=${line#*|}
 target=$host/${rest%%|*}/${rest#*|}
