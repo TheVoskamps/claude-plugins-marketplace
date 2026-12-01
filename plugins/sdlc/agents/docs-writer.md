@@ -257,12 +257,15 @@ reviews it from there.
    /github-prs:pr-update <PR> --body-file <posted-body-file>
    ```
 
-   On a non-zero exit of either, report the failure with the message it
-   printed; the PR stays open with the body the skill posted.
+   On a non-zero exit of any of these three, the PR is open with the
+   body the skill posted: run no more of this step, and add to the
+   report a `Re-sign failed:` line naming the command and quoting the
+   message it printed.
 
 Then clean up and report per "Output", adding the PR
 URL, the branch name and the issue set the PR closes, as
-`/github-prs:pr-create` reported them.
+`/github-prs:pr-create` reported them — whether or not the re-signing
+failed.
 
 ## The PR body is not yours to edit
 

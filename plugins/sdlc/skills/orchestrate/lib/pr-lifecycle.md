@@ -27,6 +27,18 @@ so round 0's state lands where later rounds read it.
 `<PR_REF>` from here on is its canonical reference, and `<n>` its
 number field, which every brief you write names the PR by as `#<n>`.
 
+A report carrying a `Re-sign failed:` line names a PR that is open
+with the body `/github-prs:pr-create` posted, its signature above the
+closing lines. Never spawn an opener for the batch again: that would
+open a second PR. Re-sign the body yourself, before the link call
+below, by the re-signing the reporting agent's own file states —
+`agents/issue-developer.md` step 10, or `agents/docs-writer.md` → "A
+batch with no code to implement" step 4 — signing as that agent, with
+`<PR_REF>` as the PR. On a non-zero exit of any of its commands, make
+a **Needs Your Attention** row carrying the command and its output
+verbatim, and spawn nothing more for the PR until the human answers; a
+retry runs that re-signing again, never the opener.
+
 Then, before spawning the follow-up agents, call
 `/github-prs:pr-link-issue <PR_REF> <N…>`, passing the `<N>` of each
 issue in the set
@@ -153,10 +165,11 @@ branch.
 ## The PR body is frozen for the loop
 
 The freeze closes as soon as the PR is linked to its issues.
-`issue-developer` writes the body when the PR opens, and your one
-`/github-prs:pr-link-issue` call appends whatever closing lines it is
-missing immediately after — both of those land before the first review
-round exists to be confused by them. From there until the
+`issue-developer` writes the body when the PR opens, your re-signing
+of it follows when its report carries a `Re-sign failed:` line, and
+your one `/github-prs:pr-link-issue` call appends whatever closing
+lines it is missing immediately after — all of those land before the
+first review round exists to be confused by them. From there until the
 documentation loop ends, **nothing edits the PR body**. Not you, and
 not any other teammate. `pr-finalizer` writes one final section and
 makes the last review round's closing-line corrections after both loops

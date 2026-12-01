@@ -231,9 +231,11 @@ field.
       /github-prs:pr-update <PR> --body-file <posted-body-file>
       ```
 
-      On a non-zero exit of either, report the failure with the
-      message it printed; the PR stays open with the body the skill
-      posted.
+      On a non-zero exit of any of these three, the PR is open with
+      the body the skill posted: run no more of this step, carry on
+      with steps 11 and 12, and add to the report a
+      `Re-sign failed:` line naming the command and quoting the
+      message it printed.
     - `--draft` is REQUIRED: every PR is born as a draft. A draft PR
       cannot be auto-merged (the repo's auto-merge workflow filters
       `isDraft == false`), so it stays inert until the orchestrator

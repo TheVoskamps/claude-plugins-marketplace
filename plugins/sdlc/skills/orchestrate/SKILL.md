@@ -1479,6 +1479,15 @@ When a teammate escalates:
    escalated one, with any ruling in its brief: resume inherits
    whatever environmental state caused the escalation.
 
+#### An opener whose report names a PR
+
+An `issue-developer`, or a `docs-writer` on a new-branch brief, whose
+report names a PR URL opened that PR, whatever it stopped on after. A
+retry under step 3 never spawns an opener for the batch again, which
+would open a second PR: the PR goes on to the link step in
+`skills/orchestrate/lib/pr-lifecycle.md`, and only the work the stop
+left undone runs again, against that PR.
+
 #### A conflict with a repo policy claim
 
 A teammate that stops on a policy claim its issue contradicts and does
