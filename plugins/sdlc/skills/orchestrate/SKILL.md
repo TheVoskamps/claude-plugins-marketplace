@@ -1072,6 +1072,20 @@ edit it needs. A regression is never carried as a scope note and never
 deferred to the close-out. While one is unfixed, neither loop ends, at
 its cap or otherwise, and the PR is not flipped ready.
 
+Its fixer is `issue-fixer` on a code-loop brief, and its review a
+code-loop round, wherever it is found: a documentation round, a
+`pr-merge-readiness` report, the independent pass, the close-out, or
+anything that reaches you while `pr-monitor` watches. Found outside the
+code loop, it returns the PR there with no word from the human: spawn
+nothing more for the stage it was found in, put a PR already ready back
+to draft with `/github-prs:pr-draft <PR_REF>`, and run the code loop's
+rounds, from the brief that carries it, until a round closes it. That
+loop's end resumes the run as any code loop's end does — the
+documentation loop, then the stages from the `pr-merge-readiness` spawn
+on. A regression is never put on a `docs-writer` brief, never carried
+in a ruling for `pr-merge-readiness`, and never left on a posted review
+for the close-out to pass over.
+
 **If APPROVED with no findings**: No further action needed for this
 PR, unless a regression the PR's diff introduces is open, which the
 regression paragraph above rules.
@@ -1299,8 +1313,10 @@ the review adjustments — with these differences:
   does not run, and neither do the in-loop mergeability check and the
   rebase round.
 - **`docs-writer` is the loop's implementer**, in `issue-fixer`'s place
-  for review and style findings alike. Its briefs, how a round's fixer
-  brief is posted, and when the loop ends are in
+  for review and style findings alike, save a regression the PR's diff
+  introduces, which the regression paragraph of "Handling review
+  findings — the fix loop" sends to the code loop. Its briefs, how a
+  round's fixer brief is posted, and when the loop ends are in
   `skills/orchestrate/lib/pr-lifecycle.md` → "The documentation loop".
 - **Scope rulings read the finding against the issue's
   `## Documentation acceptance` section, and against the documentation
@@ -1485,7 +1501,8 @@ human is a decision, per "Putting a decision to the human" — of class
 each finding still open on its own, a Low included — with starting
 the next stage among its options. While a regression its PR's diff
 introduces is open, the regression paragraph of "Handling review
-findings — the fix loop" rules the loop's end. Read whether an end is
+findings — the fix loop" rules the loop's end, and each stage below
+that finds one. Read whether an end is
 clean
 off the PR's stored round state, never off the reviewer's report:
 
@@ -1521,7 +1538,9 @@ are none.
      ruling, spawn `pr-merge-readiness` again with it in the brief,
      keyed to the state and cause the question named; it runs the gate
      afresh and carries on from there. Nothing else is spawned for the
-     PR until it returns with a terminal state.
+     PR until it returns with a terminal state, save the code loop a
+     question naming a regression the PR's diff introduces returns it
+     to.
    - **`documentation loop needed`** — a fixer round deferred a
      documentation edit or resolved a conflict in a documentation file,
      and spawned no `docs-writer`. Run the documentation loop, its

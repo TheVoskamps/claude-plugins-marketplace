@@ -68,6 +68,9 @@ pass, run the steps below. On a failure, raise its stderr verbatim as a
 ## After the pass
 
 Whatever the pass's verdict, spawn no fixer, ask no question, and go on
-to the close-out. The results stay on the posted reviews. Hold the
+to the close-out — save a regression the PR's diff introduces that a
+reviewer reports, which `skills/orchestrate/SKILL.md` → "Handling
+review findings — the fix loop" returns to the code loop. The results
+stay on the posted reviews. Hold the
 pass's verdict and each reviewer's verdict, as the last `print-pass`
 printed them, for the summary.
