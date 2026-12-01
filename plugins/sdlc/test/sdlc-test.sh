@@ -41,9 +41,10 @@
 # own failure exit, and drives sdlc-pr-round,
 # sdlc-pr-adjustments, sdlc-fixer-brief and sdlc-records-chain against a
 # stub gh serving a PR's reviews and comments -- stamped, legacy,
-# code-scanning and human reviews among them, beside round logs that
-# start above 1 or skip a number -- and sdlc-pr-post-theorem-records
-# against a stub sdlc-records-chain and a stub pr-comment.
+# code-scanning, human and independent-pass reviews among them, beside
+# round logs that start above 1 or skip a number -- and
+# sdlc-pr-post-theorem-records against a stub sdlc-records-chain and a
+# stub pr-comment.
 #
 # Needs bash, git, jq, yq (mikefarah v4+), the POSIX utilities,
 # plugins/git-tools/bin/git-issue-branch and

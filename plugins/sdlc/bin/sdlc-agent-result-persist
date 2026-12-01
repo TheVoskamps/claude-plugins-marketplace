@@ -1554,9 +1554,10 @@ readonly dispose_prog='
 # this round and every round below (results_file). It opens with the
 # round's review-round marker (marker), copies four review sections
 # through unchanged, refusing one with a line that is the
-# independent-review marker (independent), and writes one line per theorem and per finding, each
-# ending with the paths of the files holding its detail, relative to the
-# PR's state root (root) it names once.
+# independent-review marker (independent), and writes one line per
+# theorem and per finding, each ending with the paths of the files
+# holding its detail, relative to the PR's state root (root) it names
+# once.
 summary_prog() {
   cat <<'AWK'
   function trim(s) { sub(/^[ \t\r]+/, "", s); sub(/[ \t\r]+$/, "", s); return s }
