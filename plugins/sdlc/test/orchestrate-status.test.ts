@@ -664,6 +664,11 @@ const SPAWNS: [string, string, string][] = [
     "PR #812 · doc loop r1",
   ],
   ["sdlc:pr-merge-readiness", `PR ${PR_N} gate`, "PR #812 · merge readiness"],
+  [
+    "sdlc:skill-pr-reviewer",
+    `--pr ${PR_N} --pass 1 --skill code-review`,
+    "PR #812 · independent review",
+  ],
   ["sdlc:pr-finalizer", `PR ${PR_N} finalize`, "PR #812 · finalizer"],
   ["sdlc:pr-monitor", `PR ${PR_N} monitor`, "PR #812 · monitor"],
 ];

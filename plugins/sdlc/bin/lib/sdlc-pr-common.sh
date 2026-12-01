@@ -3,14 +3,16 @@
 # sdlc-pr-common.sh -- sourced by the sdlc scripts that read a PR's
 # reviews and comments, by sdlc-pr-post-theorem-records, which posts the
 # review detail, by sdlc-agent-result-persist, which writes the
-# review-round marker, and by sdlc-decision, which puts a decision to the
-# human. It spells the markers sdlc writes, parses the
+# review-round marker and keeps the independent-review marker out of the
+# review it renders, by sdlc-decision, which puts a decision to the
+# human, and by sdlc-final-review-persist, which stores the independent
+# passes. It spells the markers sdlc writes, parses the
 # PR or issue reference those scripts take, makes the one `gh` read
 # they share, and holds the failure exits, so a marker, a reference and
 # an exit status mean the same thing in every one of them. It also
-# holds the state root's repository layout, which sdlc-agent-result-persist
-# and sdlc-decision both write under.
-# sdlc-agent-result-persist takes only the marker and the layout: its
+# holds the state root's repository layout, which sdlc-agent-result-persist,
+# sdlc-decision and sdlc-final-review-persist write under.
+# sdlc-agent-result-persist takes only those two markers and the layout: its
 # own ERR trap replaces this file's. Runs under the bash 3.2 macOS ships.
 #
 # Exit statuses, shared by the scripts that report through it:
@@ -21,8 +23,10 @@
 #   3  the script's own negative outcome, which its contract names
 # sdlc-pr-post-theorem-records shares 0 and 2, widens 1 to any
 # unexpected failure, including ones no command reported, and names its
-# own exits from 3 on, in its header. sdlc-decision also exits 1 when a
-# layout function below fails, on that function's message alone.
+# own exits from 3 on, in its header. A script that calls a layout
+# function below also exits 1, on that function's message alone, when the
+# function returns 1, and when it returns 3 unless the script refuses that
+# case by a status of its own.
 
 SP_PROGRAM=${0##*/}
 
@@ -54,6 +58,14 @@ SP_REVIEW_ROUND_MARKER_RE='^<!-- sdlc:review-round (?<n>[0-9]+) -->$'
 sp_review_round_marker() {
   printf '<!-- sdlc:review-round %s -->' "$1"
 }
+
+# A line of the body skill-pr-reviewer posts for one reviewer of an
+# independent pass, <!-- sdlc:independent-review <k> <position>:<entry> -->,
+# naming the pass and the reviewer, as a jq regex capturing them as
+# `pass` and `reviewer`. It is never the body's first line: the body
+# opens with the reviewer's PASS or FAIL line, and pr-review-submit puts
+# its own verdict line above that.
+SP_INDEPENDENT_REVIEW_MARKER_RE='^<!-- sdlc:independent-review (?<pass>[0-9]+) (?<reviewer>[0-9]+:[^ ]+) -->$'
 
 # sp_fail <status> <message> -- print <message>, prefixed with the
 # script's name, and exit with <status>.
@@ -222,12 +234,16 @@ sp_pr_view() {
 # starts with. It defines `first_line`, a comment body's first line
 # without the trailing carriage return a body posted from GitHub's web
 # form carries, and `body_lines`, a body's lines each without it, and
-# binds the markers above as $brief, $records and $review_round. Over a
+# binds the markers above as $brief, $records, $review_round and
+# $independent_review. Over a
 # review it defines `review_round`, the highest round the
 # review's stamp lines name, or null when it carries none, and
-# `pipeline_review`, whether the review is one a review round posted: a
-# stamped one, or, from before the stamp existed, one whose body has both
-# a `## Verdicts` line and a `## Review method` line. Call it as
+# `pipeline_review`, whether the review is one a review round posted: one
+# with no independent-review marker line that is stamped or, from before
+# the stamp existed, whose body has both a `## Verdicts` line and a
+# `## Review method` line. A marker line rules a review out whatever else
+# it holds, since an independent pass's review can carry a stamp line or
+# both headings in the detail it transcribes. Call it as
 # `jq "$(sp_jq_prelude)"'<filter>'`.
 sp_jq_prelude() {
   printf '%s' 'def first_line: (split("\n") | .[0] // "") | rtrimstr("\r"); '
@@ -238,9 +254,12 @@ sp_jq_prelude() {
   printf '%s' " as \$records | "
   sp_jq_string "$SP_REVIEW_ROUND_MARKER_RE"
   printf '%s' " as \$review_round | "
+  sp_jq_string "$SP_INDEPENDENT_REVIEW_MARKER_RE"
+  printf '%s' " as \$independent_review | "
   printf '%s' "def review_round: [body_lines[] | capture(\$review_round).n | tonumber] | max; "
-  printf '%s' 'def pipeline_review: review_round != null'
-  printf '%s' ' or (body_lines | index(["## Verdicts"]) != null and index(["## Review method"]) != null); '
+  printf '%s' "def pipeline_review: (body_lines | any(.[]; test(\$independent_review)) | not)"
+  printf '%s' ' and (review_round != null'
+  printf '%s' ' or (body_lines | index(["## Verdicts"]) != null and index(["## Review method"]) != null)); '
 }
 
 # sp_jq_string <text> -- print <text> as a jq string literal.

@@ -1,5 +1,13 @@
 # github-prs changelog
 
+## 0.12.1 — 2026-11-30
+
+Documentation only: `/pr-review-submit`'s skill text names
+`sdlc:skill-pr-reviewer`, the reviewer of the `sdlc` plugin's
+independent pass, as a second caller that posts reviews through it,
+beside `sdlc:theorem-based-pr-reviewer`. No skill or script behaves
+differently.
+
 ## 0.12.0 — 2026-11-29
 
 The verbs no longer carry their own rules for what a PR reference looks

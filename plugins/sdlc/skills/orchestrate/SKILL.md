@@ -96,6 +96,12 @@ under `agents/` owns:
   it reports `documentation loop needed`, because a fixer round left
   documentation to write or a documentation conflict resolved, and you
   run the documentation loop before re-spawning it
+- `skill-pr-reviewer` — reviews one PR as one reviewer of the
+  independent pass, by invoking the one review skill its brief names.
+  When it returns, its comment review is posted and its result written,
+  or its report says why not; either way the next reviewer of the pass
+  spawns, and nothing it reports is fixed. It leaves nothing on the
+  branch
 - `pr-finalizer` — posts the run's assembled review detail as chained
   PR comments and writes the run's final section into the PR body,
   once the loop is over, replacing the section an earlier run left,
@@ -105,7 +111,8 @@ under `agents/` owns:
   **only** agent that edits a PR body
 - `pr-monitor` — polls one ready PR until it merges. Its report says
   the PR is merged, or closed without merging, or has gone `BEHIND` or
-  `DIRTY` — `pr-merge-readiness` runs again, then `pr-monitor` again —
+  `DIRTY` — `pr-merge-readiness` runs again, then the independent pass
+  and the close-out, then `pr-monitor` again —
   or its polls found no change for long enough that it asks whether to
   keep waiting, or its polling script failed and it hands back the
   error. It spawns nothing and leaves nothing on the branch
@@ -1465,7 +1472,7 @@ are none.
    asks: a state that needs a ruling comes back as its report's
    question, carrying the gate's output verbatim.
 
-   - A **terminal state** proceeds to the close-out.
+   - A **terminal state** proceeds to the independent pass.
    - A **question** is handled per "When a teammate escalates", and
      one put to the human ends your turn. On the answer, or on your
      ruling, spawn `pr-merge-readiness` again with it in the brief,
@@ -1486,12 +1493,20 @@ are none.
    Count each `issue-fixer` round its report names, with the state
    that drove it, toward the summary's `Readiness Remedies` cell.
 
-2. **The close-out**, per the PR-lifecycle file: `pr-finalizer`, the
+2. **The independent pass**, when `independent-review` is `on`, per
+   `skills/orchestrate/lib/independent-review.md`: read it when this
+   stage first arrives. A pass already on the PR's head is reused, so a
+   PR back from `pr-merge-readiness` on the same head runs no reviewer
+   again, and one whose head moved gets a fresh pass. Whatever its
+   outcome, the PR goes on to the close-out. With `independent-review`
+   `off`, the close-out follows step 1 directly.
+
+3. **The close-out**, per the PR-lifecycle file: `pr-finalizer`, the
    In Review flips for every issue the PR then closes, then the ready
    flip.
    It is linear, and every step is safe to repeat.
 
-3. **Spawn `pr-monitor`**, with the brief the PR-lifecycle file
+4. **Spawn `pr-monitor`**, with the brief the PR-lifecycle file
    carries — unless `merge-wait` is `skip`. Then spawn nothing: the
    PR's stages end at the ready flip, and the summary lists it as
    ready and unmonitored. Otherwise it polls until one of its outcomes:
@@ -1499,7 +1514,8 @@ are none.
    - **Merged** — the PR's stages are done; start the next
      PR's, or the post-merge tail when this was the last.
    - **`BEHIND` or `DIRTY`** — spawn `pr-merge-readiness` again as in
-     step 1, then `pr-monitor` again.
+     step 1, run step 2 on its terminal state, then step 3, then
+     `pr-monitor` again.
    - **Closed without merging**, or **no change after its poll
      bound** — the second is a decision whether to keep waiting, per
      "Putting a decision to the human", whose options are to keep

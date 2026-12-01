@@ -1,0 +1,358 @@
+#!/usr/bin/env bash
+#
+# sdlc-final-review-persist -- store the independent passes of one PR and
+# derive each pass's verdict. `begin` starts the PR's next pass on one
+# head with the reviewers it expects, in order; `result` stores one
+# reviewer's verdict and detail, the detail read from --from or, without
+# it, from stdin; `print-pass` prints the latest pass, or
+# the latest on one head, with its verdict; `print-detail` prints one
+# reviewer's stored detail. Runs under the bash 3.2 macOS ships.
+#
+# Usage:
+#   sdlc-final-review-persist begin        --pr <ref> --head-sha <sha> --reviewers <entry>[,<entry>...]
+#   sdlc-final-review-persist result       --pr <ref> --pass <k> --reviewer <position>:<entry>
+#                                          --verdict PASS|FAIL [--from <path>]
+#   sdlc-final-review-persist print-pass   --pr <ref> [--head-sha <sha>]
+#   sdlc-final-review-persist print-detail --pr <ref> --pass <k> --reviewer <position>:<entry>
+#
+# <ref> is the PR in any form `github-ref item --type pr` accepts. A
+# reviewer is named by its 1-based position in the pass and its entry,
+# so the same entry may appear twice in one pass. A PR's passes are
+# stored under
+# ${XDG_STATE_HOME:-$HOME/.local/state}/sdlc/<host>/<owner>/<repo>/pr<n>/final-review/,
+# one directory per pass, pass<k>, numbered from 1. Each holds `pass`,
+# whose lines are
+#   head <sha>
+#   reviewer <position>:<entry>       (one per expected reviewer, in order)
+# and, per reviewer with a result, reviewer<position>/ holding `detail`,
+# the detail byte for byte, and `verdict`, PASS or FAIL. A pass exists
+# once its `pass` file does, and a reviewer has a result once its
+# `verdict` file does; each is written whole, last, so neither exists
+# half-written.
+#
+# A pass is PASS only when every expected reviewer has a PASS result; a
+# reviewer with no result is MISSING and makes the pass FAIL.
+#
+# The contract is plugins/sdlc/skills/final-review-persist-interface/SKILL.md.
+#
+# Exit statuses, those of the sourced file:
+#   0  done
+#   1  a command the script ran failed, with a line naming it; or, in
+#      begin, laying out the repository's state directory failed, with
+#      that step's own line, such as the refusal when the repository's
+#      state is at both its old-layout and its current path
+#   2  a usage error; nothing was stored
+#   3  result refused a reviewer the pass's begin did not name, a second
+#      result for one reviewer, or a pass that does not exist;
+#      print-pass found no such pass; print-detail found no stored
+#      detail. Nothing was stored.
+set -uo pipefail
+# For the failure exits, the reference parser and the state root's
+# repository layout.
+# shellcheck source-path=SCRIPTDIR source=lib/sdlc-pr-common.sh
+. "${BASH_SOURCE[0]%/*}/lib/sdlc-pr-common.sh"
+
+usage() {
+  cat <<EOF
+usage: $SP_PROGRAM begin        --pr <ref> --head-sha <sha> --reviewers <entry>[,<entry>...]
+       $SP_PROGRAM result       --pr <ref> --pass <k> --reviewer <position>:<entry> --verdict PASS|FAIL [--from <path>]
+       $SP_PROGRAM print-pass   --pr <ref> [--head-sha <sha>]
+       $SP_PROGRAM print-detail --pr <ref> --pass <k> --reviewer <position>:<entry>
+EOF
+}
+
+case "${1:-}" in
+  -h | --help)
+    usage
+    exit 0
+    ;;
+  begin | result | print-pass | print-detail) mode=$1 ;;
+  '') sp_usage_error "No mode was supplied." ;;
+  *) sp_usage_error "\`$1\` is not a mode $SP_PROGRAM takes." ;;
+esac
+shift
+
+pr_ref=
+head_sha=
+reviewers=
+pass=
+reviewer=
+verdict=
+from=
+# Every flag the caller gave, by name, so a flag is refused by its
+# presence in a mode that does not read it, whatever its value.
+given=' '
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --pr | --head-sha | --reviewers | --pass | --reviewer | --verdict | --from)
+      [ "$#" -ge 2 ] || sp_usage_error "$1 needs a value."
+      case "$given" in
+        *" $1 "*) sp_usage_error "$1 was given twice." ;;
+      esac
+      given="$given$1 "
+      ;;
+  esac
+  case "$1" in
+    --pr) pr_ref=$2 ;;
+    --head-sha) head_sha=$2 ;;
+    --reviewers) reviewers=$2 ;;
+    --pass) pass=$2 ;;
+    --reviewer) reviewer=$2 ;;
+    --verdict) verdict=$2 ;;
+    --from) from=$2 ;;
+    *) sp_usage_error "\`$1\` is not an argument $SP_PROGRAM takes." ;;
+  esac
+  shift 2
+done
+
+# Each mode's flags: the ones it requires, then the ones it also accepts.
+case "$mode" in
+  begin) required='--pr --head-sha --reviewers' optional= ;;
+  result) required='--pr --pass --reviewer --verdict' optional='--from' ;;
+  print-pass) required='--pr' optional='--head-sha' ;;
+  print-detail) required='--pr --pass --reviewer' optional= ;;
+esac
+for flag in $given; do
+  case " $required $optional " in
+    *" $flag "*) ;;
+    *) sp_usage_error "$flag is not accepted by $mode." ;;
+  esac
+done
+for flag in $required; do
+  case "$given" in
+    *" $flag "*) ;;
+    *) sp_usage_error "$mode needs $flag." ;;
+  esac
+done
+
+case "$given" in
+  *' --head-sha '*)
+    case "$head_sha" in
+      '' | *[!0-9a-fA-F]*) sp_usage_error "--head-sha takes a commit's hexadecimal name: $head_sha" ;;
+    esac
+    ;;
+esac
+case "$given" in
+  *' --pass '*)
+    case "$pass" in
+      '' | 0* | *[!0-9]*) sp_usage_error "--pass takes a positive number: $pass" ;;
+    esac
+    ;;
+esac
+
+# check_entry <flag> <entry> -- the usage error for an entry that is
+# empty, carries whitespace, or carries the comma --reviewers separates
+# entries with. Which entries a pass may expect is the config's to say.
+check_entry() {
+  case "$2" in
+    '' | *[[:space:]]* | *,*) sp_usage_error "$1 takes entries with no whitespace and no comma: $2" ;;
+  esac
+}
+
+case "$given" in
+  *' --reviewer '*)
+    position=${reviewer%%:*}
+    entry=${reviewer#*:}
+    case "$reviewer" in
+      *:*) ;;
+      *) sp_usage_error "--reviewer takes <position>:<entry>: $reviewer" ;;
+    esac
+    case "$position" in
+      '' | 0* | *[!0-9]*) sp_usage_error "--reviewer takes <position>:<entry>, the position a positive number: $reviewer" ;;
+    esac
+    check_entry --reviewer "$entry"
+    ;;
+esac
+case "$given" in
+  *' --verdict '*)
+    case "$verdict" in
+      PASS | FAIL) ;;
+      *) sp_usage_error "--verdict takes PASS or FAIL: $verdict" ;;
+    esac
+    ;;
+esac
+case "$given" in
+  *' --from '*)
+    [ -f "$from" ] || sp_usage_error "--from names no file: $from"
+    ;;
+esac
+
+readonly NL='
+'
+entries=
+if [ "$mode" = begin ]; then
+  [ -n "$reviewers" ] || sp_usage_error "--reviewers names no entry."
+  rest=$reviewers,
+  while [ -n "$rest" ]; do
+    one=${rest%%,*}
+    rest=${rest#*,}
+    check_entry --reviewers "$one"
+    entries="$entries$one
+"
+  done
+fi
+
+sp_parse_pr "$pr_ref"
+
+readonly state_root="${XDG_STATE_HOME:-$HOME/.local/state}/sdlc"
+readonly repo_dir="$state_root/$SP_REPO"
+readonly dir="$repo_dir/pr$SP_PR/final-review"
+
+# numbers -- the pass numbers whose directory exists, ascending.
+numbers() {
+  local at
+  for at in "$dir"/pass*; do
+    if [ -d "$at" ]; then printf '%s\n' "${at##*/pass}"; fi
+  done | awk '/^[1-9][0-9]*$/' | sort -n
+}
+
+# put <path> <source> -- copy <source> to <path> whole, through a partial
+# file renamed into place, so a reader never sees half of it.
+put() {
+  if ! cp -- "$2" "$1.partial-$$" || ! mv -- "$1.partial-$$" "$1"; then
+    rm -f -- "$1.partial-$$"
+    sp_fail 1 "cannot store $1"
+  fi
+}
+
+# put_text <path> <text> -- write <text> to <path> whole, as put does.
+put_text() {
+  if ! printf '%s' "$2" >"$1.partial-$$" || ! mv -- "$1.partial-$$" "$1"; then
+    rm -f -- "$1.partial-$$"
+    sp_fail 1 "cannot store $1"
+  fi
+}
+
+# expected <k> -- the reviewers pass <k>'s begin named, one
+# <position>:<entry> line each, in order.
+expected() {
+  awk '$1 == "reviewer" {print $2}' "$dir/pass$1/pass"
+}
+
+# expects <k> -- whether pass <k>'s begin named --reviewer.
+expects() {
+  local named
+  named=$(expected "$1") || return 1
+  case "$NL$named$NL" in
+    *"$NL$reviewer$NL"*) return 0 ;;
+  esac
+  return 1
+}
+
+# ---------------------------------------------------------------------------
+# begin
+
+if [ "$mode" = begin ]; then
+  # The repository's directory is laid out as the other state writers lay
+  # it out: state from before the host was part of the path moves into it
+  # first, and it carries repo.yml.
+  host=${SP_REPO%%/*}
+  owner=${SP_REPO#*/}
+  owner=${owner%/*}
+  repo=${SP_REPO##*/}
+  sp_migrate_old_layout "$state_root" "$host" "$owner" "$repo" || exit 1
+  mkdir -p -- "$dir" || sp_fail 1 "cannot create $dir"
+  sp_write_repo_yml "$repo_dir" "$host" "$owner" "$repo" || exit 1
+  k=$(numbers | awk '{m = $0 + 0} END {print m + 1}')
+  # mkdir claims the number, so two concurrent begins never share one.
+  until mkdir -- "$dir/pass$k" 2>/dev/null; do
+    [ -e "$dir/pass$k" ] || sp_fail 1 "cannot create $dir/pass$k"
+    k=$((k + 1))
+  done
+  record="head $head_sha
+"
+  position=0
+  while IFS= read -r one; do
+    [ -n "$one" ] || continue
+    position=$((position + 1))
+    record="${record}reviewer $position:$one
+"
+  done <<EOF
+$entries
+EOF
+  put_text "$dir/pass$k/pass" "$record"
+  printf '%s\n' "$k"
+  exit 0
+fi
+
+# ---------------------------------------------------------------------------
+# result
+
+if [ "$mode" = result ]; then
+  [ -f "$dir/pass$pass/pass" ] || sp_fail 3 "pass $pass does not exist for $SP_REF"
+  expects "$pass" || sp_fail 3 "pass $pass of $SP_REF expects no reviewer $reviewer"
+  at="$dir/pass$pass/reviewer$position"
+  [ ! -e "$at/verdict" ] || sp_fail 3 "pass $pass of $SP_REF already holds a result for $reviewer"
+  mkdir -p -- "$at" || sp_fail 1 "cannot create $at"
+  # The detail is staged before it is installed, so a stdin that fails
+  # partway stores nothing.
+  staged="$at/detail.staged-$$"
+  if [ -n "$from" ]; then
+    cat -- "$from" >"$staged" || {
+      rm -f -- "$staged"
+      sp_fail 1 "cannot read --from $from"
+    }
+  else
+    cat >"$staged" || {
+      rm -f -- "$staged"
+      sp_fail 1 "cannot read the detail from stdin"
+    }
+  fi
+  put "$at/detail" "$staged"
+  rm -f -- "$staged"
+  put_text "$at/verdict" "$verdict
+"
+  exit 0
+fi
+
+# ---------------------------------------------------------------------------
+# print-detail
+
+if [ "$mode" = print-detail ]; then
+  at="$dir/pass$pass/reviewer$position"
+  if [ ! -f "$dir/pass$pass/pass" ] || ! expects "$pass" ||
+    [ ! -f "$at/verdict" ] || [ ! -f "$at/detail" ]; then
+    sp_fail 3 "pass $pass of $SP_REF holds no detail for $reviewer"
+  fi
+  cat -- "$at/detail"
+  exit 0
+fi
+
+# ---------------------------------------------------------------------------
+# print-pass
+#
+#   pass <k>\t<head-sha>\t<PASS|FAIL>
+#   <position>:<entry>\t<PASS|FAIL|MISSING>      (one per expected reviewer)
+
+found=
+for k in $(numbers | sort -rn); do
+  [ -f "$dir/pass$k/pass" ] || continue
+  pass_head=$(awk '$1 == "head" {print $2; exit}' "$dir/pass$k/pass")
+  if [ -z "$head_sha" ] || [ "$pass_head" = "$head_sha" ]; then
+    found=$k
+    break
+  fi
+done
+if [ -z "$found" ]; then
+  if [ -n "$head_sha" ]; then
+    sp_fail 3 "no independent pass of $SP_REF is on head $head_sha"
+  fi
+  sp_fail 3 "no independent pass of $SP_REF exists"
+fi
+
+lines=
+overall=PASS
+while IFS= read -r one; do
+  [ -n "$one" ] || continue
+  got=MISSING
+  file="$dir/pass$found/reviewer${one%%:*}/verdict"
+  if [ -f "$file" ]; then
+    got=$(head -n 1 -- "$file")
+  fi
+  [ "$got" = PASS ] || overall=FAIL
+  lines="$lines$one	$got
+"
+done <<EOF
+$(expected "$found")
+EOF
+printf 'pass %s\t%s\t%s\n%s' "$found" "$pass_head" "$overall" "$lines"

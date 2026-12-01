@@ -47,7 +47,8 @@
 #     round that spawned nothing, and a theorem the assessor rejected,
 #     which only a --full round gives a row.
 #   - --mode summary over a stored records file and review file, and the
-#     review-round stamp it opens with; and --out over a new path, an
+#     review-round stamp it opens with; the refusal of an independent-review
+#     marker line in each section it copies; and --out over a new path, an
 #     existing file, a refused and a failed render, a failed staging, a
 #     missing parent directory, a directory, an empty value and another
 #     mode.
@@ -1167,6 +1168,38 @@ assert_eq "summary: a review missing a copied section is refused" "3" "$RC"
 assert_contains "summary: the refusal names the section" '"## Overall verdict"' "$ERR"
 run --mode summary --round 2 --out "$CASE/out/kept"
 refused_out 3 "a refused render" '"## Overall verdict"'
+
+# mark_review <section> <line>: store as round 2's review the round's
+# review with <line>, which may span lines, under <section>'s heading.
+mark_review() {
+  MARK_LINE=$2 awk -v h="## $1" '{ print } $0 == h { print ""; print ENVIRON["MARK_LINE"] }' \
+    "$CASE/review" >"$CASE/marked-review"
+  must --mode review --round 2 --from "$CASE/marked-review"
+}
+MARKER='<!-- sdlc:independent-review 1 1:code-review -->'
+for section in Verdicts 'Review method' 'Overall verdict' 'Closing-line corrections'; do
+  mark_review "$section" "$MARKER"
+  run --mode summary --round 2
+  assert_eq "summary: a marker line in \"## $section\" is refused with no stdout" "3:" "$RC:$OUT"
+  assert_contains "summary: the marker refusal names \"## $section\"" "independent-review marker line in its \"## $section\" section" "$ERR"
+done
+mark_review 'Review method' "$MARKER"$'\r'
+run --mode summary --round 2
+assert_eq "summary: a marker line ending in a carriage return is refused" "3" "$RC"
+mark_review 'Review method' $'```text\n'"$MARKER"$'\n```'
+run --mode summary --round 2
+assert_eq "summary: a marker line inside a code fence is refused" "3" "$RC"
+mark_review 'Overall verdict' "$MARKER"
+run --mode summary --round 2 --out "$CASE/out/kept"
+refused_out 3 "a marker line" "independent-review marker line"
+mark_review Findings "$MARKER"
+run --mode summary --round 2
+assert_eq "summary: a marker line in a section it does not copy is rendered" "0" "$RC"
+assert_lacks "summary: a section it does not copy stays out of the body" "$MARKER" "$OUT"
+mark_review Verdicts "Quoted: $MARKER"
+run --mode summary --round 2
+assert_eq "summary: the marker inside a longer line is rendered" "0" "$RC"
+assert_contains "summary: the longer line is copied" "Quoted: $MARKER" "$OUT"
 
 # --- rounds ----------------------------------------------------------------
 

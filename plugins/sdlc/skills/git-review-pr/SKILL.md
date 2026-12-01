@@ -1,6 +1,6 @@
 ---
 name: git-review-pr
-description: Review a GitHub pull request for quality, security, and best practices.
+description: Review a GitHub pull request for quality, security, and best practices — with the theorem-based reviewer, or with --skill as one reviewer running one review skill.
 ---
 
 # Review GitHub Pull Request
@@ -29,6 +29,10 @@ the generator tier"). A user who wants a specific tier for a one-off
 review passes `--generator-effort <tier>` to this skill and it goes
 through unchanged, and `--full` goes through the same way. Both are
 human overrides, and neither is something this skill computes.
+
+With `--skill <name> [--level <level>]`, this skill runs one reviewer
+of an independent pass instead, per "One reviewer, with `--skill`"
+below, and none of the process that follows.
 
 ## Process
 
@@ -207,3 +211,61 @@ human overrides, and neither is something this skill computes.
    empty-delta round is reading a carried-forward verdict, not a fresh
    check. The per-theorem lines and the tier that ran are in the posted
    review's summary, not in the report; point the user there for them.
+
+## One reviewer, with `--skill`
+
+`/sdlc:git-review-pr <PR> --skill <name> [--level <level>]` runs one
+`sdlc:skill-pr-reviewer` as a one-reviewer independent pass. The
+`sdlc-final-review-persist` calls below follow the
+`sdlc:final-review-persist-interface` skill.
+
+1. **Take the PR** as step 1 above takes it, `--skill` and `--level`
+   being no part of the PR, and resolve it the same way. Read its head
+   branch and head with
+   `/github-prs:pr-view <PR_REF> --json headRefName,headRefOid`.
+
+2. **Begin a one-reviewer pass** on that head. The entry is
+   `code-review:<level>` for `--skill code-review`, or `code-review`
+   with no level given; `security-review` for `--skill security-review`;
+   and `skill:<name>` for any other skill. The reviewer, not this
+   skill, refuses a level its skill does not take or lacks:
+
+   ```bash
+   sdlc-final-review-persist begin --pr <PR_REF> --head-sha <headRefOid> \
+     --reviewers <entry>
+   ```
+
+   It prints the pass number, `<k>` below.
+
+3. **Spawn the reviewer** with the `Agent` tool, `subagent_type`
+   `sdlc:skill-pr-reviewer`, and record the spawn with
+   `sdlc-agent-result-persist --mode agent` as step 2 above records the
+   theorem reviewer's. The brief carries the user's `--skill` and, only
+   when the user passed one, `--level`; add neither to a brief the user
+   did not ask for:
+
+   ```text
+   --pr #<number>
+   --branch <headRefName>
+   --pass <k>
+   --reviewer 1:<entry>
+   --skill <name>
+   --level <level>
+
+   Review this PR per your agent definition. Report back the verdict,
+   the detail, and your closing Return: line.
+   ```
+
+4. **Read the closing `Return:` line, then the pass off disk:**
+
+   ```bash
+   sdlc-final-review-persist print-pass --pr <PR_REF> --head-sha <headRefOid>
+   sdlc-final-review-persist print-detail --pr <PR_REF> --pass <k> --reviewer 1:<entry>
+   ```
+
+   - `Return: refused: <reason>` — relay the reason: nothing was posted.
+   - A hand-back with no `Return:` line, or a pass whose reviewer has
+     no result — report the review as not finished with no review
+     posted, and offer to re-spawn the reviewer on the same pass.
+   - Otherwise relay the verdict `print-pass` printed and the detail
+     `print-detail` printed, and say the review is posted on the PR.

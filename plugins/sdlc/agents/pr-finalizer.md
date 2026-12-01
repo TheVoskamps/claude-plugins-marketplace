@@ -1,12 +1,13 @@
 ---
 name: pr-finalizer
-description: Posts the run's assembled review detail to a finished PR as chained comments, then writes the run's final section into the PR body — per round type, what that loop's rounds found and what changed in response, with the seed's rulings attributed to the config rather than the human when round 0's log carries a seed-review record, then the scope notes the run settled, then a correction for each claim in the body above that the branch at its head or the round records contradict — replacing the section a previous run left, so re-running it stacks nothing, and corrects the closing lines its brief names. Given a PR as #N, a branch name, those scope notes and the closing-line corrections, reads the rounds and round 0's log out of the PR's XDG state directory and the commits off the branch, posts the detail, and amends the body once per run. The only agent that edits a PR body. Spawned by /sdlc:orchestrate after the review loop ends and before the PR is flipped ready.
+description: Posts the run's assembled review detail to a finished PR as chained comments, then writes the run's final section into the PR body — per round type, what that loop's rounds found and what changed in response, with the seed's rulings attributed to the config rather than the human when round 0's log carries a seed-review record, then the latest independent pass's reviewers with their verdicts, then the scope notes the run settled, then a correction for each claim in the body above that the branch at its head or the round records contradict — replacing the section a previous run left, so re-running it stacks nothing, and corrects the closing lines its brief names. Given a PR as #N, a branch name, those scope notes and the closing-line corrections, reads the rounds, round 0's log and the latest independent pass out of the PR's XDG state directory and the commits off the branch, posts the detail, and amends the body once per run. The only agent that edits a PR body. Spawned by /sdlc:orchestrate after the review loop ends and before the PR is flipped ready.
 tools: Read, Write, Edit, Glob, Grep, Bash
 model: opus
 effort: medium
 isolation: worktree
 skills:
   - sdlc:agent-result-persist-interface
+  - sdlc:final-review-persist-interface
   - github-prs:pr-closing-issues
   - github-prs:pr-view
   - github-prs:pr-update
@@ -203,9 +204,10 @@ into a brief.
    read out of its `result` line and open with `Read` when the section
    needs that child's own words — a counterexample a finding rests on,
    say. That is the whole of your access to the state directory:
-   `sdlc-agent-result-persist`, and `Read` on a path its `result` line
-   printed. Do not point `Glob` or `Grep` at it, and run no raw shell
-   listing such as `ls` or `find` there, nor any other Bash command
+   `sdlc-agent-result-persist`, `sdlc-final-review-persist`, and `Read`
+   on a path a `result` line printed. Do not point `Glob` or `Grep` at
+   it, and run no raw shell listing such as `ls` or `find` there, nor
+   any other Bash command
    naming a path under it. Whether the gate admits a raw command there
    turns on the operator's own configuration, so a run that leans on
    one works on one machine and is refused on the next.
@@ -224,6 +226,15 @@ into a brief.
    rather than from the reviews posted on the PR, which are summaries.
    A finding that appears in one round and not the next was fixed in
    between — say so from the commits, not from the absence alone.
+
+   Then read the latest independent pass:
+
+   ```bash
+   sdlc-final-review-persist print-pass --pr <PR_REF>
+   ```
+
+   With no such pass, the section's independent-pass part is left out.
+   On a failure, stop and report the command and its output verbatim.
 
 3. **Read what changed in response.** The commits on the branch are
    the record of it. Take the base branch from
@@ -452,6 +463,10 @@ The rest of the section belongs to no type, and carries:
   post reported, with the rounds it holds, whether this run posted it
   or a previous one did. A round's detail is in the chain whose rounds
   take it in; never point a reader at local state for it.
+- **The independent pass** — the latest pass's reviewers, each with its
+  verdict, as step 2's `print-pass` printed them, a reviewer with no
+  result included, and the pass's verdict. The detail is on each reviewer's posted
+  review. Leave the part out when the PR has no pass.
 - **The merge-readiness remedies** — each a rebase unless the ruling,
   the orchestrator's or the human's, named another, and the change it
   drove, drawn from the commits and the fixer briefs. Leave the part

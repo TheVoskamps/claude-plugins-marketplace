@@ -41,9 +41,10 @@
 # own failure exit, and drives sdlc-pr-round,
 # sdlc-pr-adjustments, sdlc-fixer-brief and sdlc-records-chain against a
 # stub gh serving a PR's reviews and comments -- stamped, legacy,
-# code-scanning and human reviews among them, beside round logs that
-# start above 1 or skip a number -- and sdlc-pr-post-theorem-records
-# against a stub sdlc-records-chain and a stub pr-comment.
+# code-scanning, human and independent-pass reviews among them, beside
+# round logs that start above 1 or skip a number -- and
+# sdlc-pr-post-theorem-records against a stub sdlc-records-chain and a
+# stub pr-comment.
 #
 # Needs bash, git, jq, yq (mikefarah v4+), the POSIX utilities,
 # plugins/git-tools/bin/git-issue-branch and
@@ -2128,6 +2129,16 @@ scanning_review() {
 human_review() {
   printf '{"submittedAt": "2026-01-%02dT00:00:00Z", "body": "## Verdicts are mine to give\\nLooks good."}' "$1"
 }
+# An independent pass's review carries its marker beside both headings a
+# legacy pipeline review has, and is not a pipeline review. A stamped one
+# also carries, in the detail it transcribes, a stamp naming the round
+# given, and is not one either.
+independent_review() {
+  printf '{"submittedAt": "2026-01-%02dT00:00:00Z", "body": "COMMENTED\\n\\nPASS\\n\\n<!-- sdlc:independent-review 1 1:code-review -->\\n\\n## Verdicts\\n\\n## Review method"}' "$1"
+}
+independent_stamped_review() {
+  printf '{"submittedAt": "2026-01-%02dT00:00:00Z", "body": "COMMENTED\\n\\nPASS\\n\\n<!-- sdlc:independent-review 1 1:code-review -->\\n\\n<!-- sdlc:review-round %s -->"}' "$1" "$2"
+}
 
 # logs <round>...: gives each round a log. posted <round>...: gives each
 # round a log and a review file.
@@ -2214,6 +2225,21 @@ pr_case round-human "$(reviews "$(legacy_review 1)" "$(human_review 2)" "$(legac
 posted 1 2
 pr_read sdlc-pr-round 'h.example/o/r#7'
 check "$RC:$OUT" "0:3" "pr-round: a human review with neither stamp nor headings does not shift the number"
+
+pr_case round-independent "$(reviews "$(legacy_review 1)" "$(independent_review 2)" "$(legacy_review 3)")"
+posted 1 2
+pr_read sdlc-pr-round 'h.example/o/r#7'
+check "$RC:$OUT" "0:3" "pr-round: an independent pass's review carrying both headings does not shift the number"
+
+pr_case round-independent-stamped "$(reviews "$(stamped_review 1 1)" "$(stamped_review 2 2)" "$(independent_stamped_review 3 9)")"
+posted 1 2
+pr_read sdlc-pr-round 'h.example/o/r#7'
+check "$RC:$OUT" "0:3" "pr-round: an independent pass's review carrying a stamp line does not set the round"
+
+pr_case round-independent-stamped-only "$(reviews "$(legacy_review 1)" "$(independent_stamped_review 2 9)")"
+posted 1
+pr_read sdlc-pr-round 'h.example/o/r#7'
+check "$RC:$OUT" "0:2" "pr-round: an independent pass's stamp line does not stand in for a pipeline review's stamp"
 
 pr_case round-state-fails "$(reviews "$(legacy_review 1)")"
 posted 1
@@ -2367,6 +2393,19 @@ pr_read sdlc-pr-adjustments --pr 'h.example/o/r#7' --round 2
 check "$OUT" "--- comment 2026-01-02T00:00:00Z ---
 before the code-scanning review
 $ADJUSTMENT" "pr-adjustments: a code-scanning review after a comment leaves the comment in the adjustments"
+
+for kind in headings stamp; do
+  if [ "$kind" = headings ]; then
+    independent=$(independent_review 3)
+  else
+    independent=$(independent_stamped_review 3 2)
+  fi
+  pr_case "adjust-independent-$kind" "$(adjust_json "[$(legacy_review 1), $independent]" 'before the independent review')"
+  pr_read sdlc-pr-adjustments --pr 'h.example/o/r#7' --round 2
+  check "$OUT" "--- comment 2026-01-02T00:00:00Z ---
+before the independent review
+$ADJUSTMENT" "pr-adjustments: an independent pass's review carrying a marker and the $kind does not set the cut"
+done
 
 pr_case adjust-log "$(adjust_json '[]' 'before the log ends')"
 mkdir -p "$XDG_STATE_HOME/sdlc/h.example/o/r/pr7/round1"

@@ -66,6 +66,8 @@ merge-poll-interval-seconds: 300
 | `docs-review-max-rounds` | positive integer \| `unlimited` | `5` |
 | `loop-end` | `ask` \| `auto-when-clean` | `auto-when-clean` |
 | `docs-loop-end` | `ask` \| `auto-when-clean` | `auto-when-clean` |
+| `independent-review` | `off` \| `on` | `on` |
+| `independent-review-reviewers` | a list of one or more reviewer entries | `['code-review:high']` |
 | `ready-rewrite-approval` | `ask` \| `auto` | `ask` |
 | `orchestrate-statuses` | a list of one or more status names | `[Todo, Ready]` |
 | `orchestrate-ready-statuses` | a list of one or more status names | `[Backlog, Todo, Ready]` |
@@ -149,6 +151,18 @@ merge-poll-interval-seconds: 300
   the merge stages and the ready flip, and has no effect on the code
   loop's. Its values, and what a clean end is, are `loop-end`'s,
   applied to the documentation loop.
+- **`independent-review`** — whether `/sdlc:orchestrate` runs an
+  independent pass on a PR after `pr-merge-readiness` returns a
+  terminal state and before the close-out. `on` runs it; `off` runs
+  none, and the close-out follows `pr-merge-readiness` directly.
+- **`independent-review-reviewers`** — the reviewers an independent
+  pass runs, in list order. A reviewer entry is one of the strings
+  `code-review:<level>`, `<level>` one of `low`, `medium`, `high`,
+  `xhigh`, `max`; `security-review`; and `skill:<name>`, `<name>` a
+  non-empty skill name. Any other string, a `code-review` entry with no
+  level or with `ultra` included, is outside the key's allowed values.
+  A file writes an entry holding a colon single-quoted, as in
+  `independent-review-reviewers: ['code-review:high', security-review]`.
 - **`ready-rewrite-approval`** — whether `/sdlc:orchestrate-ready` asks
   the human to approve the acceptance criteria and the files-affected
   list before it rewrites an issue's body. `ask` asks that closing
@@ -274,7 +288,11 @@ Each writer owns one tier's file and runs these steps against it.
    takes a typed value, re-asked until it is within the key's allowed
    values; `code-review-max-rounds` and `docs-review-max-rounds` offer
    `unlimited` beside it. A key that takes a name or a login offers its
-   fixed values and takes a typed name beside them. A list-valued key
+   fixed values and takes a typed name beside them.
+   `independent-review-reviewers` offers the entry forms its
+   description gives and takes typed entries, re-asked until each is
+   within its allowed values; an answer of none is re-asked. Every
+   other list-valued key
    offers the board's status options, as `/issue-field-options status`
    reports them, and takes typed names beside them; its answer is one
    or more names, and an answer of none is re-asked. When that skill
@@ -290,7 +308,8 @@ Each writer owns one tier's file and runs these steps against it.
    unchanged, so no writer writes an alias. A value YAML cannot hold as
    a plain scalar, such as `@me`, is written single-quoted, and so is
    each name of a list-valued key that a flow sequence cannot hold
-   plain, such as one carrying a comma. A list-valued key is written as
+   plain, such as one carrying a comma, and each reviewer entry holding
+   a colon. A list-valued key is written as
    a flow sequence, `orchestrate-statuses: [Todo, Ready]`,
    in the order the names were given. Set
    `schema-version: 1` as the first key; keep every other key in its

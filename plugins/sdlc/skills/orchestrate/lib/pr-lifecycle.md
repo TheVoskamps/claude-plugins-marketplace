@@ -337,8 +337,9 @@ it named; and every spawn record that failed, with the CLI's message.
 
 ## The close-out
 
-Reached only when `pr-merge-readiness` returns with a terminal state,
-and linear:
+Reached only when `pr-merge-readiness` returns with a terminal state
+and the independent pass, when `independent-review` is `on`, has run on
+the PR's head, and linear:
 
 1. **Spawn `pr-finalizer` to post the run's detail and amend the PR
    body.** The PR carries none of a round's argued detail while the
@@ -366,8 +367,9 @@ and linear:
    closing-line correction as applied or not, with why.
    ```
 
-   It reads the rounds out of state and the commits off the branch for
-   the rest; that is its job, not yours to summarize into the brief.
+   It reads the rounds and the independent pass out of state and the
+   commits off the branch for the rest; that is its job, not yours to
+   summarize into the brief.
 
    Each correction its report names as not applied becomes a **Needs
    Your Attention** row, quoting its line as the report gives it,

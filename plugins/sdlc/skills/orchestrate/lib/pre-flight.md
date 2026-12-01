@@ -63,6 +63,8 @@ sdlc config:
   docs-review-max-rounds: unlimited (shared repo)
   loop-end: ask (global user)
   docs-loop-end: auto-when-clean (default)
+  independent-review: on (default)
+  independent-review-reviewers: ['code-review:high', security-review] (shared repo)
   ready-rewrite-approval: ask (default)
   orchestrate-statuses: [Todo, Ready] (default)
   orchestrate-ready-statuses: [Backlog, Todo, Ready] (default)

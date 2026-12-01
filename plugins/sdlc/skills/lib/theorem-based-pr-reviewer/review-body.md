@@ -204,5 +204,7 @@ APPROVED as `approve`, NEEDS_CHANGES and BLOCKED alike as
 form**, never the inline `<body>`: the body's backticks and `${…}` state
 root would reach the shell through a double-quoted `--body`. A
 `summary` refusing for a missing section means the review file lacks a
-heading "The argued review's sections" requires: fix the review, store
-it again, and render again.
+heading "The argued review's sections" requires, and one refusing for
+an independent-review marker line means a section it copies holds a
+line that is that marker, quoted alone: fix the review — set the line
+inside other text — store it again, and render again.

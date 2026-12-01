@@ -9,7 +9,8 @@ Post a **single** pull-request review on a GitHub PR, carrying both a
 verdict and a review body in one call. This is the review-submission
 the `/sdlc:orchestrate` flow previously performed as a raw review call
 of its own; the skill now owns it, and
-`sdlc:theorem-based-pr-reviewer` is the caller that posts through it.
+`sdlc:theorem-based-pr-reviewer` and `sdlc:skill-pr-reviewer` are the
+callers that post through it.
 
 Posting the verdict and body in a single call is deliberate: a
 separate comment followed by an approval or a change request would

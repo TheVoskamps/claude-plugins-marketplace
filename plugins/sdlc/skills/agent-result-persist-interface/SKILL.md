@@ -637,7 +637,9 @@ three statuses, each with a message on stderr:
 
 - **1** — a command the script ran failed, one it did not handle
   included, such as a read of a `--from` file that cannot be read or a
-  failed write; the message names the command or the path.
+  failed write; the message names the command or the path. Laying out
+  the repository's state directory, per the layout above, exits 1 too
+  when a step of it fails, with that step's own line.
 - **2** — a usage error, and nothing was read: an unknown mode or flag,
   a missing required flag, a flag or operand the mode refuses, a
   malformed value, a `--pr`, repository or `--issues` member
@@ -841,7 +843,10 @@ does not check that a quote is verbatim; the verifier does.
   else. It takes the two identifying flags and an optional
   `--out <path>`, under which it writes the body to that path and prints
   nothing. It exits 3, printing nothing, when the round lacks either
-  file or the review lacks a section it copies.
+  file, when the review lacks a section it copies, or when a line of a
+  section it copies, less one trailing carriage return, is the marker
+  `<!-- sdlc:independent-review <k> <position>:<entry> -->`, which would
+  make the posted review read as an independent pass's.
 
   The bytes `--out` writes are the bytes the mode prints without it. The
   body is rendered whole, then replaces whatever file is at the path, so

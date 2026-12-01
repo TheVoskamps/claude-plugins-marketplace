@@ -1,5 +1,76 @@
 # sdlc changelog
 
+## 0.111.0 — 2026-11-30
+
+A PR now gets an **independent pass** before it is marked ready: a
+final review by one or more review skills, run on the PR's head after
+the merge-readiness gate has passed it. The review rounds all argue
+from theorems; the pass looks at the finished PR by another method.
+
+- **What runs.** By default one reviewer, `code-review:high`: Claude
+  Code's `code-review` skill at level `high`. A reviewer entry is one
+  of:
+  - `code-review:<level>`, with `<level>` one of `low`, `medium`,
+    `high`, `xhigh` and `max`. The level is required, and `ultra` is
+    not accepted.
+  - `security-review`, Claude Code's `security-review` skill. It
+    compares the PR's head with the default branch, so for a PR based
+    on another branch it reviews more than the PR's own commits.
+  - `skill:<name>`, any other skill that reports its findings, each
+    with a file and a line, or reports that it found none.
+- **What you get.** The reviewers run one at a time, in list order,
+  each whatever an earlier one reported. Each posts one comment review
+  on the PR opening with `PASS` or `FAIL`: `PASS` when its skill
+  reports no finding, `FAIL` when it reports any, fails, or reports
+  something that cannot be read either way. The pass is `PASS` only
+  when every reviewer reported `PASS`. The run's summary gains an
+  `Independent Pass` column, the final section of the PR body lists
+  the reviewers with their verdicts, and the status line's phase reads
+  `independent review` while the pass runs.
+- **What it does not do.** It fixes nothing, asks nothing and holds
+  nothing back. A PR whose pass is `FAIL` is marked ready like any
+  other, and the findings on its reviews are yours to act on before
+  you merge.
+- **Turning it off.** Set `independent-review: off`, with
+  `/sdlc:sdlc-config-user`, `/sdlc:sdlc-config-repo` or
+  `/sdlc:sdlc-config-global`. The default is `on`.
+- **Choosing the reviewers.** Set `independent-review-reviewers` to a
+  list of one or more entries, with the same verbs. An entry holding a
+  colon is single-quoted in the file:
+  `independent-review-reviewers: ['code-review:high', security-review]`.
+  An entry outside the forms above stops a run when it reads its
+  config.
+
+A pass belongs to one head. A ready PR that falls behind its base or
+into conflict goes back through merge readiness and then through the
+pass and the close-out again: a pass already on the PR's head is
+reused, and a head that moved gets a fresh one.
+
+`/sdlc:git-review-pr <PR> --skill <name> [--level <level>]` runs one
+reviewer outside a run, as a one-reviewer pass, and relays its verdict
+and detail. `--level` is required with `--skill code-review` and
+refused with any other skill.
+
+Two parts are new: the `skill-pr-reviewer` agent, which is one reviewer
+of a pass, and the `sdlc-final-review-persist` executable, which stores
+each pass under `final-review/` in the PR's review state and derives
+its verdict.
+
+A pass's review is never counted as a review round. Each carries a
+marker line:
+
+```text
+<!-- sdlc:independent-review <k> <position>:<entry> -->
+```
+
+A review with that line is left out of the round numbering
+`sdlc-pr-round` prints and of the cut `sdlc-pr-adjustments` reads
+comments from, even when its body also carries a review-round stamp
+line. For the same reason `sdlc-agent-result-persist --mode summary`
+now exits 3 on a round's review that has a line which is that marker in
+a section it copies, since the posted review would otherwise read as a
+pass's.
+
 ## 0.110.0 — 2026-11-30
 
 `sdlc-agent-result-persist` and `sdlc-orchestrate-analysis` exit by the
