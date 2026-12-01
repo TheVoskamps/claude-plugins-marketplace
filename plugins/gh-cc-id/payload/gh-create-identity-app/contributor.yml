@@ -1,0 +1,13 @@
+# The GitHub App manifest a contributor App registers with. The name, url
+# and redirect_url are filled in when the App is registered.
+---
+public: false
+hook_attributes:
+  url: https://example.com/gh-cc-id/no-webhook
+  active: false
+default_permissions:
+  contents: write
+  pull_requests: write
+  issues: write
+  metadata: read
+  organization_projects: write

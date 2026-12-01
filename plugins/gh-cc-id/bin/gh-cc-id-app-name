@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+#
+# gh-cc-id-app-name -- print the name a gh-cc-id App registers under:
+# `<prefix> CC Contrib:<label>` for a contributor, `<prefix> CC
+# Approve:<label>` for an approver, and the same without `:<label>` when no
+# label is given. <prefix> is the org, or the enterprise slug for an App
+# bound for an enterprise. Runs under the bash 3.2 macOS ships, and needs
+# github-ref (the github-tools plugin) on PATH.
+#
+# Usage: gh-cc-id-app-name --role=contributor|approver --prefix=<prefix> [--label=<label>]
+#
+# A label is ASCII letters, digits and hyphens, neither beginning nor
+# ending with a hyphen; a prefix is what github-ref accepts as an owner.
+#
+# Exit status:
+#   0  the name is on stdout
+#   1  the name is longer than 34 characters, GitHub's limit; stderr names
+#      it and its length
+#   2  a usage error, or a flag value that is refused
+
+set -uo pipefail
+
+readonly PROG=gh-cc-id-app-name
+readonly MAX=34
+
+case "${BASH_SOURCE[0]}" in
+  */*) bin_dir=${BASH_SOURCE[0]%/*} ;;
+  *) bin_dir=. ;;
+esac
+# shellcheck source=../lib/gh-cc-id-common.sh
+. "$bin_dir/../lib/gh-cc-id-common.sh"
+
+role='' prefix='' label=''
+for arg in "$@"; do
+  case "$arg" in
+    --role | --role=*)
+      flag_value "$arg"
+      role=$VALUE
+      ;;
+    --prefix | --prefix=*)
+      flag_value "$arg"
+      prefix=$VALUE
+      ;;
+    --label | --label=*)
+      flag_value "$arg"
+      label=$VALUE
+      ;;
+    *) die 2 "usage: $PROG --role=contributor|approver --prefix=<prefix> [--label=<label>]" ;;
+  esac
+done
+[ -n "$role" ] || die 2 "--role is required"
+[ -n "$prefix" ] || die 2 "--prefix is required"
+
+case "$role" in
+  contributor) word=Contrib ;;
+  approver) word=Approve ;;
+  *) die 2 "--role is $role, not contributor or approver" ;;
+esac
+need github-ref
+valid_owner github.com "$prefix" || die 2 "--prefix $prefix is not an organization or enterprise name"
+[ -z "$label" ] || valid_label "$label" ||
+  die 2 "--label $label is not ASCII letters, digits and hyphens, with no hyphen at either end"
+
+name="$prefix CC $word${label:+:$label}"
+[ "${#name}" -le "$MAX" ] || die 1 "the App name \"$name\" is ${#name} characters long, more than GitHub's $MAX"
+printf '%s\n' "$name"

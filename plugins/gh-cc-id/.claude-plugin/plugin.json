@@ -1,6 +1,6 @@
 {
   "name": "gh-cc-id",
-  "description": "GitHub identity for Claude Code: mint GitHub App installation tokens from a per-machine config keyed by host, owner, repository and role. Bundles the gh-cc-id-app-token-mint command, the gh-cc-id-app-git-credential-helper git credential helper, and the gh-create-identity-app provisioning skill.",
+  "description": "GitHub identity for Claude Code: mint GitHub App installation tokens from a per-machine config keyed by repository, org or enterprise, and role. Bundles the gh-cc-id-app-token-mint command, the gh-cc-id-app-git-credential-helper git credential helper, the gh-create-identity-app skill that registers a contributor or approver App through GitHub's manifest flow, and the gh-push-identity-app and gh-pull-identity-app skills that carry an App through 1Password onto a machine's config.",
   "version": "0.2.1",
   "author": {
     "name": "Edwin Voskamp",

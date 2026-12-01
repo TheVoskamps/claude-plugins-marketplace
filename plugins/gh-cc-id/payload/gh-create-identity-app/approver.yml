@@ -1,0 +1,11 @@
+# The GitHub App manifest an approver App registers with. The name, url and
+# redirect_url are filled in when the App is registered.
+---
+public: false
+hook_attributes:
+  url: https://example.com/gh-cc-id/no-webhook
+  active: false
+default_permissions:
+  contents: write
+  pull_requests: write
+  metadata: read
