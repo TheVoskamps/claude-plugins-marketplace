@@ -30,9 +30,9 @@
 #
 # Exit status:
 #   0  the name is on stdout, and nothing else is
-#   1  github-ref is not on PATH, or a command failed in a way no status
-#      below covers, github-ref origin's exit statuses other than 0 and 3
-#      included; stderr names it
+#   1  github-ref is not on PATH, git config user.name holds a line break,
+#      or a command failed in a way no status below covers, github-ref
+#      origin's exit statuses other than 0 and 3 included; stderr names it
 #   2  a usage error, or a repository github-ref's part rules refuse
 #   3  nothing resolved: no name, or no repository given and the checkout's
 #      did not resolve; one line on stdout says which
@@ -66,14 +66,18 @@ lower() {
 
 [ "$#" -le 1 ] || die 2 "usage: $PROG [<host>/<owner>/<repo>]"
 
-command -v github-ref >/dev/null 2>&1 || die 1 "github-ref is not on PATH; enable the github-tools plugin"
-
+# A misshapen argument is a usage error whether or not github-ref is on PATH.
 if [ "$#" -eq 1 ]; then
   case "$1" in
     *://* | */*/*/*) die 2 "$1 is not <host>/<owner>/<repo>" ;;
     */*/*) ;;
     *) die 2 "$1 is not <host>/<owner>/<repo>" ;;
   esac
+fi
+
+command -v github-ref >/dev/null 2>&1 || die 1 "github-ref is not on PATH; enable the github-tools plugin"
+
+if [ "$#" -eq 1 ]; then
   github-ref repo -- "$1" >/dev/null 2>&1 || die 2 "github-ref refuses the repository $1"
   target=$1
 else
@@ -140,18 +144,28 @@ if [ -e "$config" ]; then
   [ "$(yq eval-all '[.] | length' "$config" 2>/dev/null)" = 1 ] || bad "malformed YAML, or not one document"
   [ "$(query tag)" = '!!map' ] || bad "malformed: the top level is not a map"
 
-  [ "$(query '.["schema-version"] | tag')" = '!!int' ] || bad "schema-version is absent or not an integer"
+  # yq tags a decimal beyond 2^64-1 !!float, so a float tag is let through
+  # to the decimal check below.
+  case "$(query '.["schema-version"] | tag')" in
+    '!!int' | '!!float') ;;
+    *) bad "schema-version is absent or not an integer" ;;
+  esac
   schema=$(query '.["schema-version"]')
-  # The !!int tag also admits hex, octal and _-grouped notation, which -ge
-  # cannot compare.
+  # The !!int tag also admits hex, octal and _-grouped notation, and !!float
+  # a fraction or an exponent, none of which is a decimal integer.
   [[ $schema =~ ^-?(0|[1-9][0-9]*)$ ]] || bad "schema-version $schema is not a decimal integer"
-  # yq tags a decimal up to 2^64-1 !!int, but test's arithmetic stops at
-  # 2^63-1 and fails both comparisons on a larger one.
-  if ! [ "$schema" -ge "$SCHEMA_PIN" ] 2>/dev/null; then
-    [ "$schema" -lt "$SCHEMA_PIN" ] 2>/dev/null &&
-      bad "schema-version $schema is lower than $SCHEMA_PIN, the lowest this reader understands"
-    bad "schema-version $schema is too large for this reader to compare"
-  fi
+  # test's arithmetic stops at 2^63-1, so the sign and the digit count settle
+  # a value too long for it: with no leading zero, 19 digits or more is above
+  # the pin.
+  case "$schema" in
+    -*) lower_schema=true ;;
+    *)
+      lower_schema=false
+      [ "${#schema}" -lt 19 ] && [ "$schema" -lt "$SCHEMA_PIN" ] && lower_schema=true
+      ;;
+  esac
+  [ "$lower_schema" = false ] ||
+    bad "schema-version $schema is lower than $SCHEMA_PIN, the lowest this reader understands"
 
   default_user=
   if [ "$(query 'has("default-user")')" = true ]; then
@@ -199,7 +213,10 @@ fi
 
 if [ -z "$name" ]; then
   rc=0
-  name=$(git config user.name 2>/dev/null) || rc=$?
+  # The x keeps the value's own trailing newlines, as query_value does.
+  name=$(git config user.name 2>/dev/null && printf x) || rc=$?
+  name=${name%x}
+  name=${name%$'\n'}
   # git config exits 1 when the key is unset, which the empty name reports.
   case "$rc" in
     0) ;;
@@ -208,6 +225,9 @@ if [ -z "$name" ]; then
   esac
   [ -n "$name" ] ||
     refuse "no name resolved for $target: no config key matches, and git config user.name is unset"
+  case "$name" in
+    *$'\n'*) die 1 "git config user.name holds a line break, so it is not one line" ;;
+  esac
 fi
 
 printf '%s\n' "$name"

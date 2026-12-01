@@ -152,6 +152,15 @@ whoami --dir "$NO_ORIGIN" github.com/acme/widgets
 check "$RC|$OUT|$ERR" \
   "3|no name resolved for github.com/acme/widgets: no config key matches, and git config user.name is unset|" \
   "no match and no user.name: exit 3 with one stdout line"
+for broken in 'First
+Second' 'Trailing
+'; do
+  git config --file "$HOME/.gitconfig" user.name "$broken"
+  whoami --dir "$NO_ORIGIN" github.com/acme/widgets
+  check "$RC|$OUT|$ERR" \
+    "1||github-whoami: git config user.name holds a line break, so it is not one line" \
+    "a user.name with a line break: exit 1 with nothing on stdout"
+done
 git config --file "$HOME/.gitconfig" user.name "Global Name"
 
 # --- the target -------------------------------------------------------------
@@ -172,12 +181,27 @@ for target in widgets acme/widgets github.com/acme/widgets/x https://github.com/
 done
 whoami github.com/acme/widgets github.com/acme/gadgets
 check "$RC|$OUT" "2|" "two targets are a usage error"
+mkdir -p "$SANDBOX/noref"
+whoami --path "$SANDBOX/noref" -x
+check "$RC|$OUT" "2|" "a misshapen target with no github-ref on PATH exits 2"
+whoami --path "$SANDBOX/noref" github.com/acme/widgets
+check "$RC|$OUT|$ERR" "1||github-whoami: github-ref is not on PATH; enable the github-tools plugin" \
+  "no github-ref on PATH: exit 1 naming github-ref"
 
 # --- validation -------------------------------------------------------------
 invalid "no schema-version" schema-version 'users:
   github.com: a'
 invalid "schema-version 0" schema-version 'schema-version: 0'
 invalid "schema-version not an integer" schema-version 'schema-version: one'
+invalid "schema-version a fraction" schema-version 'schema-version: 1.5'
+invalid "schema-version far below 0" schema-version 'schema-version: -99999999999999999999999'
+for schema in 2 9223372036854775807 9223372036854775808 99999999999999999999999; do
+  config "schema-version: $schema
+users:
+  github.com: host-user"
+  whoami github.com/acme/widgets
+  check "$RC|$OUT|$ERR" "0|host-user|" "schema-version $schema is read"
+done
 invalid "malformed YAML" malformed 'schema-version: 1
 users: [a'
 invalid "two documents" malformed 'schema-version: 1
