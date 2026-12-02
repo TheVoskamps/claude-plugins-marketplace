@@ -322,6 +322,7 @@ checks. This verb reads the fields that do:
 
 ```text
 PR <PR>: mergeable <MERGEABLE|CONFLICTING>, mergeStateStatus <STATE> — <meaning>
+draft: <true|false>
 reviewDecision: <REVIEW_REQUIRED|APPROVED|CHANGES_REQUESTED|(none)>
 checks running: <none, or one indented line per entry>
 checks not green: <none, or one indented line per entry>
@@ -341,9 +342,18 @@ checks not green: <none, or one indented line per entry>
 A state the table does not name is printed verbatim with no meaning
 attached.
 
-`BLOCKED` names no cause: a missing required review, a failing required
-check and a required check still running all report it. The review
-decision and the two check lists are there to tell those apart.
+`BLOCKED` names no cause: a draft PR, a missing required review, a
+failing required check and a required check still running all report
+it. The `draft:` line, the review decision and the two check lists are
+there to tell those apart.
+
+`draft:` is the PR's draft flag, printed in every report. Read it
+rather than the state to learn whether a PR is a draft: where the
+base's rules require a review, GitHub reports a draft PR as `BLOCKED`,
+not `DRAFT`, so `BLOCKED` with `REVIEW_REQUIRED` and nothing in either
+check list looks the same for a draft as for a ready PR waiting on its
+review. The `DRAFT` state is still reported where GitHub returns it.
+
 `reviewDecision` is `(none)` when the base requires no review. A check
 is **running** when it has not reported yet, which is neither a pass
 nor a failure; it is **green** when it completed as `SUCCESS`,

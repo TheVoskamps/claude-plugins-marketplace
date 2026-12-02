@@ -1,5 +1,23 @@
 # sdlc changelog
 
+## 0.116.0 — 2026-12-01
+
+The merge-readiness stage runs while the PR is still a draft, and it
+reported such a PR as blocked only on its review. It assumed the draft
+from where it runs and never read it, so the report did not say the PR
+was a draft, and the run relayed it as ready to proceed.
+
+- **`pr-merge-readiness` reads the draft flag from the gate.** A PR
+  whose only blocker is its required review now comes back as
+  `BLOCKED (draft, awaiting review)` when the gate shows it is a draft
+  and `BLOCKED (awaiting review)` when it is not, in place of
+  `BLOCKED (review-only)`. Each says nothing else blocks the PR, and
+  neither calls it ready or mergeable.
+- The stages after merge-readiness run on either return as before:
+  marking the PR ready is what requests the review.
+- Needs `github-prs` 0.13.0, whose `/pr-ready-to-merge` report carries
+  the `draft:` line.
+
 ## 0.115.1 — 2026-12-01
 
 Several skills named their `.claude/tmp/` scratch as a relative path,

@@ -386,7 +386,10 @@ ready. One PR at a time then goes through these stages:
    behind its base or conflicts with it goes to `issue-fixer` to
    rebase, and the gate runs again. A conflict the fixer cannot
    settle, or a required check that is not green, comes back as a
-   question. A remedy that changed documentation gets a
+   question. A PR blocked on nothing but its required review passes
+   the stage, since marking it ready is what requests that review; it
+   is reported as awaiting review, and as a draft when the gate shows
+   it still is one, never as ready. A remedy that changed documentation gets a
    documentation loop over it before the gate runs again. A regression
    the fixer reports takes the PR out of this stage instead, to the
    loop that fixes it. When the brief it sends the fixer cannot be

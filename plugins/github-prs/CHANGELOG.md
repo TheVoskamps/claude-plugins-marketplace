@@ -1,5 +1,20 @@
 # github-prs changelog
 
+## 0.13.0 — 2026-12-01
+
+`/pr-ready-to-merge` could not tell you a PR was a draft. Where the
+base's rules require a review, GitHub reports a draft PR's merge state
+as `BLOCKED`, not `DRAFT`, and the report carried nothing else that
+named the draft, so it read the same as a ready PR waiting on its
+review.
+
+- **Every report carries a `draft:` line.** It reads `draft: true` or
+  `draft: false`, from the PR's draft flag, directly under the state
+  line and above `reviewDecision:`. A caller that reads the report by
+  line position sees every later line one lower.
+- The `DRAFT` state keeps its meaning, `the PR is a draft`, where
+  GitHub returns it.
+
 ## 0.12.1 — 2026-11-30
 
 Documentation only: `/pr-review-submit`'s skill text names
