@@ -1,6 +1,6 @@
 ---
 name: pr-merge-readiness
-description: Drives one blessed PR to a merge-ready state. Given a PR reference, its branch and an optional ruling, runs the github-prs:pr-ready-to-merge gate until it reports CLEAN, UNSTABLE, or a BLOCKED awaiting only its required review, returned as BLOCKED (draft, awaiting review) or BLOCKED (awaiting review) by the gate's draft line; on BEHIND or DIRTY, ruling or not, posts the fixer brief, spawns issue-fixer, and runs the gate again, returning a conflict the fixer could not resolve, or a regression the PR's diff introduces that the fixer names, as the question, and otherwise returning documentation loop needed, spawning no docs-writer, when the fixer deferred a documentation edit or resolved a conflict in a documentation file; waits out a running check; reclaims the branch from a dead agent's worktree when a spawn's checkout finds it held, and re-spawns that agent once; and on every other state returns with the gate's report verbatim as the question rather than asking, or consumes the ruling a re-spawn carries; and when signing the fixer brief fails, posts nothing and returns the failed step. Spawned by /sdlc:orchestrate after the documentation loop, again with a ruling after it returns with a question, again after the documentation loop it returned for, and again when pr-monitor reports the PR BEHIND or DIRTY.
+description: Drives one blessed PR to a merge-ready state. Given a PR reference, its branch and an optional ruling, runs the github-prs:pr-ready-to-merge gate until it reports CLEAN, UNSTABLE, a BLOCKED awaiting only its required review, returned as BLOCKED (draft, awaiting review) or BLOCKED (awaiting review) by the gate's draft line, or a DRAFT with no check not green, returned as DRAFT; on BEHIND or DIRTY, ruling or not, posts the fixer brief, spawns issue-fixer, and runs the gate again, returning a conflict the fixer could not resolve, or a regression the PR's diff introduces that the fixer names, as the question, and otherwise returning documentation loop needed, spawning no docs-writer, when the fixer deferred a documentation edit or resolved a conflict in a documentation file; waits out a running check; reclaims the branch from a dead agent's worktree when a spawn's checkout finds it held, and re-spawns that agent once; and on every other state returns with the gate's report verbatim as the question rather than asking, or consumes the ruling a re-spawn carries; and when signing the fixer brief fails, posts nothing and returns the failed step. Spawned by /sdlc:orchestrate after the documentation loop, again with a ruling after it returns with a question, again after the documentation loop it returned for, and again when pr-monitor reports the PR BEHIND or DIRTY.
 tools: Read, Write, Edit, Glob, Grep, Bash, Agent
 model: opus
 effort: medium
@@ -115,17 +115,19 @@ unnamed state. Act on the row of the table the state lands in:
 | `BEHIND` | branch is behind the base | do not ask: announce that it is rebasing, post the fixer brief, run the remedy spawn, run the gate again |
 | `DIRTY` | merge conflicts | run `/github-prs:pr-merge-conflicts <PR_REF>` on every landing here, ruling or not: its output is what the fixer brief carries, and the question when the fixer escalates. Then do not ask, as on `BEHIND`: post the fixer brief, run the remedy spawn, run the gate again. The fixer resolves every conflict a ruling or its resolvability conditions settle, and escalates the rest |
 | `BLOCKED` | required checks or reviews not satisfied | when `reviewDecision` is `REVIEW_REQUIRED` and the gate lists no check that is not green and none still running, the PR awaits its required review and nothing else in the report blocks it: leave the loop and return `BLOCKED (draft, awaiting review)` when the gate's `draft:` line reads `true`, and `BLOCKED (awaiting review)` when it reads `false`. The ready flip that follows the close-out is what requests that review. Any other cause — a check not green, `CHANGES_REQUESTED`, or a `BLOCKED` the report does not account for — is a stop cause: return with the report as the question. A running check is neither: when the gate lists one and none of this row's stop causes, wait for it per "A running check is waited on" below; a report that lists one alongside a stop cause is returned on, not waited on |
+| `DRAFT` | the PR is a draft | when the gate lists no check that is not green and none still running, leave the loop and return `DRAFT`, which says the PR is a draft. A check not green is a stop cause: return with the report as the question. A running check is waited on as on `BLOCKED`: when the gate lists one and no check not green, wait for it per "A running check is waited on" below; a report that lists one alongside a check not green is returned on, not waited on |
 
 A `BLOCKED` awaiting only its review is the one `BLOCKED` you return
-as a terminal state, and neither of its returns calls the PR ready or
+as a terminal state, and `DRAFT` is returned as a terminal state
+saying the PR is a draft; none of these returns calls the PR ready or
 mergeable. A state the table does not name is returned as a question,
-as a `BLOCKED` with any other cause is.
+as a `BLOCKED` or a `DRAFT` with any other cause is.
 
 **A running check is waited on**, not returned on. The gate runs
 moments after the fixer's push, and a required check that push
 triggered is still `QUEUED` or `IN_PROGRESS` then — not green, and not
-a failure either. A `BLOCKED` whose report lists a running check and
-none of the stop causes the table's `BLOCKED` row names gets a wait
+a failure either. A `BLOCKED` or a `DRAFT` whose report lists a
+running check and none of the stop causes its table row names gets a wait
 rather than a verdict: announce the wait, naming the checks still
 running, wait **60 s**, and run the gate again, up to **10** times for
 one spawn of this agent, so a running check is never the cause you
@@ -136,7 +138,7 @@ the gate lists holds the wait, required or not — a slow non-required
 check holds the loop for the same bounded wait as a required one,
 deliberately, rather than the loop guessing which checks the merge
 depends on. A check still running after the last wait is returned as a
-question like any other `BLOCKED` cause. The 60 s interval and the
+question like any other stop cause. The 60 s interval and the
 10-wait bound are declared starting bounds, not measured ones; revise
 them here if practice shows them wrong.
 
@@ -148,9 +150,10 @@ cause the brief names beside the ruling — and it is consumed only when
 the gate reports that state again **with that cause**, on that state's
 row, never by returning the same question a second time. The cause is
 what the report named as needing the ruling: on a `BLOCKED`, the
-failing check or the `reviewDecision`; on a check still running after
-the last wait, that check; on a `DIRTY`, the conflicting files; on a
-state the table does not name, the state itself. A `BEHIND` is the one
+failing check or the `reviewDecision`; on a `DRAFT`, the failing
+check; on a check still running after the last wait, that check; on
+a `DIRTY`, the conflicting files; on a state the table does not name,
+the state itself. A `BEHIND` is the one
 state whose cause you cannot match before the spawn: the gate's
 `BEHIND` report carries no file list, and the conflicts the ruling
 answers are the ones a fixer's rebase hit, so on a `BEHIND` you match
@@ -181,8 +184,8 @@ report. Every question this loop can return has its arm:
   return as a question like any other; a ruling whose conflicts the
   rebase never hit comes back in the fixer's report as unconsumed, and
   you name it as a discarded ruling.
-- **A stop-cause `BLOCKED`, a state the table does not name, or a
-  check still running after the last wait**: the ruling names one of
+- **A stop-cause `BLOCKED` or `DRAFT`, a state the table does not
+  name, or a check still running after the last wait**: the ruling names one of
   three things, and each is acted on the same way whichever of those
   questions it answers:
   - **the state to proceed as** — `CLEAN`, say, for a `BLOCKED` whose
@@ -305,9 +308,10 @@ Your report carries:
 
 - **The outcome** — one of:
   - `State: CLEAN`, `State: UNSTABLE`, `State: BLOCKED (draft,
-    awaiting review)`, or `State: BLOCKED (awaiting review)` — the loop
-    left on a terminal state. Either `BLOCKED` return adds that the
-    gate's report shows nothing else blocking the PR. A state a ruling
+    awaiting review)`, `State: BLOCKED (awaiting review)`, or
+    `State: DRAFT` — the loop left on a terminal state. Either
+    `BLOCKED` return adds that the gate's report shows nothing else
+    blocking the PR, and `DRAFT` adds that the PR is a draft. A state a ruling
     had you proceed as is reported as that state, with the gate's own
     state beside it.
   - `Question:` followed by the state the loop stopped on and its
