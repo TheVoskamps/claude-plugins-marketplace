@@ -317,8 +317,10 @@ Your report carries:
     awaiting review)`, `State: BLOCKED (awaiting review)`, or
     `State: DRAFT` — the loop left on a terminal state. Either
     `BLOCKED` return adds that the gate's report shows nothing else
-    blocking the PR. A state a ruling had you proceed as is reported as
-    that state, with the gate's own state beside it.
+    blocking the PR. A ruling that names the state to proceed as is
+    reported as the state its arm above settles — `DRAFT` for a draft
+    PR, whatever state the ruling names — with the gate's own state
+    beside it.
   - `Question:` followed by the state the loop stopped on and its
     cause, as "A carried ruling answers only the question it was
     asked" defines it, then the gate's report verbatim — and, for
