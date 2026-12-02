@@ -72,11 +72,13 @@ valid_name() {
 
 # json <filter> -- the jq filter's raw value over the JSON in $response,
 # fed through a pipe so a token in it reaches no file and no argument.
+# Fails when $response is not JSON.
 json() {
   printf '%s' "$response" | jq -r "$1" 2>/dev/null
 }
 
-# gh_login <name> -- the gh-login mode, for the account <name>.
+# gh_login <name> -- the gh-login mode, for the account <name>. Returns
+# only on success; every failure exits 1 through die. HOME must be set.
 gh_login() {
   local account="$HOME/.claude.$1" missing='' tool dir keychain device_code user_code interval response error token stored login
   [ -d "$account" ] || die "no account directory $account"
