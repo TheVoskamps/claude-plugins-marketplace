@@ -99,7 +99,9 @@ below, and none of the process that follows.
    `/github-prs:pr-review-submit`, carrying both verdict and body,
    exactly as it does in the `/sdlc:orchestrate` flow. The body
    travels as a file — the reviewer stages it under
-   `.claude/tmp/<task-slug>/` and passes `--body-file`, because it
+   `<repo-root>/.claude/tmp/<task-slug>/`, where `<repo-root>` is what
+   `git rev-parse --show-toplevel` prints in the reviewer's worktree,
+   and passes `--body-file`, because it
    carries a backticked state-relative path on every theorem and
    finding line, under the `${…}` state root it names once, which the
    inline form would hand to the shell. It commits nothing and pushes
