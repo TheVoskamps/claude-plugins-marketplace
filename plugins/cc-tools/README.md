@@ -146,8 +146,10 @@ launch when it cannot. When
 `cr` exports it pointing there, so git inside the session reads that
 file as its global config. `cr` needs `git`, `gh` and `jq` on `PATH`,
 and refuses before launching, naming the tool, when one is missing.
-It needs the `github-tools` plugin as well, per "Repository identity"
-below.
+Under `--as <name>` for an account with a GitHub keychain it needs
+macOS's `security` too, and does not name that one: a missing
+`security` gets the "no gh token" refusal below. It needs the
+`github-tools` plugin as well, per "Repository identity" below.
 
 **Running under an account.** `cr --as <name>` exports
 `CLAUDE_CONFIG_DIR=~/.claude.<name>` for the launch, so `claude` reads
