@@ -29,6 +29,12 @@ Each of these gets worse the longer you leave it:
   configuration beside the state Claude Code writes for that account;
   `cr --as <name>` launches under one, and the link skills keep its
   symlinks in step with a whitelist.
+- **Every session writes to GitHub as one user.** `gh` acts as
+  whichever login is active machine-wide at the moment a command runs.
+  With a second GitHub user on the machine, a session's writes go out
+  under whichever login was switched to last, and `gh auth switch`
+  changes every running session at once. An account can hold a GitHub
+  token of its own, which `cr --as <name>` hands to that session alone.
 - **Your global rules are on disk but not in the session.** The
   `CLAUDE.md` in your config directory pulls in files with `@~/` lines
   that are not expanded for a model reading it with a file tool, so
@@ -67,6 +73,12 @@ Each of these gets worse the longer you leave it:
 - **A whitelist at `~/.claude/.cc-tools/account-symlinks.yml`**, if you
   want the account link skills. The plugin ships none and never writes
   it; its shape is under "Managing an account's links" below.
+- **macOS's `security`, with `curl` and `jq`**, if you want an account
+  to hold a GitHub token of its own. The token lives in a macOS
+  keychain: `cr-account-links gh-login` needs all of them to store it,
+  and exits 1 naming each one missing before it creates or contacts
+  anything; `cr --as <name>` reads it with `security`. An account with
+  no such token needs none of this.
 - **`~/.local/bin` on your `PATH`**, if you want `cr`. The deploy hook
   writes the resolver there and says so when the directory is not on
   `PATH`; it never edits `PATH` for you.
@@ -93,7 +105,9 @@ launch under `${XDG_STATE_HOME:-~/.local/state}/cc-tools/`, which
 lives only as long as that launch; the config directory's `logs/`,
 which `cr` creates when absent; and the account directories
 `~/.claude.<name>` and the symlinks in them, which only
-`cr-account-add` creates and only `cr-account-remove` removes.
+`cr-account-add` creates and only `cr-account-remove` removes; and an
+account's `gh/` directory and the keychain in it, which only
+`cr-account-links gh-login` creates and nothing here removes.
 
 ## The entry points
 
@@ -132,8 +146,10 @@ launch when it cannot. When
 `cr` exports it pointing there, so git inside the session reads that
 file as its global config. `cr` needs `git`, `gh` and `jq` on `PATH`,
 and refuses before launching, naming the tool, when one is missing.
-It needs the `github-tools` plugin as well, per "Repository identity"
-below.
+Under `--as <name>` for an account with a GitHub keychain it needs
+macOS's `security` too, and does not name that one: a missing
+`security` gets the "no gh token" refusal below. It needs the
+`github-tools` plugin as well, per "Repository identity" below.
 
 **Running under an account.** `cr --as <name>` exports
 `CLAUDE_CONFIG_DIR=~/.claude.<name>` for the launch, so `claude` reads
@@ -150,6 +166,29 @@ no account directory, a second `--as`, `--as=<name>` in place of
 `--as <name>`, and `--as` with `HOME` unset. Without `--as`, `cr`
 leaves an inherited `CLAUDE_CONFIG_DIR` as it is, and the session runs
 in whatever config directory it names.
+
+**Acting on GitHub as the account.** When the account holds a GitHub
+token of its own, `cr --as <name>` exports it as `GH_TOKEN` for itself
+and the session, replacing an inherited one. `gh` and
+`gh auth git-credential` use `GH_TOKEN` ahead of the machine's active
+login, so the session's `gh` commands and its git pushes act as that
+account's GitHub user, whatever `gh auth switch` does elsewhere. `cr`
+reads the token before it resolves the repository identity, so that
+lookup runs as the same user. The account opts in by holding the
+keychain "Giving an account its own GitHub token" below describes;
+when macOS has that keychain locked, it asks for its password. When
+the keychain is there and `cr` cannot read a token from it — a
+cancelled unlock and an empty token included — `cr` exits 1 without
+launching `claude`, printing:
+
+```text
+cr: --as: no gh token for <name> in <keychain>; log in with: cr-account-links gh-login <name>
+```
+
+An account with no such keychain launches as it always has: `cr`
+exports no `GH_TOKEN`, leaves an inherited one as it is, runs no
+`security` command and says nothing about `gh`. Without `--as`, `cr`
+leaves `GH_TOKEN` as it found it too.
 
 **The settings layers.** `cr` applies these settings files, each
 optional, in this order, where `<config>` is
@@ -293,9 +332,12 @@ break.
 - `/cc-tools:cr-account-list` reports, for each account on the machine,
   each whitelisted entry as linked, missing, wrong target, dangling, or
   a real file or directory, and each symlink into `~/.claude` that the
-  whitelist does not name. An account is a `~/.claude.<name>` directory
-  whose name passes the rule `--as` applies, so no backup directory is
-  listed.
+  whitelist does not name. A last line per account reads `gh present`
+  or `gh missing`, with the path of the keychain that would hold the
+  account's GitHub token; it reports whether the file exists, not
+  whether a token is in it. An account is a `~/.claude.<name>`
+  directory whose name passes the rule `--as` applies, so no backup
+  directory is listed.
 - `/cc-tools:cr-account-add <name>` creates the account directory if
   absent and each missing link, and reports each real file or directory
   standing where a link would go as kept — that is how an account
@@ -317,6 +359,71 @@ linked, and is removed, like an absolute one.
 `cr-account-add` and `cr-account-remove` run only when you type them —
 a model cannot invoke either — and act without asking first.
 `cr-account-list` changes nothing, and a model may run it.
+
+The script behind these skills is `cr-account-links`:
+
+```text
+cr-account-links list
+cr-account-links add <name>
+cr-account-links remove <name>
+cr-account-links gh-login <name>
+```
+
+`gh-login` has no skill; it is the subject of the next section.
+
+### Giving an account its own GitHub token
+
+This is optional, and most accounts need none: an account without a
+token uses the machine's active `gh` login, as every session did
+before. It is for a machine that holds more than one GitHub user —
+your own and one Claude works as, say — where a session should write
+to GitHub as the user its account stands for. It covers `github.com`
+only, and needs macOS.
+
+Run this once per account, yourself:
+
+```text
+cr-account-links gh-login <name>
+```
+
+`cr-account-links` is on `PATH` inside a session that has this plugin
+enabled; from a shell of your own it is in the `bin/` of the install
+path `claude plugin list --json` reports for cc-tools. The account
+directory must already exist. `gh-login` reads no whitelist and needs
+no `yq`. It then:
+
+- creates `~/.claude.<name>/gh/`, readable by you alone, and in it the
+  keychain `<name>.keychain-db`. macOS asks you for a password for the
+  new keychain: choose one, and keep it, because macOS asks for it
+  again whenever the keychain is locked. The keychain is set to lock
+  neither on sleep nor after a timeout. An account that already has
+  the keychain keeps it, and is not asked.
+- prints a one-time code and `https://github.com/login/device`. Open
+  the page and approve the code **signed in as the GitHub user this
+  account should act as** — the token belongs to whoever approves it,
+  not to whoever ran the command.
+- stores the token in that keychain, replacing one an earlier
+  `gh-login` stored, and prints the GitHub login it belongs to, so you
+  can see that the right user approved it.
+
+The token carries the scopes `repo`, `read:org` and `project`, and is
+issued to the GitHub CLI's own OAuth app, so GitHub lists it as a
+GitHub CLI authorization. It is never written to a file, passed as a
+command argument or printed.
+
+`gh-login` exits 1 when GitHub refuses or the code expires, storing
+nothing, and when the token cannot be stored — a repeat login whose
+replacement fails, leaving the old token in place, included. When the
+token is stored but GitHub then fails to name its user, it exits 1
+saying the token is stored.
+
+From then on `cr --as <name>` exports the token as `GH_TOKEN`, per
+"Acting on GitHub as the account" above.
+
+To undo it, delete `~/.claude.<name>/gh/`: the account goes back to
+the machine's active `gh` login. That leaves the token valid at
+GitHub: revoke it in the GitHub user's settings, under the GitHub CLI
+authorization.
 
 ### Finding the config directory
 
@@ -437,6 +544,15 @@ takes its own yes. Decline everything and no topic changes.
   whitelist does, and nothing here writes it. `cr-account-remove`
   deletes symlinks only, never a real file, a real directory or the
   account directory itself.
+- **`cr` does not log in to GitHub.** It reads an account's token and
+  nothing more: it never runs `gh auth` or the device flow, and never
+  writes to the keychain. Neither `cr` nor `cr-account-links` reads or
+  changes your default keychain, the keychain search list, `gh`'s own
+  stored logins or `GH_CONFIG_DIR` — each names the account's keychain
+  by its full path. `gh` keeps its own logins in the default keychain
+  and can write nowhere else, which is why the per-account token
+  reaches it through `GH_TOKEN` rather than through a `gh` config
+  directory per account.
 - **The context status entry does not touch your status line.** It is
   an entry of its own beside it, and the plugin reads and writes no
   settings file for it. Nothing remembers that you turned it off,

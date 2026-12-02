@@ -1,5 +1,35 @@
 # cc-tools changelog
 
+## 0.16.0 — 2026-12-01
+
+An account can now hold a GitHub token of its own, so a session
+launched with `cr --as <name>` acts on `github.com` as that account's
+GitHub user rather than as whichever `gh` login is active machine-wide.
+It is optional and macOS only: an account without a token launches
+exactly as before.
+
+- `cr-account-links gh-login <name>` is new. It creates a keychain at
+  `~/.claude.<name>/gh/<name>.keychain-db`, for which macOS asks you
+  for a password, runs GitHub's device flow for the scopes `repo`,
+  `read:org` and `project`, stores the token in that keychain and
+  prints the GitHub login it belongs to. Approve the code signed in as
+  the GitHub user the account should act as. It needs `curl`, `jq` and
+  `security`, and neither `yq` nor the whitelist.
+- `gh-login` exits 1 when the device flow ends in an error, storing
+  nothing, and when the token cannot be stored, a repeat login whose
+  replacement fails and leaves the old token included.
+- `cr --as <name>` exports that token as `GH_TOKEN`, replacing an
+  inherited one, when the account has the keychain. `gh` and its git
+  credential helper use it ahead of the machine's active login. When
+  the keychain is there and no token can be read from it, `cr` exits 1
+  without launching, naming the `gh-login` command to run.
+- `cr-account-links list`, and so `/cc-tools:cr-account-list`, ends
+  each account's block with a `gh present` or `gh missing` line naming
+  the account's keychain path.
+- Deleting `~/.claude.<name>/gh/` returns the account to the machine's
+  active `gh` login. The token is revoked in the GitHub user's
+  settings, under the GitHub CLI authorization.
+
 ## 0.15.0 — 2026-11-29
 
 `cr` now needs the new `github-tools` plugin, which cc-tools depends on

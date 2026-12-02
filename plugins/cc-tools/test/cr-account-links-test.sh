@@ -3,9 +3,11 @@
 # cr-account-links-test.sh -- drive plugins/cc-tools/bin/cr-account-links
 # under the bash 3.2 macOS ships, with HOME pointed at a scratch directory:
 # what list reports, what add creates, keeps and refuses, what remove
-# removes and leaves, and the refusals over arguments, the whitelist and yq.
+# removes and leaves, the refusals over arguments, the whitelist and yq,
+# and gh-login's keychain, device flow and refusals, with curl and
+# security stubbed so no case touches a real keychain or GitHub.
 #
-# Needs mikefarah yq v4 or higher on PATH.
+# Needs mikefarah yq v4 or higher and jq on PATH.
 #
 # Usage: cr-account-links-test.sh    (exit 0 when every case passes)
 
@@ -101,13 +103,13 @@ check "$([ -x "$LINKS" ] && echo yes)" "yes" "bin/cr-account-links is executable
 
 # --- arguments --------------------------------------------------------------
 fresh
-USAGE="1::cr-account-links: usage: cr-account-links list | add <name> | remove <name>"
-for args in "" "bogus" "list x" "add" "remove" "add a b" "remove a b"; do
+USAGE="1::cr-account-links: usage: cr-account-links list | add <name> | remove <name> | gh-login <name>"
+for args in "" "bogus" "list x" "add" "remove" "add a b" "remove a b" "gh-login" "gh-login a b"; do
   read -ra words <<<"$args"
   run ${words[@]+"${words[@]}"}
   check "$RC:$OUT:$ERR" "$USAGE" "arguments '$args': refused with the usage"
 done
-for mode in add remove; do
+for mode in add remove gh-login; do
   for bad in "" backup a.b a/b "a b" .. "é"; do
     before=$(tree)
     run "$mode" "$bad"
@@ -245,6 +247,8 @@ echo mine >"$WORK/settings.json"
 ln -s "$CLAUDE/extra" "$WORK/extra"
 ln -s "$CLAUDE/gone/deep" "$WORK/.hidden"
 ln -s "$HOME/elsewhere" "$WORK/outside"
+mkdir "$WORK/gh"
+: >"$WORK/gh/work.keychain-db"
 before=$(tree)
 run list
 check "$RC:$ERR:$OUT" "0::linked  $HOME/.claude.linked
@@ -254,6 +258,7 @@ $(row missing skills)
 $(row missing docs)
 $(row missing plugins)
 $(row missing settings.json)
+$(row "gh missing" "$HOME/.claude.linked/gh/linked.keychain-db")
 work  $WORK
 $(row linked CLAUDE.md)
 $(row "wrong target" "rules -> $CLAUDE/extra")
@@ -262,8 +267,9 @@ $(row "real directory" docs)
 $(row missing plugins)
 $(row "real file" settings.json)
 $(row "not whitelisted" ".hidden -> $CLAUDE/gone/deep")
-$(row "not whitelisted" "extra -> $CLAUDE/extra")" \
-  "list: every state, unlisted links into ~/.claude, no backup directory, no plain file"
+$(row "not whitelisted" "extra -> $CLAUDE/extra")
+$(row "gh present" "$WORK/gh/work.keychain-db")" \
+  "list: every state, unlisted links into ~/.claude, the gh keychain last, no backup directory, no plain file"
 check "$(tree)" "$before" "list: nothing changed"
 
 whitelist extra
@@ -395,6 +401,228 @@ for home in "-u HOME" "HOME="; do
   ERR=$(env "${words[@]}" /bin/bash "$LINKS" list 2>&1)
   check "$?:$ERR" "1:cr-account-links: HOME is not set" "env $home: refused"
 done
+
+# --- gh-login ---------------------------------------------------------------
+# Stubs stand in for GitHub and the keychain, on a PATH holding nothing
+# else gh-login runs but jq, mkdir and chmod, and no yq. Each appends its
+# arguments, one line per call, to $SANDBOX/<name>.calls.
+#
+# curl answers the device code request with $SANDBOX/device.json, the
+# n-th token request with line n of $SANDBOX/token.responses, and
+# GET /user with $SANDBOX/user.json, recording what it reads on stdin to
+# $SANDBOX/curl.stdin. security creates the keychain file create-keychain
+# names, keeps the token an `add-generic-password` line on its stdin
+# carries in $SANDBOX/stored, recording that stdin to $SANDBOX/security.stdin,
+# and has find-generic-password succeed once a token is stored, printing it
+# under -w. While $SANDBOX/security.fail exists, security -i exits 1 at its
+# first line and stores nothing. sleep returns at once.
+GHBIN="$SANDBOX/ghbin"
+mkdir -p "$GHBIN"
+for t in jq mkdir chmod; do ln -s "$(command -v "$t")" "$GHBIN/$t"; done
+cat >"$GHBIN/curl" <<EOF
+#!/bin/sh
+printf '%s\n' "\$*" >>"$SANDBOX/curl.calls"
+for a in "\$@"; do url=\$a; done
+case "\$url" in
+  */login/device/code) /bin/cat "$SANDBOX/device.json" ;;
+  */login/oauth/access_token)
+    n=\$((\$(/bin/cat "$SANDBOX/token.count" 2>/dev/null || echo 0) + 1))
+    echo "\$n" >"$SANDBOX/token.count"
+    /usr/bin/sed -n "\${n}p" "$SANDBOX/token.responses"
+    ;;
+  */user)
+    /bin/cat >>"$SANDBOX/curl.stdin"
+    /bin/cat "$SANDBOX/user.json"
+    ;;
+esac
+EOF
+cat >"$GHBIN/security" <<EOF
+#!/bin/sh
+printf '%s\n' "\$*" >>"$SANDBOX/security.calls"
+case "\$1" in
+  create-keychain) : >"\$3" ;;
+  -i)
+    while IFS= read -r line; do
+      printf '%s\n' "\$line" >>"$SANDBOX/security.stdin"
+      [ ! -f "$SANDBOX/security.fail" ] || exit 1
+      set -- \$line
+      [ "\$1" != add-generic-password ] || printf '%s\n' "\$8" >"$SANDBOX/stored"
+    done
+    ;;
+  find-generic-password)
+    [ -f "$SANDBOX/stored" ] || exit 44
+    case " \$* " in *" -w "*) /bin/cat "$SANDBOX/stored" ;; esac
+    ;;
+esac
+EOF
+cat >"$GHBIN/sleep" <<EOF
+#!/bin/sh
+printf '%s\n' "\$*" >>"$SANDBOX/sleep.calls"
+EOF
+chmod +x "$GHBIN/curl" "$GHBIN/security" "$GHBIN/sleep"
+
+# gh_run <path> <arg>… -- run the script with PATH=<path>, forgetting the
+# stubs' earlier calls; leaves OUT, ERR, RC and each stub's calls in CURL,
+# SEC and SLEEP.
+gh_run() {
+  local path=$1
+  shift
+  rm -f "$SANDBOX"/*.calls "$SANDBOX/curl.stdin" "$SANDBOX/security.stdin" "$SANDBOX/token.count"
+  OUT=$(PATH="$path" /bin/bash "$LINKS" "$@" 2>"$SANDBOX/stderr")
+  RC=$?
+  ERR=$(cat "$SANDBOX/stderr")
+  CURL=$(cat "$SANDBOX/curl.calls" 2>/dev/null)
+  SEC=$(cat "$SANDBOX/security.calls" 2>/dev/null)
+  SLEEP=$(cat "$SANDBOX/sleep.calls" 2>/dev/null)
+}
+
+# mode <path> <octal> -- the octal when it is exactly <path>'s mode.
+mode() {
+  [ -z "$(find "$1" -prune -perm "$2")" ] || echo "$2"
+}
+
+DEVICE='{"device_code": "dev-code", "user_code": "ABCD-1234", "verification_uri": "https://github.com/login/device", "interval": 3}'
+echo "$DEVICE" >"$SANDBOX/device.json"
+USER_JSON='{"login": "octo-user"}'
+echo "$USER_JSON" >"$SANDBOX/user.json"
+PENDING='{"error": "authorization_pending"}'
+SLOW='{"error": "slow_down", "interval": 8}'
+
+# The whitelist absent and no yq on PATH: gh-login needs neither.
+fresh
+rm "$WHITELIST"
+mkdir "$WORK"
+KC="$WORK/gh/work.keychain-db"
+printf '%s\n' "$PENDING" "$SLOW" '{"access_token": "gho_first", "token_type": "bearer"}' >"$SANDBOX/token.responses"
+gh_run "$GHBIN" gh-login work
+check "$RC:$ERR" "0:" "gh-login, no whitelist, no yq: exit 0"
+check "$(mode "$WORK/gh" 700):$(mode "$KC" 600)" "700:600" "gh-login: the gh directory is mode 700 and the keychain 600"
+check "$SEC" "create-keychain -P $KC
+set-keychain-settings $KC
+-i
+find-generic-password -s cr-gh:github.com -a work -w $KC" \
+  "gh-login, no keychain: created with -P and default settings, the token stored on stdin, every call naming it by path"
+check "$(cat "$SANDBOX/stored")" "gho_first" "gh-login: the token is stored"
+check "$(cat "$SANDBOX/security.stdin")" "add-generic-password -U -s cr-gh:github.com -a work -w gho_first \"$KC\"" \
+  "gh-login: the token reaches security on stdin, in an add-generic-password -U for the keychain"
+check_contains "$(sed -n 1p "$SANDBOX/curl.calls")" \
+  "--data-urlencode client_id=178c6fc778ccc68e1d6a --data-urlencode scope=repo read:org project https://github.com/login/device/code" \
+  "gh-login: the device code request carries gh's client ID and the scopes repo read:org project"
+check "$(grep -c 'client_id=178c6fc778ccc68e1d6a.*access_token$' "$SANDBOX/curl.calls")" "3" \
+  "gh-login: the token endpoint is polled until it answers with a token"
+check "$SLEEP" "3
+3
+8" "gh-login: polls at the device code's interval, 5 seconds more after slow_down"
+check "$(cat "$SANDBOX/curl.stdin")" 'header = "Authorization: Bearer gho_first"' \
+  "gh-login: GET /user reads the token from curl's config on stdin"
+check_contains "$OUT" "https://github.com/login/device" "gh-login: the verification URL is printed"
+check_contains "$OUT" "ABCD-1234" "gh-login: the user code is printed"
+check_contains "$OUT" "signed in as the GitHub user account work should act as" "gh-login: says which GitHub user to approve as"
+check_contains "$OUT" "octo-user" "gh-login: the token's GitHub user is printed"
+check "$(printf '%s\n%s\n%s\n%s\n' "$OUT" "$ERR" "$CURL" "$SEC" | grep -c gho_)" "0" \
+  "gh-login: the token is in no argument and not in the output"
+
+# A repeat login, under a malformed whitelist: the keychain is reused and
+# the stored token replaced.
+echo 'symlinks: [' >"$WHITELIST"
+printf '%s\n' '{"access_token": "gho_second"}' >"$SANDBOX/token.responses"
+gh_run "$GHBIN" gh-login work
+check "$RC:$ERR" "0:" "gh-login again, a malformed whitelist: exit 0"
+check "$SEC" "-i
+find-generic-password -s cr-gh:github.com -a work -w $KC" "gh-login again: the keychain is reused, not recreated"
+check "$(cat "$SANDBOX/stored")" "gho_second" "gh-login again: the stored token is replaced"
+
+# A repeat login whose replacement fails leaves the old token stored, and
+# must not report success.
+printf '%s\n' '{"access_token": "gho_third"}' >"$SANDBOX/token.responses"
+: >"$SANDBOX/security.fail"
+gh_run "$GHBIN" gh-login work
+rm "$SANDBOX/security.fail"
+check "$RC:$ERR" "1:cr-account-links: cannot store the token in $KC" \
+  "gh-login again, security -i fails: exit 1, the old token still stored"
+check "$(cat "$SANDBOX/stored")" "gho_second" "gh-login again, security -i fails: the old token is untouched"
+check_contains "$OUT" "ABCD-1234" "gh-login again, security -i fails: the device flow ran"
+check "$(printf '%s\n' "$OUT" | grep -c 'now acts on')" "0" "gh-login again, security -i fails: no login is reported"
+
+# A device flow that ends in an error stores nothing.
+for error in access_denied expired_token incorrect_device_code; do
+  rm -f "$SANDBOX/stored"
+  printf '%s\n' "$PENDING" "{\"error\": \"$error\", \"error_description\": \"GitHub says $error.\"}" >"$SANDBOX/token.responses"
+  gh_run "$GHBIN" gh-login work
+  check "$RC:$ERR" "1:cr-account-links: github.com refused the login: GitHub says $error.; nothing was stored" \
+    "gh-login, $error: exit 1 with GitHub's error_description"
+  check "$([ -f "$SANDBOX/stored" ] && echo stored):$SEC" ":" "gh-login, $error: nothing reaches the keychain"
+done
+echo '{"error": "unauthorized_client", "error_description": "No such client."}' >"$SANDBOX/device.json"
+gh_run "$GHBIN" gh-login work
+check "$RC:$ERR:$SLEEP" "1:cr-account-links: github.com refused the device code request: No such client.:" \
+  "gh-login, the device code request refused: exit 1 with GitHub's error_description, no polling"
+
+# An answer that is not one JSON object -- empty, whitespace only, not JSON,
+# or JSON of another type -- is refused as such.
+for body in '' '   ' 'not json' '"a string"' '{} {}'; do
+  printf '%s\n' "$body" >"$SANDBOX/device.json"
+  gh_run "$GHBIN" gh-login work
+  check "$RC:$ERR:$SLEEP" \
+    "1:cr-account-links: github.com answered the device code request with something other than a JSON object:" \
+    "gh-login, device code answer '$body': exit 1 naming a non-object answer, no polling"
+  echo "$DEVICE" >"$SANDBOX/device.json"
+  rm -f "$SANDBOX/stored"
+  printf '%s\n' "$PENDING" "$body" >"$SANDBOX/token.responses"
+  gh_run "$GHBIN" gh-login work
+  check "$RC:$ERR" \
+    "1:cr-account-links: github.com answered the token request with something other than a JSON object; nothing was stored" \
+    "gh-login, token answer '$body': exit 1 naming a non-object answer"
+  check "$([ -f "$SANDBOX/stored" ] && echo stored):$SEC" ":" "gh-login, token answer '$body': nothing reaches the keychain"
+done
+
+# An interval with a leading zero is read in base 10, through slow_down too.
+echo '{"device_code": "dev-code", "user_code": "ABCD-1234", "interval": "08"}' >"$SANDBOX/device.json"
+printf '%s\n' "$SLOW" '{"access_token": "gho_fourth"}' >"$SANDBOX/token.responses"
+gh_run "$GHBIN" gh-login work
+check "$RC:$ERR:$SLEEP" "0::8
+13" "gh-login, interval 08 then slow_down: exit 0, polling at 8 then 13 seconds"
+echo "$DEVICE" >"$SANDBOX/device.json"
+
+# GET /user answering with an error, or with no JSON object, after the token
+# is stored.
+echo '{"message": "Bad credentials"}' >"$SANDBOX/user.json"
+printf '%s\n' '{"access_token": "gho_fifth"}' >"$SANDBOX/token.responses"
+gh_run "$GHBIN" gh-login work
+check "$RC:$ERR" \
+  "1:cr-account-links: the token is stored in $KC, but GET https://api.github.com/user named no user: Bad credentials" \
+  "gh-login, GET /user refused: exit 1 with GitHub's message"
+echo '<html>' >"$SANDBOX/user.json"
+gh_run "$GHBIN" gh-login work
+check "$RC:$ERR" \
+  "1:cr-account-links: the token is stored in $KC, but GET https://api.github.com/user answered with something other than a JSON object" \
+  "gh-login, GET /user not JSON: exit 1 naming a non-object answer"
+echo "$USER_JSON" >"$SANDBOX/user.json"
+
+# No account directory.
+gh_run "$GHBIN" gh-login none
+check "$RC:$ERR:$CURL:$SEC" "1:cr-account-links: no account directory $HOME/.claude.none::" \
+  "gh-login, no account directory: refused, nothing contacted"
+check "$([ -e "$HOME/.claude.none" ] && echo created)" "" "gh-login, no account directory: none is created"
+
+# A PATH missing curl, jq or security, then all three.
+rm -r "$WORK/gh"
+for tool in curl jq security; do
+  d="$SANDBOX/no-$tool"
+  mkdir -p "$d"
+  for t in curl jq security sleep mkdir chmod; do
+    [ "$t" = "$tool" ] || ln -s "$GHBIN/$t" "$d/$t"
+  done
+  gh_run "$d" gh-login work
+  check "$RC:$ERR" "1:cr-account-links: gh-login needs curl, jq and security on PATH, and these are missing: $tool" \
+    "gh-login, no $tool: exit 1 naming it"
+  check "$([ -e "$WORK/gh" ] && echo created):$CURL:$SEC" "::" "gh-login, no $tool: no directory, no keychain, no request"
+done
+mkdir -p "$SANDBOX/no-tools"
+for t in sleep mkdir chmod; do ln -s "$GHBIN/$t" "$SANDBOX/no-tools/$t"; done
+gh_run "$SANDBOX/no-tools" gh-login work
+check "$RC:$ERR" "1:cr-account-links: gh-login needs curl, jq and security on PATH, and these are missing: curl jq security" \
+  "gh-login, none of the three: exit 1 naming each"
 
 echo
 if [ "$FAILURES" -eq 0 ]; then
