@@ -191,7 +191,9 @@ report. Every question this loop can return has its arm:
   - **the state to proceed as** — `CLEAN`, say, for a `BLOCKED` whose
     failing check the ruling judged not to gate: leave the loop
     and return with that as the terminal state, the gate's own state
-    named beside it;
+    named beside it. On a `DRAFT` question the state to proceed as is
+    `DRAFT`, whatever state the ruling names, so a ruling never has a
+    draft PR returned as `CLEAN` or `UNSTABLE`;
   - **the check to stop waiting on** — a running check the ruling
     released the loop from: it no longer holds the wait, so a report
     whose running checks are all released ones is acted on as one

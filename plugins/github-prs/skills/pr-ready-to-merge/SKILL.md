@@ -9,7 +9,7 @@ Report one pull request's merge readiness and nothing else. The skill
 reads `mergeable` and `mergeStateStatus` off the PR, and `isDraft`,
 `reviewDecision` and `statusCheckRollup` alongside them, and reports the
 state it found; it writes nothing, flips nothing, and remedies nothing.
-The three extra fields are there because `mergeStateStatus: BLOCKED`
+The extra fields are there because `mergeStateStatus: BLOCKED`
 names no cause — a draft PR, a missing required review, a failing
 required check and a required check still running all report the same
 word — and a caller deciding what to do with a `BLOCKED` needs to know
