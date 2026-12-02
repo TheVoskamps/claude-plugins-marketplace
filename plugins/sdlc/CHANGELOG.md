@@ -18,9 +18,9 @@ sweeps only the repo root's `.claude/tmp/`.
   The fixer briefs and review-adjustment comments it writes go under
   `.claude/tmp/orchestrate-<issue-number>/`, numbered by the
   lowest-numbered issue the PR closes.
-- **`/sdlc:git-review-pr` names the review body's directory the same
-  way.** The reviewer stages the body under the `.claude/tmp/` of its
-  own worktree's top level.
+- **`/sdlc:git-review-pr` stages the review body under the repo
+  root.** The reviewer writes the body to a `<task-slug>` directory
+  under the `.claude/tmp/` of its own worktree's top level.
 
 Scratch an earlier version left below the repo root is not swept;
 remove it by hand.
