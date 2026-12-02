@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+#
+# gh-cc-id-app-owner -- wait until GET /app, asked as a gh-cc-id App, shows
+# the enterprise its app.yml names as the App's owner, which is so once the
+# App's ownership is transferred to that enterprise. Asks every five
+# seconds. Runs under the bash 3.2 macOS ships, and needs mikefarah yq v4 or
+# higher, openssl, curl and github-ref (the github-tools plugin) on PATH.
+#
+# Usage: gh-cc-id-app-owner --app-dir=<dir> [--timeout=<seconds>]
+#
+# <dir> is an App directory gh-cc-id-app-register wrote with --enterprise.
+# --timeout is how long to wait, 3600 seconds when absent; 0 asks once.
+#
+# Exit status:
+#   0  the enterprise owns the App
+#   1  the App directory is unusable or names no enterprise, a tool is
+#      missing, or an API call failed; stderr names the cause
+#   2  a usage error, or a flag value that is refused
+#   3  the timeout passed with the App owned elsewhere
+
+set -uo pipefail
+
+readonly PROG=gh-cc-id-app-owner
+
+case "${BASH_SOURCE[0]}" in
+  */*) bin_dir=${BASH_SOURCE[0]%/*} ;;
+  *) bin_dir=. ;;
+esac
+# shellcheck source=../lib/gh-cc-id-common.sh
+. "$bin_dir/../lib/gh-cc-id-common.sh"
+
+app_dir='' timeout=3600
+for arg in "$@"; do
+  case "$arg" in
+    --app-dir | --app-dir=*) flag_value "$arg" && app_dir=$VALUE ;;
+    --timeout | --timeout=*) flag_value "$arg" && timeout=$VALUE ;;
+    *) die 2 "usage: $PROG --app-dir=<dir> [--timeout=<seconds>]" ;;
+  esac
+done
+[ -n "$app_dir" ] || die 2 "--app-dir is required"
+case "$timeout" in
+  *[!$DIGITS]* | ?????????*) die 2 "--timeout $timeout is not a number of seconds" ;;
+esac
+
+need github-ref
+need_yq
+need openssl curl
+read_app "$app_dir"
+[ "$KIND" = enterprise ] || die 1 "$app_dir/app.yml names no enterprise"
+api_base "$HOST"
+
+# owned -- whether GET /app shows the enterprise as the App's owner. An
+# enterprise owner carries a slug, and an organization one a login.
+owned() {
+  local owner
+  sign_jwt "$APP_ID" "$KEY_FILE"
+  api_call GET /app
+  [ "$STATUS" = 200 ] || die 1 "$(api_failure "GET /app")"
+  owner=$(printf '%s' "$BODY" | json '.owner.slug // ""')
+  [ "$(lower "$owner")" = "$(lower "$ENTERPRISE")" ]
+}
+
+poll "$timeout" owned || die 3 "the App $NAME is not owned by the enterprise $ENTERPRISE after $timeout seconds"

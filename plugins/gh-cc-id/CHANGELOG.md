@@ -1,5 +1,58 @@
 # gh-cc-id changelog
 
+## 0.3.0 — 2026-12-01
+
+An App identity now reaches a machine as create, then push, then pull,
+and the config format changes with it. A config written for 0.2 is
+refused until you carry it over, as the last bullet says.
+
+- `/gh-create-identity-app --role=contributor|approver [--label=<X>]
+  [--enterprise]` is rewritten. It registers an org-owned App through
+  GitHub's App manifest flow, with the role's permissions preset, waits
+  for you to install it on the org, and with `--enterprise` waits for
+  you to transfer it to the org's enterprise. It saves the private key
+  and the App's identifiers in an App directory under
+  `${XDG_STATE_HOME:-$HOME/.local/state}/gh-cc-id/apps/`, and never
+  touches the config. It no longer aborts at its first step, and it
+  refuses a personal account.
+- `/gh-push-identity-app <app-dir>` is new. It puts a registered App
+  into one 1Password vault as an API Credential item tagged `gh-cc-id`,
+  and updates the item when the vault already holds it.
+- `/gh-pull-identity-app` is new. It writes this machine's config and
+  key files from the `gh-cc-id` items you pick in a vault, or from
+  every item carrying a `--label`. It merges into an existing config,
+  into the key already there when one matches ignoring case, and writes
+  nothing when the selection gives one entry the same role twice or
+  leaves the config with no contributor role.
+- The scripts the skills run are on `PATH`, and none prompts:
+  `gh-cc-id-owner-resolve`, `gh-cc-id-app-name`,
+  `gh-cc-id-app-register`, `gh-cc-id-app-installed`,
+  `gh-cc-id-app-owner`, `gh-cc-id-1password-push` and
+  `gh-cc-id-1password-pull`. The two 1Password scripts list accounts
+  with `--list-accounts` and vaults with `--list-vaults`, and the pull
+  lists a vault's items with `--list`. Every row begins with an ID, and
+  `--account`, `--vault` and `--item` take that ID, or else a URL or
+  email, a vault name, or an item title.
+- An App can now be configured for an enterprise. For a repository the
+  mint command applies its `repo:` entry, otherwise its owner's `org:`
+  entry, and otherwise the first `enterprise:` entry on its host, in
+  file order, whose App is installed on the repository.
+- A key's host and owner now match ignoring case, where they matched
+  exactly. Two keys of one kind that name the same thing that way make
+  the config invalid.
+- Tokens are cached for each entry, role and repository, where an
+  owner's entry had one token for all its repositories. A token is
+  never served for a repository other than the one it was minted for.
+- Registering an App needs `python3` and `gh`, and pushing or pulling
+  one needs the 1Password CLI, `op`.
+- The config moves to `schema-version: 2`, in which every `identities`
+  key carries its kind as a prefix: `repo:<host>/<owner>/<repo>`,
+  `org:<host>/<owner>` or `enterprise:<host>/<enterprise>`. The mint
+  command exits 4 on a `schema-version: 1` config, and on a key without
+  a prefix. To carry a config over, prefix each `<host>/<owner>` key
+  with `org:` and each `<host>/<owner>/<repo>` key with `repo:`, and
+  set `schema-version: 2`.
+
 ## 0.2.1 — 2026-11-30
 
 `/gh-create-identity-app` now names `github-repo-view`, of the

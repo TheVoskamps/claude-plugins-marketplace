@@ -1,0 +1,252 @@
+# shellcheck shell=bash
+#
+# gh-cc-id-common.sh -- functions the gh-cc-id executables share. Sourced,
+# never run: the executable sets PROG, its own name, before sourcing it.
+# Runs under the bash 3.2 macOS ships, and calls nothing outside bash
+# until a function below needs it, so an executable can source it before
+# it checks its tools.
+
+readonly LETTERS=ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz
+readonly UPPER=ABCDEFGHIJKLMNOPQRSTUVWXYZ
+readonly LOWER=abcdefghijklmnopqrstuvwxyz
+readonly DIGITS=0123456789
+
+# die <status> <message> -- print <message> on stderr and exit <status>.
+die() {
+  printf '%s: %s\n' "$PROG" "$2" >&2
+  exit "$1"
+}
+
+# flag_value <argument> -- set VALUE to the value of a --<flag>=<value>
+# argument, and exit 2 naming the flag when it carries no value.
+flag_value() {
+  case "$1" in
+    *=?*) VALUE=${1#*=} ;;
+    *) die 2 "${1%%=*} needs a value" ;;
+  esac
+}
+
+# lower <text> -- print <text> in lower case. tr is given the letters
+# spelled out, since what a range matches follows the locale.
+lower() {
+  printf '%s' "$1" | tr "$UPPER" "$LOWER"
+}
+
+# valid_label <label> -- whether <label> is ASCII letters, digits and
+# hyphens, neither beginning nor ending with a hyphen.
+valid_label() {
+  case "$1" in
+    '' | -* | *- | *[!$LETTERS$DIGITS-]*) return 1 ;;
+  esac
+  return 0
+}
+
+# valid_role <role> -- whether <role> is contributor or approver.
+valid_role() {
+  case "$1" in
+    contributor | approver) return 0 ;;
+  esac
+  return 1
+}
+
+# valid_owner <host> <owner> -- whether github-ref accepts <host> and
+# <owner>, which it checks only alongside a repository name.
+valid_owner() {
+  case "$1$2" in
+    '' | */*) return 1 ;;
+  esac
+  github-ref repo -- "$1/$2/x" >/dev/null 2>&1
+}
+
+# need <tool>... -- exit 1 naming the first tool absent from PATH.
+need() {
+  local tool
+  for tool in "$@"; do
+    command -v "$tool" >/dev/null 2>&1 || die 1 "$tool is not on PATH"
+  done
+}
+
+# need_yq -- exit 1 unless the yq on PATH is mikefarah yq v4 or higher.
+need_yq() {
+  local version
+  command -v yq >/dev/null 2>&1 || die 1 "yq is not on PATH; mikefarah yq v4 or higher is needed"
+  version=$(yq --version 2>&1)
+  [[ $version =~ mikefarah/yq.*version\ v?([4-9]|[1-9][0-9]+)\. ]] ||
+    die 1 "the yq on PATH is not mikefarah yq v4 or higher: $version"
+}
+
+# json <expression> -- the expression's value over the JSON on stdin,
+# empty when yq cannot evaluate it.
+json() {
+  yq eval -p=json "$1" - 2>/dev/null
+}
+
+# api_base <host> -- set API to the REST API base for <host>, and exit 1
+# for a host that is neither github.com nor a <slug>.ghe.com tenant.
+api_base() {
+  case "$1" in
+    github.com) API=https://api.github.com ;;
+    *.ghe.com)
+      case "${1%.ghe.com}" in
+        *.*) die 1 "no API base is known for the host $1" ;;
+      esac
+      API=https://api.$1
+      ;;
+    *) die 1 "no API base is known for the host $1" ;;
+  esac
+}
+
+# b64url -- stdin as unpadded base64url, the encoding of each part of a JWT.
+b64url() {
+  openssl base64 -A | tr '+/' '-_' | tr -d '='
+}
+
+# sign_jwt <app-id> <key-file> -- set JWT to a JWT for the App, valid for
+# nine minutes, and exit 1 when openssl cannot sign with <key-file>.
+sign_jwt() {
+  local now header payload sig
+  now=$(date +%s)
+  header=$(printf '{"alg":"RS256","typ":"JWT"}' | b64url)
+  payload=$(printf '{"iat":%d,"exp":%d,"iss":"%s"}' $((now - 60)) $((now + 540)) "$1" | b64url)
+  sig=$(printf '%s.%s' "$header" "$payload" | openssl dgst -sha256 -sign "$2" 2>/dev/null | b64url)
+  [ -n "$sig" ] || die 1 "openssl could not sign with the private key $2"
+  JWT=$header.$payload.$sig
+}
+
+# api_call <method> <path> -- call $API<path>, with JWT as the bearer token
+# when it is set, leaving the body in BODY and the HTTP status in STATUS,
+# and exit 1 when curl itself fails. The URL and the token travel on
+# curl's stdin, so neither appears in an argument list.
+api_call() {
+  local out
+  out=$(
+    {
+      [ -z "${JWT-}" ] || printf 'header = "Authorization: Bearer %s"\n' "$JWT"
+      printf 'url = "%s%s"\n' "$API" "$2"
+    } | curl -sS -K - -X "$1" \
+      -H "Accept: application/vnd.github+json" \
+      -H "X-GitHub-Api-Version: 2022-11-28" \
+      -w '\n%{http_code}' 2>/dev/null
+  ) || die 1 "the API call $1 $API$2 failed"
+  STATUS=${out##*$'\n'}
+  BODY=${out%$'\n'*}
+}
+
+# api_failure <call> -- print `<call> answered <STATUS>: <message>`, with
+# GitHub's error message from BODY, never the body itself.
+api_failure() {
+  printf '%s answered %s: %s' "$1" "$STATUS" "$(printf '%s' "$BODY" | json '.message // ""')"
+}
+
+# read_app <app-dir> -- read the App directory's app.yml into APP_ID, HOST,
+# ORG, ENTERPRISE, KIND, LABEL, ROLE, NAME, SLUG and CLIENT_ID, and set
+# KEY_FILE to its private key's path; exit 1 when a field the App needs is
+# absent or the key file is missing.
+read_app() {
+  local file=$1/app.yml field var
+  [ -f "$file" ] || die 1 "$file is missing"
+  [ "$(yq eval '.["schema-version"]' "$file" 2>/dev/null)" = 1 ] ||
+    die 1 "$file is not an app.yml of schema-version 1"
+  for field in app-id:APP_ID host:HOST org:ORG enterprise:ENTERPRISE kind:KIND label:LABEL \
+    role:ROLE name:NAME slug:SLUG client-id:CLIENT_ID private-key:KEY_FILE; do
+    var=${field#*:}
+    VALUE=$(F=${field%%:*} yq eval '.[strenv(F)] // ""' "$file" 2>/dev/null)
+    printf -v "$var" '%s' "$VALUE"
+  done
+  case "$APP_ID" in
+    '' | 0* | *[!$DIGITS]*) die 1 "$file has no decimal integer app-id" ;;
+  esac
+  valid_owner "$HOST" "$ORG" || die 1 "$file has no valid host and org"
+  case "$KIND" in
+    org) ;;
+    enterprise) valid_owner "$HOST" "$ENTERPRISE" || die 1 "$file has kind enterprise and no valid enterprise" ;;
+    *) die 1 "$file has a kind other than org or enterprise" ;;
+  esac
+  valid_role "$ROLE" || die 1 "$file has a role other than contributor or approver"
+  [ -z "$LABEL" ] || valid_label "$LABEL" || die 1 "$file has an invalid label $LABEL"
+  case "$KEY_FILE" in
+    '' | */*) die 1 "$file names no private-key file beside it" ;;
+  esac
+  KEY_FILE=$1/$KEY_FILE
+  [ -f "$KEY_FILE" ] && [ -r "$KEY_FILE" ] || die 1 "the private key $KEY_FILE is missing or unreadable"
+}
+
+# item_title <kind> <host> <prefix> <label> <role> -- print the title of
+# the 1Password item an App is kept in: <kind>:<host>/<prefix>-<label>-<role>,
+# or without -<label> for an empty <label>, in lower case.
+item_title() {
+  lower "$1:$2/$3-${4:+$4-}$5"
+}
+
+# op_account <value> -- set OP_USER to the user ID of the one account
+# `op account list` reports whose user ID is <value>, or failing that whose
+# URL or email matches <value> ignoring case; exit 1 naming the rows when
+# none or more than one does.
+op_account() {
+  local rows matches
+  rows=$(op account list --format=json 2>/dev/null) || die 1 "op account list failed"
+  matches=$(printf '%s' "$rows" | V=$1 json '.[] | select(.user_uuid == strenv(V)) | .user_uuid + " " + .url + " " + .email')
+  [ -n "$matches" ] || matches=$(printf '%s' "$rows" | L=$(lower "$1") json \
+    '.[] | select((.url | downcase) == strenv(L) or (.email | downcase) == strenv(L)) | .user_uuid + " " + .url + " " + .email')
+  case "$matches" in
+    '') die 1 "--account $1 matches no account op reports: $(printf '%s' "$rows" | json '[.[] | .user_uuid + " " + .url + " " + .email] | join(", ")')" ;;
+    *$'\n'*) die 1 "--account $1 matches more than one account: $(printf '%s' "$matches" | tr '\n' ';')" ;;
+  esac
+  OP_USER=${matches%% *}
+}
+
+# op_list_accounts -- print the user ID, URL and email of each account `op
+# account list` reports, separated by spaces, one account per line; exit 1
+# when op fails. The user ID is the value op_account resolves to that one
+# account however the URLs and emails overlap.
+op_list_accounts() {
+  local rows
+  rows=$(op account list --format=json 2>/dev/null) || die 1 "op account list failed"
+  printf '%s' "$rows" | json '.[] | .user_uuid + " " + .url + " " + .email'
+}
+
+# op_list_vaults -- print the ID and name of each vault of OP_USER's
+# account, separated by a space, one vault per line; exit 1 when op fails.
+# The ID is the value op_vault resolves to that one vault however the names
+# repeat.
+op_list_vaults() {
+  local rows
+  rows=$(op vault list --account "$OP_USER" --format=json 2>/dev/null) || die 1 "op vault list failed"
+  printf '%s' "$rows" | json '.[] | .id + " " + .name'
+}
+
+# op_vault <value> -- set OP_VAULT to the ID of the one vault of OP_USER's
+# account whose ID is <value>, or failing that whose name is <value>; exit 1
+# naming the vaults when none or more than one is.
+op_vault() {
+  local rows matches
+  rows=$(op vault list --account "$OP_USER" --format=json 2>/dev/null) || die 1 "op vault list failed"
+  matches=$(printf '%s' "$rows" | V=$1 json '.[] | select(.id == strenv(V)) | .id')
+  [ -n "$matches" ] || matches=$(printf '%s' "$rows" | V=$1 json '.[] | select(.name == strenv(V)) | .id')
+  case "$matches" in
+    '') die 1 "--vault $1 is not a vault of the account: $(printf '%s' "$rows" | json '[.[] | .id + " " + .name] | join(", ")')" ;;
+    *$'\n'*) die 1 "--vault $1 names more than one vault: $(printf '%s' "$matches" | tr '\n' ' ')" ;;
+  esac
+  OP_VAULT=$matches
+}
+
+# op_items -- print the JSON list of the gh-cc-id items in OP_VAULT, and
+# exit 1 when op cannot list them.
+op_items() {
+  op item list --account "$OP_USER" --vault "$OP_VAULT" --tags gh-cc-id --format=json 2>/dev/null ||
+    die 1 "op item list failed for the vault $OP_VAULT"
+}
+
+# poll <timeout> <command>... -- run <command> every five seconds until it
+# returns 0, and return 3 once <timeout> seconds have passed without that.
+# <command> runs at least once, and a die inside it ends the executable.
+poll() {
+  local deadline
+  deadline=$(($(date +%s) + $1))
+  shift
+  while :; do
+    "$@" && return 0
+    [ $(($(date +%s) + 5)) -le "$deadline" ] || return 3
+    sleep 5
+  done
+}

@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+#
+# gh-cc-id-owner-resolve -- confirm that an owner on a GitHub host is an
+# organization, and with --enterprise print the slug of the enterprise that
+# owns it. Asks GitHub through gh, as the account gh is logged in to on that
+# host. Runs under the bash 3.2 macOS ships, and needs gh, mikefarah yq v4
+# or higher, and github-ref (the github-tools plugin) on PATH.
+#
+# Usage: gh-cc-id-owner-resolve <host> <owner> [--enterprise]
+#
+# The enterprise is looked up among the enterprises the gh account belongs
+# to, which GitHub shows only to a token carrying the read:enterprise scope.
+#
+# Exit status:
+#   0  the owner is an organization; with --enterprise, the slug is on stdout
+#   1  the owner is not an organization, the lookup failed, the token lacks
+#      read:enterprise, or no enterprise the account belongs to owns the
+#      organization; stderr names the cause
+#   2  a usage error, or a host or owner github-ref refuses
+
+set -uo pipefail
+
+readonly PROG=gh-cc-id-owner-resolve
+
+case "${BASH_SOURCE[0]}" in
+  */*) bin_dir=${BASH_SOURCE[0]%/*} ;;
+  *) bin_dir=. ;;
+esac
+# shellcheck source=../lib/gh-cc-id-common.sh
+. "$bin_dir/../lib/gh-cc-id-common.sh"
+
+usage() {
+  die 2 "usage: $PROG <host> <owner> [--enterprise]"
+}
+
+enterprise=''
+set -- "$@" end
+host='' owner=''
+while [ "$1" != end ]; do
+  case "$1" in
+    --enterprise) enterprise=1 ;;
+    -*) usage ;;
+    *)
+      if [ -z "$host" ]; then
+        host=$1
+      elif [ -z "$owner" ]; then
+        owner=$1
+      else
+        usage
+      fi
+      ;;
+  esac
+  shift
+done
+[ -n "$owner" ] || usage
+
+need github-ref
+valid_owner "$host" "$owner" || die 2 "github-ref refuses the host $host or the owner $owner"
+need gh
+need_yq
+
+# gh prints the response body on stdout whether or not the call succeeds,
+# so a failure's message is read from the body.
+out=$(gh api --hostname "$host" "users/$owner" 2>/dev/null) ||
+  die 1 "gh api users/$owner on $host failed: $(printf '%s' "$out" | json '.message // ""')"
+type=$(printf '%s' "$out" | json '.type // ""')
+[ "$type" = Organization ] ||
+  die 1 "$owner on $host is not an organization, and personal accounts are not supported"
+
+[ -n "$enterprise" ] || exit 0
+
+query="query(\$org: String!) {
+  viewer {
+    enterprises(first: 100, membershipType: ALL) {
+      nodes { slug organizations(query: \$org, first: 100) { nodes { login } } }
+    }
+  }
+}"
+if ! out=$(gh api graphql --hostname "$host" -f query="$query" -f org="$owner" 2>/dev/null); then
+  case "$(printf '%s' "$out" | json '[.errors[].type] | join(" ")')" in
+    *INSUFFICIENT_SCOPES*)
+      die 1 "the gh token for $host lacks the read:enterprise scope; add it with: gh auth refresh --hostname $host --scopes read:enterprise"
+      ;;
+  esac
+  die 1 "the enterprise lookup on $host failed: $(printf '%s' "$out" | json '.errors[0].message // .message // ""')"
+fi
+slugs=$(printf '%s' "$out" | O=$(lower "$owner") json \
+  '.data.viewer.enterprises.nodes[] | select(.organizations.nodes | any_c(.login | downcase == strenv(O))) | .slug')
+case "$slugs" in
+  '') die 1 "no enterprise the gh account on $host belongs to owns $owner" ;;
+  *$'\n'*) die 1 "more than one enterprise claims $owner: $(printf '%s' "$slugs" | tr '\n' ' ')" ;;
+esac
+valid_owner "$host" "$slugs" || die 1 "the enterprise slug $slugs is not one github-ref accepts"
+printf '%s\n' "$slugs"
