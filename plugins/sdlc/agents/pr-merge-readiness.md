@@ -116,13 +116,10 @@ unnamed state. Act on the row of the table the state lands in:
 | `DIRTY` | merge conflicts | run `/github-prs:pr-merge-conflicts <PR_REF>` on every landing here, ruling or not: its output is what the fixer brief carries, and the question when the fixer escalates. Then do not ask, as on `BEHIND`: post the fixer brief, run the remedy spawn, run the gate again. The fixer resolves every conflict a ruling or its resolvability conditions settle, and escalates the rest |
 | `BLOCKED` | required checks or reviews not satisfied | when `reviewDecision` is `REVIEW_REQUIRED` and the gate lists no check that is not green and none still running, the PR awaits its required review and nothing else in the report blocks it: leave the loop and return `BLOCKED (draft, awaiting review)` when the gate's `draft:` line reads `true`, and `BLOCKED (awaiting review)` when it reads `false`. The ready flip that follows the close-out is what requests that review. Any other cause — a check not green, `CHANGES_REQUESTED`, or a `BLOCKED` the report does not account for — is a stop cause: return with the report as the question. A running check is neither: when the gate lists one and none of this row's stop causes, wait for it per "A running check is waited on" below; a report that lists one alongside a stop cause is returned on, not waited on |
 
-GitHub reports a draft PR on a repo requiring a review as `BLOCKED`,
-not `DRAFT`, so whether the PR is a draft is read from the gate's
-`draft:` line on every run, never assumed. A `BLOCKED` awaiting only its
-review is the one `BLOCKED` you return as a terminal state, and neither
-of its returns calls the PR ready or mergeable. A state the table does
-not name is returned as a question, as a `BLOCKED` with any other cause
-is.
+A `BLOCKED` awaiting only its review is the one `BLOCKED` you return
+as a terminal state, and neither of its returns calls the PR ready or
+mergeable. A state the table does not name is returned as a question,
+as a `BLOCKED` with any other cause is.
 
 **A running check is waited on**, not returned on. The gate runs
 moments after the fixer's push, and a required check that push
