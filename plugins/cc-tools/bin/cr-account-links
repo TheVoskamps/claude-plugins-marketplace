@@ -47,9 +47,9 @@
 # list of names directly under $HOME/.claude. Nothing here writes it.
 #
 # Exit status: 0; 1 when a mode refuses, list, add or remove finds the
-# whitelist absent or malformed, a tool the mode needs is missing, the device flow ends in an
-# error, or a step fails, with stderr saying which. A refusal changes
-# nothing.
+# whitelist absent or malformed, a tool the mode needs is missing, the
+# device flow ends in an error, or a step fails, with stderr saying which.
+# A refusal changes nothing.
 set -uo pipefail
 
 # A set CDPATH would let cd resolve a relative link target elsewhere.

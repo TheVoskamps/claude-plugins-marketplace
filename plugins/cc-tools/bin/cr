@@ -28,8 +28,9 @@
 #                named by its absolute path, and exports it as GH_TOKEN,
 #                replacing an inherited one, before it resolves the
 #                origin, so gh and its git credential helper act as that
-#                account's GitHub user; it refuses when the read fails. A
-#                locked keychain makes macOS ask for its password. With no
+#                account's GitHub user; it refuses when the read fails or
+#                yields an empty token. A locked keychain makes macOS ask
+#                for its password. With no
 #                such keychain, cr leaves GH_TOKEN as it is and runs no
 #                security command. cr never writes to the keychain and
 #                never changes gh's stored logins;

@@ -9,9 +9,8 @@
 # included, settings layers and their merge, its refusals, a missing or
 # disabled github-tools among them, GIT_CONFIG_GLOBAL, --as and the config
 # directory, --as and the account's gh token, and exit status; the
-# resolver's exec of the
-# enabled cc-tools, its --as, its refusals and its failed execs; and the
-# deploy hook's missing, differing, current and
+# resolver's exec of the enabled cc-tools, its --as, its refusals and its
+# failed execs; and the deploy hook's missing, differing, current and
 # unwritable targets and its unset or empty HOME.
 #
 # Needs git and jq on PATH, and plugins/github-tools/bin/github-ref in
@@ -91,8 +90,9 @@ JQ="$(command -v jq)"
 # writes its arguments one per line to $SANDBOX/claude.args, the file each
 # --settings names to $SANDBOX/claude.settings, its directory,
 # GIT_CONFIG_GLOBAL, CLAUDE_CONFIG_DIR, `unset` when it is, whether
-# ./.git exists, and GH_TOKEN, `unset` when it is, to $SANDBOX/claude.env, sends the signal named in $SANDBOX/claude.signal
-# to its parent when that file exists, and then to itself -- or, when
+# ./.git exists, and GH_TOKEN, `unset` when it is, to $SANDBOX/claude.env,
+# sends the signal named in $SANDBOX/claude.signal to its parent when that
+# file exists, and then to itself -- or, when
 # $SANDBOX/claude.survive exists, instead survives it, waits a second and
 # appends to claude.env whether ./.git and the --settings file are still
 # there -- and exits with the status in $SANDBOX/claude.rc, 0 when absent.
@@ -142,7 +142,8 @@ EOF
 chmod +x "$SANDBOX/bin/claude"
 
 # The stub gh appends its arguments, one line per call, to
-# $SANDBOX/gh.calls, and GH_TOKEN, `unset` when it is, to $SANDBOX/gh.token, prints the contents of $SANDBOX/gh.url, or when that
+# $SANDBOX/gh.calls, and GH_TOKEN, `unset` when it is, to
+# $SANDBOX/gh.token, prints the contents of $SANDBOX/gh.url, or when that
 # file is absent the https:// URL `repo view` was given, without `.git`,
 # or https://github.com/upstream/upstream-repo when it was given none, as
 # a real gh can pick a fork's `upstream`; it exits with the status in
@@ -211,7 +212,7 @@ $(entry github-tools@thevoskamps true "$GITHUB_TOOLS")]"
 echo "$PLUGINS_WITH_GITHUB_TOOLS" >"$SANDBOX/plugins.json"
 
 # run_cr <dir> [<arg>…] -- run bin/cr from <dir> with the stub claude,
-# gh and ssh first on PATH; leaves ARGS (claude's arguments, one per
+# gh, ssh and security first on PATH; leaves ARGS (claude's arguments, one per
 # line), SETTINGS (the content of each --settings file at launch), ENV,
 # GH (gh's calls), GHT (GH_TOKEN at each gh call), SSH (ssh's calls), SEC
 # (security's calls), ERR and RC.
