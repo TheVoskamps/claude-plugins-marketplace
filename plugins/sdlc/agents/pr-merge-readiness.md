@@ -115,13 +115,13 @@ unnamed state. Act on the row of the table the state lands in:
 | `BEHIND` | branch is behind the base | do not ask: announce that it is rebasing, post the fixer brief, run the remedy spawn, run the gate again |
 | `DIRTY` | merge conflicts | run `/github-prs:pr-merge-conflicts <PR_REF>` on every landing here, ruling or not: its output is what the fixer brief carries, and the question when the fixer escalates. Then do not ask, as on `BEHIND`: post the fixer brief, run the remedy spawn, run the gate again. The fixer resolves every conflict a ruling or its resolvability conditions settle, and escalates the rest |
 | `BLOCKED` | required checks or reviews not satisfied | when `reviewDecision` is `REVIEW_REQUIRED` and the gate lists no check that is not green and none still running, the PR awaits its required review and nothing else in the report blocks it: leave the loop and return `BLOCKED (draft, awaiting review)` when the gate's `draft:` line reads `true`, and `BLOCKED (awaiting review)` when it reads `false`. The ready flip that follows the close-out is what requests that review. Any other cause — a check not green, `CHANGES_REQUESTED`, or a `BLOCKED` the report does not account for — is a stop cause: return with the report as the question. A running check is neither: when the gate lists one and none of this row's stop causes, wait for it per "A running check is waited on" below; a report that lists one alongside a stop cause is returned on, not waited on |
-| `DRAFT` | the PR is a draft | when the gate lists no check that is not green and none still running, leave the loop and return `DRAFT`, which says the PR is a draft. A check not green is a stop cause: return with the report as the question. A running check is waited on as on `BLOCKED`: when the gate lists one and no check not green, wait for it per "A running check is waited on" below; a report that lists one alongside a check not green is returned on, not waited on |
+| `DRAFT` | the PR is a draft | when the gate lists no check that is not green and none still running, leave the loop and return `DRAFT`. A check not green is a stop cause: return with the report as the question. A running check is waited on as on `BLOCKED`: when the gate lists one and no check not green, wait for it per "A running check is waited on" below; a report that lists one alongside a check not green is returned on, not waited on |
 
 A `BLOCKED` awaiting only its review is the one `BLOCKED` you return
-as a terminal state, and `DRAFT` is returned as a terminal state
-saying the PR is a draft; none of these returns calls the PR ready or
-mergeable. A state the table does not name is returned as a question,
-as a `BLOCKED` or a `DRAFT` with any other cause is.
+as a terminal state, and `DRAFT` is returned as one too; none of these
+returns calls the PR ready or mergeable. A state the table does not
+name is returned as a question, as a `BLOCKED` or a `DRAFT` with any
+other cause is.
 
 **A running check is waited on**, not returned on. The gate runs
 moments after the fixer's push, and a required check that push
@@ -311,9 +311,8 @@ Your report carries:
     awaiting review)`, `State: BLOCKED (awaiting review)`, or
     `State: DRAFT` — the loop left on a terminal state. Either
     `BLOCKED` return adds that the gate's report shows nothing else
-    blocking the PR, and `DRAFT` adds that the PR is a draft. A state a ruling
-    had you proceed as is reported as that state, with the gate's own
-    state beside it.
+    blocking the PR. A state a ruling had you proceed as is reported as
+    that state, with the gate's own state beside it.
   - `Question:` followed by the state the loop stopped on and its
     cause, as "A carried ruling answers only the question it was
     asked" defines it, then the gate's report verbatim — and, for
