@@ -8,8 +8,9 @@
 # ${CLAUDE_CONFIG_DIR:-$HOME/.claude}. When GIT_CONFIG_GLOBAL is unset or
 # empty and ~/.gitconfig-claude is readable, cr exports GIT_CONFIG_GLOBAL
 # pointing at that file for itself and the session. Runs under the bash
-# 3.2 macOS ships. Needs claude, git, gh and jq on PATH, and the
-# github-tools plugin installed and enabled.
+# 3.2 macOS ships. Needs claude, git, gh and jq on PATH, security too
+# under --as for an account with a gh keychain, and the github-tools
+# plugin installed and enabled.
 #
 # Usage: cr [--cr-strict] [--as <name>] [<name-word>…] [<claude-argument>…]
 #
@@ -20,7 +21,19 @@
 #                symlink to one, and add the account's settings layer.
 #                <name> holds only ASCII letters, digits, `_` and `-`, and
 #                is not `backup`. Without it, an inherited
-#                CLAUDE_CONFIG_DIR is left as it is.
+#                CLAUDE_CONFIG_DIR and GH_TOKEN are left as they are.
+#                When $HOME/.claude.<name>/gh/<name>.keychain-db exists,
+#                cr reads the generic password with service
+#                cr-gh:github.com and account <name> from that keychain,
+#                named by its absolute path, and exports it as GH_TOKEN,
+#                replacing an inherited one, before it resolves the
+#                origin, so gh and its git credential helper act as that
+#                account's GitHub user; it refuses when the read fails. A
+#                locked keychain makes macOS ask for its password. With no
+#                such keychain, cr leaves GH_TOKEN as it is and runs no
+#                security command. cr never writes to the keychain and
+#                never changes gh's stored logins;
+#                `cr-account-links gh-login <name>` stores the token.
 #   <name-word>  the arguments up to the next `-`-prefixed one, joined
 #                with spaces into the session name's prefix; with none,
 #                the prefix is a `%b%d-%H:%M` date stamp
@@ -119,6 +132,21 @@ for tool in git gh jq; do
     exit 1
   fi
 done
+
+# Read before anything resolves the origin, so github-ref's gh call runs
+# as the account's GitHub user too.
+if [ -n "$account" ]; then
+  keychain="$HOME/.claude.$account/gh/$account.keychain-db"
+  if [ -e "$keychain" ]; then
+    if ! token=$(security find-generic-password -s cr-gh:github.com -a "$account" -w "$keychain" 2>/dev/null) ||
+      [ -z "$token" ]; then
+      echo "cr: --as: no gh token for $account in $keychain; log in with: cr-account-links gh-login $account" >&2
+      exit 1
+    fi
+    export GH_TOKEN="$token"
+    unset token
+  fi
+fi
 
 # Found whether or not this directory has an `origin` to resolve, so a
 # launch without github-tools fails the same way everywhere rather than

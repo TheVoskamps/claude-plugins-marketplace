@@ -3,12 +3,13 @@
 # cr-test.sh -- drive plugins/cc-tools/bin/cr, hooks/cr-resolver and
 # hooks/cr-deploy.sh under the bash 3.2 macOS ships, with HOME,
 # XDG_CONFIG_HOME and XDG_STATE_HOME pointed at scratch directories and a
-# stub claude, a stub gh and a stub ssh first on PATH, and the stub
-# claude's plugin list naming this checkout's github-tools: cr's argument
-# handling, repo detection, repository identity, ssh host aliases included,
-# settings layers and their merge, its refusals, a missing or disabled
-# github-tools among them, GIT_CONFIG_GLOBAL, --as and the config
-# directory, and exit status; the resolver's exec of the
+# stub claude, a stub gh, a stub ssh and a stub security first on PATH, and
+# the stub claude's plugin list naming this checkout's github-tools: cr's
+# argument handling, repo detection, repository identity, ssh host aliases
+# included, settings layers and their merge, its refusals, a missing or
+# disabled github-tools among them, GIT_CONFIG_GLOBAL, --as and the config
+# directory, --as and the account's gh token, and exit status; the
+# resolver's exec of the
 # enabled cc-tools, its --as, its refusals and its failed execs; and the
 # deploy hook's missing, differing, current and
 # unwritable targets and its unset or empty HOME.
@@ -77,7 +78,7 @@ export HOME="$SANDBOX/home"
 export XDG_CONFIG_HOME="$SANDBOX/config"
 export XDG_STATE_HOME="$SANDBOX/state"
 mkdir -p "$HOME"
-unset GIT_CONFIG_GLOBAL CLAUDE_CONFIG_DIR
+unset GIT_CONFIG_GLOBAL CLAUDE_CONFIG_DIR GH_TOKEN
 # Keeps git from finding a repo above the sandbox, which would turn the
 # outside-a-repo cases into inside-a-repo ones.
 export GIT_CEILING_DIRECTORIES="$SANDBOX"
@@ -89,8 +90,8 @@ JQ="$(command -v jq)"
 # CLAUDE_CONFIG_DIR to $SANDBOX/list.ccd. Any other call is a launch: it
 # writes its arguments one per line to $SANDBOX/claude.args, the file each
 # --settings names to $SANDBOX/claude.settings, its directory,
-# GIT_CONFIG_GLOBAL, CLAUDE_CONFIG_DIR, `unset` when it is, and whether
-# ./.git exists to $SANDBOX/claude.env, sends the signal named in $SANDBOX/claude.signal
+# GIT_CONFIG_GLOBAL, CLAUDE_CONFIG_DIR, `unset` when it is, whether
+# ./.git exists, and GH_TOKEN, `unset` when it is, to $SANDBOX/claude.env, sends the signal named in $SANDBOX/claude.signal
 # to its parent when that file exists, and then to itself -- or, when
 # $SANDBOX/claude.survive exists, instead survives it, waits a second and
 # appends to claude.env whether ./.git and the --settings file are still
@@ -121,6 +122,7 @@ done
   echo "gcg=\${GIT_CONFIG_GLOBAL-}"
   echo "ccd=\${CLAUDE_CONFIG_DIR-unset}"
   if [ -d .git ]; then echo "git=yes"; else echo "git=no"; fi
+  echo "ght=\${GH_TOKEN-unset}"
 } >"$SANDBOX/claude.env"
 if [ -f "$SANDBOX/claude.signal" ]; then
   sig=\$(/bin/cat "$SANDBOX/claude.signal")
@@ -140,7 +142,7 @@ EOF
 chmod +x "$SANDBOX/bin/claude"
 
 # The stub gh appends its arguments, one line per call, to
-# $SANDBOX/gh.calls, prints the contents of $SANDBOX/gh.url, or when that
+# $SANDBOX/gh.calls, and GH_TOKEN, `unset` when it is, to $SANDBOX/gh.token, prints the contents of $SANDBOX/gh.url, or when that
 # file is absent the https:// URL `repo view` was given, without `.git`,
 # or https://github.com/upstream/upstream-repo when it was given none, as
 # a real gh can pick a fork's `upstream`; it exits with the status in
@@ -148,6 +150,7 @@ chmod +x "$SANDBOX/bin/claude"
 cat >"$SANDBOX/bin/gh" <<EOF
 #!/bin/sh
 printf '%s\n' "\$*" >>"$SANDBOX/gh.calls"
+echo "\${GH_TOKEN-unset}" >>"$SANDBOX/gh.token"
 case "\$3" in
   https://*) u=\${3%.git} ;;
   *) u=https://github.com/upstream/upstream-repo ;;
@@ -176,11 +179,23 @@ exit "\$(/bin/cat "$SANDBOX/ssh.rc" 2>/dev/null || echo 0)"
 EOF
 chmod +x "$SANDBOX/bin/ssh"
 
+# The stub security stands in for the keychain: it appends its arguments,
+# one line per call, to $SANDBOX/security.calls, prints the contents of
+# $SANDBOX/security.token, and exits with the status in
+# $SANDBOX/security.rc, 0 when absent.
+cat >"$SANDBOX/bin/security" <<EOF
+#!/bin/sh
+printf '%s\n' "\$*" >>"$SANDBOX/security.calls"
+/bin/cat "$SANDBOX/security.token" 2>/dev/null
+exit "\$(/bin/cat "$SANDBOX/security.rc" 2>/dev/null || echo 0)"
+EOF
+chmod +x "$SANDBOX/bin/security"
+
 # reset -- forget the previous launch.
 reset() {
   rm -f "$SANDBOX/claude.args" "$SANDBOX/claude.env" "$SANDBOX/claude.rc" "$SANDBOX/claude.signal" \
-    "$SANDBOX/claude.survive" "$SANDBOX/claude.settings" "$SANDBOX/gh.calls" "$SANDBOX/ssh.calls" \
-    "$SANDBOX/list.ccd"
+    "$SANDBOX/claude.survive" "$SANDBOX/claude.settings" "$SANDBOX/gh.calls" "$SANDBOX/gh.token" \
+    "$SANDBOX/ssh.calls" "$SANDBOX/security.calls" "$SANDBOX/list.ccd"
 }
 
 # entry <id> <enabled> <path> -- one `claude plugin list --json` element.
@@ -198,7 +213,8 @@ echo "$PLUGINS_WITH_GITHUB_TOOLS" >"$SANDBOX/plugins.json"
 # run_cr <dir> [<arg>…] -- run bin/cr from <dir> with the stub claude,
 # gh and ssh first on PATH; leaves ARGS (claude's arguments, one per
 # line), SETTINGS (the content of each --settings file at launch), ENV,
-# GH (gh's calls), SSH (ssh's calls), ERR and RC.
+# GH (gh's calls), GHT (GH_TOKEN at each gh call), SSH (ssh's calls), SEC
+# (security's calls), ERR and RC.
 run_cr() {
   local dir=$1
   shift
@@ -210,7 +226,9 @@ run_cr() {
   SETTINGS=$(cat "$SANDBOX/claude.settings" 2>/dev/null)
   ENV=$(cat "$SANDBOX/claude.env" 2>/dev/null)
   GH=$(cat "$SANDBOX/gh.calls" 2>/dev/null)
+  GHT=$(cat "$SANDBOX/gh.token" 2>/dev/null)
   SSH=$(cat "$SANDBOX/ssh.calls" 2>/dev/null)
+  SEC=$(cat "$SANDBOX/security.calls" 2>/dev/null)
 }
 
 # settings_arg -- the argument after --settings in claude.args.
@@ -617,6 +635,51 @@ check "$(merged .order)" '["host"]' "no --as, inherited CLAUDE_CONFIG_DIR: no ac
 run_cr "$LOCAL" --as work_1-a x
 check "$(merged .order)" '["host","account"]' "--as, no origin: the account layer applies"
 rm -r "$CFG" "$REPO/.cc-tools"
+
+# --- bin/cr: --as and the account's gh token --------------------------------
+KEYCHAIN="$ACCOUNT/gh/work_1-a.keychain-db"
+DETECTED="cr: detected existing git repo; cd to repo root $REPO"
+
+# No keychain: GH_TOKEN as cr found it, no security call, nothing about gh.
+run_cr "$REPO" --as work_1-a x
+check "$RC:$SEC:$ERR" "0::$DETECTED" "--as, no keychain: no security call, nothing printed about gh"
+check_contains "$ENV" "ght=unset" "--as, no keychain: GH_TOKEN stays unset"
+check "$GHT" "unset" "--as, no keychain: github-ref's gh runs with no GH_TOKEN"
+GH_TOKEN=inherited run_cr "$REPO" --as work_1-a x
+check "$RC:$SEC:$ERR" "0::$DETECTED" "--as, no keychain, inherited GH_TOKEN: no security call, nothing printed about gh"
+check_contains "$ENV" "ght=inherited" "--as, no keychain, inherited GH_TOKEN: left as it is"
+
+# The keychain holds the token.
+mkdir -p "$ACCOUNT/gh"
+: >"$KEYCHAIN"
+echo stored-token >"$SANDBOX/security.token"
+run_cr "$REPO" --as work_1-a x
+check "$RC:$SEC" "0:find-generic-password -s cr-gh:github.com -a work_1-a -w $KEYCHAIN" \
+  "--as, a keychain: the token is read from the keychain named by its absolute path"
+check_contains "$ENV" "ght=stored-token" "--as, a keychain: claude runs with GH_TOKEN set to the stored token"
+check "$GHT" "stored-token" "--as, a keychain: github-ref's gh runs with the stored token"
+GH_TOKEN=inherited run_cr "$REPO" --as work_1-a x
+check_contains "$ENV" "ght=stored-token" "--as, a keychain, inherited GH_TOKEN: replaced by the stored token"
+check "$GHT" "stored-token" "--as, a keychain, inherited GH_TOKEN: github-ref's gh runs with the stored token"
+
+# Without --as, a keychain on disk changes nothing.
+run_cr "$REPO" x
+check "$RC:$SEC" "0:" "no --as, an account has a keychain: no security call"
+check_contains "$ENV" "ght=unset" "no --as: GH_TOKEN stays unset"
+GH_TOKEN=inherited run_cr "$REPO" x
+check_contains "$ENV" "ght=inherited" "no --as, inherited GH_TOKEN: left as it is"
+check "$GHT" "inherited" "no --as, inherited GH_TOKEN: github-ref's gh runs with it"
+
+# The read fails, or finds an empty token.
+REFUSAL="cr: --as: no gh token for work_1-a in $KEYCHAIN; log in with: cr-account-links gh-login work_1-a"
+echo 44 >"$SANDBOX/security.rc"
+GH_TOKEN=inherited run_cr "$REPO" --as work_1-a x
+check "$RC:$ERR:$(no_claude):$GH" "1:$REFUSAL::" "--as, the keychain read fails: exit 1 with the refusal, claude does not run"
+rm "$SANDBOX/security.rc"
+: >"$SANDBOX/security.token"
+run_cr "$REPO" --as work_1-a x
+check "$RC:$ERR:$(no_claude)" "1:$REFUSAL:" "--as, the keychain holds an empty token: exit 1 with the refusal"
+rm -r "$ACCOUNT/gh" "$SANDBOX/security.token"
 
 # --- bin/cr: exit status ----------------------------------------------------
 reset
