@@ -191,14 +191,17 @@ report. Every question this loop can return has its arm:
   - **the state to proceed as** — `CLEAN`, say, for a `BLOCKED` whose
     failing check the ruling judged not to gate: leave the loop
     and return with that as the terminal state, the gate's own state
-    named beside it. On a `DRAFT` question, and on any question whose
-    gate report's `draft:` line reads `true`, the state to proceed as
-    is `DRAFT`, whatever state the ruling names, so a ruling never has
-    a draft PR returned as `CLEAN` or `UNSTABLE`;
+    named beside it. The report that decides this is the one this run's
+    gate printed, the report that consumed the ruling, never the one the
+    question was raised on: when it reads `DRAFT` or its `draft:` line
+    reads `true`, the state to proceed as is `DRAFT`, whatever state the
+    ruling names and whatever the earlier report showed, so a ruling
+    never has a draft PR returned as `CLEAN` or `UNSTABLE`;
   - **the check to stop waiting on** — a running check the ruling
     released the loop from: it no longer holds the wait, so a report
     whose running checks are all released ones is acted on as one
-    that lists none;
+    that lists none, on the row this run's report lands in and by
+    that report's `draft:` line;
   - **the remedy to run** — work on the branch, a rebase or a change
     that turns a check green: post the fixer brief with the report
     and the ruling, run the remedy spawn, and run the gate again, as
