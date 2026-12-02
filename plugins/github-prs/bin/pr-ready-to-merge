@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 #
 # pr-ready-to-merge -- report an open pull request's merge readiness:
-# mergeable and mergeStateStatus with GitHub's meaning, the review
-# decision, and the status checks still running or not green. Retries
+# mergeable and mergeStateStatus with GitHub's meaning, the draft flag,
+# the review decision, and the status checks still running or not green. Retries
 # while GitHub is still computing the merge commit. Read-only.
 #
 # The contract is plugins/github-prs/skills/pr-ready-to-merge/SKILL.md.
@@ -19,14 +19,14 @@ gp_parse_pr "$1"
 gp_resolve_repo
 
 # One read yields a header line -- state, mergeable, mergeStateStatus,
-# reviewDecision -- then one line per status check that is running (R)
-# or not green (N). A CheckRun carries status and conclusion, a
-# StatusContext carries state.
+# isDraft, reviewDecision -- then one line per status check that is
+# running (R) or not green (N). A CheckRun carries status and
+# conclusion, a StatusContext carries state.
 read_pr() {
   gp_pr view \
-    --json number,state,mergeable,mergeStateStatus,reviewDecision,statusCheckRollup \
+    --json number,state,mergeable,mergeStateStatus,isDraft,reviewDecision,statusCheckRollup \
     --jq '
-      ([.state, .mergeable, .mergeStateStatus,
+      ([.state, .mergeable, .mergeStateStatus, (.isDraft | tostring),
         (if (.reviewDecision // "") == "" then "(none)" else .reviewDecision end)]
        | join(" ")),
       ((.statusCheckRollup // [])[] |
@@ -48,7 +48,7 @@ attempt=1
 waits="10 30"
 while :; do
   report=$(read_pr) || exit $?
-  read -r pr_state mergeable merge_state review <<EOF
+  read -r pr_state mergeable merge_state draft review <<EOF
 $report
 EOF
 
@@ -93,6 +93,7 @@ check_list() {
 }
 
 echo "PR $GP_PR_NAME: mergeable $mergeable, mergeStateStatus $merge_state$meaning"
+echo "draft: $draft"
 echo "reviewDecision: $review"
 check_list R "checks running"
 check_list N "checks not green"

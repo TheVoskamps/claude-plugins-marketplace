@@ -1,18 +1,19 @@
 ---
 name: pr-ready-to-merge
-description: Report an open GitHub pull request's merge readiness — its `mergeable` and `mergeStateStatus` values, with `reviewDecision` and `statusCheckRollup` alongside so a caller can tell what a `BLOCKED` is blocked on — retrying on a fixed schedule while GitHub is still computing the merge commit. Read-only; refuses a PR that is not open.
+description: Report an open GitHub pull request's merge readiness — its `mergeable` and `mergeStateStatus` values, with `isDraft`, `reviewDecision` and `statusCheckRollup` alongside so a caller can tell what a `BLOCKED` is blocked on — retrying on a fixed schedule while GitHub is still computing the merge commit. Read-only; refuses a PR that is not open.
 ---
 
 # PR Ready To Merge
 
 Report one pull request's merge readiness and nothing else. The skill
-reads `mergeable` and `mergeStateStatus` off the PR, and `reviewDecision`
-and `statusCheckRollup` alongside them, and reports the state it found;
-it writes nothing, flips nothing, and remedies nothing. The two extra
-fields are there because `mergeStateStatus: BLOCKED` names no cause —
-a missing required review, a failing required check and a required
-check still running all report the same word — and a caller deciding
-what to do with a `BLOCKED` needs to know which it is.
+reads `mergeable` and `mergeStateStatus` off the PR, and `isDraft`,
+`reviewDecision` and `statusCheckRollup` alongside them, and reports the
+state it found; it writes nothing, flips nothing, and remedies nothing.
+The three extra fields are there because `mergeStateStatus: BLOCKED`
+names no cause — a draft PR, a missing required review, a failing
+required check and a required check still running all report the same
+word — and a caller deciding what to do with a `BLOCKED` needs to know
+which it is.
 "Ready for review" is a draft flag and says nothing about whether the
 branch is current with its base, merges cleanly, or passes its required
 checks — this skill is what answers those questions, for any caller
@@ -65,6 +66,7 @@ wrong.
 
   ```text
   PR <PR>: mergeable <MERGEABLE|CONFLICTING>, mergeStateStatus <STATE> — <meaning>
+  draft: <true|false>
   reviewDecision: <REVIEW_REQUIRED|APPROVED|CHANGES_REQUESTED|(none)>
   checks running: <none, or one indented line per entry>
   checks not green: <none, or one indented line per entry>
@@ -79,6 +81,11 @@ wrong.
   and stdout is the block above reporting `UNKNOWN` — never a guessed
   state — while stderr says the state is still uncomputed. Report
   either as a failure.
+
+`draft:` is the PR's `isDraft`, and it is how a caller tells a draft PR
+apart: on a repo whose rules require a review, GitHub reports a draft
+PR's `mergeStateStatus` as `BLOCKED`, not `DRAFT`, so the state alone
+does not say the PR is a draft.
 
 `reviewDecision` is `(none)` when the base's rules require no review.
 Each check line names an entry of `statusCheckRollup` with the values it

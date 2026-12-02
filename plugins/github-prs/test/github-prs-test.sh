@@ -1183,9 +1183,10 @@ cat >"$CASE/rollup" <<'JSON'
 JSON
 run pr-ready-to-merge 7
 check "$RC" "0" "pr-ready-to-merge: exit 0 on a resolved state"
-check_contains "$(call_line 2)" "pr view 7 --json number,state,mergeable,mergeStateStatus,reviewDecision,statusCheckRollup --jq" \
-  "pr-ready-to-merge: reads state, merge fields, review decision and checks"
+check_contains "$(call_line 2)" "pr view 7 --json number,state,mergeable,mergeStateStatus,isDraft,reviewDecision,statusCheckRollup --jq" \
+  "pr-ready-to-merge: reads state, merge fields, draft flag, review decision and checks"
 check "$OUT" "PR #7: mergeable MERGEABLE, mergeStateStatus CLEAN — mergeable
+draft: true
 reviewDecision: APPROVED
 checks running:
   lint: status IN_PROGRESS
@@ -1231,6 +1232,32 @@ echo SOMETHING_NEW >"$CASE/merge-state"
 run pr-ready-to-merge 7
 check_contains "$OUT" "mergeStateStatus SOMETHING_NEW
 " "pr-ready-to-merge: a state the table does not name carries no meaning"
+
+new_case merge-draft-blocked
+echo BLOCKED >"$CASE/merge-state"
+echo REVIEW_REQUIRED >"$CASE/review-decision"
+run pr-ready-to-merge 7
+check "$RC" "0" "pr-ready-to-merge: a draft PR reporting BLOCKED exits 0"
+check "$OUT" "PR #7: mergeable MERGEABLE, mergeStateStatus BLOCKED — required checks or reviews are not satisfied
+draft: true
+reviewDecision: REVIEW_REQUIRED
+checks running: none
+checks not green: none" "pr-ready-to-merge: a BLOCKED draft PR reports draft: true"
+
+new_case merge-not-draft
+echo false >"$CASE/draft"
+echo BLOCKED >"$CASE/merge-state"
+run pr-ready-to-merge 7
+check_contains "$OUT" "
+draft: false
+" "pr-ready-to-merge: a PR that is not a draft reports draft: false"
+
+new_case merge-draft-state
+echo DRAFT >"$CASE/merge-state"
+run pr-ready-to-merge 7
+check_contains "$OUT" "mergeStateStatus DRAFT — the PR is a draft
+draft: true
+" "pr-ready-to-merge: DRAFT keeps its meaning"
 
 # --- pr-merge-conflicts --------------------------------------------------
 ORIGIN="$SANDBOX/origin.git"

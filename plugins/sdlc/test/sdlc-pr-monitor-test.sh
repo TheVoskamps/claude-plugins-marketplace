@@ -131,6 +131,7 @@ serve() {
 block() {
   {
     echo "PR $PR: mergeable MERGEABLE, mergeStateStatus $2 — meaning"
+    echo "draft: false"
     echo "reviewDecision: REVIEW_REQUIRED"
     if [ -n "${3:-}" ]; then
       printf 'checks running:\n  %s: status IN_PROGRESS\n' "$3"
@@ -215,7 +216,7 @@ serve view "$SANDBOX/OPEN" "$SANDBOX/OPEN" "$SANDBOX/MERGED"
 serve gate "$SANDBOX/blocked-ci" "$SANDBOX/blocked-wait"
 run "$PR" 60 3 45 2
 check "$(printf '%s\n' "$OUT" | sed -n 1p)" \
-  "Polled $PR: OPEN; PR $PR: mergeable MERGEABLE, mergeStateStatus BLOCKED — meaning; reviewDecision: REVIEW_REQUIRED; checks running: ci: status IN_PROGRESS; checks not green: none" \
+  "Polled $PR: OPEN; PR $PR: mergeable MERGEABLE, mergeStateStatus BLOCKED — meaning; draft: false; reviewDecision: REVIEW_REQUIRED; checks running: ci: status IN_PROGRESS; checks not green: none" \
   "poll line: the report on one line, a check entry joined onto its label"
 check_contains "$(printf '%s\n' "$OUT" | sed -n 2p)" "mergeStateStatus BLOCKED" "poll line: a gate wait announcement is dropped"
 check "$(printf '%s\n' "$OUT" | grep -c 'still computing')" 0 "poll line: no wait announcement reaches stdout"
