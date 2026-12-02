@@ -195,8 +195,7 @@ report. Every question this loop can return has its arm:
     gate printed, the report that consumed the ruling, never the one the
     question was raised on: when it reads `DRAFT` or its `draft:` line
     reads `true`, the state to proceed as is `DRAFT`, whatever state the
-    ruling names and whatever the earlier report showed, so a ruling
-    never has a draft PR returned as `CLEAN` or `UNSTABLE`;
+    ruling names and whatever the earlier report showed;
   - **the check to stop waiting on** — a running check the ruling
     released the loop from: it no longer holds the wait, so a report
     whose running checks are all released ones is acted on as one
@@ -318,9 +317,8 @@ Your report carries:
     `State: DRAFT` — the loop left on a terminal state. Either
     `BLOCKED` return adds that the gate's report shows nothing else
     blocking the PR. A ruling that names the state to proceed as is
-    reported as the state its arm above settles — `DRAFT` for a draft
-    PR, whatever state the ruling names — with the gate's own state
-    beside it.
+    reported as the state its arm above settles, with the gate's own
+    state beside it.
   - `Question:` followed by the state the loop stopped on and its
     cause, as "A carried ruling answers only the question it was
     asked" defines it, then the gate's report verbatim — and, for
