@@ -1,5 +1,30 @@
 # sdlc changelog
 
+## 0.115.1 — 2026-12-01
+
+The skills that run in the main session named their `.claude/tmp/`
+scratch as a relative path, which resolves against the shell's working
+directory. A run whose shell sat in a subdirectory wrote its scratch
+there, such as under `plugins/sdlc/.claude/tmp/`, where
+`/sdlc:orchestrate-cleanup` never removed it, because the cleanup
+sweeps only the repo root's `.claude/tmp/`.
+
+- **Main-session scratch lands under the repo root.**
+  `/sdlc:orchestrate-ready` and `/sdlc:orchestrate` write their scratch
+  under the repo root's `.claude/tmp/` whatever the shell's working
+  directory. The repo root is what `git rev-parse --show-toplevel`
+  prints.
+- **`/sdlc:orchestrate` names its scratch directory after the issue.**
+  The fixer briefs and review-adjustment comments it writes go under
+  `.claude/tmp/orchestrate-<issue-number>/`, numbered by the
+  lowest-numbered issue the PR closes.
+- **`/sdlc:git-review-pr` names the review body's directory the same
+  way.** The reviewer stages the body under the `.claude/tmp/` of its
+  own worktree's top level.
+
+Scratch an earlier version left below the repo root is not swept;
+remove it by hand.
+
 ## 0.115.0 — 2026-12-01
 
 When you answered a decision with a question, the discussion that
