@@ -320,6 +320,9 @@ a side-effect issue — is an approval, not a decision.
    whatever type `/issue-create` resolves; skipping the assignee files
    the issue unassigned, passing `--no-assignee`.
 
+   Write each side-effect issue's body to a file `<path>` under
+   `<repo-root>/.claude/tmp/orchestrate-ready-<N>/` and file it:
+
    - **In this repo** → `/issue-create --title "…" --body-file <path>`.
    - **In another repo** →
      `/issue-create <owner>/<repo> --title "…" --body-file <path>`,

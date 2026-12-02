@@ -1236,9 +1236,11 @@ standing ruling that resolves it lets the fix proceed with no question.
    not posted until every put-to-human finding has its answer, so a
    fixer never runs on a pending question.
 
-   Write the brief to a file under `<repo-root>/.claude/tmp/<task-slug>/`,
-   where `<repo-root>` is what `git rev-parse --show-toplevel` prints,
-   and sign it immediately before you post it — this brief, a rebase
+   Write the brief to a file under
+   `<repo-root>/.claude/tmp/orchestrate-<issue-number>/`, where
+   `<repo-root>` is what `git rev-parse --show-toplevel` prints and
+   `<issue-number>` is the number of the lowest-numbered issue the PR
+   closes, and sign it immediately before you post it — this brief, a rebase
    round's, a style-fix round's and a documentation round's alike:
 
    ```bash
@@ -1405,8 +1407,9 @@ Review adjustments for round <N>:
   <file-or-location>.
 ```
 
-Write the comment to a file under `<repo-root>/.claude/tmp/<task-slug>/`
-and sign it immediately before you post it:
+Write the comment to a file under
+`<repo-root>/.claude/tmp/orchestrate-<issue-number>/`, as the fixer
+brief is, and sign it immediately before you post it:
 
 ```bash
 sdlc-posted-by orchestrate <path>
@@ -1713,7 +1716,8 @@ definition, `CLAUDE.md` or global rules file already states.
 - **Never do work an agent owns**, even when the agent has already run
   once on this PR. The roster at the top names the owner of each kind:
   you never use `NotebookEdit`, and `Edit` and `Write` only on files
-  in the session scratchpad; never author a review finding, a severity
+  in the session scratchpad and on the files this skill tells you to
+  write under `<repo-root>/.claude/tmp/`; never author a review finding, a severity
   or a review body, or post a review by any route; never run
   `git rebase` or `git merge` or hand-edit conflict markers in the
   primary clone. Doing any of it to save a spawn is not a saving — see
