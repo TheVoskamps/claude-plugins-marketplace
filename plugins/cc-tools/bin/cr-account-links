@@ -39,8 +39,8 @@
 # gh keychain is $HOME/.claude.<name>/gh/<name>.keychain-db, holding the
 # token as the generic password with service cr-gh:github.com and account
 # <name>. Every security command here names that keychain by its absolute
-# path, and the token reaches security on stdin only, never in an
-# argument, a file or the output.
+# path, and the token reaches security on stdin only, and comes back from
+# it only into a variable, never in an argument, a file or the output.
 #
 # The whitelist is $HOME/.claude/.cc-tools/account-symlinks.yml, whatever
 # CLAUDE_CONFIG_DIR holds: `schema-version`, 1 or higher, and `symlinks`, a
@@ -78,7 +78,7 @@ json() {
 
 # gh_login <name> -- the gh-login mode, for the account <name>.
 gh_login() {
-  local account="$HOME/.claude.$1" missing='' tool dir keychain device_code user_code interval response error token login
+  local account="$HOME/.claude.$1" missing='' tool dir keychain device_code user_code interval response error token stored login
   [ -d "$account" ] || die "no account directory $account"
   for tool in curl jq security; do
     command -v "$tool" >/dev/null 2>&1 || missing="$missing $tool"
@@ -130,11 +130,13 @@ gh_login() {
   [ -n "$token" ] || die "github.com answered the token request with no token; nothing was stored"
 
   # security -i reads the command on stdin, so the token is in no argument.
-  # -U replaces a token an earlier login stored.
+  # -U replaces a token an earlier login stored. The stored value is read
+  # back and compared rather than trusting the pipeline's status, so a
+  # failed replacement that leaves the old token is caught.
   printf 'add-generic-password -U -s cr-gh:github.com -a %s -w %s "%s"\n' "$1" "$token" "$keychain" |
     security -i >/dev/null 2>&1
-  security find-generic-password -s cr-gh:github.com -a "$1" "$keychain" >/dev/null 2>&1 ||
-    die "cannot store the token in $keychain"
+  stored=$(security find-generic-password -s cr-gh:github.com -a "$1" -w "$keychain" 2>/dev/null)
+  [ "$stored" = "$token" ] || die "cannot store the token in $keychain"
 
   # curl reads the header from its config on stdin, for the same reason.
   response=$(printf 'header = "Authorization: Bearer %s"\n' "$token" |

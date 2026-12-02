@@ -413,8 +413,9 @@ done
 # $SANDBOX/curl.stdin. security creates the keychain file create-keychain
 # names, keeps the token an `add-generic-password` line on its stdin
 # carries in $SANDBOX/stored, recording that stdin to $SANDBOX/security.stdin,
-# and has find-generic-password succeed once a token is stored. sleep
-# returns at once.
+# and has find-generic-password succeed once a token is stored, printing it
+# under -w. While $SANDBOX/security.fail exists, security -i exits 1 at its
+# first line and stores nothing. sleep returns at once.
 GHBIN="$SANDBOX/ghbin"
 mkdir -p "$GHBIN"
 for t in jq mkdir chmod; do ln -s "$(command -v "$t")" "$GHBIN/$t"; done
@@ -443,11 +444,15 @@ case "\$1" in
   -i)
     while IFS= read -r line; do
       printf '%s\n' "\$line" >>"$SANDBOX/security.stdin"
+      [ ! -f "$SANDBOX/security.fail" ] || exit 1
       set -- \$line
       [ "\$1" != add-generic-password ] || printf '%s\n' "\$8" >"$SANDBOX/stored"
     done
     ;;
-  find-generic-password) [ -f "$SANDBOX/stored" ] || exit 44 ;;
+  find-generic-password)
+    [ -f "$SANDBOX/stored" ] || exit 44
+    case " \$* " in *" -w "*) /bin/cat "$SANDBOX/stored" ;; esac
+    ;;
 esac
 EOF
 cat >"$GHBIN/sleep" <<EOF
@@ -493,7 +498,7 @@ check "$(mode "$WORK/gh" 700):$(mode "$KC" 600)" "700:600" "gh-login: the gh dir
 check "$SEC" "create-keychain -P $KC
 set-keychain-settings $KC
 -i
-find-generic-password -s cr-gh:github.com -a work $KC" \
+find-generic-password -s cr-gh:github.com -a work -w $KC" \
   "gh-login, no keychain: created with -P and default settings, the token stored on stdin, every call naming it by path"
 check "$(cat "$SANDBOX/stored")" "gho_first" "gh-login: the token is stored"
 check "$(cat "$SANDBOX/security.stdin")" "add-generic-password -U -s cr-gh:github.com -a work -w gho_first \"$KC\"" \
@@ -522,8 +527,20 @@ printf '%s\n' '{"access_token": "gho_second"}' >"$SANDBOX/token.responses"
 gh_run "$GHBIN" gh-login work
 check "$RC:$ERR" "0:" "gh-login again, a malformed whitelist: exit 0"
 check "$SEC" "-i
-find-generic-password -s cr-gh:github.com -a work $KC" "gh-login again: the keychain is reused, not recreated"
+find-generic-password -s cr-gh:github.com -a work -w $KC" "gh-login again: the keychain is reused, not recreated"
 check "$(cat "$SANDBOX/stored")" "gho_second" "gh-login again: the stored token is replaced"
+
+# A repeat login whose replacement fails leaves the old token stored, and
+# must not report success.
+printf '%s\n' '{"access_token": "gho_third"}' >"$SANDBOX/token.responses"
+: >"$SANDBOX/security.fail"
+gh_run "$GHBIN" gh-login work
+rm "$SANDBOX/security.fail"
+check "$RC:$ERR" "1:cr-account-links: cannot store the token in $KC" \
+  "gh-login again, security -i fails: exit 1, the old token still stored"
+check "$(cat "$SANDBOX/stored")" "gho_second" "gh-login again, security -i fails: the old token is untouched"
+check_contains "$OUT" "ABCD-1234" "gh-login again, security -i fails: the device flow ran"
+check "$(printf '%s\n' "$OUT" | grep -c 'now acts on')" "0" "gh-login again, security -i fails: no login is reported"
 
 # A device flow that ends in an error stores nothing.
 for error in access_denied expired_token incorrect_device_code; do
