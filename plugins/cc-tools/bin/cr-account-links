@@ -70,11 +70,13 @@ valid_name() {
   return 0
 }
 
-# json <filter> -- the jq filter's raw value over the JSON in $response,
-# fed through a pipe so a token in it reaches no file and no argument.
-# Fails when $response is not JSON.
+# json <filter> -- the jq filter's raw value over the JSON object in
+# $response, fed through a pipe so a token in it reaches no file and no
+# argument. Fails when $response is not exactly one JSON object, which an
+# empty or whitespace-only $response is not either: jq slurps it to [].
 json() {
-  printf '%s' "$response" | jq -r "$1" 2>/dev/null
+  printf '%s' "$response" |
+    jq -rs "if length == 1 and (.[0] | type) == \"object\" then .[0] | ($1) else error end" 2>/dev/null
 }
 
 # gh_login <name> -- the gh-login mode, for the account <name>. Returns
@@ -103,24 +105,27 @@ gh_login() {
   response=$(curl -sS -X POST -H 'Accept: application/json' \
     --data-urlencode client_id=178c6fc778ccc68e1d6a --data-urlencode 'scope=repo read:org project' \
     https://github.com/login/device/code) || die "the device code request to github.com failed"
-  error=$(json '.error // empty') || die "github.com answered the device code request with something other than JSON"
+  error=$(json '.error // empty') ||
+    die "github.com answered the device code request with something other than a JSON object"
   [ -z "$error" ] || die "github.com refused the device code request: $(json '.error_description // .error')"
   device_code=$(json '.device_code // empty')
   user_code=$(json '.user_code // empty')
   interval=$(json '.interval // 5')
-  case "$interval" in '' | *[!0-9]*) interval=5 ;; esac
+  # Base 10, so a leading zero such as 08 is no octal error in arithmetic.
+  case "$interval" in '' | *[!0-9]*) interval=5 ;; *) interval=$((10#$interval)) ;; esac
   [ -n "$device_code" ] && [ -n "$user_code" ] ||
     die "github.com answered the device code request with no device or user code"
 
   printf 'Open https://github.com/login/device and enter the code %s\n' "$user_code"
   printf 'Approve it signed in as the GitHub user account %s should act as.\n' "$1"
   while :; do
-    sleep "$interval"
+    sleep "$interval" || die "cannot wait $interval seconds between token requests; nothing was stored"
     response=$(curl -sS -X POST -H 'Accept: application/json' \
       --data-urlencode client_id=178c6fc778ccc68e1d6a --data-urlencode "device_code=$device_code" \
       --data-urlencode grant_type=urn:ietf:params:oauth:grant-type:device_code \
       https://github.com/login/oauth/access_token) || die "the token request to github.com failed; nothing was stored"
-    error=$(json '.error // empty') || die "github.com answered the token request with something other than JSON; nothing was stored"
+    error=$(json '.error // empty') ||
+      die "github.com answered the token request with something other than a JSON object; nothing was stored"
     case "$error" in
       '') break ;;
       authorization_pending) ;;
@@ -144,8 +149,11 @@ gh_login() {
   response=$(printf 'header = "Authorization: Bearer %s"\n' "$token" |
     curl -sS -K - -H 'Accept: application/vnd.github+json' https://api.github.com/user) ||
     die "the token is stored in $keychain, but GET https://api.github.com/user failed"
-  login=$(json '.login // empty')
-  [ -n "$login" ] || die "the token is stored in $keychain, but GET https://api.github.com/user named no user"
+  login=$(json '.login // empty') ||
+    die "the token is stored in $keychain, but GET https://api.github.com/user answered with something other than a JSON object"
+  # An error answer, such as a 401, carries its reason in .message.
+  [ -n "$login" ] ||
+    die "the token is stored in $keychain, but GET https://api.github.com/user named no user: $(json '.message // "no message"')"
   printf 'cr --as %s now acts on github.com as %s\n' "$1" "$login"
 }
 

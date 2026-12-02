@@ -409,7 +409,7 @@ done
 #
 # curl answers the device code request with $SANDBOX/device.json, the
 # n-th token request with line n of $SANDBOX/token.responses, and
-# GET /user with the login octo-user, recording what it reads on stdin to
+# GET /user with $SANDBOX/user.json, recording what it reads on stdin to
 # $SANDBOX/curl.stdin. security creates the keychain file create-keychain
 # names, keeps the token an `add-generic-password` line on its stdin
 # carries in $SANDBOX/stored, recording that stdin to $SANDBOX/security.stdin,
@@ -432,7 +432,7 @@ case "\$url" in
     ;;
   */user)
     /bin/cat >>"$SANDBOX/curl.stdin"
-    echo '{"login": "octo-user"}'
+    /bin/cat "$SANDBOX/user.json"
     ;;
 esac
 EOF
@@ -483,6 +483,8 @@ mode() {
 
 DEVICE='{"device_code": "dev-code", "user_code": "ABCD-1234", "verification_uri": "https://github.com/login/device", "interval": 3}'
 echo "$DEVICE" >"$SANDBOX/device.json"
+USER_JSON='{"login": "octo-user"}'
+echo "$USER_JSON" >"$SANDBOX/user.json"
 PENDING='{"error": "authorization_pending"}'
 SLOW='{"error": "slow_down", "interval": 8}'
 
@@ -555,7 +557,47 @@ echo '{"error": "unauthorized_client", "error_description": "No such client."}' 
 gh_run "$GHBIN" gh-login work
 check "$RC:$ERR:$SLEEP" "1:cr-account-links: github.com refused the device code request: No such client.:" \
   "gh-login, the device code request refused: exit 1 with GitHub's error_description, no polling"
+
+# An answer that is not one JSON object -- empty, whitespace only, not JSON,
+# or JSON of another type -- is refused as such.
+for body in '' '   ' 'not json' '"a string"' '{} {}'; do
+  printf '%s\n' "$body" >"$SANDBOX/device.json"
+  gh_run "$GHBIN" gh-login work
+  check "$RC:$ERR:$SLEEP" \
+    "1:cr-account-links: github.com answered the device code request with something other than a JSON object:" \
+    "gh-login, device code answer '$body': exit 1 naming a non-object answer, no polling"
+  echo "$DEVICE" >"$SANDBOX/device.json"
+  rm -f "$SANDBOX/stored"
+  printf '%s\n' "$PENDING" "$body" >"$SANDBOX/token.responses"
+  gh_run "$GHBIN" gh-login work
+  check "$RC:$ERR" \
+    "1:cr-account-links: github.com answered the token request with something other than a JSON object; nothing was stored" \
+    "gh-login, token answer '$body': exit 1 naming a non-object answer"
+  check "$([ -f "$SANDBOX/stored" ] && echo stored):$SEC" ":" "gh-login, token answer '$body': nothing reaches the keychain"
+done
+
+# An interval with a leading zero is read in base 10, through slow_down too.
+echo '{"device_code": "dev-code", "user_code": "ABCD-1234", "interval": "08"}' >"$SANDBOX/device.json"
+printf '%s\n' "$SLOW" '{"access_token": "gho_fourth"}' >"$SANDBOX/token.responses"
+gh_run "$GHBIN" gh-login work
+check "$RC:$ERR:$SLEEP" "0::8
+13" "gh-login, interval 08 then slow_down: exit 0, polling at 8 then 13 seconds"
 echo "$DEVICE" >"$SANDBOX/device.json"
+
+# GET /user answering with an error, or with no JSON object, after the token
+# is stored.
+echo '{"message": "Bad credentials"}' >"$SANDBOX/user.json"
+printf '%s\n' '{"access_token": "gho_fifth"}' >"$SANDBOX/token.responses"
+gh_run "$GHBIN" gh-login work
+check "$RC:$ERR" \
+  "1:cr-account-links: the token is stored in $KC, but GET https://api.github.com/user named no user: Bad credentials" \
+  "gh-login, GET /user refused: exit 1 with GitHub's message"
+echo '<html>' >"$SANDBOX/user.json"
+gh_run "$GHBIN" gh-login work
+check "$RC:$ERR" \
+  "1:cr-account-links: the token is stored in $KC, but GET https://api.github.com/user answered with something other than a JSON object" \
+  "gh-login, GET /user not JSON: exit 1 naming a non-object answer"
+echo "$USER_JSON" >"$SANDBOX/user.json"
 
 # No account directory.
 gh_run "$GHBIN" gh-login none
