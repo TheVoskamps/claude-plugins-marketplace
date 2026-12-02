@@ -29,7 +29,8 @@ The marketplace currently ships these plugins (one entry each in
   topics in your own config, which a suggester widens from this
   machine's Claude configuration on your yes; plus the `cr` session
   launcher, kept current at `~/.local/bin/cr` by a `SessionStart`
-  hook, which runs Claude Code under a named account with `--as` and
+  hook, which runs Claude Code under a named account with `--as`, as
+  that account's own GitHub user when it holds a token for one, and
   merges per-user host, account, owner and repo settings layers
   under `~/.config/cc-tools/cr-settings/` with a repo's
   `.cc-tools/cr-settings.json` into one `--settings` file; and skills
