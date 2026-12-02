@@ -209,7 +209,9 @@ a side-effect issue — is an approval, not a decision.
    a checkable claim, and rewrite a bullet that names no artifact to
    name the file, section, or command it is about. Write the criteria
    you derived or reworked to a file under
-   `.claude/tmp/orchestrate-ready-<N>/` for the closing approval below.
+   `<repo-root>/.claude/tmp/orchestrate-ready-<N>/` for the closing
+   approval below, where `<repo-root>` is what
+   `git rev-parse --show-toplevel` prints.
    The bullets of a `## Acceptance` section are criteria the body
    already has: moving each into the section its subject's file class
    names is the mechanical repair step 4 makes, listed in step 7 and
@@ -262,11 +264,11 @@ a side-effect issue — is an approval, not a decision.
    unchanged.
 
 4. **Rewrite the body in full.** Write the whole new body to a file
-   under `.claude/tmp/orchestrate-ready-<N>/` and full-replace with
-   it:
+   under `<repo-root>/.claude/tmp/orchestrate-ready-<N>/` and
+   full-replace with it:
 
    ```text
-   /issue-update <N> --body-file .claude/tmp/orchestrate-ready-<N>/body.md
+   /issue-update <N> --body-file <repo-root>/.claude/tmp/orchestrate-ready-<N>/body.md
    ```
 
    Integrate every decision **in place** — the body reads as one

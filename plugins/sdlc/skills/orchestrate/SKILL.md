@@ -1236,9 +1236,10 @@ standing ruling that resolves it lets the fix proceed with no question.
    not posted until every put-to-human finding has its answer, so a
    fixer never runs on a pending question.
 
-   Write the brief to a file under `.claude/tmp/<task-slug>/` and sign
-   it immediately before you post it — this brief, a rebase round's, a
-   style-fix round's and a documentation round's alike:
+   Write the brief to a file under `<repo-root>/.claude/tmp/<task-slug>/`,
+   where `<repo-root>` is what `git rev-parse --show-toplevel` prints,
+   and sign it immediately before you post it — this brief, a rebase
+   round's, a style-fix round's and a documentation round's alike:
 
    ```bash
    sdlc-posted-by orchestrate <path>
@@ -1404,8 +1405,8 @@ Review adjustments for round <N>:
   <file-or-location>.
 ```
 
-Write the comment to a file under `.claude/tmp/<task-slug>/` and sign
-it immediately before you post it:
+Write the comment to a file under `<repo-root>/.claude/tmp/<task-slug>/`
+and sign it immediately before you post it:
 
 ```bash
 sdlc-posted-by orchestrate <path>
