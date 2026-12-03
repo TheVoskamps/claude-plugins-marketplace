@@ -283,8 +283,9 @@ a side-effect issue — is an approval, not a decision.
    where it is, and skip any other step the conversation did not
    authorize (step 5's side-effect issues have no yes, and step 4's
    rewrite happens only if the user wants the settled decisions
-   captured, and no check follows it — a body rewritten around an open
-   gap must not read as if the gap were closed). Go to step 7.
+   captured — a body rewritten around an open gap must not read as if
+   the gap were closed). Nothing after this point returns to this step.
+   Go to step 7.
 
 4. **Rewrite the body in full.** Write the whole new body to a file
    under `<repo-root>/.claude/tmp/orchestrate-ready-<N>/` and
@@ -322,11 +323,12 @@ a side-effect issue — is an approval, not a decision.
    files-affected section goes in as its tagged list, both in the
    shape `sdlc:orchestrate-readiness`'s grammar spells.
 
-   Then run the check again, with the same `--allow-status` names. The
-   rewrite loop ends when `/sdlc:orchestrate-readiness <N>` returns an
-   empty gap list; a gap it still reports goes back to step 3, which
-   handles it as it handles any gap, and a `refused` verdict or a return
-   with no verdict ends the session as step 2 says.
+   Then, unless step 3 left the issue not orchestrate-ready, run the
+   check again, with the same `--allow-status` names. The rewrite loop
+   ends when `/sdlc:orchestrate-readiness <N>` returns an empty gap
+   list; a gap it still reports goes back to step 3, which handles it as
+   it handles any gap, and a `refused` verdict or a return with no
+   verdict ends the session as step 2 says.
 
 5. **Create side-effect issues only on an explicit yes, per issue.**
    Where the discussion establishes work that belongs in another repo,
@@ -365,11 +367,11 @@ a side-effect issue — is an approval, not a decision.
    closing-keyword rule forbids.
 
    A `/issue-set-blocked-by` that makes the groomed issue the blocked
-   one changes what the check graded, so run the check again after it,
-   with the same `--allow-status` names, before step 6. Its verdict is
-   then the final one: a gap it reports goes back to step 3, and a
-   `refused` verdict or a return with no verdict ends the session as
-   step 2 says.
+   one changes what the check graded, so, unless step 3 left the issue
+   not orchestrate-ready, run the check again after it, with the same
+   `--allow-status` names, before step 6. Its verdict is then the final
+   one: a gap it reports goes back to step 3, and a `refused` verdict or
+   a return with no verdict ends the session as step 2 says.
 
 6. **Write the stamp, set the status, then verify the write landed.**
    Skip this step whenever step 3 left the issue not orchestrate-ready
