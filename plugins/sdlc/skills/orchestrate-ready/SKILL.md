@@ -158,8 +158,8 @@ a side-effect issue — is an approval, not a decision.
    no decision record, and filing the work where it lands is step 5's
    offer, an approval rather than a decision.
 
-   **An "Acceptance criteria" or "Files affected" gap** that is not
-   `mechanical:` is settled through the closing approval below, as the
+   **An "Acceptance criteria", "Coverage" or "Files affected" gap**
+   that is not `mechanical:` is settled through the closing approval below, as the
    paragraphs on those sections say, and is not raised on a record of
    its own; a design decision those paragraphs find inside it is a
    design gap.
@@ -198,17 +198,19 @@ a side-effect issue — is an approval, not a decision.
    that tests that behavior joins the criteria written for the closing
    approval below.
 
-   **Rework the acceptance sections for the closing approval.** When
-   the body has no criteria, derive candidates from the design prose —
-   one per load-bearing commitment it makes, and never past it: a
+   **Rework the acceptance sections for the closing approval.** Whether
+   or not the body already has criteria, add a candidate criterion for
+   each commitment of the design prose that no criterion covers, as the
+   "Coverage" bar item defines a commitment, and never past it: a
    commitment the design does not make is a design decision to settle
-   first, not a criterion to invent. When the body has them, split a
-   bullet that bundles several checks one claim per bullet, split a
-   bullet whose subject spans the two sections' classes one bullet per
-   class, drop a bullet that restates the design prose without adding
-   a checkable claim, and rewrite a bullet that names no artifact to
-   name the file, section, or command it is about. Write the criteria
-   you derived or reworked to a file under
+   first, not a criterion to invent. A bullet a `## Acceptance` section
+   holds covers its commitment, since step 4 moves it. When the body
+   has criteria, also split a bullet that bundles several checks one
+   claim per bullet, split a bullet whose subject spans the two
+   sections' classes one bullet per class, drop a bullet that restates
+   the design prose without adding a checkable claim, and rewrite a
+   bullet that names no artifact to name the file, section, or command
+   it is about. Write the criteria you added or reworked to a file under
    `<repo-root>/.claude/tmp/orchestrate-ready-<N>/` for the closing
    approval below, where `<repo-root>` is what
    `git rev-parse --show-toplevel` prints.
