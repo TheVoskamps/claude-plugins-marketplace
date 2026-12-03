@@ -109,12 +109,12 @@ can trigger that stop. The items:
     gap line names the bullet and the section it belongs in;
   - on a bullet that is not such a claim.
 - **Coverage**. It fails on each commitment the design prose makes that
-  no bullet in either acceptance section, or in an `## Acceptance`
-  section, makes checkable. A commitment is a behavior, constraint, or
-  exclusion the body states as what the change delivers; motivation and
-  problem statements are not commitments. An exclusive claim ("the only
-  retry", "never calls X") is a commitment of its own, separate from
-  the positive behavior beside it. The gap line names the commitment,
+  no acceptance bullet the body carries, under any heading, makes
+  checkable. A commitment is a behavior, constraint, or exclusion the
+  body states as what the change delivers; motivation and problem
+  statements are not commitments. An exclusive claim ("the only retry",
+  "never calls X") is a commitment of its own, separate from the
+  positive behavior beside it. The gap line names the commitment,
   quoting or closely paraphrasing its sentence, and the design heading
   it sits under when there is one.
 - **Files affected**. The body carries the files-affected section the

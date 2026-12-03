@@ -148,7 +148,8 @@ a side-effect issue — is an approval, not a decision.
      bullets moved;
    - an "Outcome, not method" gap;
    - a "Coverage" gap on a sentence the rewrite takes out for another
-     gap — that gap's repair is its repair.
+     gap whatever the user answers, with no restatement in its place —
+     that gap's repair is its repair.
 
    **A gap about an out-of-scope system is not raised.** A system is
    out of scope when this repository has no source or config for it:
@@ -163,8 +164,8 @@ a side-effect issue — is an approval, not a decision.
    **An "Acceptance criteria", "Coverage" or "Files affected" gap**
    that the rewrite does not repair is settled through the closing
    approval below, as the paragraphs on those sections say, and is not
-   raised on a record of its own; a design decision those paragraphs
-   find inside it is a design gap.
+   raised on a record of its own, except where one of those paragraphs
+   makes it, or a design decision found inside it, a design gap.
 
    **Every gap this step names no other handling for is a design gap,
    put to the user as a decision**
@@ -201,20 +202,23 @@ a side-effect issue — is an approval, not a decision.
    approval below.
 
    **Rework the acceptance sections for the closing approval**, once
-   every design gap has an answer, against the design prose as step 4
-   will write it: each answer and restatement in place, and each
-   sentence the rewrite takes out gone. When the body has criteria,
-   first split a bullet that bundles several checks one claim per
+   every design gap has an answer. Rework them again, on that same
+   condition, when a design gap raised since is answered or a later
+   check reports a gap the closing approval settles. Work against the
+   design prose as step 4 will write it: each answer and restatement in
+   place, and each sentence the rewrite takes out gone. When the body
+   has criteria, first split a bullet that bundles several checks one claim per
    bullet, split a bullet whose subject spans the two sections' classes
    one bullet per class, drop a bullet that restates the design prose
    without adding a checkable claim, and rewrite a bullet that names no
    artifact to name the file, section, or command it is about. Then,
    whether or not the body has criteria, add a candidate criterion for
-   each commitment of that prose the resulting criteria leave
-   uncovered, as the "Coverage" bar item defines a commitment, and
-   never past it: a commitment the design does not make is a design
-   decision to settle first, not a criterion to invent. Write the
-   criteria you added or reworked to a file under
+   each commitment of that prose the resulting criteria, those joined
+   by accepted restatements included, leave uncovered, as the
+   "Coverage" bar item defines a commitment, and never past it: a
+   commitment the design does not make is a design decision to settle
+   first, not a criterion to invent. Write the criteria you added or
+   reworked to a file under
    `<repo-root>/.claude/tmp/orchestrate-ready-<N>/` for the closing
    approval below, where `<repo-root>` is what
    `git rev-parse --show-toplevel` prints.
@@ -222,7 +226,9 @@ a side-effect issue — is an approval, not a decision.
    already has: moving each into the section its subject's file class
    names is the mechanical repair step 4 makes, listed in step 7 and
    outside the closing approval, and a moved bullet joins that file
-   only when one of the reworkings above changes it.
+   only when one of the reworkings above changes it. Acceptance bullets
+   under any other heading outside the two acceptance sections are also
+   criteria the body already has, and each joins that file.
 
    Write each agreed criterion into the acceptance section of
    `sdlc:orchestrate-readiness`'s grammar that its subject's file class
@@ -247,35 +253,38 @@ a side-effect issue — is an approval, not a decision.
    and any bullet the check reported malformed. Write the tagged list
    to a file beside the criteria.
 
-   **The closing approval** comes once every design gap has an answer.
-   When `ready-rewrite-approval` is `ask`, put the files written above
-   — the criteria and the files-affected list — to the user as one
+   **The closing approval** follows each rework that raises no design
+   gap. When `ready-rewrite-approval` is `ask`, put the files written
+   above — the criteria and the files-affected list — to the user as one
    decision before step 4 rewrites the body, citing each as its
    evidence, with adopting them as written among its options. When it
    is `auto`, ask nothing: step 4 rewrites the body once
    `sdlc-decision pending` exits 0 for the issue, and prints the
    criteria and the file list it wrote.
 
-   **A declined criterion makes its commitment a design gap** when the
-   reply to the closing approval leaves that commitment in the design
-   with no criterion covering it. Never propose the declined criterion
-   again: each option of the gap takes the commitment out of the design
-   prose, changes it, or covers it with a different criterion. Once it
-   is answered, rework both sections again and put the closing approval
-   again.
+   **A commitment whose criterion failed is a design gap**: the reply
+   to the closing approval declined the criterion and leaves the
+   commitment in the design with none covering it, or a check after
+   step 4's rewrite reports a Coverage gap on a commitment whose
+   criterion that rewrite carried. Never propose the failed criterion
+   again, one an accepted restatement called for included: each option
+   of the gap takes the commitment out of the design prose, changes it,
+   or covers it with a different criterion. An answer that leaves the
+   commitment in the design uncovered leaves the gap unresolved: once
+   the other design gaps are answered, skip the rework and the closing
+   approval, and end as the next paragraph says.
 
-   **If any gap from step 2 is still unresolved when the conversation
-   ends** — the user deferred it, answered around it, or stopped
-   replying — the issue is **not** orchestrate-ready, and inventing
-   the answer yourself is the failure this skill exists to prevent.
-   Do not flip the status: skip step 6 entirely, leave the status
+   **If any gap a check reported or this step raised, or the closing
+   approval, is still unresolved when the conversation ends** — the
+   user deferred it, answered around it, left its commitment uncovered,
+   or stopped replying — the issue is **not** orchestrate-ready, and
+   inventing the answer yourself is the failure this skill exists to
+   prevent. Do not flip the status: skip step 6 entirely, leave the status
    where it is, and skip any other step the conversation did not
    authorize (step 5's side-effect issues have no yes, and step 4's
    rewrite happens only if the user wants the settled decisions
-   captured — a body rewritten around an open gap must not read as if
-   the gap were closed). Go to step 7 and report which gaps remain
-   open, that the issue is not ready, and that the status is
-   unchanged.
+   captured, and no check follows it — a body rewritten around an open
+   gap must not read as if the gap were closed). Go to step 7.
 
 4. **Rewrite the body in full.** Write the whole new body to a file
    under `<repo-root>/.claude/tmp/orchestrate-ready-<N>/` and
@@ -363,8 +372,8 @@ a side-effect issue — is an approval, not a decision.
    step 2 says.
 
 6. **Write the stamp, set the status, then verify the write landed.**
-   Skip this step whenever a gap from step 2 went unresolved (see step
-   3) or the check has not yet returned an empty gap list (see step 4)
+   Skip this step whenever step 3 left the issue not orchestrate-ready
+   or the check has not yet returned an empty gap list (see step 4)
    — the issue is not ready, no stamp is written and the status stays
    where it is. The flip is a
    Kanban visibility aid for humans, not part of readiness: it runs
@@ -406,12 +415,12 @@ a side-effect issue — is an approval, not a decision.
    side-effect issues you created and
    where, whether the stamp was written or left as it matched, the
    status you set and that you confirmed it by re-reading, and the
-   issue URL. When step 6 was skipped because a gap is still
-   open, say instead that the issue is not ready, name the gaps still
-   open, and say the status is unchanged. When the stamp write left
-   the issue not orchestrate-ready, say the issue is not ready, give the
-   output the write relayed verbatim, and say the status is
-   unchanged; never call that issue ready. When it was skipped only
+   issue URL. When step 6 was skipped because a gap or the closing
+   approval is still open, say instead that the issue is not ready,
+   name what is still open, and say the status is unchanged. When the
+   stamp write left the issue not orchestrate-ready, say the issue is
+   not ready, give the output the write relayed verbatim, and say the
+   status is unchanged; never call that issue ready. When it was skipped only
    because the `status` slot reports unconfigured, say the issue is
    ready and that the repo has no status to flip, and when the user
    picked leaving the status where it is, say the issue is ready and
