@@ -13,8 +13,18 @@ was a draft, and the run relayed it as ready to proceed.
   and `BLOCKED (awaiting review)` when it is not, in place of
   `BLOCKED (review-only)`. Each says nothing else blocks the PR, and
   neither calls it ready or mergeable.
-- The stages after merge-readiness run on either return as before:
-  marking the PR ready is what requests the review.
+- **A merge state of `DRAFT` is no longer a question.** When the gate
+  reports `mergeStateStatus DRAFT` and no check that is not green,
+  `pr-merge-readiness` comes back with `DRAFT`, which says the PR is a
+  draft and does not call it ready or mergeable. A check that is not
+  green still comes back as a question, and a running check is waited
+  on.
+- **A ruling cannot turn a draft into a ready state.** When your
+  answer to a merge-readiness question names a state to proceed as,
+  and the gate then shows the PR is a draft, the stage comes back with
+  `DRAFT` whatever state the answer named.
+- The stages after merge-readiness run on any of these returns as
+  before: marking the PR ready is what requests the review.
 - Needs `github-prs` 0.13.0, whose `/pr-ready-to-merge` report carries
   the `draft:` line.
 

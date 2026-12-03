@@ -389,13 +389,15 @@ ready. One PR at a time then goes through these stages:
    question. A PR blocked on nothing but its required review passes
    the stage, since marking it ready is what requests that review; it
    is reported as awaiting review, and as a draft when the gate shows
-   it still is one, never as ready. A remedy that changed documentation gets a
-   documentation loop over it before the gate runs again. A regression
-   the fixer reports takes the PR out of this stage instead, to the
-   loop that fixes it. When the brief it sends the fixer cannot be
-   signed, it posts nothing and returns the failed step, which is no
-   question about the PR's state: the failure is put to you, and a
-   retry runs the stage again.
+   it still is one, never as ready. A PR whose merge state the gate
+   reports as `DRAFT`, with no check that is not green, passes the
+   stage too, reported as a draft and never as ready. A remedy that
+   changed documentation gets a documentation loop over it before the
+   gate runs again. A regression the fixer reports takes the PR out
+   of this stage instead, to the loop that fixes it. When the brief
+   it sends the fixer cannot be signed, it posts nothing and returns
+   the failed step, which is no question about the PR's state: the
+   failure is put to you, and a retry runs the stage again.
 2. Unless `independent-review` is `off`, the independent pass runs on
    the PR's head, per "The independent pass" below.
 3. `pr-finalizer` posts the review detail on the PR and writes the
