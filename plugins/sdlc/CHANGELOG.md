@@ -9,16 +9,24 @@ issue whose criteria left part of its design untested still got a
 - **The readiness bar has a Coverage item.** A full check maps each
   commitment the design makes to the criteria that cover it, and
   reports each commitment with none as a gap, naming the commitment
-  and the design heading it sits under. A commitment is a behavior,
-  constraint or exclusion the body states as what the change delivers;
-  motivation and problem statements are not. An exclusive claim, such
-  as "never calls X", is a commitment of its own, apart from the
-  behavior beside it.
+  and, when it sits under a design heading, that heading. A commitment
+  is a behavior, constraint or exclusion the body states as what the
+  change delivers; motivation and problem statements are not. An
+  exclusive claim, such as "never calls X", is a commitment of its own,
+  apart from the behavior beside it. A bullet under an `## Acceptance`
+  heading covers its commitment as one in an acceptance section does.
 - **`/sdlc:orchestrate-ready` proposes a criterion for each uncovered
   commitment.** The candidates join the closing approval of the
   acceptance criteria, whether or not the body already has criteria;
   before, criteria were derived from the design only for a body with
-  none.
+  none. They are worked out once every design question is answered,
+  against the design as the rewrite will leave it, so a commitment in a
+  sentence the rewrite takes out gets no candidate.
+- **A declined criterion becomes a design question.** When you decline
+  a proposed criterion and its commitment stays in the design, grooming
+  asks what to do with the commitment: take it out, change it, or cover
+  it with a different criterion. It never proposes the declined
+  criterion again, and puts the closing approval again once you answer.
 
 An issue stamped `ready` under an earlier version gets a full check the
 next time it is checked, and `/sdlc:orchestrate` refuses it when that

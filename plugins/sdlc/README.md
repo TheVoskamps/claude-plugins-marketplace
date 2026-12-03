@@ -124,19 +124,24 @@ its first question. From there:
   implementation step the implementer can derive, which is restated as
   the outcome it was meant to produce, and a gap whose repair lies in a
   system the repository holds no source or config for, where the body
-  states what the change assumes of that system. Out-of-repository
-  work taken out of a body is offered as a separate issue, filed only
-  on your yes.
-- The acceptance criteria and the files-affected list are settled in
-  one closing approval, which `ready-rewrite-approval: auto` skips. A
-  commitment the design makes that no criterion makes checkable is a
-  gap settled there: the approval proposes a criterion for it, whether
-  or not the body already has criteria. A commitment is a behavior,
-  constraint or exclusion the body states as what the change delivers,
-  and an exclusive claim such as "never calls X" is one of its own,
-  apart from the behavior beside it. No criterion is proposed for a
-  commitment the design does not make, which is a design decision
-  instead.
+  states what the change assumes of that system. A design commitment
+  with no criterion needs no question either when the sentence that
+  makes it is taken out for another gap. Out-of-repository work taken
+  out of a body is offered as a separate issue, filed only on your yes.
+- The acceptance criteria and the files-affected list are settled
+  together in a closing approval, which `ready-rewrite-approval: auto`
+  skips. It comes once every design question has your answer, and its
+  criteria are worked out against the design as the rewrite will leave
+  it, with your answers in place. A commitment the design makes that no
+  criterion makes checkable is a gap settled there: the approval
+  proposes a criterion for it, whether or not the body already has
+  criteria. No criterion is proposed for a commitment the design does
+  not make, which is a design decision instead.
+- Declining a proposed criterion while its commitment stays in the
+  design turns that commitment into a design question. Its options take
+  the commitment out of the design, change it, or cover it with a
+  different criterion, never the one you declined. Once you answer, the
+  criteria are worked out again and the closing approval is put again.
 - Every other gap is a design decision the body leaves open, and is put
   to you as a question, one per turn. Each names the place in the
   repository that already does the thing, or the search that found
