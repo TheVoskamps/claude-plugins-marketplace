@@ -146,7 +146,9 @@ a side-effect issue — is an approval, not a decision.
    - a gap line opening `mechanical:` — the section or sentence
      deleted, the heading added, or an `## Acceptance` section's
      bullets moved;
-   - an "Outcome, not method" gap.
+   - an "Outcome, not method" gap;
+   - a "Coverage" gap on a sentence the rewrite takes out for another
+     gap — that gap's repair is its repair.
 
    **A gap about an out-of-scope system is not raised.** A system is
    out of scope when this repository has no source or config for it:
@@ -159,10 +161,10 @@ a side-effect issue — is an approval, not a decision.
    offer, an approval rather than a decision.
 
    **An "Acceptance criteria", "Coverage" or "Files affected" gap**
-   that is not `mechanical:` is settled through the closing approval below, as the
-   paragraphs on those sections say, and is not raised on a record of
-   its own; a design decision those paragraphs find inside it is a
-   design gap.
+   that the rewrite does not repair is settled through the closing
+   approval below, as the paragraphs on those sections say, and is not
+   raised on a record of its own; a design decision those paragraphs
+   find inside it is a design gap.
 
    **Every gap this step names no other handling for is a design gap,
    put to the user as a decision**
@@ -198,19 +200,21 @@ a side-effect issue — is an approval, not a decision.
    that tests that behavior joins the criteria written for the closing
    approval below.
 
-   **Rework the acceptance sections for the closing approval.** Whether
-   or not the body already has criteria, add a candidate criterion for
-   each commitment of the design prose that no criterion covers, as the
-   "Coverage" bar item defines a commitment, and never past it: a
-   commitment the design does not make is a design decision to settle
-   first, not a criterion to invent. A bullet a `## Acceptance` section
-   holds covers its commitment, since step 4 moves it. When the body
-   has criteria, also split a bullet that bundles several checks one
-   claim per bullet, split a bullet whose subject spans the two
-   sections' classes one bullet per class, drop a bullet that restates
-   the design prose without adding a checkable claim, and rewrite a
-   bullet that names no artifact to name the file, section, or command
-   it is about. Write the criteria you added or reworked to a file under
+   **Rework the acceptance sections for the closing approval**, once
+   every design gap has an answer, against the design prose as step 4
+   will write it: each answer and restatement in place, and each
+   sentence the rewrite takes out gone. When the body has criteria,
+   first split a bullet that bundles several checks one claim per
+   bullet, split a bullet whose subject spans the two sections' classes
+   one bullet per class, drop a bullet that restates the design prose
+   without adding a checkable claim, and rewrite a bullet that names no
+   artifact to name the file, section, or command it is about. Then,
+   whether or not the body has criteria, add a candidate criterion for
+   each commitment of that prose the resulting criteria leave
+   uncovered, as the "Coverage" bar item defines a commitment, and
+   never past it: a commitment the design does not make is a design
+   decision to settle first, not a criterion to invent. Write the
+   criteria you added or reworked to a file under
    `<repo-root>/.claude/tmp/orchestrate-ready-<N>/` for the closing
    approval below, where `<repo-root>` is what
    `git rev-parse --show-toplevel` prints.
@@ -251,6 +255,14 @@ a side-effect issue — is an approval, not a decision.
    is `auto`, ask nothing: step 4 rewrites the body once
    `sdlc-decision pending` exits 0 for the issue, and prints the
    criteria and the file list it wrote.
+
+   **A declined criterion makes its commitment a design gap** when the
+   reply to the closing approval leaves that commitment in the design
+   with no criterion covering it. Never propose the declined criterion
+   again: each option of the gap takes the commitment out of the design
+   prose, changes it, or covers it with a different criterion. Once it
+   is answered, rework both sections again and put the closing approval
+   again.
 
    **If any gap from step 2 is still unresolved when the conversation
    ends** — the user deferred it, answered around it, or stopped
