@@ -14,11 +14,13 @@ was a draft, and the run relayed it as ready to proceed.
   `BLOCKED (review-only)`. Each says nothing else blocks the PR, and
   neither calls it ready or mergeable.
 - **A merge state of `DRAFT` is no longer a question.** When the gate
-  reports `mergeStateStatus DRAFT` and no check that is not green,
-  `pr-merge-readiness` comes back with `DRAFT`, which says the PR is a
-  draft and does not call it ready or mergeable. A check that is not
-  green still comes back as a question, and a running check is waited
-  on.
+  reports `mergeStateStatus DRAFT` with `mergeable` not `CONFLICTING`,
+  `reviewDecision` not `CHANGES_REQUESTED` and no check that is not
+  green, `pr-merge-readiness` comes back with `DRAFT`, which says the
+  PR is a draft and does not call it ready or mergeable. A
+  `CONFLICTING` PR, a `CHANGES_REQUESTED` review and a check that is
+  not green each still come back as a question, and a running check is
+  waited on.
 - **A ruling cannot turn a draft into a ready state.** When your
   answer to a merge-readiness question names a state to proceed as,
   and the gate then shows the PR is a draft, the stage comes back with

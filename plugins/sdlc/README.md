@@ -390,8 +390,10 @@ ready. One PR at a time then goes through these stages:
    the stage, since marking it ready is what requests that review; it
    is reported as awaiting review, and as a draft when the gate shows
    it still is one, never as ready. A PR whose merge state the gate
-   reports as `DRAFT`, with no check that is not green, passes the
-   stage too, reported as a draft and never as ready. A remedy that
+   reports as `DRAFT` passes the stage too, reported as a draft and
+   never as ready, unless the gate also shows a conflict with the
+   base, a review that requested changes or a check that is not green:
+   each of those comes back as a question. A remedy that
    changed documentation gets a documentation loop over it before the
    gate runs again. A regression the fixer reports takes the PR out
    of this stage instead, to the loop that fixes it. When the brief
