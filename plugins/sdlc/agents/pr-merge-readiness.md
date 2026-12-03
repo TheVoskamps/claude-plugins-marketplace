@@ -117,9 +117,8 @@ unnamed state. Act on the row of the table the state lands in:
 | `BLOCKED` | required checks or reviews not satisfied | when `reviewDecision` is `REVIEW_REQUIRED` and the gate lists no check that is not green and none still running, the PR awaits its required review and nothing else in the report blocks it: leave the loop and return `BLOCKED (draft, awaiting review)` when the gate's `draft:` line reads `true`, and `BLOCKED (awaiting review)` when it reads `false`. The ready flip that follows the close-out is what requests that review. Any other cause — a check not green, `CHANGES_REQUESTED`, or a `BLOCKED` the report does not account for — is a stop cause: return with the report as the question. A running check is neither: when the gate lists one and none of this row's stop causes, wait for it per "A running check is waited on" below; a report that lists one alongside a stop cause is returned on, not waited on |
 | `DRAFT` | the PR is a draft | when the gate lists no check that is not green and none still running, leave the loop and return `DRAFT`. A check not green is a stop cause: return with the report as the question. A running check is waited on as on `BLOCKED`: when the gate lists one and no check not green, wait for it per "A running check is waited on" below; a report that lists one alongside a check not green is returned on, not waited on |
 
-A `BLOCKED` awaiting only its review is the one `BLOCKED` you return
-as a terminal state, and `DRAFT` is returned as one too; none of these
-returns calls the PR ready or mergeable. A state the table does not
+Neither a `BLOCKED` nor a `DRAFT` return calls the PR ready or
+mergeable. A state the table does not
 name is returned as a question, as a `BLOCKED` or a `DRAFT` with any
 other cause is.
 
