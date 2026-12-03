@@ -153,7 +153,7 @@ header=$(printf '%s\n' "$view" | awk '{ sub(/\r$/, "") } $0 == "Body:" { exit } 
 
 # An issue-view older than issues 0.19.0 prints no `closed-by:` row, and
 # reading its absence as `none` would let an open closing PR pass.
-printf '%s\n' "$header" | grep -q '^closed-by:' ||
+grep -q '^closed-by:' <<<"$header" ||
   fail 1 "issue-view $ref printed no closed-by: row; the open-closing-PR refusal needs issue-view from issues 0.19.0 or later"
 
 # The state is the last parenthesized group on the title line, so a
