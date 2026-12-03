@@ -66,6 +66,35 @@ need() {
   done
 }
 
+# path_without_shim -- print PATH without each directory holding a gh-cc-id
+# gh shim: one with an executable gh in it and a gh-cc-id-session-env in the
+# bin/ beside it, whichever installed version it belongs to.
+path_without_shim() {
+  local rest=$PATH: dir out=
+  while [ -n "$rest" ]; do
+    dir=${rest%%:*}
+    rest=${rest#*:}
+    [ -x "$dir/gh" ] && [ -x "$dir/../bin/gh-cc-id-session-env" ] && continue
+    out=$out:$dir
+  done
+  printf '%s\n' "${out#:}"
+}
+
+# find_github_ref <plugin-root> -- when github-ref is not on PATH, append to
+# PATH the bin/ of the github-tools plugin installed beside this plugin.
+# Claude Code puts a plugin's bin/ on the Bash tool's PATH alone, so a hook
+# and a command run before the session exists find it this way. The two
+# layouts are a marketplace checkout's, <plugins>/<plugin>, and the plugin
+# cache's, <marketplace>/<plugin>/<version>.
+find_github_ref() {
+  local dir
+  command -v github-ref >/dev/null 2>&1 && return 0
+  for dir in "$1"/../github-tools/bin "$1"/../../github-tools/*/bin; do
+    [ -x "$dir/github-ref" ] && PATH=$PATH:$dir && return 0
+  done
+  return 1
+}
+
 # need_yq -- exit 1 unless the yq on PATH is mikefarah yq v4 or higher.
 need_yq() {
   local version

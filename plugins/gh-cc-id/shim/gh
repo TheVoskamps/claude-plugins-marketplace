@@ -1,0 +1,346 @@
+#!/usr/bin/env bash
+#
+# gh -- run the real gh as the GitHub App the per-machine config names for
+# the repository a call is about, or as the user where it names none.
+# gh-cc-id-session-env puts this directory first on a session's PATH. Runs
+# under the bash 3.2 macOS ships, and needs github-ref (the github-tools
+# plugin), openssl and what gh-cc-id-app-token-mint needs on PATH.
+#
+# Usage: gh <any gh arguments>
+#
+# The call's target host, owner and repository come from, in this order:
+#   - the pull-request URL a `gh pr <verb>` names, whose repository gh itself
+#     acts on whatever --repo says;
+#   - --repo or -R;
+#   - GH_REPO;
+#   - for `gh api`, an endpoint beginning repos/<owner>/<repo> or
+#     orgs/<org>, and for `gh api graphql` the fields owner= and repo=;
+#   - for the host, --hostname, then GH_HOST;
+#   - for each part still missing or written as {owner} or {repo}, the
+#     checkout's repository, as `github-ref origin` resolves it.
+# A `gh pr <verb>` that names a pull request, and a `gh api` endpoint under
+# repos/<owner>/<repo>/pulls/<n>, pass its number to the mint command, which
+# picks the role. Nothing here chooses one.
+#
+# The mint command runs with --dry-run first. On exit 3 no App applies, and
+# the real gh runs with GH_TOKEN unset. On exit 0 the token is minted, and
+# the real gh runs with it in GH_TOKEN and the target's host in GH_HOST.
+#
+# Each origin URL's lookup is cached for the session in
+# ${XDG_STATE_HOME:-$HOME/.local/state}/gh-cc-id/origin/<GH_CC_ID_SESSION>/,
+# in a file of mode 600 named by the SHA-256 of the URL.
+#
+# Environment: GH_CC_ID_REAL_GH, the real gh's path, and GH_CC_ID_SESSION.
+#
+# Exit status: the real gh's, or, with no gh run and the cause on stderr:
+#   1  GH_CC_ID_REAL_GH or GH_CC_ID_SESSION is unset or unusable, a part of
+#      the target cannot be resolved, or github-ref or openssl is missing
+#   any other status, and 1 too: the mint command's, when its --dry-run exits
+#      with neither 0 nor 3, or the mint after it does not exit 0
+
+set -uo pipefail
+
+readonly PROG='gh-cc-id gh shim'
+
+case "${BASH_SOURCE[0]}" in
+  */*) shim_dir=${BASH_SOURCE[0]%/*} ;;
+  *) shim_dir=. ;;
+esac
+# shellcheck source=../lib/gh-cc-id-common.sh
+. "$shim_dir/../lib/gh-cc-id-common.sh"
+
+# refuse <message> -- exit 1 saying that no gh was run.
+refuse() {
+  die 1 "$1; gh was not run"
+}
+
+[ -n "${GH_CC_ID_REAL_GH-}" ] || refuse "GH_CC_ID_REAL_GH is unset"
+[ -n "${GH_CC_ID_SESSION-}" ] || refuse "GH_CC_ID_SESSION is unset"
+case "$GH_CC_ID_SESSION" in
+  *[!$LETTERS$DIGITS-]*) refuse "GH_CC_ID_SESSION is not letters, digits and hyphens" ;;
+esac
+[ -f "$GH_CC_ID_REAL_GH" ] && [ -x "$GH_CC_ID_REAL_GH" ] ||
+  refuse "GH_CC_ID_REAL_GH names no executable file: $GH_CC_ID_REAL_GH"
+[ "$GH_CC_ID_REAL_GH" -ef "${BASH_SOURCE[0]}" ] && refuse "GH_CC_ID_REAL_GH names this shim"
+
+clean_path=$(path_without_shim)
+
+# The positional arguments, of which the first is gh's command and the second
+# its verb, or the endpoint of `gh api`.
+words=()
+cmd='' verb=''
+repo_flag='' hostname='' field_owner='' field_repo=''
+
+# takes_value <flag> -- whether <flag>, such as -b or --body, is followed by a
+# value in the command and verb read so far. It covers `gh api`, `gh auth`
+# and every `gh pr` verb that takes a pull request; for any other command it
+# covers the flags gh's issue and pr commands share.
+takes_value() {
+  if [ "$cmd" = api ]; then
+    case "$1" in
+      --hostname | --method | -X | --field | -F | --raw-field | -f | --header | -H | --preview | -p) return 0 ;;
+      --input | --template | -t | --jq | -q | --cache) return 0 ;;
+    esac
+    return 1
+  fi
+  if [ "$cmd" = auth ]; then
+    case "$1" in
+      --hostname | -h | --user | -u | --scopes | -s | --remove-scopes | -r | --git-protocol | -p) return 0 ;;
+    esac
+    return 1
+  fi
+  case "$1" in
+    --repo | -R | --hostname) return 0 ;;
+    --body | -b | --body-file | -F | --title | -t | --template | --subject | --notes) return 0 ;;
+    --json | --jq | -q | --base | -B | --head | -H | --branch | --worktree | --interval | --color | --exclude) return 0 ;;
+    --add-reviewer | --add-assignee | --add-label | --add-project) return 0 ;;
+    --remove-reviewer | --remove-assignee | --remove-label | --remove-project) return 0 ;;
+    --milestone | --match-head-commit | --author-email | -A | --reason) return 0 ;;
+    --label | -l | --assignee | --reviewer | --project | --search | --state | --limit | -L | --author) return 0 ;;
+  esac
+  case "$cmd $verb $1" in
+    'pr checks -i' | 'pr diff -e' | 'pr edit -m' | 'pr lock -r') return 0 ;;
+    'pr close -c' | 'pr close --comment' | 'pr reopen -c' | 'pr reopen --comment') return 0 ;;
+    'issue close '-[cr] | 'issue close --comment' | 'issue reopen -c' | 'issue reopen --comment' | 'issue lock -r') return 0 ;;
+    'pr create '-[amprT] | 'pr list '-[as] | 'issue create '-[ampT] | 'issue edit -m' | 'issue list '-[amsS]) return 0 ;;
+  esac
+  return 1
+}
+
+# take <flag> <value> -- record a flag's value when it names the target.
+take() {
+  case "$cmd $1" in
+    'api --field' | 'api -F' | 'api --raw-field' | 'api -f')
+      case "$2" in
+        owner=*) field_owner=${2#owner=} ;;
+        repo=*) field_repo=${2#repo=} ;;
+      esac
+      ;;
+    'api --repo' | 'api -R') ;;
+    *' --repo' | *' -R') repo_flag=$2 ;;
+    *' --hostname' | 'auth -h') hostname=$2 ;;
+  esac
+}
+
+args=("$@")
+i=0
+no_flags=
+while [ "$i" -lt "$#" ]; do
+  arg=${args[i]}
+  i=$((i + 1))
+  if [ -z "$no_flags" ]; then
+    case "$arg" in
+      --)
+        no_flags=1
+        continue
+        ;;
+      --*=*)
+        take "${arg%%=*}" "${arg#*=}"
+        continue
+        ;;
+      --*)
+        if takes_value "$arg"; then
+          take "$arg" "${args[i]-}"
+          i=$((i + 1))
+        fi
+        continue
+        ;;
+      -?*)
+        # One or more one-letter flags, the last of which may take a value,
+        # written against it, after a =, or as the next argument.
+        rest=${arg#-}
+        while [ -n "$rest" ]; do
+          flag=-${rest:0:1}
+          rest=${rest:1}
+          takes_value "$flag" || continue
+          if [ -n "$rest" ]; then
+            take "$flag" "${rest#=}"
+          else
+            take "$flag" "${args[i]-}"
+            i=$((i + 1))
+          fi
+          break
+        done
+        continue
+        ;;
+    esac
+  fi
+  words+=("$arg")
+  cmd=${words[0]}
+  verb=${words[1]-}
+done
+
+host='' owner='' repo='' pr=''
+
+# take_repo <source> <value> -- set host, owner and repo from a repository
+# given as [<host>/]<owner>/<repo> or an https URL, as gh reads one.
+take_repo() {
+  local value=$2
+  case "$value" in
+    https://*)
+      value=${value#https://}
+      value=${value%/}
+      value=${value%.git}
+      case "$value" in */*/*) ;; *) refuse "$1 names no repository: $2" ;; esac
+      ;;
+  esac
+  case "$value" in
+    *:* | */*/*/* | /* | */ | *//*) refuse "$1 names no repository: $2" ;;
+    */*/*)
+      host=${value%%/*}
+      value=${value#*/}
+      ;;
+    */*) ;;
+    *) refuse "$1 names no repository: $2" ;;
+  esac
+  owner=${value%%/*}
+  repo=${value#*/}
+}
+
+# number <text> -- whether <text> is a pull-request number the mint command
+# accepts.
+number() {
+  case "$1" in
+    '' | 0* | *[!$DIGITS]*) return 1 ;;
+  esac
+  return 0
+}
+
+if [ "$cmd" = pr ]; then
+  case "$verb" in
+    create | list | status) ;;
+    *)
+      selector=${words[2]-}
+      case "$selector" in
+        http://* | https://*)
+          need github-ref
+          ref=$(github-ref item --type pr -- "$selector" </dev/null) ||
+            refuse "github-ref refuses the pull request $selector"
+          IFS='|' read -r host owner repo pr _ <<<"$ref"
+          ;;
+        *) number "${selector#'#'}" && pr=${selector#'#'} ;;
+      esac
+      ;;
+  esac
+fi
+
+if [ -n "$owner" ]; then
+  :
+elif [ -n "$repo_flag" ]; then
+  take_repo --repo "$repo_flag"
+elif [ -n "${GH_REPO-}" ]; then
+  take_repo GH_REPO "$GH_REPO"
+fi
+
+# The owner and repository a `gh api` call names, empty where it names none.
+named_owner='' named_repo=''
+if [ "$cmd" = api ]; then
+  endpoint=${verb#/}
+  endpoint=${endpoint%%[?#]*}
+  case "$endpoint" in
+    graphql)
+      named_owner=$field_owner
+      named_repo=$field_repo
+      ;;
+    repos/*/*)
+      rest=${endpoint#repos/}
+      named_owner=${rest%%/*}
+      rest=${rest#*/}
+      named_repo=${rest%%/*}
+      case "$rest" in
+        */pulls/*)
+          rest=${rest#*/}
+          case "$rest" in
+            pulls/*)
+              rest=${rest#pulls/}
+              number "${rest%%/*}" && pr=${rest%%/*}
+              ;;
+          esac
+          ;;
+      esac
+      ;;
+    orgs/?*)
+      rest=${endpoint#orgs/}
+      named_owner=${rest%%/*}
+      ;;
+  esac
+  [ "$named_owner" != '{owner}' ] || named_owner=
+  [ "$named_repo" != '{repo}' ] || named_repo=
+  owner=${owner:-$named_owner}
+  repo=${repo:-$named_repo}
+fi
+host=${host:-${hostname:-${GH_HOST-}}}
+
+# read_origin -- set o_host, o_owner and o_repo to the checkout's repository,
+# from the session's cache when the origin URL's lookup is in it.
+read_origin() {
+  local url key dir cache line=''
+  url=$(git remote get-url origin 2>/dev/null) && [ -n "$url" ] ||
+    refuse "the call leaves out part of its target, and there is no checkout with an origin remote here to take it from"
+  need openssl
+  key=$(printf '%s' "$url" | openssl dgst -sha256 -r) || refuse "openssl could not hash the origin URL"
+  key=${key%% *}
+  dir=${XDG_STATE_HOME:-$HOME/.local/state}/gh-cc-id/origin/$GH_CC_ID_SESSION
+  cache=$dir/$key
+  [ ! -f "$cache" ] || IFS= read -r line <"$cache"
+  case "$line" in
+    ?*'|'?*'|'?*) ;;
+    *)
+      # The lookup runs with the shim off PATH, since github-ref calls gh, and
+      # as the user, as every call no App covers does.
+      line=$(
+        unset GH_TOKEN
+        PATH=$clean_path
+        need github-ref
+        github-ref origin </dev/null
+      ) || refuse "github-ref could not resolve the checkout's origin $url${line:+: $line}"
+      (
+        umask 077
+        mkdir -p "$dir" &&
+          tmp=$(mktemp "$dir/.origin.XXXXXX") &&
+          printf '%s\n' "$line" >"$tmp" &&
+          mv -f "$tmp" "$cache"
+      ) || refuse "could not write the origin cache $cache"
+      ;;
+  esac
+  IFS='|' read -r o_host o_owner o_repo <<<"$line"
+}
+
+if [ -z "$host" ] || [ -z "$owner" ] || [ -z "$repo" ]; then
+  read_origin
+  host=${host:-$o_host}
+  owner=${owner:-$o_owner}
+  repo=${repo:-$o_repo}
+fi
+
+# GH_REPO can settle on a repository other than the one an endpoint's
+# pull-request number belongs to.
+if [ -n "$named_owner" ] && [ "$(lower "$named_owner")" != "$(lower "$owner")" ]; then pr=; fi
+if [ -n "$named_repo" ] && [ "$(lower "$named_repo")" != "$(lower "$repo")" ]; then pr=; fi
+
+# mint [--dry-run] -- run the mint command for the target, with the shim's
+# directory off PATH and the call's stdin left for gh.
+mint() {
+  PATH=$clean_path "$shim_dir/../bin/gh-cc-id-app-token-mint" "$@" "$host" "$owner" "$repo" ${pr:+"$pr"} </dev/null
+}
+
+mint --dry-run
+rc=$?
+case "$rc" in
+  0) ;;
+  3)
+    unset GH_TOKEN
+    exec "$GH_CC_ID_REAL_GH" "$@"
+    ;;
+  *) exit "$rc" ;;
+esac
+
+token=$(mint)
+rc=$?
+if [ "$rc" -ne 0 ]; then
+  # The mint command is silent on exit 3 alone.
+  [ "$rc" -ne 3 ] || die 3 "an App applied to $host/$owner/$repo, and none did at the mint; gh was not run"
+  exit "$rc"
+fi
+export GH_TOKEN=$token GH_HOST=$host
+exec "$GH_CC_ID_REAL_GH" "$@"

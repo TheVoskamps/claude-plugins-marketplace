@@ -179,6 +179,25 @@ First demonstrated by the `show-agent-calls` plugin.
 
 Discovered by the `guardrails` permission-gate (issue #271).
 
+## The events that end a `Bash` call
+
+- **`PostToolUse` fires when the call succeeds, `PostToolUseFailure`
+  when it started executing and failed.**
+- **`PermissionDenied` fires only for the auto mode classifier's
+  denial.** A dialog a person denies, a `deny` rule and another
+  `PreToolUse` hook's block fire neither it nor `PostToolUseFailure`,
+  though `PreToolUse` ran.
+- **`PostToolBatch` fires once every call of the batch has resolved**,
+  takes no matcher, and carries the calls in `tool_calls` rather than
+  one in `tool_input`. The docs do not say outright that a denied call
+  is in that array.
+- **Cancelling a running command fires no `PostToolUseFailure`.**
+
+So a hook that undoes what its `PreToolUse` half did registers on all
+four events, and whatever it leaves behind needs an expiry of its own.
+
+First demonstrated by the `gh-cc-id` marker hooks.
+
 ## `SessionStart`
 
 - **`systemMessage` reaches the user.** The hooks docs show
