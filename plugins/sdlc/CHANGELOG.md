@@ -13,20 +13,25 @@ issue whose criteria left part of its design untested still got a
   is a behavior, constraint or exclusion the body states as what the
   change delivers; motivation and problem statements are not. An
   exclusive claim, such as "never calls X", is a commitment of its own,
-  apart from the behavior beside it. A bullet under an `## Acceptance`
-  heading covers its commitment as one in an acceptance section does.
+  apart from the behavior beside it. A criterion covers its commitment
+  under whatever heading the body carries it.
 - **`/sdlc:orchestrate-ready` proposes a criterion for each uncovered
   commitment.** The candidates join the closing approval of the
   acceptance criteria, whether or not the body already has criteria;
   before, criteria were derived from the design only for a body with
   none. They are worked out once every design question is answered,
   against the design as the rewrite will leave it, so a commitment in a
-  sentence the rewrite takes out gets no candidate.
-- **A declined criterion becomes a design question.** When you decline
-  a proposed criterion and its commitment stays in the design, grooming
-  asks what to do with the commitment: take it out, change it, or cover
-  it with a different criterion. It never proposes the declined
-  criterion again, and puts the closing approval again once you answer.
+  sentence the rewrite takes out gets no candidate, while a commitment
+  in a restatement put in that sentence's place gets one.
+- **A commitment whose criterion failed becomes a design question.**
+  That is a proposed criterion you decline while its commitment stays
+  in the design, and a commitment a later check reports uncovered again
+  after its criterion was written. Grooming asks what to do with the
+  commitment: take it out, change it, or cover it with a different
+  criterion, never the one that failed. The closing approval is put
+  again once every design question is answered. An answer that leaves
+  the commitment in the design uncovered ends grooming with the issue
+  not ready.
 
 An issue stamped `ready` under an earlier version gets a full check the
 next time it is checked, and `/sdlc:orchestrate` refuses it when that

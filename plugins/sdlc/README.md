@@ -126,8 +126,9 @@ its first question. From there:
   system the repository holds no source or config for, where the body
   states what the change assumes of that system. A design commitment
   with no criterion needs no question either when the sentence that
-  makes it is taken out for another gap. Out-of-repository work taken
-  out of a body is offered as a separate issue, filed only on your yes.
+  makes it is taken out for another gap whatever you answer, with no
+  restatement put in its place. Out-of-repository work taken out of a
+  body is offered as a separate issue, filed only on your yes.
 - The acceptance criteria and the files-affected list are settled
   together in a closing approval, which `ready-rewrite-approval: auto`
   skips. It comes once every design question has your answer, and its
@@ -137,11 +138,15 @@ its first question. From there:
   proposes a criterion for it, whether or not the body already has
   criteria. No criterion is proposed for a commitment the design does
   not make, which is a design decision instead.
-- Declining a proposed criterion while its commitment stays in the
-  design turns that commitment into a design question. Its options take
-  the commitment out of the design, change it, or cover it with a
-  different criterion, never the one you declined. Once you answer, the
-  criteria are worked out again and the closing approval is put again.
+- A commitment whose criterion failed becomes a design question:
+  you declined the proposed criterion while the commitment stays in the
+  design, or a check after the rewrite reports the commitment uncovered
+  again. Its options take the commitment out of the design, change it,
+  or cover it with a different criterion, never the one that failed.
+  Once every design question has your answer, the criteria are worked
+  out again and the closing approval is put again. An answer that
+  leaves the commitment in the design uncovered ends grooming with the
+  issue not ready instead.
 - Every other gap is a design decision the body leaves open, and is put
   to you as a question, one per turn. Each names the place in the
   repository that already does the thing, or the search that found
@@ -155,9 +160,11 @@ its first question. From there:
   identity". The restatement you accept replaces the sentence, and a
   criterion that tests the behavior joins the acceptance criteria.
 
-The status is set only when the check returns no gap and every design
-question has your answer. A session that ends with a question
-open resumes on that question the next time you groom the issue.
+The status is set only when the check returns no gap, every design
+question has your answer and the closing approval is settled. A session
+that ends with any of them open leaves the issue not ready and its
+status unchanged, and one that ends with a question open resumes on
+that question the next time you groom the issue.
 
 ### Re-checking an issue
 
