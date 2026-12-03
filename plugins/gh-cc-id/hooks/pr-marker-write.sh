@@ -8,8 +8,10 @@
 # 3.2 macOS ships.
 #
 # Prints nothing on stdout and exits 0 for every event, so it takes no part
-# in whether the command runs. With the config absent or invalid, or a tool
-# missing, it writes no marker and says why on stderr.
+# in whether the command runs. For an agent's command, it writes no marker
+# and says why on stderr when github-ref is missing, and, where the command
+# names a pull request, when the config is absent or invalid. With yq absent
+# it cannot read the event's agent, so it writes no marker and says nothing.
 
 set -uo pipefail
 

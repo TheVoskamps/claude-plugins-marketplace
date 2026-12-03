@@ -17,7 +17,7 @@ bad() {
 }
 
 # query <expression> -- the expression's value over the config, empty when
-# yq cannot evaluate it. The config is known to parse before the first call.
+# yq cannot evaluate it, as when the config is absent or does not parse.
 query() {
   yq eval "$1" "$config" 2>/dev/null
 }
@@ -175,7 +175,8 @@ read_config() {
 
 # load_app <index> <role> -- set app_id to the App the entry at <index>
 # names for <role>, API to its host's API base, and JWT to a JWT signed with
-# its private key; exit 1 when app-id or private-key is unusable.
+# its private key; exit 1 when app-id or private-key is unusable, the host
+# has no known API base, or openssl or curl is missing.
 load_app() {
   local app=".identities | to_entries | .[$1].value[strenv(R)]" name="identities.${E_KEY[$1]}.$2" key_file
   [ "$(R=$2 query "$app | .[\"app-id\"] | tag")" = '!!int' ] ||

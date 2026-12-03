@@ -34,7 +34,8 @@
 #
 # Exit status: the real gh's, or, with no gh run and the cause on stderr:
 #   1  GH_CC_ID_REAL_GH or GH_CC_ID_SESSION is unset or unusable, a part of
-#      the target cannot be resolved, or github-ref or openssl is missing
+#      the target cannot be resolved, the origin cache cannot be written, or
+#      github-ref or openssl is missing
 #   any other status, and 1 too: the mint command's, when its --dry-run exits
 #      with neither 0 nor 3, or the mint after it does not exit 0
 
@@ -74,7 +75,7 @@ repo_flag='' hostname='' field_owner='' field_repo=''
 # takes_value <flag> -- whether <flag>, such as -b or --body, is followed by a
 # value in the command and verb read so far. It covers `gh api`, `gh auth`
 # and every `gh pr` verb that takes a pull request; for any other command it
-# covers the flags gh's issue and pr commands share.
+# covers only the flags of gh's issue and pr commands listed below.
 takes_value() {
   if [ "$cmd" = api ]; then
     case "$1" in
