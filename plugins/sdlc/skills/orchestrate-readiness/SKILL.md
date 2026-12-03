@@ -31,7 +31,9 @@ The bar is the `issue-developer`'s own escalation rule: **a design
 decision the issue does not answer**. That agent stops and reports
 when it hits one, which costs a full round trip through the
 orchestrator and the human. An issue meets the bar when nothing in it
-can trigger that stop. The items:
+can trigger that stop, and every commitment its design makes is
+checkable by an acceptance criterion, so the review can tell whether
+the change delivered it. The items:
 
 - **Self-contained**. The body alone suffices. It fails on a reference
   out of the body — to another issue, a PR, a commit, or a document
@@ -385,11 +387,14 @@ orchestrate-ready: relay that verdict as it stands, and stop. On
 
 A **mechanical gap** is one the bar alone settles the repair of, so
 no design decision is in it: a section the bar forbids, a sentence that
-fails "Spec quality", and a missing acceptance or files-affected heading
-around content the body already carries. Its gap line opens with the
-label `mechanical:`. The script labels the ones it prints; label each
-"Spec quality" failure you grade yourself. A Coverage gap is never
-mechanical, and its line never carries the label.
+fails "Spec quality", the acceptance headings missing around the
+bullets of an `## Acceptance` section, and the files-affected heading
+missing around a files-affected list under another heading. Its gap
+line opens with the label `mechanical:`. The script labels the ones it
+prints; label each "Spec quality" failure you grade yourself. A
+Coverage gap is never mechanical, and neither is an acceptance bullet
+under any heading other than the two acceptance sections and
+`## Acceptance`: neither line carries the label.
 
 ## Output
 
