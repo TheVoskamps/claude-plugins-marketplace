@@ -10,10 +10,11 @@
 # with no bullet, and one when the body carries neither section. A
 # `## Acceptance` section, and, when `## Files affected (floor)` is
 # absent, each other `## ` heading whose text holds the word "file" or
-# "files" and the word "affected", in either order and any case, over a
-# section holding a list item that lists a path, each get a gap line
-# opening `mechanical: `, as does the neither-section line when the body
-# carries `## Acceptance`. An item lists a path when its first token is
+# "files" and the word "affected", in either order and any case, and no
+# negating word, over a section holding a list item that lists a path,
+# each get a gap line opening `mechanical: `, as does the neither-section
+# line when an `## Acceptance` section holds at least one bullet outside
+# a fenced block. An item lists a path when its first token is
 # in backticks and holds a slash or ends in a file extension, or when
 # the item ends in a files-affected tag. Such a mistitled section's
 # well-formed bullets are then read as the files-affected list.
@@ -258,9 +259,16 @@ records=$(printf '%s\n' "$view" | awk '
     return p "\t" t
   }
   # Whether a heading names files affected: the word "file" or "files"
-  # and the word "affected", in either order and any case.
+  # and the word "affected", in either order and any case, and none of
+  # the negating words "not", "no", "non", "never", "none", "nothing" or
+  # "without", and no "n", apostrophe, "t" in a row, the apostrophe
+  # straight or curly, as a negated contraction spells; so
+  # "## Files not affected" names no files affected.
   function names_files(h,   w) {
-    w = tolower(h); sub(/^#+[ \t]+/, "", w); gsub(/[^a-z]+/, " ", w); w = " " w " "
+    w = tolower(h)
+    if (w ~ "n\047t|n\342\200\231t") return 0
+    sub(/^#+[ \t]+/, "", w); gsub(/[^a-z]+/, " ", w); w = " " w " "
+    if (w ~ / (not|no|non|never|none|nothing|without) /) return 0
     return w ~ / files? / && w ~ / affected /
   }
   # Whether a list item lists a path: its first token is in backticks

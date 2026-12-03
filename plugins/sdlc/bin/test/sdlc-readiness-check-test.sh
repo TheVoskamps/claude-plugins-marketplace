@@ -914,6 +914,25 @@ run "## Documentation acceptance
 - \`prod\`"
 check "$RC:$OUT" "0:" "a heading holding 'files' only inside another word: no retitle gap"
 
+for negated in "## Files not affected" "## No files affected" "## Files that aren't affected" \
+  "## Files that aren$(printf '\342\200\231')t affected"; do
+  run "## Documentation acceptance
+
+### Semantic
+
+- anything
+
+$negated
+
+- \`src/b.sh\` (update)
+- \`docs/c.md\`"
+  check "$RC:$OUT" "0:" "a negated files heading over path bullets, $negated: no retitle gap"
+done
+
+retitled "## Files not affected" "- \`src/a.sh\` (update)"
+check "$RC:$OUT" '3:Acceptance criteria: Mechanical bullet "- [exists] src/a.sh" names a file the files-affected section does not list: src/a.sh' \
+  "a negated files heading: its bullets are not read as the files-affected list"
+
 run "## Documentation acceptance
 
 ### Semantic
