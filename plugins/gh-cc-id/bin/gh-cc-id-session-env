@@ -35,9 +35,11 @@
 #
 # Exit status, with nothing on stdout on any but 0:
 #   0  the variables are on stdout
-#   1  a tool is missing, an App's app-id or private-key is unusable, an API
-#      call failed while an enterprise's orgs were listed or an installation
-#      was read, or a value would not fit one line; stderr names the cause
+#   1  a tool is missing, GIT_CONFIG_COUNT is not a count, an App's app-id or
+#      private-key is unusable or its host has no known API base, an API call
+#      failed while an enterprise's orgs were listed or an installation was
+#      read, github-ref refuses a listed org, openssl could not make the
+#      identifier, or a value would not fit one line; stderr names the cause
 #   2  a usage error
 #   4  the config is absent, malformed or invalid, as the mint command
 #      defines it

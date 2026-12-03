@@ -1,9 +1,10 @@
 # shellcheck shell=bash
 #
-# gh-cc-id-marker.sh -- what the two marker hooks share: reading a Bash tool
+# gh-cc-id-marker.sh -- what the marker hooks share: reading a Bash tool
 # event and finding the pull requests its command names. Sourced after
 # gh-cc-id-common.sh, never run. Runs under the bash 3.2 macOS ships, and
-# needs mikefarah yq v4 or higher.
+# needs mikefarah yq v4 or higher on PATH, and github-ref there by the time
+# command_prs is called.
 
 # event <expression> -- the expression's value over the hook event in EVENT.
 event() {
@@ -11,7 +12,8 @@ event() {
 }
 
 # read_event -- read the event on stdin into EVENT and the agent's type into
-# AGENT; return 1 for an event of the main session, which names no agent.
+# AGENT; return 1 for an event that names no agent, such as one of the main
+# session, and for one yq cannot read.
 read_event() {
   EVENT=$(cat)
   case "$EVENT" in

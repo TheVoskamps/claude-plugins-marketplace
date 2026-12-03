@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
 #
 # gh-cc-id-test.sh -- drive every executable under plugins/gh-cc-id/bin/,
-# the gh shim and the marker hooks under the bash 3.2 macOS ships, against stubs of curl, gh and op that play
-# the GitHub API, the GitHub CLI and the 1Password CLI. The mint is covered
-# for every exit status, entry precedence across repo:, org: and
-# enterprise: entries, `user` entries, markers live and expired, the
-# ghe.com API base and the cache; the credential helper for its answers;
-# the registration flow for its listener, its state check and what it
-# saves; the 1Password push and pull for what they write; the shim for the
-# target, the role and the token of each call and for what it refuses; the
-# session environment for what git does under it; and the hooks for the
-# markers they write and remove.
+# the gh shim and the marker hooks under the bash 3.2 macOS ships, against
+# stubs of curl, gh and op that play the GitHub API, the GitHub CLI and the
+# 1Password CLI. The mint is covered for every exit status, --dry-run, entry
+# precedence across repo:, org: and enterprise: entries, `user` entries,
+# markers live and expired, the ghe.com API base and the cache; the
+# credential helper for its answers; the registration flow for its listener,
+# its state check and what it saves; the 1Password push and pull for what
+# they write; the shim for the target, the role and the token of each call
+# and for what it refuses; the session environment for what git does under
+# it; and the hooks for the markers they write and remove.
 #
 # Needs mikefarah yq v4 or higher, openssl, python3, curl and lsof on PATH,
 # and plugins/github-tools/bin/github-ref in the same checkout. Reaches no

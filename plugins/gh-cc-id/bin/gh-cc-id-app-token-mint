@@ -126,7 +126,7 @@ lhost=$(lower "$host")
 lowner=$(lower "$owner")
 
 # The repo: entry for the repository, else the org: entry for its owner;
-# duplicates are refused above, so there is at most one of each.
+# read_config refuses duplicates, so there is at most one of each.
 repo_entry='' org_entry=''
 i=0
 while [ "$i" -lt "$count" ]; do
