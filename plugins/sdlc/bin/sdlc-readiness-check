@@ -231,12 +231,14 @@ fi
 # Mechanical` (`X<TAB><line>`), the bullet count of each acceptance
 # section present (`S<TAB><count><TAB><heading>`), the well-formed
 # files-affected bullets (`F<TAB><path><TAB><tag>`), and the headings the
-# mechanical gaps key on: `## Acceptance` (`A<TAB><heading>`), and, with
-# no `## Files affected (floor)`, each other `## ` heading naming files
-# affected over a list of paths (`N<TAB><heading>`), whose well-formed
-# bullets are then the `F` records. A section runs to the next `## `
-# heading; no heading at another level ends one. No other `## `
-# section, `## Acceptance` included, is read past its heading. A bullet
+# mechanical gaps key on: `## Acceptance` (`A<TAB><heading>`), the
+# bullet count of every `## Acceptance` section together (`B<TAB><count>`),
+# and, with no `## Files affected (floor)`, each other `## ` heading
+# naming files affected over a list of paths (`N<TAB><heading>`), whose
+# well-formed bullets are then the `F` records. A section runs to the
+# next `## ` heading; no heading at another level ends one. No other
+# `## ` section is read past its heading, and an `## Acceptance` section
+# only for its bullet count, under any heading inside it. A bullet
 # is a line opening with `- ` followed by text, and continues onto the
 # indented lines directly below it, with no blank line between; a
 # section's count is its bullets under `### Mechanical` and `###
@@ -287,7 +289,7 @@ records=$(printf '%s\n' "$view" | awk '
     flush()
     h = $0; sub(/[ \t]+$/, "", h)
     if (h == "## Acceptance") print "A\t" h
-    sec = (h == "## Code and instruction Markdown acceptance" || h == "## Documentation acceptance") ? "acc" : (h == "## Files affected (floor)") ? "files" : ""
+    sec = (h == "## Code and instruction Markdown acceptance" || h == "## Documentation acceptance") ? "acc" : (h == "## Files affected (floor)") ? "files" : (h == "## Acceptance") ? "forbidden" : ""
     if (sec == "acc") { acc = h; if (!(h in count)) { count[h] = 0; order[++n] = h } }
     if (sec == "files") canon = 1
     if (sec == "" && names_files(h)) { sec = "named"; nn++; named[nn] = h; listing[nn] = 0 }
@@ -308,6 +310,7 @@ records=$(printf '%s\n' "$view" | awk '
     if (/[^ \t]/) print "X\t" $0
     next
   }
+  sec == "forbidden" && /^- [ \t]*[^ \t]/ { forbidden++ }
   sec == "files" && /^- `[^`]+` \((new|update|delete)\)[ \t]*$/ { print "F\t" entry($0) }
   sec == "named" && /^[ \t]*([-*+]|[0-9]+[.)])[ \t]+[^ \t]/ {
     if (lists_path($0)) listing[nn]++
@@ -316,6 +319,7 @@ records=$(printf '%s\n' "$view" | awk '
   END {
     flush()
     for (i = 1; i <= n; i++) print "S\t" count[order[i]] "\t" order[i]
+    print "B\t" (forbidden + 0)
     # With no `## Files affected (floor)`, a section holding a list of
     # paths under another files-affected heading is the list, mistitled.
     if (!canon) {
@@ -680,15 +684,19 @@ done <<<"$records"
 # one present, no `## Acceptance`, and a files-affected list under no
 # heading but `## Files affected (floor)`. A gap whose repair is fixed
 # by the grammar alone — a forbidden section, or a heading missing
-# around content the body already carries — is labelled `mechanical:`.
+# around content the body already carries — is labelled `mechanical:`;
+# so the missing acceptance sections are labelled only when an
+# `## Acceptance` section holds a bullet to move under them.
 sections=0
-forbidden=0
+held_bullets=0
 while IFS=$'\t' read -r kind count heading; do
   case "$kind" in
     A)
-      forbidden=1
       printf 'mechanical: Acceptance criteria: the body carries the forbidden section "## Acceptance"; split its bullets into "## Code and instruction Markdown acceptance" and "## Documentation acceptance"\n'
       GAPS=$((GAPS + 1))
+      ;;
+    B)
+      held_bullets=$count
       ;;
     S)
       sections=$((sections + 1))
@@ -701,7 +709,7 @@ while IFS=$'\t' read -r kind count heading; do
 done <<<"$records"
 if [ "$sections" -eq 0 ]; then
   label=
-  [ "$forbidden" -eq 0 ] || label='mechanical: '
+  [ "$held_bullets" -eq 0 ] || label='mechanical: '
   printf '%sAcceptance criteria: the body carries neither "## Code and instruction Markdown acceptance" nor "## Documentation acceptance"\n' "$label"
   GAPS=$((GAPS + 1))
 fi

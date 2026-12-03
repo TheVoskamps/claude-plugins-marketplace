@@ -782,6 +782,20 @@ check_lines "$OUT" 2 "neither section beside ## Acceptance: the forbidden sectio
 check_contains "$OUT" 'mechanical: Acceptance criteria: the body carries neither "## Code and instruction Markdown acceptance" nor "## Documentation acceptance"' \
   "neither section beside ## Acceptance: the missing headings are a mechanical gap"
 
+run "## Acceptance
+
+### Mechanical
+
+\`\`\`
+- [exists] src/a.sh
+\`\`\`
+
+$FILES_ALL"
+check "$RC" 3 "neither section beside an empty ## Acceptance: exit 3"
+check "$OUT" 'mechanical: Acceptance criteria: the body carries the forbidden section "## Acceptance"; split its bullets into "## Code and instruction Markdown acceptance" and "## Documentation acceptance"
+Acceptance criteria: the body carries neither "## Code and instruction Markdown acceptance" nor "## Documentation acceptance"' \
+  "neither section beside an empty ## Acceptance: the forbidden section is mechanical, the missing headings are not, with no bullet to move"
+
 run "## Design
 
 - prose only
