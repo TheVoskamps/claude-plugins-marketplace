@@ -1,0 +1,327 @@
+#!/usr/bin/env bash
+#
+# gh-cc-id-session-env -- print the environment that applies the per-machine
+# config's identities to a session: the gh shim first on PATH, and git config
+# that gives git the Apps' tokens. A launcher runs it before the session
+# exists and adds what it prints to the session's environment. Runs under the
+# bash 3.2 macOS ships. Needs gh, mikefarah yq v4 or higher, openssl and curl
+# on PATH, and github-ref on PATH or in the github-tools plugin installed
+# beside this one.
+#
+# Usage: gh-cc-id-session-env
+#
+# Prints one NAME=value per line:
+#   PATH                the shim's directory, then PATH without any gh-cc-id
+#                       shim already on it
+#   GH_CC_ID_REAL_GH    the gh found on that PATH behind the shim
+#   GH_CC_ID_SESSION    a random identifier
+#   GIT_CONFIG_COUNT, GIT_CONFIG_KEY_<n>, GIT_CONFIG_VALUE_<n>
+#                       git config, numbered on from the GIT_CONFIG_COUNT in
+#                       the environment, whose own pairs stay in force
+#
+# The git config is, for each host with an entry that names Apps, the helper
+# list described at add_helpers, then credential.useHttpPath=true, then
+# url.<base>.insteadOf rewrites that send an SSH remote of an App-covered
+# owner or repository over HTTPS. A git prefix match is case-sensitive, so an
+# owner is rewritten as the config spells it, in lower case, and as GitHub
+# spells it, which its App's installation says.
+#
+# A rewrite matches a prefix. One for a repository entry that names Apps
+# therefore also matches a repository whose name begins with that
+# repository's, which then goes over HTTPS in whichever identity is its own.
+# One that keeps a `user` repository on SSH would give such a repository the
+# wrong identity, so it matches the name with .git after it alone, and a
+# remote written without .git goes over HTTPS as the user.
+#
+# Exit status, with nothing on stdout on any but 0:
+#   0  the variables are on stdout
+#   1  a tool is missing, an App's app-id or private-key is unusable, an API
+#      call failed while an enterprise's orgs were listed or an installation
+#      was read, or a value would not fit one line; stderr names the cause
+#   2  a usage error
+#   4  the config is absent, malformed or invalid, as the mint command
+#      defines it
+
+set -uo pipefail
+
+readonly PROG=gh-cc-id-session-env
+
+case "${BASH_SOURCE[0]}" in
+  */*) bin_dir=${BASH_SOURCE[0]%/*} ;;
+  *) bin_dir=. ;;
+esac
+# shellcheck source=../lib/gh-cc-id-common.sh
+. "$bin_dir/../lib/gh-cc-id-common.sh"
+# shellcheck source=../lib/gh-cc-id-config.sh
+. "$bin_dir/../lib/gh-cc-id-config.sh"
+
+[ "$#" -eq 0 ] || die 2 "usage: $PROG"
+
+root=$(cd "$bin_dir/.." && pwd) || die 1 "cannot enter the plugin's directory"
+session_path=$(path_without_shim)
+real_gh=$(PATH=$session_path type -P gh) || die 1 "gh is not on PATH"
+case "$real_gh" in
+  /*) ;;
+  *) real_gh=$PWD/$real_gh ;;
+esac
+case "$root$session_path$real_gh" in
+  *$'\n'*) die 1 "PATH, the plugin's path or gh's path holds a newline" ;;
+esac
+first=${GIT_CONFIG_COUNT:-0}
+[[ $first =~ ^(0|[1-9][0-9]{0,5})$ ]] || die 1 "GIT_CONFIG_COUNT is $first, not a count"
+
+find_github_ref "$root" || die 1 "github-ref is not on PATH; enable the github-tools plugin"
+need_yq
+need openssl curl
+read_config
+
+keys=() values=()
+
+# add <key> <value> -- add one git config setting.
+add() {
+  keys+=("$1")
+  values+=("$2")
+}
+
+# shell_word <text> -- print <text> with each character the shell treats
+# specially escaped by a backslash. git runs a helper through the shell, and
+# takes one as a path only when its value begins with /, so quoting it would
+# not do.
+shell_word() {
+  printf '%s\n' "$1" | sed "s/[][[:space:]\"'\`\$\\\\&|;<>()*?!#~{}]/\\\\&/g"
+}
+
+# add_helpers <host> -- make the host's credential helpers, in order, an empty
+# value, which clears every helper configured before it; the plugin's own;
+# and the real gh with GH_TOKEN cleared, so a repository no App covers gets
+# the user's gh login.
+add_helpers() {
+  add "credential.https://$1.helper" ''
+  add "credential.https://$1.helper" "$(shell_word "$root/bin/gh-cc-id-app-git-credential-helper")"
+  add "credential.https://$1.helper" "!unset GH_TOKEN; $(shell_word "$real_gh") auth git-credential"
+}
+
+# ssh_forms <host> <path> -- set FORMS to the ways an SSH remote spells the
+# owner or repository path <path> on <host>. A ghe.com tenant's SSH user is
+# its slug.
+ssh_forms() {
+  FORMS=("git@$1:$2" "ssh://git@$1/$2")
+  case "$1" in
+    github.com) FORMS+=("ssh://git@ssh.github.com:443/$2") ;;
+    *.ghe.com) FORMS+=("${1%.ghe.com}@$1:$2" "ssh://${1%.ghe.com}@$1/$2") ;;
+  esac
+}
+
+# rewrite <host> <path> <spelling>... -- send the SSH forms of each
+# <spelling> over HTTPS to https://<host>/<path>.
+rewrite() {
+  local host=$1 base=https://$1/$2 spelling form
+  shift 2
+  for spelling in "$@"; do
+    ssh_forms "$host" "$spelling"
+    for form in "${FORMS[@]}"; do
+      add "url.$base.insteadOf" "$form"
+    done
+  done
+}
+
+# spell <login>... -- set SPELLINGS to the distinct non-empty logins among
+# the arguments.
+spell() {
+  local login
+  SPELLINGS=()
+  for login in "$@"; do
+    case " ${SPELLINGS[*]-} " in
+      *" $login "*) ;;
+      *) [ -z "$login" ] || SPELLINGS+=("$login") ;;
+    esac
+  done
+}
+
+# read_login <path> -- GET <path>, an installation, as the loaded App, and
+# set LOGIN to the account's login as GitHub spells it; return 1 with LOGIN
+# empty when the App is not installed there.
+read_login() {
+  LOGIN=
+  api_call GET "$1"
+  case "$STATUS" in
+    200) LOGIN=$(printf '%s' "$BODY" | json '.account.login // ""') ;;
+    404) return 1 ;;
+    *) die 1 "$(api_failure "GET $1 as the App $app_id")" ;;
+  esac
+}
+
+# load_any_app <index> -- load the entry's App for default-role, or its only
+# other one.
+load_any_app() {
+  local role
+  for role in "$default_role" $ROLES; do
+    if has_role "$1" "$role"; then
+      load_app "$1" "$role"
+      return
+    fi
+  done
+}
+
+# The owners rewritten so far, each as <host>/<owner> in lower case, and each
+# one's spellings.
+owners=() owner_spellings=()
+
+# add_owner <host> <login> <spelling>... -- rewrite an owner, GitHub's own
+# spelling of which is <login>.
+add_owner() {
+  local host=$1 login=$2 spelling slashed=()
+  shift 2
+  spell "$login" "$@" "$(lower "$login")"
+  for spelling in "${SPELLINGS[@]}"; do
+    slashed+=("$spelling/")
+  done
+  rewrite "$host" "$login/" "${slashed[@]}"
+  owners+=("$host/$(lower "$login")")
+  owner_spellings+=("${SPELLINGS[*]}")
+}
+
+# find_owner <host>/<owner> -- set FOUND to the spellings of a rewritten
+# owner; return 1 when it is not rewritten.
+find_owner() {
+  local n=0
+  while [ "$n" -lt "${#owners[@]}" ]; do
+    if [ "${owners[n]}" = "$1" ]; then
+      FOUND=${owner_spellings[n]}
+      return 0
+    fi
+    n=$((n + 1))
+  done
+  return 1
+}
+
+# has_org_entry <host> <owner> -- whether the config has an org: entry for
+# the owner, both given in lower case.
+has_org_entry() {
+  local n=0
+  while [ "$n" -lt "$count" ]; do
+    [ "${E_KIND[n]}:${E_HOST[n]}/${E_OWNER[n]}" = "org:$1/$2" ] && return 0
+    n=$((n + 1))
+  done
+  return 1
+}
+
+# list_orgs <host> <enterprise> -- set ORGS to the logins of the enterprise's
+# orgs, as the user's gh login lists them.
+list_orgs() {
+  local query out
+  query="query(\$slug: String!, \$endCursor: String) {
+    enterprise(slug: \$slug) {
+      organizations(first: 100, after: \$endCursor) { nodes { login } pageInfo { hasNextPage endCursor } }
+    }
+  }"
+  if ! out=$(
+    unset GH_TOKEN
+    "$real_gh" api graphql --hostname "$1" --paginate -f query="$query" -f slug="$2" \
+      --jq '.data.enterprise.organizations.nodes[].login' 2>/dev/null
+  ); then
+    case "$(printf '%s' "$out" | json '[.errors[].type] | join(" ")')" in
+      *INSUFFICIENT_SCOPES*)
+        die 1 "the gh token for $1 lacks the read:enterprise scope; add it with: gh auth refresh --hostname $1 --scopes read:enterprise"
+        ;;
+    esac
+    die 1 "listing the orgs of the enterprise $2 on $1 failed: $(printf '%s' "$out" | json '.errors[0].message // .message // ""')"
+  fi
+  ORGS=$out
+}
+
+# add_enterprise <index> -- rewrite each org of the entry's enterprise where
+# an App of the entry is installed, but one with an org: entry of its own.
+add_enterprise() {
+  local host=${E_HOST[$1]} org role key
+  list_orgs "$host" "${E_OWNER[$1]}"
+  for role in $ROLES; do
+    has_role "$1" "$role" || continue
+    load_app "$1" "$role"
+    while IFS= read -r org; do
+      [ -n "$org" ] || continue
+      valid_owner "$host" "$org" || die 1 "github-ref refuses the org $org of the enterprise ${E_OWNER[$1]}"
+      key=$(lower "$org")
+      has_org_entry "$host" "$key" && continue
+      find_owner "$host/$key" && continue
+      read_login "/orgs/$org/installation" && add_owner "$host" "$org"
+    done <<<"$ORGS"
+  done
+}
+
+hosts=' '
+i=0
+while [ "$i" -lt "$count" ]; do
+  if names_apps "$i"; then
+    case "$hosts" in
+      *" ${E_HOST[i]} "*) ;;
+      *)
+        hosts="$hosts${E_HOST[i]} "
+        add_helpers "${E_HOST[i]}"
+        ;;
+    esac
+  fi
+  i=$((i + 1))
+done
+add credential.useHttpPath true
+
+i=0
+while [ "$i" -lt "$count" ]; do
+  if names_apps "$i"; then
+    case "${E_KIND[i]}" in
+      org)
+        load_any_app "$i"
+        read_login "/orgs/${E_OWNER[i]}/installation"
+        spelled=${E_KEY[i]##*/}
+        add_owner "${E_HOST[i]}" "${LOGIN:-$spelled}" "$spelled"
+        ;;
+      enterprise) add_enterprise "$i" ;;
+    esac
+  fi
+  i=$((i + 1))
+done
+
+# The repository entries come after every owner, since a `user` one matters
+# only under a rewritten owner.
+i=0
+while [ "$i" -lt "$count" ]; do
+  if [ "${E_KIND[i]}" = repo ]; then
+    spelled=${E_KEY[i]%/*}
+    spelled=${spelled##*/}
+    FOUND=
+    find_owner "${E_HOST[i]}/${E_OWNER[i]}"
+    read -ra known <<<"$FOUND"
+    if names_apps "$i"; then
+      load_any_app "$i"
+      read_login "/repos/$spelled/${E_REPO[i]}/installation"
+      spell "$LOGIN" "$spelled" "${E_OWNER[i]}" ${known[@]+"${known[@]}"}
+      paths=()
+      for login in "${SPELLINGS[@]}"; do
+        paths+=("$login/${E_REPO[i]}")
+      done
+      rewrite "${E_HOST[i]}" "${SPELLINGS[0]}/${E_REPO[i]}" "${paths[@]}"
+    elif [ -n "$FOUND" ] && [ -z "${E_MAP[i]}" ]; then
+      spell "${known[@]}" "$spelled"
+      for login in "${SPELLINGS[@]}"; do
+        ssh_forms "${E_HOST[i]}" "$login/${E_REPO[i]}.git"
+        for form in "${FORMS[@]}"; do
+          add "url.$form.insteadOf" "$form"
+        done
+      done
+    fi
+  fi
+  i=$((i + 1))
+done
+
+session=$(openssl rand -hex 16) || die 1 "openssl could not make a random identifier"
+
+printf 'PATH=%s\n' "$root/shim:$session_path"
+printf 'GH_CC_ID_REAL_GH=%s\n' "$real_gh"
+printf 'GH_CC_ID_SESSION=%s\n' "$session"
+printf 'GIT_CONFIG_COUNT=%s\n' $((first + ${#keys[@]}))
+i=0
+while [ "$i" -lt "${#keys[@]}" ]; do
+  printf 'GIT_CONFIG_KEY_%s=%s\n' $((first + i)) "${keys[i]}"
+  printf 'GIT_CONFIG_VALUE_%s=%s\n' $((first + i)) "${values[i]}"
+  i=$((i + 1))
+done

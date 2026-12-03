@@ -55,6 +55,11 @@ has_role() {
   [ "$(R=$2 query ".identities | to_entries | .[$1].value | has(strenv(R))")" = true ]
 }
 
+# names_apps <index> -- whether the entry at <index> names an App.
+names_apps() {
+  [ -n "${E_MAP[$1]}" ] && { has_role "$1" contributor || has_role "$1" approver; }
+}
+
 # read_config -- validate the config, exiting 4 when it is absent, malformed
 # or invalid, and set default_role, count, the number of identities entries,
 # and the E_ arrays.
