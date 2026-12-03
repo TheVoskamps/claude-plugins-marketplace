@@ -1,5 +1,29 @@
 # sdlc changelog
 
+## 0.116.0 — 2026-12-02
+
+The readiness check graded each acceptance criterion on its own, so an
+issue whose criteria left part of its design untested still got a
+`ready` verdict.
+
+- **The readiness bar has a Coverage item.** A full check maps each
+  commitment the design makes to the criteria that cover it, and
+  reports each commitment with none as a gap, naming the commitment
+  and the design heading it sits under. A commitment is a behavior,
+  constraint or exclusion the body states as what the change delivers;
+  motivation and problem statements are not. An exclusive claim, such
+  as "never calls X", is a commitment of its own, apart from the
+  behavior beside it.
+- **`/sdlc:orchestrate-ready` proposes a criterion for each uncovered
+  commitment.** The candidates join the closing approval of the
+  acceptance criteria, whether or not the body already has criteria;
+  before, criteria were derived from the design only for a body with
+  none.
+
+An issue stamped `ready` under an earlier version gets a full check the
+next time it is checked, and `/sdlc:orchestrate` refuses it when that
+check finds an uncovered commitment.
+
 ## 0.115.1 — 2026-12-01
 
 Several skills named their `.claude/tmp/` scratch as a relative path,

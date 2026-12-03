@@ -127,6 +127,16 @@ its first question. From there:
   states what the change assumes of that system. Out-of-repository
   work taken out of a body is offered as a separate issue, filed only
   on your yes.
+- The acceptance criteria and the files-affected list are settled in
+  one closing approval, which `ready-rewrite-approval: auto` skips. A
+  commitment the design makes that no criterion makes checkable is a
+  gap settled there: the approval proposes a criterion for it, whether
+  or not the body already has criteria. A commitment is a behavior,
+  constraint or exclusion the body states as what the change delivers,
+  and an exclusive claim such as "never calls X" is one of its own,
+  apart from the behavior beside it. No criterion is proposed for a
+  commitment the design does not make, which is a design decision
+  instead.
 - Every other gap is a design decision the body leaves open, and is put
   to you as a question, one per turn. Each names the place in the
   repository that already does the thing, or the search that found
@@ -139,8 +149,6 @@ its first question. From there:
   change, such as "`/gh-create-identity-app` still creates a working
   identity". The restatement you accept replaces the sentence, and a
   criterion that tests the behavior joins the acceptance criteria.
-- The acceptance criteria and the files-affected list are settled in
-  one closing approval, which `ready-rewrite-approval: auto` skips.
 
 The status is set only when the check returns no gap and every design
 question has your answer. A session that ends with a question
@@ -154,7 +162,10 @@ acceptance criterion, the trace reads the code the body names or calls,
 confirms that names, interfaces and validators behave as the body
 assumes and that the criterion can pass for the change as specified,
 and follows any state the change introduces through success, stop and
-re-run.
+re-run. It then maps each commitment the design makes to the criteria
+that cover it, and a commitment with none is a gap, so a body whose
+criteria each pass on their own is still not `ready` while part of its
+design goes untested.
 
 A `ready` verdict is then recorded on the issue as a stamp, so that a
 later check repeats only what could have changed. The stamp is one
