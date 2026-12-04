@@ -1,5 +1,20 @@
 # sdlc changelog
 
+## 0.118.1 — 2026-12-04
+
+Single quote marks and apostrophes no longer exempt a plain `problem`.
+Under `decision-detail: plain`, `sdlc-decision ask` leaves alone a
+`problem` that quotes something, and it took two single marks as a
+quotation. Two ordinary apostrophes, as in "the fixer's change isn't
+covered", were enough, so such a problem reached you with a backticked
+literal or a `<path>:<line>` in it.
+
+Only double quote marks count now: a `problem` holding two or more
+straight double marks, or two or more curly double marks in either
+direction, is exempt as a whole. Any other plain `problem` holding a
+backticked literal or a `<path>:<line>` is refused with exit 3, whatever
+single marks it holds. `does`, `cost` and `why` are checked as before.
+
 ## 0.118.0 — 2026-12-04
 
 A decision question was written for an auditor: code terms in every
