@@ -835,8 +835,9 @@ score() {
 # the first one a gh-resolved config value is set for, at its own repository
 # for `base` and at the <owner>/<repo> the value names, on its host, for any
 # other, and else the first one. An origin taken at its own repository is the
-# one `github-ref origin` resolves. Return 1 when there is no such remote,
-# and 2 with WHY set when that origin cannot be resolved.
+# one `github-ref origin` resolves. Return 1 when there is no such remote or
+# the gh-resolved value taken names no repository, and 2 with WHY set when
+# that origin cannot be resolved.
 base_rc=''
 base_repo() {
   local out line rest type name url last='' i n key value s pick='' at_own=1
@@ -1251,8 +1252,9 @@ rc=$?
 [ "$rc" -ne 0 ] && transient "$tmp/err" || exit "$rc"
 failed=$rc
 
-# field_text <flag> <value> -- print what gh sends for a field: the value of
-# a --raw-field, and for a --field one written @<file> the file, @- stdin.
+# field_text <flag> <value> -- print a field's text as a read-back compares
+# it: for a --field written @<file> the file, @- stdin, and for any other
+# field the value as written, placeholders left unfilled.
 field_text() {
   case "$1 $2" in
     '-F @-' | '--field @-') cat "$stdin" ;;
