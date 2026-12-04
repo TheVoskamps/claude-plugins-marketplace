@@ -31,9 +31,8 @@ The bar is the `issue-developer`'s own escalation rule: **a design
 decision the issue does not answer**. That agent stops and reports
 when it hits one, which costs a full round trip through the
 orchestrator and the human. An issue meets the bar when nothing in it
-can trigger that stop, and every commitment its design makes is
-checkable by an acceptance criterion, so the review can tell whether
-the change delivered it. The items:
+can trigger that stop and its design commitments meet **Coverage**,
+so the review can tell whether the change delivered them. The items:
 
 - **Self-contained**. The body alone suffices. It fails on a reference
   out of the body — to another issue, a PR, a commit, or a document

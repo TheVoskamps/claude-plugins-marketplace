@@ -275,8 +275,8 @@ a side-effect issue — is an approval, not a decision.
 
    **If any gap a check reported or this step raised, or the closing
    approval, is still unresolved when the conversation ends** — the
-   user deferred it, answered around it, left a commitment with no
-   criterion, or stopped replying — the issue is **not**
+   user deferred it, answered around it, or stopped replying — the
+   issue is **not**
    orchestrate-ready, and inventing the answer yourself is the failure
    this skill exists to prevent. Do not flip the status: skip step 6
    entirely, leave the status where it is, and skip any other step the
@@ -423,9 +423,8 @@ a side-effect issue — is an approval, not a decision.
    status you set and that you confirmed it by re-reading, and the
    issue URL. When step 6 was skipped because a gap or the closing
    approval is still open, say instead that the issue is not ready,
-   name what is still open — each commitment left with no criterion
-   among it, and, when step 4 rewrote the body, the gaps its check
-   reported — and say the status is unchanged. When the
+   name what is still open and, when step 4 rewrote the body, the gaps
+   its check reported, and say the status is unchanged. When the
    stamp write left the issue not orchestrate-ready, say the issue is
    not ready, give the output the write relayed verbatim, and say the
    status is unchanged; never call that issue ready. When it was skipped only
