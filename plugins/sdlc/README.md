@@ -115,12 +115,18 @@ restores it.
 ### Grooming
 
 `/sdlc:orchestrate-ready` checks the issue against the readiness bar
-and lists every gap it found, each with the answer it proposes, before
-its first question. From there:
+and lists every gap it found before its first question. A gap the
+rewrite repairs is listed with its repair. A commitment the design
+makes with no criterion covering it is listed with no answer, because
+its criterion is proposed only in the closing approval, once the design
+is settled. Every other gap is listed with the answer the skill
+proposes. From there:
 
 - A gap with one possible repair is repaired without a question, and
-  the final report lists it. That covers a missing or mistitled
-  acceptance or files-affected heading, a sentence that prescribes an
+  the final report lists it. That covers the bullets of an
+  `## Acceptance` section, which move under the acceptance headings the
+  body lacks, a files-affected list under another heading, which is
+  retitled, a sentence that prescribes an
   implementation step the implementer can derive, which is restated as
   the outcome it was meant to produce, and a gap whose repair lies in a
   system the repository holds no source or config for, where the body
@@ -128,7 +134,11 @@ its first question. From there:
   with no criterion needs no question either when the sentence that
   makes it is taken out for another gap whatever you answer, with no
   restatement put in its place. Out-of-repository work taken out of a
-  body is offered as a separate issue, filed only on your yes.
+  body is offered as a separate issue, filed only on your yes. Missing
+  acceptance headings are not repaired this way when the body has no
+  `## Acceptance` bullet to move under them: acceptance bullets under
+  any other heading, and a body whose `## Acceptance` section holds
+  none, are settled in the closing approval.
 - The acceptance criteria and the files-affected list are settled
   together in a closing approval, which `ready-rewrite-approval: auto`
   skips. It comes once every design question has your answer, and its
