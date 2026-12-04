@@ -28,6 +28,22 @@ git -C "$REPO" init -q -b work
 git -C "$REPO" remote add origin git@github.com:o/r.git
 git -C "$NO_ORIGIN" init -q -b work
 
+# The stub ssh answers `-G -- <host>` as `ssh -G` does, naming github.com
+# for the alias github-work, ssh.github.com for the alias github-443, and
+# the host itself for any other, so no run reads the user's ssh config.
+mkdir -p "$SANDBOX/bin"
+cat >"$SANDBOX/bin/ssh" <<'EOF'
+#!/bin/sh
+case "$3" in
+  github-work) h=github.com ;;
+  github-443) h=ssh.github.com ;;
+  *) h=$3 ;;
+esac
+printf 'user git\nhostname %s\nport 22\n' "$h"
+EOF
+chmod +x "$SANDBOX/bin/ssh"
+export PATH="$SANDBOX/bin:$PATH"
+
 pass() { echo "PASS  $1"; }
 fail() {
   echo "FAIL  $1"
@@ -249,6 +265,17 @@ for branch in 0x1F 0o17 0b101 1_000 1e3 +1 2026-11-27 yes Null; do
   expect_record "branch $branch reads back as a string" agent-project "$path" Write "$branch" $'b\n'
 done
 git -C "$REPO" symbolic-ref HEAD refs/heads/work
+
+# --- the origin's host ------------------------------------------------------------
+
+for origin in https://github.com/o/r.git github-work:o/r.git ssh://git@github-443/o/r \
+  ssh://git@ssh.github.com:443/o/r.git git+ssh://git@github-work/o/r.git; do
+  git -C "$REPO" remote set-url origin "$origin"
+  run_hook "origin $origin" "$(event Write "$path" "$REPO" $'h\n')"
+  expect_record "origin $origin: the record lands in the github.com/o/r directory" \
+    agent-project "$path" Write work $'h\n'
+done
+git -C "$REPO" remote set-url origin git@github.com:o/r.git
 
 # --- calls that leave no record ---------------------------------------------------
 
