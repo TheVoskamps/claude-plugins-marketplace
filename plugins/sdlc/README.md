@@ -162,9 +162,9 @@ proposes. From there:
   Nothing records a declined criterion between sessions, so the next
   grooming session proposes a criterion for it again.
 - Every other gap is a design decision the body leaves open, and is put
-  to you as a question, one per turn. Each names the place in the
-  repository that already does the thing, or the search that found
-  none.
+  to you as a question, one per turn. In the detailed view, or after
+  you reply `details`, each names the place in the repository that
+  already does the thing, or the search that found none.
 - A sentence that forbids changing a named file, directory, component
   or behavior is such a gap, whatever its wording: "unchanged", "as
   is", "do not touch". A frozen artifact can be left broken by the
