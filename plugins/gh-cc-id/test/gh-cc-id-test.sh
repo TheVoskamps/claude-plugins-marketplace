@@ -786,8 +786,8 @@ check "$RC|$OUT|$ERR" "2||gh-cc-id-app-token-mint: github-ref refuses the owner 
 # of these cases logs `<GH_TOKEN>|<GH_HOST>|<arguments>` to $STUB_DIR/gh.calls
 # and answers `repo view` with the URL it is given, `auth token` with
 # GH_TOKEN, a `view` asking for a number with 7, a read of a create's items,
-# which a --jq ending in @base64 marks,
-# from $STUB_DIR/gh/items, and `auth git-credential get` with a user's login.
+# which a --jq ending in @base64 marks, from $STUB_DIR/gh/items, and `auth
+# git-credential get` with a user's login.
 # When the first line of $STUB_DIR/gh/fail is `<glob>|<stderr>|<status>` and
 # the glob matches its arguments, it takes that line off, prints <stderr> and
 # exits <status>. The stub sleep logs its argument to $STUB_DIR/sleeps and
