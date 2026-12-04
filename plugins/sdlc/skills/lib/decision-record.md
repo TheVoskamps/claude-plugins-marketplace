@@ -34,9 +34,10 @@ names or quoted code. Say what an option changes in the run the human
 sees, such as "the agent waits up to ten minutes before it gives up",
 rather than the mechanism behind it. A problem that must show text
 exactly quotes it verbatim inside double quotes. `ask` exempts from its
-plain check, as a whole, a `problem` holding two or more quote marks of
-one kind — straight double, straight single, curly double or curly
-single — and no other slot. The evidence and the existing
+plain check, as a whole, a `problem` holding two or more double quote
+marks of one kind — straight double, or curly double in either
+direction — and no other slot. Single quote marks and apostrophes never
+exempt it. The evidence and the existing
 pattern are written as under `detailed`, and `ask` checks them the
 same way; it only leaves them out of what it prints.
 
