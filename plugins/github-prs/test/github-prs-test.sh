@@ -92,9 +92,15 @@ if [ "$body_file" = - ]; then
   body_file="$S/stdin"
 fi
 
+# A case's `fail-left`, when present, limits the refusal to that many
+# calls, so a retried call can succeed.
 if [ -f "$S/fail" ] && [ "$1 $2" = "$(cat "$S/fail")" ]; then
-  echo "stub gh: $1 $2 refused" >&2
-  exit 1
+  left=$(cat "$S/fail-left" 2>/dev/null || echo refuse)
+  if [ "$left" = refuse ] || [ "$left" -gt 0 ]; then
+    [ "$left" = refuse ] || echo $((left - 1)) >"$S/fail-left"
+    echo "stub gh: $1 $2 refused" >&2
+    exit 1
+  fi
 fi
 
 # As gh does on every read path, a \u00XX control escape in the text
@@ -756,14 +762,48 @@ run pr-draft 7
 check "$RC" "0" "pr-draft: exit 0 when the flip lands"
 check "$(call_line 2)" "pr ready 7 --undo --repo github.com/o/r" "pr-draft: calls gh pr ready --undo"
 check "$(call_line 3)" "pr view 7 --json isDraft --jq .isDraft --repo github.com/o/r" "pr-draft: re-reads isDraft"
+check "$OUT" "PR #7 is now a draft" "pr-draft: reports the flip"
+check "$([ -f "$CASE/sleeps" ] && echo waited)" "" "pr-draft: a flip that lands at once waits for nothing"
+
+new_case draft-retry-flip
+echo false >"$CASE/draft"
+echo "pr ready" >"$CASE/fail"
+echo 1 >"$CASE/fail-left"
+run pr-draft 7
+check "$RC" "0" "pr-draft: exit 0 when a failed flip lands on its retry"
+check "$(tr '\n' ' ' <"$CASE/sleeps")" "10 " "pr-draft: waits 10 s before the retry"
+check "$(calls | grep -c '^pr ready')" "2" "pr-draft: flips twice"
+check "$OUT" "PR #7 is now a draft" "pr-draft: one stdout line after a retry"
+check "$ERR" "" "pr-draft: a failure a retry recovered from prints nothing"
+
+new_case draft-retry-read
+echo false >"$CASE/draft"
+echo "pr view" >"$CASE/fail"
+echo 2 >"$CASE/fail-left"
+run pr-draft 7
+check "$RC" "0" "pr-draft: exit 0 when the re-read succeeds on the third attempt"
+check "$(tr '\n' ' ' <"$CASE/sleeps")" "10 30 " "pr-draft: waits 10 s, then 30 s"
+check "$OUT" "PR #7 is now a draft" "pr-draft: one stdout line after two retries"
 
 new_case draft-noop
 echo false >"$CASE/draft"
 touch "$CASE/noop"
 run pr-draft 7
-check "$RC" "3" "pr-draft: exit 3 when the re-read is not a draft"
+check "$RC" "3" "pr-draft: exit 3 when the re-read is not a draft after every retry"
+check "$(tr '\n' ' ' <"$CASE/sleeps")" "10 30 " "pr-draft: a flip that never lands waits 10 s, then 30 s"
+check "$(calls | grep -c '^pr ready')" "3" "pr-draft: gives up after three flips"
 check "$ERR" "pr-draft: PR #7: the draft flip did not land: the re-read still reports isDraft false" \
-  "pr-draft: the not-landed message"
+  "pr-draft: the not-landed message, once"
+check "$OUT" "" "pr-draft: no stdout when the flip never lands"
+
+new_case draft-fail
+echo false >"$CASE/draft"
+echo "pr ready" >"$CASE/fail"
+run pr-draft 7
+check "$RC" "1" "pr-draft: exit 1 when the gh call fails on every attempt"
+check "$(tr '\n' ' ' <"$CASE/sleeps")" "10 30 " "pr-draft: a failing gh call waits 10 s, then 30 s"
+check "$ERR" "stub gh: pr ready refused
+pr-draft: gh pr ready failed (exit 1)" "pr-draft: the last failure's message, once"
 
 # --- pr-update -----------------------------------------------------------
 printf '%s\n' "New body with \`ticks\` and \$dollar" >"$SANDBOX/new-body.md"

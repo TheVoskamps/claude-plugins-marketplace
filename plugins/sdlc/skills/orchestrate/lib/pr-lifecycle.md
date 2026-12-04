@@ -4,9 +4,9 @@ What the orchestrator does to a PR from the moment its developer
 reports it open to the moment it is flipped ready: the link to its
 issues, the round-0 write that follows it, the body freeze that holds
 through both loops, the documentation loop's briefs and round
-mechanics, the spawn that runs once that loop ends, the close-out, and
-the briefs for the two agents that carry the loops on either side of
-the close-out.
+mechanics, the spawn that runs once that loop ends, the close-out, the
+return to draft that undoes it, and the briefs for the two agents that
+carry the loops on either side of the close-out.
 
 ## Link the PR to its issues, once the developer reports back
 
@@ -422,9 +422,9 @@ the fix loop" rules; linear:
    regression the PR's diff introduces.
 
 A close-out that fails partway is re-run from the merge-readiness loop
-once the cause is settled, with no manual cleanup: a status flip
-repeats harmlessly, the finalizer overwrites its own section rather
-than stacking one, and the ready flip no-ops on a PR already ready.
+once the cause is settled, after the return-to-draft procedure below,
+with no manual cleanup: a status flip repeats harmlessly, and the
+finalizer overwrites its own section rather than stacking one.
 
 ### Reopening the review loop after a close-out
 
@@ -433,12 +433,8 @@ any point before merge; never reopen it on your own judgment, whatever
 the gate, the monitor or a later comment turns up — save a regression
 the PR's diff introduces, for which `skills/orchestrate/SKILL.md` →
 "Handling review findings — the fix loop" reopens the loop that fixes
-it with no word from the human. A PR already marked ready goes back to draft
-before the loop reopens:
-
-```text
-/github-prs:pr-draft <PR_REF>
-```
+it with no word from the human. The return-to-draft procedure below
+runs before the loop reopens.
 
 The loop then runs as any review loop does. A reopened code loop's
 end starts the documentation loop, as any code loop's end does. Only
@@ -452,8 +448,47 @@ again.
 This rule covers reopening the loop on review findings. The
 documentation loop you run on a `documentation loop needed` return from
 `pr-merge-readiness` is not a reopened review loop: run it yourself,
-without the human's word, and leave a PR already marked ready as it
-is.
+without the human's word.
+
+## The return-to-draft procedure
+
+Once a PR's close-out has started — its first step has spawned
+`pr-finalizer` — the PR is never ready, and none of its issues In
+Review, while anything can move its head. So this procedure runs
+whenever such a PR goes back to `pr-merge-readiness` or to a review
+loop, whether it is ready or still a draft, and before anything that
+can move its head is spawned:
+
+- on a `BEHIND` or `DIRTY` report from `pr-monitor`, before
+  `pr-merge-readiness` spawns;
+- on a regression the PR's diff introduces, before the loop that fixes
+  it runs;
+- on a review loop reopened per "Reopening the review loop after a
+  close-out", before it reopens;
+- on a close-out that failed partway, before it is re-run from the
+  merge-readiness loop.
+
+1. Convert the PR to a draft:
+
+   ```text
+   /github-prs:pr-draft <PR_REF>
+   ```
+
+2. Set every issue `/github-prs:pr-closing-issues <PR_REF>` reports to
+   In Progress, per `skills/orchestrate/lib/issue-lifecycle.md`.
+
+When `/github-prs:pr-draft` exits non-zero, spawn nothing that moves
+the head, set no issue's status, and read the PR's state once:
+
+```text
+/github-prs:pr-view <PR_REF> --json state --jq .state
+```
+
+- **`MERGED`** takes `pr-monitor`'s Merged outcome.
+- **`CLOSED`** takes its Closed without merging outcome.
+- **Anything else**, a failed read included, ends the PR's stages with
+  a **Needs Your Attention** row quoting `/github-prs:pr-draft`'s
+  error, and the read's when it failed, verbatim.
 
 ## The brief for `pr-monitor`
 

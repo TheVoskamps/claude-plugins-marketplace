@@ -1101,8 +1101,9 @@ and the code loop runs on.
 Found anywhere else outside its loop, it returns the PR to that loop
 with no word from the human: spawn nothing more for the stage it was
 found in, stop a `pr-monitor` still watching the PR with `TaskStop` and
-discard any hand-back it sends after, put a PR already ready back to
-draft with `/github-prs:pr-draft <PR_REF>`, and run that loop's rounds,
+discard any hand-back it sends after, run the return-to-draft procedure
+of `skills/orchestrate/lib/pr-lifecycle.md` when the PR's close-out has
+started, and run that loop's rounds,
 from the brief that carries it, until a round closes it. That loop's
 end resumes the run as any end of that loop does — a code loop's with
 the documentation loop and then the stages from the
@@ -1653,7 +1654,8 @@ are none.
 
    - **Merged** — the PR's stages are done; start the next
      PR's, or the post-merge tail when this was the last.
-   - **`BEHIND` or `DIRTY`** — spawn `pr-merge-readiness` again as in
+   - **`BEHIND` or `DIRTY`** — run the return-to-draft procedure of the
+     PR-lifecycle file, then spawn `pr-merge-readiness` again as in
      step 1, run step 2 on its terminal state, then step 3, then
      `pr-monitor` again.
    - **Closed without merging**, or **no change after its poll
@@ -1790,11 +1792,8 @@ What you do yourself is orchestration mechanics:
   `dropped (scope ruling)` line.
 - **Manage a PR's lifecycle via the `/github-prs:*` skills** —
   `/pr-link-issue <PR> <issues>`, `/pr-closing-issues <PR>`,
-  `/pr-ready <PR>`, and `/pr-draft <PR>` when the human reopens the
-  review loop on a ready PR, per the PR-lifecycle file, or a regression
-  the PR's diff introduces returns a ready PR to its loop, per the
-  regression paragraph of "Handling review findings — the fix loop".
-  They set or
+  `/pr-ready <PR>`, and `/pr-draft <PR>`, only within the
+  return-to-draft procedure of the PR-lifecycle file. They set or
   read the PR's state; none of them
   remedies it. The merge-readiness gate is `pr-merge-readiness`'s and
   `pr-monitor`'s to run, not yours. The conflict listing is theirs at

@@ -10,10 +10,11 @@ Each issue's board status tracks its lifecycle via `/issue-set-status`:
 In Progress before its batch's developer spawns, In Review in the
 close-out — after the merge-readiness loop has passed, not on the
 documentation loop's end that starts it, and after `pr-finalizer`'s
-amendment of the PR body — for every member the PR then closes. The
-assign that accompanies the first is outside this file's gate: it is
-not a status, it happens once, and nothing later unassigns — a member
-dropped from a batch mid-run keeps its assignee.
+amendment of the PR body — for every member the PR then closes — and
+back to In Progress whenever the PR returns to draft. The assign that
+accompanies the first is outside this file's gate: it is not a status,
+it happens once, and nothing later unassigns — a member dropped from a
+batch mid-run keeps its assignee.
 
 ### In Progress, and assign, before the batch's developer spawns
 
@@ -67,9 +68,22 @@ reports:
 
 They flip together, because they ship together.
 
+### In Progress, on a return to draft
+
+At the return-to-draft procedure's second step, once
+`/github-prs:pr-draft` has succeeded, once per member of the set
+`/github-prs:pr-closing-issues` then reports:
+
+```text
+/issue-set-status <N> "In Progress"
+```
+
+No `sdlc-readiness-check` runs first — it refuses an issue an open PR
+closes, as every member here is — and no one is assigned.
+
 ## The status-slot gate
 
-Both transitions are **gated on a configured status slot**: the repo
+Every transition is **gated on a configured status slot**: the repo
 must have `github-project.fields.status` (GitHub) or the Jira `status`
 slot in `.issues/repo-config.md`. If no status slot is configured,
 **warn-and-skip** — emit a one-line note that status tracking is not
