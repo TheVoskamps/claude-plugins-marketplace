@@ -25,6 +25,17 @@ out — is a `command:` evidence instead: the command that printed it,
 such as `issue-view <N>` or `git show <branch>:<path>`, and the lines
 it printed that the option rests on as its `output:`.
 
+## Write a plain record in plain words
+
+Under `decision-detail: plain`, write each problem's `problem` and
+`why`, and each option's `does` and `cost`, as what happens and what it
+means for the human: no file paths, line numbers, flag names, script
+names or quoted code. Say what an option changes in the run the human
+sees, such as "the agent waits up to ten minutes before it gives up",
+rather than the mechanism behind it. The evidence and the existing
+pattern are written as under `detailed`, and `ask` checks them the
+same way; it only leaves them out of what it prints.
+
 ## Look for the existing pattern before writing a design gap
 
 `ask` refuses a `design-gap` problem whose `existing-pattern` slot is
@@ -58,12 +69,14 @@ its one entry is taken as the pick, and no record is written for it.
 ## Ask through `sdlc-decision ask`
 
 ```bash
-sdlc-decision ask (--pr <ref> | --issue <ref>) [--ruling <class>=<value>]… [--supersedes <n>] <record-file>
+sdlc-decision ask (--pr <ref> | --issue <ref>) --detail <decision-detail> [--ruling <class>=<value>]… \
+  [--supersedes <n>] <record-file>
 ```
 
-Pass the `--ruling` arguments `skills/lib/sdlc-config.md` → "Standing
-rulings" calls for. A refusal names each slot it failed on; fix the
-record and ask again.
+Pass `--detail` with the resolved `decision-detail` value, and the
+`--ruling` arguments `skills/lib/sdlc-config.md` → "Standing rulings"
+calls for. A refusal names each slot it failed on; fix the record and
+ask again.
 
 ## End the turn on what `ask` printed
 
@@ -84,6 +97,17 @@ sdlc-decision answer (--pr <ref> | --issue <ref>) --decision <n> \
 Write the reply verbatim to a scratchpad file first. Pick `none` for a
 problem the reply answered in its own words, and give no pick for one it
 did not address: that problem stays open on its record.
+
+## Show the evidence on a `details` reply
+
+A reply of `details` asks for the evidence, and answers nothing: record
+no answer for it, and write no new record. Print the same record with
+
+```bash
+sdlc-decision question (--pr <ref> | --issue <ref>) --decision <n> --detail detailed
+```
+
+and end the turn on what it printed, as on a problem put again below.
 
 ## Put a problem still open again on its own record
 
