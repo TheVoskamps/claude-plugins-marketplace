@@ -102,9 +102,9 @@ done
 [ "$max_retries" -ge 1 ] || fail 2 "<max-retries> must be at least 1 retry"
 
 # Every pr-view, pr-ready-to-merge and sdlc-pr-blockers call writes its
-# stderr here, so a failure is classified before any of it is printed. The EXIT trap
-# disarms the ERR trap first, so a failed removal leaves the exit status
-# the script was already exiting with.
+# stderr here, so a failure is classified before any of it is printed.
+# The EXIT trap disarms the ERR trap first, so a failed removal leaves
+# the exit status the script was already exiting with.
 errfile=$(mktemp "${TMPDIR:-/tmp}/$PROGRAM.XXXXXX" || exit) || fail 1 "mktemp failed"
 trap 'trap - ERR; rm -f "$errfile"' EXIT
 

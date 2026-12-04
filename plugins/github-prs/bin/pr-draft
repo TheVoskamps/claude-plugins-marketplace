@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 #
 # pr-draft -- convert a ready pull request back to a draft, then re-read
-# it and fail unless it is a draft. Retries a failed flip, a failed
-# re-read and a flip that did not land on a fixed schedule.
+# it and fail unless it is a draft. On a fixed schedule, retries a failed
+# flip, a failed re-read, and a flip that did not land.
 #
 # The contract is plugins/github-prs/skills/pr-draft/SKILL.md.
 set -euo pipefail
