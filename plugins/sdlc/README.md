@@ -10,9 +10,10 @@ has.
 ## Why use it
 
 - **You are asked only what is yours to decide.** Every choice the run
-  puts to you arrives as numbered options with the evidence behind
-  each and a recommendation, and a class of question you would answer
-  the same way every time can be settled once, in config.
+  puts to you arrives as numbered options in plain words, with a
+  recommendation and the evidence behind each option one reply away,
+  and a class of question you would answer the same way every time can
+  be settled once, in config.
 - **The review argues from evidence.** Each round states the claims the
   PR has to satisfy, as theorems, sends one agent to break each, and
   has a second agent re-check every counterexample before it becomes a
@@ -161,9 +162,9 @@ proposes. From there:
   Nothing records a declined criterion between sessions, so the next
   grooming session proposes a criterion for it again.
 - Every other gap is a design decision the body leaves open, and is put
-  to you as a question, one per turn. Each names the place in the
-  repository that already does the thing, or the search that found
-  none.
+  to you as a question, one per turn. In the detailed view, or after
+  you reply `details`, each names the place in the repository that
+  already does the thing, or the search that found none.
 - A sentence that forbids changing a named file, directory, component
   or behavior is such a gap, whatever its wording: "unchanged", "as
   is", "do not touch". A frozen artifact can be left broken by the
@@ -356,10 +357,30 @@ merge-readiness gate's to find.
 
 A decision reaches you as a numbered record. Its problems are `P1`,
 `P2` and on, and each problem's options `P1.1`, `P1.2` and on. Every
-problem states what is wrong, where, and what it causes. Every option
-states what it does, the evidence it rests on, as a quoted file line
-or a command with its output, and what it costs you. One option is
-recommended, with the reason.
+problem states what is wrong and what it causes. Every option states
+what it does and what it costs you, and rests on evidence: a quoted
+file line, or a command with its output. One option is recommended,
+with the reason.
+
+`decision-detail` sets how a question is written and shown:
+
+- `plain`, the default, is written for deciding. The problem, each
+  option, its cost and the reason say what happens and what it means
+  for you, with no file path, line number, flag name, script name or
+  quoted code. The one exception is a problem that has to show text
+  exactly, such as a command to run or a sentence of the issue: it
+  quotes that text verbatim inside double quotes. The evidence is still
+  gathered and checked, but not shown, and the recommendation repeats
+  the recommended option's text beside its id.
+- `detailed` is written for auditing. The wording may use the code's
+  own terms, each option is followed by its evidence, and a question
+  about a gap in an issue's design names the existing code that already
+  does the thing, or the search that found none.
+
+Reply `details` to a plain question to see its evidence: the same
+record is shown again in the detailed view, in the same words. That
+reply answers nothing, so the record stays open, unchanged, and waits
+on your choice as before.
 
 Reply with option ids, or in your own words. A problem your reply does
 not address stays open and is put to you again as first worded. Your
@@ -802,6 +823,7 @@ A key set at no tier takes its default.
 | `follow-up-issue-priority` | `repo-default`, `ask`, an option name | `repo-default` | Its priority. |
 | `follow-up-issue-status` | `repo-default`, `ask`, an option name | `repo-default` | Its status. |
 | `follow-up-issue-assignee` | `repo-default`, `ask`, `@me`, `none`, a login | `repo-default` | Its assignee. `none` files it unassigned. |
+| `decision-detail` | `plain`, `detailed` | `plain` | How a decision question is written and shown. `plain` is in plain words, with the evidence shown only when you reply `details`. `detailed` shows the evidence under each option. |
 | `outside-criteria-finding` | `ask`, `fix-in-pr` | `fix-in-pr` | The standing ruling on a finding whose fix lies outside the issue's acceptance criteria. |
 | `recurring-finding-class` | `ask`, `fix-class` | `fix-class` | The standing ruling on a class of finding filed on two consecutive rounds. |
 | `reload-after-compact-token-budget` | integer, at least `64000` | `100000` | How much text the `reload-after-compact` hook appends after a compaction. |
@@ -947,7 +969,7 @@ issue's state, and an issue whose state is unread counts as open.
 | --- | --- |
 | `sdlc-agent-result-persist` | Writes and reads the review pipeline's state, and derives from it where a round stands, each theorem's disposition and severity, the verdicts and the posted review. |
 | `sdlc-final-review-persist` | Stores a PR's independent passes: `begin` starts a pass on a head with the reviewers it expects, `result` stores one reviewer's verdict and detail, `print-pass` prints the latest pass, or the latest on a given head, with its verdict and each reviewer's, and `print-detail` prints one reviewer's detail. |
-| `sdlc-decision` | Checks and stores a decision record and prints its question, stores your answer, prints a record or its question again, and reports whether a design question still waits on you. `ask --supersedes <n>` stores a record that stands in for record `<n>` and closes each problem still open on it as superseded, or does neither; it refuses when record `<n>` does not exist or has no open problem. A superseded problem is closed: `pending` does not report it, `answer` refuses it, and `print` shows it as `superseded by <m>`, `<m>` the record that replaced it. |
+| `sdlc-decision` | Checks and stores a decision record and prints its question, stores your answer, prints a record or its question again, and reports whether a design question still waits on you. `ask` requires `--detail <plain\|detailed>`, the view it prints the question in; under `plain` it refuses a record whose problem, option text, cost or reason holds a `<path>:<line>` or a backticked literal, and under either it refuses one with an option lacking evidence. A problem holding two or more quote marks of one kind — straight double, straight single, curly double or curly single — quotes something, and is exempt from the `plain` refusal as a whole; option text, cost and reason never are. `question --detail <plain\|detailed>` prints any record in the view named, and without `--detail` prints the question as `ask` printed it. The view changes nothing else about a record: its option ids, its log, and what `answer`, `print` and `pending` do with it are the same under either. `ask --supersedes <n>` stores a record that stands in for record `<n>` and closes each problem still open on it as superseded, or does neither; it refuses when record `<n>` does not exist or has no open problem. A superseded problem is closed: `pending` does not report it, `answer` refuses it, and `print` shows it as `superseded by <m>`, `<m>` the record that replaced it. |
 | `sdlc-readiness-check` | Refuses an issue that is closed, closed by an open PR, named by a local branch or at a status not allowed; otherwise grades the mechanical acceptance bullets of its body against the tree and prints one line per gap. |
 | `sdlc-readiness-stamp` | `check` reads an issue's readiness stamp and prints whether a re-check can be skipped, narrowed to a diff, or has to run in full; `write` records a `ready` verdict as the stamp, refusing unless the working tree is clean and at the tip of the default branch; `write --fast-forward` brings the checkout to the tip of the default branch before stamping, and refuses when a file the stamp lists changed on the way there. |
 | `sdlc-orchestrate-cleanup` | Removes worktrees, local branches and scratch for one merged or closed PR, or for the whole repository, keeping what a running agent may still use, then brings the default branch up to date. |

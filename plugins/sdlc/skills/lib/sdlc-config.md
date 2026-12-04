@@ -75,6 +75,7 @@ merge-poll-interval-seconds: 300
 | `follow-up-issue-priority` | `repo-default` \| `ask` \| an option name | `repo-default` |
 | `follow-up-issue-status` | `repo-default` \| `ask` \| an option name | `repo-default` |
 | `follow-up-issue-assignee` | `repo-default` \| `ask` \| `@me` \| `none` \| a login | `repo-default` |
+| `decision-detail` | `plain` \| `detailed` | `plain` |
 | `outside-criteria-finding` | `ask` \| `fix-in-pr` | `fix-in-pr` |
 | `recurring-finding-class` | `ask` \| `fix-class` | `fix-class` |
 
@@ -218,6 +219,8 @@ merge-poll-interval-seconds: 300
   The size has no key: a configured size slot gets `--size` with the
   option `/issue-create`'s size evaluation heuristic picks from the
   issue's body.
+- **`decision-detail`** — the view a decision record is written for and
+  printed in.
 
 ### Standing rulings
 

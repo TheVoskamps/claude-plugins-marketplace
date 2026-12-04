@@ -1,5 +1,41 @@
 # sdlc changelog
 
+## 0.118.0 — 2026-12-04
+
+A decision question was written for an auditor: code terms in every
+problem and option, and file quotes or command output under each
+option. Choosing often took asking for a restatement first.
+
+- **Decision questions are in plain words by default.** A new config
+  key, `decision-detail`, takes `plain` or `detailed`, defaults to
+  `plain`, and can be set at every config tier. A plain question says
+  what each option does and what it costs you, with no file path, line
+  number, flag name, script name or quoted code, prints every option's
+  cost, `none` included, and repeats the recommended option's text
+  beside its id. Its evidence is still required and checked, but not
+  shown.
+- **Reply `details` to see the evidence.** A plain question closes by
+  offering it. The same record is shown again with its evidence, in the
+  same words, and still waits on your choice: the reply answers nothing
+  and no new record is written.
+- **`decision-detail: detailed` keeps the earlier question.** It prints
+  what a question printed before this version, evidence included.
+- **`sdlc-decision ask` requires `--detail <plain|detailed>`.** Without
+  it `ask` exits 2 and stores nothing. Under `plain` it refuses, with
+  exit 3 and the slot named, a record whose `problem`, `does`, `cost`
+  or `why` holds a `<path>:<line>` or a backticked literal. A `problem`
+  holding two or more quote marks of one kind — straight double,
+  straight single, curly double or curly single — quotes something, and
+  is exempt from that refusal as a whole, so a problem can show a
+  command or an issue's sentence exactly; `does`, `cost` and `why` are
+  always checked.
+- **`sdlc-decision question` takes `--detail <plain|detailed>`.** It
+  prints any record in the view named, whichever view it was asked in,
+  a record asked under an earlier version included. Without `--detail`
+  it prints the question as it was asked.
+
+To keep the questions as they were, set `decision-detail: detailed`.
+
 ## 0.117.0 — 2026-12-03
 
 Two changes to the stages from merge readiness to merge. A PR could

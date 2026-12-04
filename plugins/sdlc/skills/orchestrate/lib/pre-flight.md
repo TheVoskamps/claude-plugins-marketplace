@@ -72,6 +72,7 @@ sdlc config:
   follow-up-issue-priority: ask (shared repo)
   follow-up-issue-status: repo-default (default)
   follow-up-issue-assignee: none (repo user)
+  decision-detail: plain (default)
   outside-criteria-finding: fix-in-pr (default)
   recurring-finding-class: ask (shared repo)
 ```

@@ -8,11 +8,11 @@
 # waits on the human's answer. Runs under the bash 3.2 macOS ships.
 #
 # Usage:
-#   sdlc-decision ask      (--pr <ref> | --issue <ref>) [--ruling <class>=<value>]... [--supersedes <n>]
-#                          <record-file>
+#   sdlc-decision ask      (--pr <ref> | --issue <ref>) --detail <plain|detailed> [--ruling <class>=<value>]...
+#                          [--supersedes <n>] <record-file>
 #   sdlc-decision answer   (--pr <ref> | --issue <ref>) --decision <n> [--pick <P>=<option-id|none>]...
 #                          --reply-file <path>
-#   sdlc-decision question (--pr <ref> | --issue <ref>) --decision <n>
+#   sdlc-decision question (--pr <ref> | --issue <ref>) --decision <n> [--detail <plain|detailed>]
 #   sdlc-decision print    (--pr <ref> | --issue <ref>)
 #   sdlc-decision pending  (--pr <ref> | --issue <ref>)
 #
@@ -39,6 +39,19 @@
 # working tree. `ask` never runs a `command:` evidence: it checks only
 # that the command and its output are present.
 #
+# --detail names the view ask prints the question in. `detailed` prints
+# each option's evidence and a design gap's existing pattern. `plain`
+# prints neither, though ask still checks both, repeats the recommended
+# option's text after its id on the Recommendation line, and closes on a
+# line offering the evidence; ask refuses a plain record whose problem,
+# does, cost or why holds a <path>:<line> or a backticked literal. A
+# problem holding two or more quote marks of one kind (straight double,
+# straight single, curly double or curly single) quotes something, and is
+# exempt from that check as a whole.
+# `question --detail` prints any record in the view it names, whatever
+# view ask printed it in. The view changes nothing else: option ids, the
+# log, answer, print and pending are the same for either.
+#
 # Problems are numbered P1, P2, … in record order, and each problem's
 # options P<i>.1, P<i>.2, …, so every option of a record has an id no
 # other option in it shares. A record is everything one turn puts to the
@@ -48,8 +61,8 @@
 # whose value is `ask` resolves nothing.
 #
 # Each record's directory holds record.yml, the record as given; question,
-# the text ask printed for it, absent from a record asked before ask
-# stored one; log, whose lines are
+# the text ask printed for it, in the view ask printed it in, absent from
+# a record asked before ask stored one; log, whose lines are
 #   asked <instant>
 #   problem P<i> <class> <recommendation> <option count>
 #   resolved P<i> <value>
@@ -75,8 +88,9 @@
 #   0  the script did what it says; for pending, no design-gap problem is
 #      pending
 #   1  a command the script ran failed, jq is not on PATH, ask or a
-#      question with no stored question file found no mikefarah v4+ yq on
-#      PATH, or, in ask, laying out the repository's state directory
+#      question given --detail or with no stored question file found no
+#      mikefarah v4+ yq on PATH, or, in ask, laying out the repository's
+#      state directory
 #      failed, with that step's own line, such as the refusal when the
 #      repository's state is at both its old-layout and its current path
 #   2  a usage error; nothing was stored
@@ -97,9 +111,9 @@ readonly CLASSES='outside-criteria-finding recurring-finding-class loop-cap-reac
 
 usage() {
   cat <<EOF
-usage: $SP_PROGRAM ask      (--pr <ref> | --issue <ref>) [--ruling <class>=<value>]... [--supersedes <n>] <record-file>
+usage: $SP_PROGRAM ask      (--pr <ref> | --issue <ref>) --detail <plain|detailed> [--ruling <class>=<value>]... [--supersedes <n>] <record-file>
        $SP_PROGRAM answer   (--pr <ref> | --issue <ref>) --decision <n> [--pick <P>=<option-id|none>]... --reply-file <path>
-       $SP_PROGRAM question (--pr <ref> | --issue <ref>) --decision <n>
+       $SP_PROGRAM question (--pr <ref> | --issue <ref>) --decision <n> [--detail <plain|detailed>]
        $SP_PROGRAM print    (--pr <ref> | --issue <ref>)
        $SP_PROGRAM pending  (--pr <ref> | --issue <ref>)
 EOF
@@ -128,9 +142,10 @@ reply_file=
 record_file=
 rulings='{}'
 picks=
+detail=
 while [ "$#" -gt 0 ]; do
   case "$1" in
-    --pr | --issue | --ruling | --decision | --supersedes | --pick | --reply-file)
+    --pr | --issue | --ruling | --decision | --supersedes | --pick | --reply-file | --detail)
       [ "$#" -ge 2 ] || sp_usage_error "$1 needs a value."
       ;;
   esac
@@ -138,6 +153,12 @@ while [ "$#" -gt 0 ]; do
     --pr) pr_ref=$2 ;;
     --issue) issue_ref=$2 ;;
     --decision) decision=$2 ;;
+    --detail)
+      case "$2" in
+        plain | detailed) detail=$2 ;;
+        *) sp_usage_error "--detail takes plain or detailed: $2" ;;
+      esac
+      ;;
     --supersedes)
       [ -n "$2" ] || sp_usage_error "--supersedes takes <n>, a positive number: $2"
       supersedes=$2
@@ -191,6 +212,9 @@ esac
   sp_usage_error "--pick and --reply-file are accepted only by answer."
 [ "$mode" = answer ] || [ "$mode" = question ] || [ -z "$decision" ] ||
   sp_usage_error "--decision is accepted only by answer and question."
+[ "$mode" = ask ] || [ "$mode" = question ] || [ -z "$detail" ] ||
+  sp_usage_error "--detail is accepted only by ask and question."
+[ "$mode" != ask ] || [ -n "$detail" ] || sp_usage_error "ask needs --detail <plain|detailed>."
 [ "$mode" != ask ] || [ -n "$record_file" ] || sp_usage_error "ask needs a record file."
 if [ "$mode" = answer ] || [ "$mode" = question ]; then
   case "$decision" in
@@ -261,50 +285,62 @@ open_problems() {
 # need_yq -- the failure exit unless a mikefarah v4+ yq is on PATH.
 need_yq() {
   command -v yq >/dev/null 2>&1 || sp_fail 1 "yq (mikefarah v4+) is required and is not on PATH"
-  yq --version 2>/dev/null | grep -qiE 'mikefarah|version v?4' ||
+  # Not grep -q: under pipefail, a grep that exits on its first match can
+  # kill the writer with SIGPIPE and fail the pipeline on a match.
+  yq --version 2>/dev/null | grep -iE 'mikefarah|version v?4' >/dev/null ||
     sp_fail 1 "yq is on PATH but is not the mikefarah v4+ build"
 }
 
-# render <n> <record as a JSON array of documents> <log> <pattern> -- the
+# render <n> <record as a JSON array of documents> <log> <view> -- the
 # question for record <n>: a problem the log has a `resolved` line for is
-# printed as resolved by its class, with that line's value. <pattern> is
-# `pattern` for the question ask prints, which shows a design gap's
-# existing pattern, and `no-pattern` for the one an ask that stored no
-# question file printed, which never showed it.
+# printed as resolved by its class, with that line's value. <view> is
+# `detailed` for the detailed question, which shows each evidence and a
+# design gap's existing pattern; `plain` for the plain one, which shows
+# neither, repeats the recommended option's text after its id and closes
+# on the line offering the evidence; and `no-pattern` for the one an ask
+# that stored no question file printed, the detailed question without
+# the existing pattern.
 render() {
   local resolved
   resolved=$(printf '%s\n' "$3" | awk '$1 == "resolved" {print $2 "\t" $3}' |
     jq -R -s -c 'split("\n") | map(select(length > 0) | split("\t") | {(.[0]): .[1]}) | add // {}') || return 1
-  printf '%s' "$2" | jq -r --arg n "$1" --argjson resolved "$resolved" --arg pattern "$4" '
+  printf '%s' "$2" | jq -r --arg n "$1" --argjson resolved "$resolved" --arg view "$4" '
   def text: if type == "string" then sub("\n+$"; "") else tostring end;
   def items: if type == "array" then . else [.] end;
   def hang($pad): split("\n") | .[0] + (.[1:] | map("\n" + $pad + .) | join(""));
   def block($pad): split("\n") | map($pad + .) | join("\n");
   [.[0].problems | to_entries[] | "P\(.key + 1)" as $p | .value as $q | ($q.class | text) as $c
+   | ($q.recommendation | text) as $r
    | if $resolved[$p] != null then
        {asks: false, text: "\($p) resolved by \($c): \($resolved[$p])"}
      else
        {asks: true, text: ([
          "\($p) (\($c))",
          "Problem: " + ($q.problem | text | hang("  ")),
-         (if $pattern == "pattern" and $c == "design-gap" and ($q["existing-pattern"] // "" | text | test("\\S")) then "Existing pattern: " + ($q["existing-pattern"] | text | hang("  ")) else empty end),
+         (if $view == "detailed" and $c == "design-gap" and ($q["existing-pattern"] // "" | text | test("\\S")) then "Existing pattern: " + ($q["existing-pattern"] | text | hang("  ")) else empty end),
          "Options:",
          ($q.options | items | to_entries[] | "\($p).\(.key + 1)" as $o | .value
           | "  \($o) " + (.does | text | hang("    ")),
-            (.evidence | items[]
+            (if $view == "plain" then empty else
+             .evidence | items[]
              | if .file != null then "    Evidence: \(.file | text): \"\(.quote | text)\""
                else "    Evidence: `\(.command | text)`, which printed:",
                  (if (.output | text) == "" then "      (nothing)" else (.output | text | block("      ")) end)
-               end),
+               end end),
             "    Cost to you: " + (.cost | text | hang("      "))),
-         "Recommendation: \($q.recommendation | text)",
+         (if $view == "plain" then
+            "Recommendation: \($r) " + (($q.options | items)[($r | split(".")[1] | tonumber) - 1].does | text | hang("  "))
+          else "Recommendation: \($r)" end),
          "Why: " + ($q.why | text | hang("  "))
        ] | join("\n"))}
      end] as $parts
   | "Decision \($n)",
     ($parts[] | "", .text),
     (if any($parts[]; .asks) then
-       "", "Reply with one option id per problem, such as P1.1, or answer in your own words."
+       "",
+       if $view == "plain" then
+         "Reply with one option id per problem, such as P1.1, answer in your own words, or reply details to see the evidence."
+       else "Reply with one option id per problem, such as P1.1, or answer in your own words." end
      else empty end)'
 }
 
@@ -382,16 +418,18 @@ fi
 # ---------------------------------------------------------------------------
 # question
 #
-# The question ask printed for the record: its stored question file, or,
-# for a record asked before ask stored one, the same text rendered from
-# record.yml and the log. ask writes the question file before the log, so
-# a record with a log and no question file was asked by an ask that
-# stored none, and that ask printed no existing pattern.
+# With no --detail, the question ask printed for the record: its stored
+# question file, or, for a record asked before ask stored one, the same
+# text rendered from record.yml and the log. ask writes the question file
+# before the log, so a record with a log and no question file was asked
+# by an ask that stored none, and that ask printed no existing pattern.
+# With --detail, the record rendered in the view it names, whatever view
+# ask printed it in.
 
 if [ "$mode" = question ]; then
   at="$dir/$decision"
   [ -f "$at/log" ] || refuse "decision $decision: no such record for $SP_REF"
-  if [ -f "$at/question" ]; then
+  if [ -z "$detail" ] && [ -f "$at/question" ]; then
     cat -- "$at/question"
     exit 0
   fi
@@ -399,7 +437,7 @@ if [ "$mode" = question ]; then
   need_yq
   docs=$(yq ea -o=json -I=0 '[.]' "$at/record.yml" 2>/dev/null || exit) ||
     refuse "decision $decision: its record.yml is not YAML"
-  question=$(render "$decision" "$docs" "$(cat "$at/log")" no-pattern) ||
+  question=$(render "$decision" "$docs" "$(cat "$at/log")" "${detail:-no-pattern}") ||
     sp_fail 1 "jq failed to render decision $decision"
   printf '%s\n' "$question"
   exit 0
@@ -418,7 +456,8 @@ if [ "$mode" = answer ]; then
   errors=
   if [ -z "$open" ] && [ -n "$by" ]; then
     errors="decision $decision: was superseded by decision $by; answer that record instead"
-  elif [ -z "$open" ] && printf '%s\n' "$log" | grep -q '^answered '; then
+  # Not grep -q, for the SIGPIPE race need_yq names.
+  elif [ -z "$open" ] && printf '%s\n' "$log" | grep '^answered ' >/dev/null; then
     errors="decision $decision: is already answered"
   elif [ -z "$open" ]; then
     errors="decision $decision: every problem was resolved by a ruling, so there is nothing to answer"
@@ -506,6 +545,25 @@ read -r -d '' CHECK_JQ <<'EOF' || true
 def text: if type == "string" then sub("\n+$"; "") elif type == "number" or type == "boolean" then tostring else null end;
 def blank: (text // "") | test("^\\s*$");
 def items: if type == "array" then . elif . == null then [] else [.] end;
+# quotes: the text holds two or more quote marks of one kind, a kind being
+# straight double, straight single, curly double (either direction) or
+# curly single (either direction).
+def quotes:
+  (text // "") as $t
+  | any("\"", "'", "[“”]", "[‘’]"; . as $k | [$t | scan($k)] | length >= 2);
+# plain($slot; $quoted): under --detail plain, one error naming the first
+# <path>:<line> the slot's text holds, and one naming the first backticked
+# literal; nothing under detailed. With $quoted, a slot whose text quotes
+# something is exempt as a whole.
+def plain($slot; $quoted):
+  if $detail != "plain" or ($quoted and quotes) then empty
+  else (text // "") as $t
+    | ([$t | match("[\\w.~/-]*[A-Za-z][\\w.~/-]*:[0-9]+"; "g") | .string] | first // empty
+       | "\($slot): holds a <path>:<line>, which a plain record leaves out: \(.)"),
+      ([$t | match("`[^`\\n]+`"; "g") | .string] | first // empty
+       | "\($slot): holds a backticked literal, which a plain record leaves out: \(.)")
+  end;
+def plain($slot): plain($slot; false);
 if length != 1 then "record: holds \(length) YAML documents, not one"
 elif (.[0] | type) != "object" or ((.[0].problems | type) != "array") or (.[0].problems | length) == 0
 then "problems: is missing or holds no problem"
@@ -516,7 +574,9 @@ else .[0].problems | to_entries[] | ("P\(.key + 1)") as $p | .value as $q
          elif ($classes | index($q.class | text)) == null then "\($p) class: is outside the class list: \($q.class | text)"
          else empty end),
         (if ($q.problem | blank) then "\($p) problem: is empty" else empty end),
+        ($q.problem | plain("\($p) problem"; true)),
         (if ($q.why | blank) then "\($p) why: is empty" else empty end),
+        ($q.why | plain("\($p) why")),
         (if ($q.class | text) == "design-gap" and ($q["existing-pattern"] | blank)
          then "\($p) existing-pattern: is empty; name the <path>:<line> that already does the thing, or the search that found none"
          else empty end),
@@ -525,7 +585,9 @@ else .[0].problems | to_entries[] | ("P\(.key + 1)") as $p | .value as $q
          | if ($x | type) != "object" then "\($o): is not a mapping"
            else
              (if ($x.does | blank) then "\($o) does: is empty" else empty end),
+             ($x.does | plain("\($o) does")),
              (if ($x.cost | blank) then "\($o) cost: is missing; write none when the option costs the human nothing" else empty end),
+             ($x.cost | plain("\($o) cost")),
              (if ($x.evidence | items | length) == 0 then "\($o) evidence: is missing" else empty end),
              ($x.evidence | items | to_entries[] | "\($o) evidence \(.key + 1)" as $e | .value as $v
               | if ($v | type) != "object" then "\($e): is not a mapping"
@@ -549,7 +611,7 @@ else .[0].problems | to_entries[] | ("P\(.key + 1)") as $p | .value as $q
 end
 EOF
 
-errors=$(printf '%s' "$docs" | jq -r --argjson classes "$(printf '%s' "$CLASSES" | jq -R -c 'split(" ")')" "$CHECK_JQ")
+errors=$(printf '%s' "$docs" | jq -r --arg detail "$detail" --argjson classes "$(printf '%s' "$CLASSES" | jq -R -c 'split(" ")')" "$CHECK_JQ")
 
 # A `file:` evidence names a file that exists, and its quote is on the
 # named line. Checked only once the record's shape holds.
@@ -640,7 +702,7 @@ fi
 # problem again by printing it. It is stored before the log, which is
 # what makes the record exist for every other mode, so no record this
 # ask stores lacks the question it printed.
-question=$(render "$n" "$docs" "$log" pattern) || sp_fail 1 "jq failed to render decision $n"
+question=$(render "$n" "$docs" "$log" "$detail") || sp_fail 1 "jq failed to render decision $n"
 put "$dir/$n/question" "$question
 " || sp_fail 1 "cannot store $dir/$n/question"
 

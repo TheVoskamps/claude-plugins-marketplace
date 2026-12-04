@@ -131,7 +131,10 @@ one problem per item, keyed on the first member of the first batch
 that carries one. A body instruction's problem quotes the sentence, and
 its options are following it as written and what you would do instead;
 a resolving install's states the three points above, with the options
-above. A plan carrying a decision item always
+above. Under `decision-detail: plain`, a resolving install's problem
+quotes the install command and its directory, and a body instruction's
+problem quotes the issue's sentence, each verbatim inside double quotes;
+the rest of the record is plain. A plan carrying a decision item always
 waits, and ends with what `sdlc-decision ask` printed in place of the
 `Ready to proceed?` prompt: the reply both settles the items and
 confirms the plan, and an adjustment in it is a regrouping instruction
