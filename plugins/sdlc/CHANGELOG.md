@@ -22,16 +22,27 @@ issue whose criteria left part of its design untested still got a
   none. They are worked out once every design question is answered,
   against the design as the rewrite will leave it, so a commitment in a
   sentence the rewrite takes out gets no candidate, while a commitment
-  in a restatement put in that sentence's place gets one.
-- **A commitment whose criterion failed becomes a design question.**
-  That is a proposed criterion you decline while its commitment stays
-  in the design, and a commitment a later check reports uncovered again
-  after its criterion was written. Grooming asks what to do with the
-  commitment: take it out, change it, or cover it with a different
-  criterion, never the one that failed. The closing approval is put
-  again once every design question is answered. An answer that leaves
-  the commitment in the design uncovered ends grooming with the issue
-  not ready.
+  in a restatement put in that sentence's place gets one. A criterion
+  the body carries under a heading other than the two acceptance
+  sections and `## Acceptance` joins the approval too, and the rewrite
+  moves it into its acceptance section.
+- **A commitment left with no criterion leaves the issue not ready.**
+  When you decline a proposed criterion and its commitment stays in the
+  design with none covering it, grooming ends with the issue not ready
+  and its report names the commitment. Nothing records a declined
+  criterion between sessions, so the next grooming session proposes a
+  criterion for that commitment again.
+- **A heading that says files are not affected is no longer taken for a
+  mistitled files-affected list.** A section such as
+  `## Files not affected` or `## No files affected` gets no retitle
+  gap, and its bullets are not read as the list. A negating word that
+  does not negate "affected", as in
+  `## Files affected (floor, not a fence)`, changes nothing: that
+  heading is still retitled.
+- **The acceptance sections missing beside an `## Acceptance` section
+  are added without a question only when that section holds a bullet
+  to move under them.** Beside one with no bullet, the missing sections
+  are settled in the closing approval, like any body with no criteria.
 
 An issue stamped `ready` under an earlier version gets a full check the
 next time it is checked, and `/sdlc:orchestrate` refuses it when that

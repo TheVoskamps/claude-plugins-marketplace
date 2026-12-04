@@ -138,15 +138,11 @@ its first question. From there:
   proposes a criterion for it, whether or not the body already has
   criteria. No criterion is proposed for a commitment the design does
   not make, which is a design decision instead.
-- A commitment whose criterion failed becomes a design question:
-  you declined the proposed criterion while the commitment stays in the
-  design, or a check after the rewrite reports the commitment uncovered
-  again. Its options take the commitment out of the design, change it,
-  or cover it with a different criterion, never the one that failed.
-  Once every design question has your answer, the criteria are worked
-  out again and the closing approval is put again. An answer that
-  leaves the commitment in the design uncovered ends grooming with the
-  issue not ready instead.
+- A commitment left with no criterion leaves the issue not ready: you
+  declined the proposed criterion and the commitment stays in the
+  design with none covering it. The final report names the commitment.
+  Nothing records a declined criterion between sessions, so the next
+  grooming session proposes a criterion for it again.
 - Every other gap is a design decision the body leaves open, and is put
   to you as a question, one per turn. Each names the place in the
   repository that already does the thing, or the search that found
@@ -163,8 +159,10 @@ its first question. From there:
 The status is set only when the check returns no gap, every design
 question has your answer and the closing approval is settled. A session
 that ends with any of them open leaves the issue not ready and its
-status unchanged, and one that ends with a question open resumes on
-that question the next time you groom the issue.
+status unchanged. Only an open design question carries over: the next
+time you groom the issue, the session resumes on that question. A
+closing approval left unanswered is not resumed; the next session works
+its criteria out again.
 
 ### Re-checking an issue
 
