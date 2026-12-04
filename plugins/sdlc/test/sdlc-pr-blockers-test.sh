@@ -6,8 +6,8 @@
 # the query's server-side review filters, comments too large for one
 # command-line argument, the --rerun limit on a run's
 # first and later attempts, a run read and a re-run GitHub refuses,
-# checks and reviews over several pages, a later page of checks that
-# comes back without them, an owner and repo made of
+# checks and reviews over several pages, a later page of checks or of
+# reviews that comes back without them, an owner and repo made of
 # digits, the usage errors and a failing read. Every run starts in an empty
 # directory with an empty TMPDIR, so a file the script left behind is
 # seen.
@@ -435,6 +435,29 @@ paged_lost() {
 }
 paged_lost object
 paged_lost statusCheckRollup
+
+# paged_lost_reviews <field>: a first page of reviews that promises a
+# next one, whose page R1 comes back with <field> null, which fails the
+# read.
+paged_lost_reviews() {
+  new_case "paged-no-reviews-$1"
+  add_review "$(rv CHANGES_REQUESTED 1)"
+  run "$PR"
+  jq '.data.repository.pullRequest.latestOpinionatedReviews.pageInfo
+    = {hasNextPage: true, endCursor: "R1"}' "$CASE/graphql.json" >"$CASE/g"
+  mv "$CASE/g" "$CASE/graphql.json"
+  jq -n --arg f "$1" '{data: {repository: {pullRequest: {latestOpinionatedReviews: {
+     pageInfo: {hasNextPage: false, endCursor: "R2"}, nodes: []}}}}}
+    | if $f == "pullRequest" then .data.repository.pullRequest = null
+      else .data.repository.pullRequest.latestOpinionatedReviews = null end' >"$CASE/graphql-R1.json"
+  run_as_written "$PR"
+  check "$RC" 1 "paged, $1 null on a later reviews page: exit 1"
+  check "$OUT" "" "paged, $1 null on a later reviews page: no blocker list is printed"
+  check "$ERR" "sdlc-pr-blockers: gh api graphql for $PR returned no reviews after cursor R1" \
+    "paged, $1 null on a later reviews page: a line naming the read"
+}
+paged_lost_reviews pullRequest
+paged_lost_reviews latestOpinionatedReviews
 
 # --- names --------------------------------------------------------------
 

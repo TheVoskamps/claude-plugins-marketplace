@@ -135,6 +135,10 @@ cursor=$(jq -r '.data.repository.pullRequest.latestOpinionatedReviews.pageInfo
 while [ -n "$cursor" ]; do
   page=$(gh_api graphql -f owner="$owner" -f name="$repo" -F pr="$SP_PR" -f after="$cursor" \
     -f query="$reviews_query") || exit $?
+  # A page GitHub promised that comes back without its reviews would end
+  # the loop with the reviews on it unread, so it fails the read.
+  jq -e '.data.repository.pullRequest.latestOpinionatedReviews != null' <<<"$page" >/dev/null ||
+    sp_fail 1 "gh api graphql for $SP_REF returned no reviews after cursor $cursor"
   json=$(printf '%s\n%s\n' "$json" "$page" | jq -nc '
     input as $all | input.data.repository.pullRequest.latestOpinionatedReviews.nodes as $more
     | $all | .data.repository.pullRequest.latestOpinionatedReviews.nodes += $more')
