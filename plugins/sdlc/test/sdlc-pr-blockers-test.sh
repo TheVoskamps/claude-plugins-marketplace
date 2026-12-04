@@ -6,7 +6,8 @@
 # the query's server-side review filters, comments too large for one
 # command-line argument, the --rerun limit on a run's
 # first and later attempts, a run read and a re-run GitHub refuses,
-# checks and reviews over several pages, an owner and repo made of
+# checks and reviews over several pages, a later page of checks that
+# comes back without them, an owner and repo made of
 # digits, the usage errors and a failing read. Every run starts in an empty
 # directory with an empty TMPDIR, so a file the script left behind is
 # seen.
@@ -412,6 +413,28 @@ changes-requested $URL/pull/7#pullrequestreview-1
 changes-requested $URL/pull/7#pullrequestreview-2" "paged: every page of checks and of reviews is reported"
 check "$(calls | grep -cF "object(oid: \$oid)")" 2 "paged: each later page of checks is read off the first read's commit"
 check_contains "$(calls)" "-f oid=c0ffee -f after=C2" "paged: the cursor and commit of the page before"
+
+# paged_lost <field>: a first page of checks that promises a next one,
+# whose page C1 comes back with <field> null, which fails the read.
+paged_lost() {
+  new_case "paged-no-$1"
+  add_check "$(cr build COMPLETED SUCCESS true 5)"
+  run "$PR"
+  jq '.data.repository.pullRequest.commits.nodes[0].commit.statusCheckRollup.contexts.pageInfo
+    = {hasNextPage: true, endCursor: "C1"}' "$CASE/graphql.json" >"$CASE/g"
+  mv "$CASE/g" "$CASE/graphql.json"
+  jq -n --arg f "$1" '{data: {repository: {object: {statusCheckRollup: {contexts: {
+     pageInfo: {hasNextPage: false, endCursor: "C2"}, nodes: []}}}}}}
+    | if $f == "object" then .data.repository.object = null
+      else .data.repository.object.statusCheckRollup = null end' >"$CASE/graphql-C1.json"
+  run_as_written "$PR"
+  check "$RC" 1 "paged, $1 null on a later page: exit 1"
+  check "$OUT" "" "paged, $1 null on a later page: no blocker list is printed"
+  check "$ERR" "sdlc-pr-blockers: gh api graphql for $PR returned no checks for commit c0ffee after cursor C1" \
+    "paged, $1 null on a later page: a line naming the read"
+}
+paged_lost object
+paged_lost statusCheckRollup
 
 # --- names --------------------------------------------------------------
 

@@ -148,10 +148,14 @@ cursor=$(jq -r '.data.repository.pullRequest.commits.nodes[0].commit.statusCheck
 while [ -n "$cursor" ]; do
   page=$(gh_api graphql -f owner="$owner" -f name="$repo" -F pr="$SP_PR" -f oid="$oid" \
     -f after="$cursor" -f query="$contexts_query") || exit $?
+  # A page GitHub promised that comes back without its contexts would
+  # end the loop with the checks on it unread, so it fails the read.
+  jq -e '.data.repository.object.statusCheckRollup.contexts != null' <<<"$page" >/dev/null ||
+    sp_fail 1 "gh api graphql for $SP_REF returned no checks for commit $oid after cursor $cursor"
   json=$(printf '%s\n%s\n' "$json" "$page" | jq -nc '
-    input as $all | (input.data.repository.object.statusCheckRollup.contexts.nodes // []) as $more
+    input as $all | input.data.repository.object.statusCheckRollup.contexts.nodes as $more
     | $all | .data.repository.pullRequest.commits.nodes[0].commit.statusCheckRollup.contexts.nodes += $more')
-  cursor=$(jq -r '.data.repository.object.statusCheckRollup.contexts.pageInfo // {}
+  cursor=$(jq -r '.data.repository.object.statusCheckRollup.contexts.pageInfo
     | if .hasNextPage then .endCursor else "" end' <<<"$page")
 done
 
