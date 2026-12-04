@@ -28,9 +28,8 @@
 # A failed pr-view, pr-ready-to-merge or sdlc-pr-blockers call whose
 # stderr names a transient cause -- a connection error, a timeout, an
 # HTTP 5xx or 429, a rate limit -- is recoverable: the poll is tried
-# again after
-# <retry-wait> seconds, leaving the unchanged-poll count and the last
-# state as they were. A poll that completes resets the run of
+# again after <retry-wait> seconds, leaving the unchanged-poll count and
+# the last state as they were. A poll that completes resets the run of
 # consecutive failures; a run longer than <max-retries> ends the loop as
 # any other failure does.
 #
@@ -102,8 +101,8 @@ done
 [ "$retry_wait" -ge 1 ] || fail 2 "<retry-wait> must be at least 1 second"
 [ "$max_retries" -ge 1 ] || fail 2 "<max-retries> must be at least 1 retry"
 
-# Every pr-view and pr-ready-to-merge call writes its stderr here, so a
-# failure is classified before any of it is printed. The EXIT trap
+# Every pr-view, pr-ready-to-merge and sdlc-pr-blockers call writes its
+# stderr here, so a failure is classified before any of it is printed. The EXIT trap
 # disarms the ERR trap first, so a failed removal leaves the exit status
 # the script was already exiting with.
 errfile=$(mktemp "${TMPDIR:-/tmp}/$PROGRAM.XXXXXX" || exit) || fail 1 "mktemp failed"

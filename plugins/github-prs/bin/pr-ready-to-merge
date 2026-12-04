@@ -3,8 +3,8 @@
 # pr-ready-to-merge -- report an open pull request's merge readiness:
 # mergeable and mergeStateStatus with GitHub's meaning, whether it is a
 # draft, the review decision, and the status checks still running or not
-# green. Retries
-# while GitHub is still computing the merge commit. Read-only.
+# green. Retries while GitHub is still computing the merge commit.
+# Read-only.
 #
 # The contract is plugins/github-prs/skills/pr-ready-to-merge/SKILL.md.
 set -euo pipefail

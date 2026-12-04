@@ -6,8 +6,7 @@
 # executable that advances a fake clock, so no case waits: each terminal
 # line, CHECKS FAILING winning over CHANGES REQUESTED, a not-run blocker
 # and a BLOCKED with no blocker polled on, a recoverable or other
-# sdlc-pr-blockers failure, the gate's report
-# compacted onto the poll line, a gate exit 3 for a merge state still
+# sdlc-pr-blockers failure, the gate's report compacted onto the poll line, a gate exit 3 for a merge state still
 # UNKNOWN and for a PR that merged or closed after the state read, the
 # unchanged-poll bound, a state change resetting the count, one run
 # polling on to a terminal line however long it takes, the sleep
@@ -67,8 +66,7 @@ check_contains() {
 # The stubs. pr-view, pr-ready-to-merge and sdlc-pr-blockers each serve
 # the file for their n-th call, <kind>.<n>, and repeat <kind>.last past
 # the end -- for sdlc-pr-blockers an empty file unless a case serves one --
-# logging
-# their arguments to <kind>.args; when <kind>.fail exists they print it
+# logging their arguments to <kind>.args; when <kind>.fail exists they print it
 # and exit 1 instead, and when <kind>.err.<n> exists the n-th call
 # prints it on stderr alone and exits 1. When <kind>.rc.<n> exists the
 # n-th call exits with the status it holds after serving its file.
