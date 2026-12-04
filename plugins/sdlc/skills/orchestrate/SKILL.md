@@ -1836,9 +1836,6 @@ What you do yourself is orchestration mechanics:
   removal is not on this list, beyond the local branch `reclaim`
   deletes so a teammate can check the branch out again: the post-merge
   tail's `/sdlc:orchestrate-cleanup <PR>` invocation owns it.
-- **Re-run a failed check** with `gh run rerun <run id> --failed`, once,
-  only for a failure the branch did not cause, per "A blocker
-  `pr-merge-readiness` returns".
 - **Comment on a PR** — orchestration metadata, the human's review
   adjustments, and the fixer brief. Findings you relay
   un-tiered; a ruling — scope or owner — is the one judgment you write
