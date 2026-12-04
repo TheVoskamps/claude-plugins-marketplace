@@ -425,8 +425,7 @@ unescape() {
       host:25 | host:[89ABCDEFabcdef]? | zone:25 | zone:20) ;;
       host:*) return 1 ;;
     esac
-    # shellcheck disable=SC2059 # The format is the escape itself.
-    printf -v byte "\\x$hex"
+    printf -v byte '%b' "\\x$hex"
     if [ "${2-}" = zone ] && [ "$hex" != 25 ] && [ "$hex" != 20 ]; then
       case "$byte" in
         [$LETTERS$DIGITS] | ['$&()*+,;=:<>"_.~!-'] | "'" | '[' | ']') ;;
@@ -956,12 +955,14 @@ need_checkout() {
   esac
 }
 
-# fill <text> -- set FILLED to <text> with each {owner}, {repo}, and :owner
-# and :repo followed by no letter, digit or _, filled as gh fills a
-# placeholder: from GH_REPO when it is set, else from the checkout's
-# repository.
+# fill <text> -- set FILLED to <text> with each {owner}, {repo}, {branch},
+# and :owner, :repo and :branch followed by no letter, digit or _, filled as
+# gh fills a placeholder: the owner and repository from GH_REPO when it is
+# set, else from the checkout's repository; the branch from the checkout's
+# HEAD, as `git symbolic-ref` names it, less refs/heads/. A branch placeholder
+# stays as written with GH_REPO set or HEAD detached, where gh fails the call.
 fill() {
-  local rest=$1 part
+  local rest=$1 part name match ref
   FILLED=
   case "$rest" in
     *['{:']*) ;;
@@ -972,37 +973,36 @@ fill() {
   esac
   while [ -n "$rest" ]; do
     part=
-    case "$rest" in
-      '{owner}'*)
-        part=owner
-        rest=${rest#'{owner}'}
-        ;;
-      '{repo}'*)
-        part=repo
-        rest=${rest#'{repo}'}
-        ;;
-      :owner*)
-        case "${rest#:owner}" in
-          [$LETTERS${DIGITS}_]*) ;;
-          *)
-            part=owner
-            rest=${rest#:owner}
-            ;;
-        esac
-        ;;
-      :repo*)
-        case "${rest#:repo}" in
-          [$LETTERS${DIGITS}_]*) ;;
-          *)
-            part=repo
-            rest=${rest#:repo}
-            ;;
-        esac
-        ;;
-    esac
+    for name in owner repo branch; do
+      match=
+      case "$rest" in
+        "{$name}"*) match="{$name}" ;;
+        ":$name"*)
+          case "${rest#":$name"}" in
+            [$LETTERS${DIGITS}_]*) ;;
+            *) match=:$name ;;
+          esac
+          ;;
+      esac
+      if [ -n "$match" ]; then
+        part=$name
+        rest=${rest#"$match"}
+        break
+      fi
+    done
     if [ -z "$part" ]; then
       FILLED=$FILLED${rest:0:1}
       rest=${rest:1}
+      continue
+    fi
+    if [ "$part" = branch ]; then
+      if [ -z "${fill_branch_read-}" ]; then
+        fill_branch_read=1 fill_branch=''
+        if [ -z "${GH_REPO-}" ] && ref=$(PATH=$clean_path git symbolic-ref --quiet HEAD 2>/dev/null); then
+          fill_branch=${ref#refs/heads/}
+        fi
+      fi
+      FILLED=$FILLED${fill_branch:-$match}
       continue
     fi
     if [ -z "${fill_owner-}" ]; then
@@ -1252,13 +1252,16 @@ rc=$?
 [ "$rc" -ne 0 ] && transient "$tmp/err" || exit "$rc"
 failed=$rc
 
-# field_text <flag> <value> -- print a field's text as a read-back compares
-# it: for a --field written @<file> the file, @- stdin, and for any other
-# field the value as written, placeholders left unfilled.
+# field_text <flag> <value> -- print a field's text as gh sent it: for a
+# --field written @<file> the file, @- stdin, and any other --field value with
+# its placeholders filled, as fill fills them; a --raw-field's value as
+# written. Run it in a subshell with its stderr dropped: a placeholder fill
+# cannot fill exits it saying that gh was not run, though gh has run.
 field_text() {
   case "$1 $2" in
     '-F @-' | '--field @-') cat "$stdin" ;;
     '-F @'* | '--field @'*) cat "${2#@}" ;;
+    '-F '* | '--field '*) fill "$2" && printf '%s' "$FILLED" ;;
     *) printf '%s' "$2" ;;
   esac
 }
@@ -1320,11 +1323,12 @@ create_of() {
 
 # classify -- set the variables above for the call.
 classify() {
-  local m path file
+  local m path file text
   if [ "$cmd" = api ]; then
     if [ "$endpoint" = graphql ]; then
       [ -n "$query_flag" ] || return 0
-      case "$(field_text "$query_flag" "$query" 2>/dev/null)" in
+      text=$(field_text "$query_flag" "$query" 2>/dev/null) || return 0
+      case "$text" in
         *mutation*) ;;
         *) kind=again ;;
       esac
@@ -1345,7 +1349,7 @@ classify() {
         path=${endpoint#repos/*/*/}
         [ "$(lower "${endpoint%"/$path"}")" = "$(lower "repos/$owner/$repo")" ] || return 0
         if [ -n "$body_flag" ]; then
-          sent_body=$(field_text "$body_flag" "$body") || return 0
+          sent_body=$(field_text "$body_flag" "$body" 2>/dev/null) || return 0
         elif [ -n "$input" ]; then
           file=$input
           [ "$file" != - ] || file=$stdin

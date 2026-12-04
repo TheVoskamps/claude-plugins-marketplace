@@ -1165,6 +1165,22 @@ fails '*/reviews*|HTTP 502|1'
 shim api repos/acme/widgets/pulls/7/reviews -f event=REQUEST_CHANGES
 check "$RC|$(runs '/reviews -f')|$(runs 'select((.state == "CHANGES_REQUESTED")')" "0|2|1" \
   "a gh api review given no body GitHub did not store is sent again, read back by its state"
+# A --field body is read back as gh sends it, placeholders filled; a
+# --raw-field body as written.
+git -C "$SANDBOX/repo" symbolic-ref HEAD refs/heads/feature
+printf '%s\n' "$(printf 'acme/widgets on feature' | openssl base64 -A)" >"$SANDBOX/gh/items"
+fails '*/comments -F*|HTTP 502|1'
+shim api repos/acme/widgets/issues/7/comments -F 'body={owner}/:repo on {branch}'
+check "$RC|$(runs '/comments -F')" "1|1" "a gh api comment GitHub stored with its --field body's placeholders filled is not sent again"
+printf '%s\n' "$(printf '{owner}/:repo on {branch}' | openssl base64 -A)" >"$SANDBOX/gh/items"
+fails '*/comments -F*|HTTP 502|1'
+shim api repos/acme/widgets/issues/7/comments -F 'body={owner}/:repo on {branch}'
+check "$RC|$(runs '/comments -F')" "0|2" "  and one GitHub did not store is sent again"
+fails '*/comments -f*|HTTP 502|1'
+shim api repos/acme/widgets/issues/7/comments -f 'body={owner}/:repo on {branch}'
+check "$RC|$(runs '/comments -f')" "1|1" "a gh api comment GitHub stored with its --raw-field body as written is not sent again"
+checkout https://github.com/acme/widgets.git
+: >"$SANDBOX/gh/items"
 printf '%s\n' "$(printf 'stored' | openssl base64 -A)" >"$SANDBOX/gh/items"
 fails '*issue create*|HTTP 502|1'
 shim issue create --title t -b fresh
@@ -1194,16 +1210,12 @@ check "$RC|$(runs '^issue list')|$(printf '%s\n' "$GHCALLS" | grep -c '^|')" "0|
   "a call no App covers is retried as the user, the read of the repository too"
 rm -f "$SANDBOX/gh/fail"
 
-# signalled <file> <command>... -- run <command> in the background, its
-# stderr in <file>, send SIGTERM to it alone once $STUB_DIR/<calls> names a
-# call, and leave its status in RC. CALLS_FILE names the calls file.
-signalled() {
-  local file=$1 pid n=0
-  shift
-  rm -f "$SANDBOX/$CALLS_FILE"
-  "$@" 2>"$file" &
-  pid=$!
-  until [ -s "$SANDBOX/$CALLS_FILE" ] || [ "$n" -ge 50 ]; do
+# terminate <pid> <calls> -- send SIGTERM to the background job <pid> alone
+# once $SANDBOX/<calls> names a call, and leave its status in RC. The caller
+# removes <calls> before it starts the job.
+terminate() {
+  local pid=$1 n=0
+  until [ -s "$SANDBOX/$2" ] || [ "$n" -ge 50 ]; do
     /bin/sleep 0.1
     n=$((n + 1))
   done
@@ -1214,12 +1226,13 @@ signalled() {
   RC=$?
 }
 # shim_alone <arg>... -- the gh shim as the process itself, in $SANDBOX/repo.
-# shellcheck disable=SC2329 # signalled runs it.
 shim_alone() {
   cd "$SANDBOX/repo" && exec env PATH="$SHIM:$REAL_PATH" /bin/bash "$SHIM/gh" "$@" </dev/null >/dev/null
 }
 touch "$SANDBOX/gh/hold"
-CALLS_FILE=gh.calls signalled "$SANDBOX/signal.err" shim_alone issue list
+rm -f "$SANDBOX/gh.calls"
+shim_alone issue list 2>"$SANDBOX/signal.err" &
+terminate "$!" gh.calls
 rm -f "$SANDBOX/gh/hold"
 check "$RC|$(cat "$SANDBOX/signal.err")" "143|held stderr" \
   "a gh shim ended by SIGTERM while gh runs relays gh's stderr and exits 143"
@@ -1456,7 +1469,6 @@ gitshim fetch
 check "$RC|$(($(date +%s) - started < 4))" "0|1" "the git shim returns when git exits, though a process it left holds its stderr"
 rm -f "$SANDBOX/git.background"
 # gitshim_alone <arg>... -- the git shim as the process itself, in the session.
-# shellcheck disable=SC2329 # signalled runs it.
 gitshim_alone() {
   local line vars=()
   while IFS= read -r line; do
@@ -1466,7 +1478,9 @@ gitshim_alone() {
     </dev/null >/dev/null
 }
 touch "$SANDBOX/git.hold"
-CALLS_FILE=git.calls signalled "$SANDBOX/signal.err" gitshim_alone fetch
+rm -f "$SANDBOX/git.calls"
+gitshim_alone fetch 2>"$SANDBOX/signal.err" &
+terminate "$!" git.calls
 rm -f "$SANDBOX/git.hold"
 check "$RC|$(cat "$SANDBOX/signal.err")" "143|held stderr" \
   "a git shim ended by SIGTERM while git runs relays git's stderr and exits 143"
