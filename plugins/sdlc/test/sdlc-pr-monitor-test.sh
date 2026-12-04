@@ -8,13 +8,13 @@
 # and a BLOCKED with no blocker polled on, a recoverable or other
 # sdlc-pr-blockers failure, the gate's report compacted onto the poll
 # line, a gate exit 3 for a merge state still UNKNOWN and for a PR that
-# merged or closed after the state read, the unchanged-poll bound, a state change resetting the count, one run
-# polling on to a terminal line however long it takes, the sleep
-# chunking of a long interval, a recoverable pr-view or
-# pr-ready-to-merge failure retried after the retry wait up to the retry
-# limit, the usage errors, a failing pr-view or pr-ready-to-merge, a
-# failing command the script does not wrap, and a failing removal of the
-# temporary file on exit.
+# merged or closed after the state read, the unchanged-poll bound, a
+# state change resetting the count, one run polling on to a terminal
+# line however long it takes, the sleep chunking of a long interval, a
+# recoverable pr-view or pr-ready-to-merge failure retried after the
+# retry wait up to the retry limit, the usage errors, a failing pr-view
+# or pr-ready-to-merge, a failing command the script does not wrap, and
+# a failing removal of the temporary file on exit.
 #
 # Needs bash and the POSIX utilities. Reaches no network, and writes
 # nothing outside its sandbox.
@@ -65,10 +65,9 @@ check_contains() {
 
 # The stubs. pr-view, pr-ready-to-merge and sdlc-pr-blockers each serve
 # the file for their n-th call, <kind>.<n>, and repeat <kind>.last past
-# the end -- for sdlc-pr-blockers an empty file unless a case serves one --
-# logging their arguments to <kind>.args; when <kind>.fail exists they
-# print it and exit 1 instead, and when <kind>.err.<n> exists the n-th call
-# prints it on stderr alone and exits 1. When <kind>.rc.<n> exists the
+# the end, logging their arguments to <kind>.args; when <kind>.fail
+# exists they print it and exit 1 instead, and when <kind>.err.<n> exists
+# the n-th call prints it on stderr alone and exits 1. When <kind>.rc.<n> exists the
 # n-th call exits with the status it holds after serving its file.
 # sleep adds its argument to the fake clock and logs it.
 mkdir -p "$SANDBOX/bin"
@@ -110,7 +109,8 @@ EOF
 chmod +x "$SANDBOX/bin/"*
 
 # reset: empties the served sequences, the sleep log and the counters,
-# and sets the fake clock.
+# sets the fake clock, and serves sdlc-pr-blockers an empty output, no
+# blocker, unless a case serves it one.
 reset() {
   rm -rf "$SANDBOX/serve"
   mkdir -p "$SANDBOX/serve"

@@ -92,8 +92,9 @@ if [ "$body_file" = - ]; then
   body_file="$S/stdin"
 fi
 
-# A case's `fail-left`, when present, limits the refusal to that many
-# calls, so a retried call can succeed.
+# A case's `fail` holds the first two arguments of the call the stub
+# refuses, and its `fail-left`, when present, limits the refusal to that
+# many calls, so a retried call can succeed.
 if [ -f "$S/fail" ] && [ "$1 $2" = "$(cat "$S/fail")" ]; then
   left=$(cat "$S/fail-left" 2>/dev/null || echo refuse)
   if [ "$left" = refuse ] || [ "$left" -gt 0 ]; then
