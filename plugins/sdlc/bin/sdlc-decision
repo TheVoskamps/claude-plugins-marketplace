@@ -538,8 +538,9 @@ read -r -d '' CHECK_JQ <<'EOF' || true
 def text: if type == "string" then sub("\n+$"; "") elif type == "number" or type == "boolean" then tostring else null end;
 def blank: (text // "") | test("^\\s*$");
 def items: if type == "array" then . elif . == null then [] else [.] end;
-# plain($slot): under --detail plain, a line per code term the slot's text
-# holds: a <path>:<line>, or a backticked literal.
+# plain($slot): under --detail plain, one error naming the first
+# <path>:<line> the slot's text holds, and one naming the first backticked
+# literal; nothing under detailed.
 def plain($slot):
   if $detail != "plain" then empty
   else (text // "") as $t
