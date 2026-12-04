@@ -5,8 +5,9 @@
 # Actions runs: each line kind, each check and review that prints none,
 # the query's server-side review filters, comments too large for one
 # command-line argument, the --rerun limit on a run's
-# first and later attempts, a re-run GitHub refuses, a page too many,
-# the usage errors and a failing read. Every run starts in an empty
+# first and later attempts, a run read and a re-run GitHub refuses,
+# checks and reviews over several pages, an owner and repo made of
+# digits, the usage errors and a failing read. Every run starts in an empty
 # directory with an empty TMPDIR, so a file the script left behind is
 # seen.
 #
@@ -56,10 +57,11 @@ check_contains() {
 
 # The stub gh logs each call's argv, one call per line with newlines
 # flattened, to $CASE/calls. It serves $CASE/graphql.json for the GraphQL
-# read and $CASE/comments.json for `pr view`, $CASE/run-<id>.json through
-# the call's --jq for a run read, and records a re-run request, refusing
-# it when $CASE/refuse exists; $CASE/fail-graphql makes the GraphQL read
-# fail.
+# read, or $CASE/graphql-<cursor>.json for one passed after=<cursor>,
+# $CASE/comments.json for `pr view`, $CASE/run-<id>.json through the
+# call's --jq for a run read, and records a re-run request, refusing it
+# when $CASE/refuse exists; $CASE/fail-graphql makes the GraphQL read
+# fail, and $CASE/fail-run every run read.
 mkdir -p "$SANDBOX/bin"
 cat >"$SANDBOX/bin/gh" <<'STUB'
 #!/usr/bin/env bash
@@ -80,10 +82,17 @@ fi
 case "$1 $2" in
   "api graphql")
     if [ -f "$S/fail-graphql" ]; then echo "stub gh: graphql refused" >&2; exit 1; fi
-    cat "$S/graphql.json"
+    after=
+    for a in "$@"; do
+      case "$a" in after=*) after=-${a#after=} ;; esac
+    done
+    cat "$S/graphql$after.json"
     ;;
   "pr view") cat "$S/comments.json" ;;
-  "api repos/o/r/actions/runs/"*) jq -r "$jq_expr" "$S/run-${2##*/}.json" ;;
+  "api repos/o/r/actions/runs/"*)
+    if [ -f "$S/fail-run" ]; then echo "HTTP 404: Not Found" >&2; exit 1; fi
+    jq -r "$jq_expr" "$S/run-${2##*/}.json"
+    ;;
   "api -X")
     if [ -f "$S/refuse" ]; then echo "HTTP 403: Resource not accessible" >&2; exit 1; fi
     ;;
@@ -154,11 +163,17 @@ run_on() {
 # run [<arg>...]: write the case's GraphQL read, then run the script on
 # $PR from the case's empty cwd, leaving OUT, ERR and RC.
 run() {
-  jq -n --argjson c "$CHECKS" --argjson r "$REVIEWS" --argjson more "${MORE:-false}" \
+  jq -n --argjson c "$CHECKS" --argjson r "$REVIEWS" \
     '{data: {viewer: {login: "me"}, repository: {pullRequest: {
-       latestOpinionatedReviews: {pageInfo: {hasNextPage: false}, nodes: $r},
-       commits: {nodes: [{commit: {statusCheckRollup: {contexts: {
-         pageInfo: {hasNextPage: $more}, nodes: $c}}}}]}}}}}' >"$CASE/graphql.json"
+       latestOpinionatedReviews: {pageInfo: {hasNextPage: false, endCursor: null}, nodes: $r},
+       commits: {nodes: [{commit: {oid: "c0ffee", statusCheckRollup: {contexts: {
+         pageInfo: {hasNextPage: false, endCursor: null}, nodes: $c}}}}]}}}}}' >"$CASE/graphql.json"
+  run_as_written "$@"
+}
+
+# run_as_written [<arg>...]: run the script as run does, on the GraphQL
+# pages the case already wrote.
+run_as_written() {
   OUT=$(cd "$CASE/cwd" && PATH="$SANDBOX/bin:$GITHUB_TOOLS_BIN:$PATH" STUB_DIR="$CASE" \
     TMPDIR="$CASE/tmp" "$BLOCKERS" "$@" 2>"$CASE/err")
   RC=$?
@@ -233,7 +248,7 @@ comment me "Done.
 run "$PR"
 check "$OUT" "changes-requested $URL/pull/7#pullrequestreview-1" \
   "changes-requested: a line for a standing review, none for an approval or a review marked handled"
-check_contains "$(calls)" "latestOpinionatedReviews(first: 100, writersOnly: true)" \
+check_contains "$(calls)" "latestOpinionatedReviews(first: 100, after: \$after, writersOnly: true)" \
   "changes-requested: reads each writer's latest opinionated review, so a superseded review or a non-writer's is never read"
 
 new_case changes-other-author
@@ -356,11 +371,55 @@ check "$(find "$CASE/cwd" "$CASE/tmp" -mindepth 1 | grep -c .)" 0 "no state: no 
 
 # --- refusals and failures ----------------------------------------------
 
+new_case rerun-read-fails
+add_check "$(cr cancelled COMPLETED CANCELLED true 5)"
+add_check "$(cr build COMPLETED FAILURE true 6)"
+touch "$CASE/fail-run"
+run --rerun "$PR"
+check "$RC" 0 "rerun read fails: exit 0"
+check "$OUT" "not-run cancelled https://h.example/o/r/checks/cancelled
+failing build https://h.example/o/r/checks/build" "rerun read fails: the lines still print"
+check "$ERR" "HTTP 404: Not Found
+sdlc-pr-blockers: GitHub refused the read of run 5 on $PR; job 51 is not re-run" \
+  "rerun read fails: GitHub's error, then the script's line, on stderr"
+check "$(calls | grep -c -e '-X POST')" 0 "rerun read fails: the job is not re-run"
+
+# --- paging -------------------------------------------------------------
+
 new_case paged
-MORE=true run "$PR"
-check "$RC" 1 "paged: more than one page of checks exits 1"
-check "$ERR" "sdlc-pr-blockers: $PR has more than 100 checks or reviews; none is reported" "paged: the message"
-check "$OUT" "" "paged: nothing on stdout"
+add_check "$(cr build COMPLETED FAILURE true 5)"
+add_review "$(rv CHANGES_REQUESTED 1)"
+run "$PR"
+jq '.data.repository.pullRequest.latestOpinionatedReviews.pageInfo = {hasNextPage: true, endCursor: "R1"}
+  | .data.repository.pullRequest.commits.nodes[0].commit.statusCheckRollup.contexts.pageInfo
+    = {hasNextPage: true, endCursor: "C1"}' "$CASE/graphql.json" >"$CASE/g"
+mv "$CASE/g" "$CASE/graphql.json"
+jq -n --argjson r "$(rv CHANGES_REQUESTED 2)" \
+  '{data: {repository: {pullRequest: {latestOpinionatedReviews: {
+     pageInfo: {hasNextPage: false, endCursor: "R2"}, nodes: [$r]}}}}}' >"$CASE/graphql-R1.json"
+jq -n --argjson c "$(cr lint COMPLETED FAILURE true 5)" \
+  '{data: {repository: {object: {statusCheckRollup: {contexts: {
+     pageInfo: {hasNextPage: true, endCursor: "C2"}, nodes: [$c]}}}}}}' >"$CASE/graphql-C1.json"
+jq -n --argjson c "$(cr stale COMPLETED STALE true 5)" \
+  '{data: {repository: {object: {statusCheckRollup: {contexts: {
+     pageInfo: {hasNextPage: false, endCursor: "C3"}, nodes: [$c]}}}}}}' >"$CASE/graphql-C2.json"
+run_as_written "$PR"
+check "$RC" 0 "paged: exit 0"
+check "$OUT" "failing build https://h.example/o/r/checks/build
+failing lint https://h.example/o/r/checks/lint
+not-run stale https://h.example/o/r/checks/stale
+changes-requested $URL/pull/7#pullrequestreview-1
+changes-requested $URL/pull/7#pullrequestreview-2" "paged: every page of checks and of reviews is reported"
+check "$(calls | grep -cF "object(oid: \$oid)")" 2 "paged: each later page of checks is read off the first read's commit"
+check_contains "$(calls)" "-f oid=c0ffee -f after=C2" "paged: the cursor and commit of the page before"
+
+# --- names --------------------------------------------------------------
+
+new_case digit-names
+run 'h.example/2048/4096#7'
+check "$RC" 0 "digit names: an owner and repo made of digits exit 0"
+check_contains "$(calls)" "graphql -f owner=2048 -f name=4096 -F pr=7" \
+  "digit names: owner and repo go as strings, the PR number as a number"
 
 new_case graphql-fails
 touch "$CASE/fail-graphql"

@@ -29,16 +29,17 @@
 # GitHub Actions run, as a re-run of its job: at once when the run is on
 # its first attempt, and on a later attempt only once that attempt has
 # completed and 30 minutes have passed since. A check of no Actions run
-# is never re-run. A re-run request GitHub refuses is reported on stderr
-# and leaves the exit status as it was. It writes no file and keeps no
-# state between runs: the run's attempt and its end are read from GitHub
-# each time.
+# is never re-run. A read of a run's attempt or a re-run request that
+# GitHub refuses is reported on stderr and leaves the exit status as it
+# was; a job whose run could not be read is not re-run. It writes no
+# file and keeps no state between runs: the run's attempt and its end
+# are read from GitHub each time.
 #
 # Usage: sdlc-pr-blockers [--rerun] <PR>
 #
 # Exit statuses are those bin/lib/sdlc-pr-common.sh lists, but for 3,
-# which this script never uses; a PR with more checks or reviews than
-# one page of 100 holds exits 1 rather than report part of them.
+# which this script never uses. Checks and reviews are read a page of
+# 100 at a time until none is left.
 set -euo pipefail
 # shellcheck source-path=SCRIPTDIR source=lib/sdlc-pr-common.sh
 . "${BASH_SOURCE[0]%/*}/lib/sdlc-pr-common.sh"
@@ -75,17 +76,12 @@ gh_api() {
   [ "$rc" -eq 0 ] || sp_fail 1 "gh api $1 for $SP_REF failed (exit $rc)"
 }
 
-query="query(\$owner: String!, \$name: String!, \$pr: Int!) {
-  viewer { login }
-  repository(owner: \$owner, name: \$name) {
-    pullRequest(number: \$pr) {
-      latestOpinionatedReviews(first: 100, writersOnly: true) {
-        pageInfo { hasNextPage }
+reviews="latestOpinionatedReviews(first: 100, after: \$after, writersOnly: true) {
+        pageInfo { hasNextPage endCursor }
         nodes { state url body }
-      }
-      commits(last: 1) { nodes { commit { statusCheckRollup {
-        contexts(first: 100) {
-          pageInfo { hasNextPage }
+      }"
+contexts="contexts(first: 100, after: \$after) {
+          pageInfo { hasNextPage endCursor }
           nodes {
             __typename
             ... on CheckRun {
@@ -98,19 +94,66 @@ query="query(\$owner: String!, \$name: String!, \$pr: Int!) {
               isRequired(pullRequestNumber: \$pr)
             }
           }
-        }
+        }"
+query="query(\$owner: String!, \$name: String!, \$pr: Int!, \$after: String) {
+  viewer { login }
+  repository(owner: \$owner, name: \$name) {
+    pullRequest(number: \$pr) {
+      $reviews
+      commits(last: 1) { nodes { commit { oid statusCheckRollup {
+        $contexts
       } } } }
     }
   }
 }"
-json=$(gh_api graphql -F owner="$owner" -F name="$repo" -F pr="$SP_PR" -f query="$query") || exit $?
+reviews_query="query(\$owner: String!, \$name: String!, \$pr: Int!, \$after: String) {
+  repository(owner: \$owner, name: \$name) {
+    pullRequest(number: \$pr) {
+      $reviews
+    }
+  }
+}"
+contexts_query="query(\$owner: String!, \$name: String!, \$pr: Int!, \$oid: GitObjectID!, \$after: String) {
+  repository(owner: \$owner, name: \$name) {
+    object(oid: \$oid) { ... on Commit { statusCheckRollup {
+      $contexts
+    } } }
+  }
+}"
+# Owner and name go as strings with -f: -F would turn a name made only
+# of digits into a number, which a String! variable refuses.
+json=$(gh_api graphql -f owner="$owner" -f name="$repo" -F pr="$SP_PR" -f query="$query") || exit $?
 comments=$(sp_pr_view comments) || exit $?
 
-paged=$(jq -r '.data.repository.pullRequest
-  | [.latestOpinionatedReviews.pageInfo.hasNextPage,
-     (.commits.nodes[0].commit.statusCheckRollup.contexts.pageInfo.hasNextPage // false)]
-  | any' <<<"$json")
-[ "$paged" = false ] || sp_fail 1 "$SP_REF has more than 100 checks or reviews; none is reported"
+# Every later page is appended to the first read's nodes, so what
+# follows reads one document. Each page reaches jq on stdin, since a
+# page of review bodies can outgrow one command-line argument. The
+# contexts are paged on the commit the first read found, so a push in
+# between cannot mix two commits' checks.
+cursor=$(jq -r '.data.repository.pullRequest.latestOpinionatedReviews.pageInfo
+  | if .hasNextPage then .endCursor else "" end' <<<"$json")
+while [ -n "$cursor" ]; do
+  page=$(gh_api graphql -f owner="$owner" -f name="$repo" -F pr="$SP_PR" -f after="$cursor" \
+    -f query="$reviews_query") || exit $?
+  json=$(printf '%s\n%s\n' "$json" "$page" | jq -nc '
+    input as $all | input.data.repository.pullRequest.latestOpinionatedReviews.nodes as $more
+    | $all | .data.repository.pullRequest.latestOpinionatedReviews.nodes += $more')
+  cursor=$(jq -r '.data.repository.pullRequest.latestOpinionatedReviews.pageInfo
+    | if .hasNextPage then .endCursor else "" end' <<<"$page")
+done
+
+oid=$(jq -r '.data.repository.pullRequest.commits.nodes[0].commit.oid // ""' <<<"$json")
+cursor=$(jq -r '.data.repository.pullRequest.commits.nodes[0].commit.statusCheckRollup.contexts.pageInfo // {}
+  | if .hasNextPage then .endCursor else "" end' <<<"$json")
+while [ -n "$cursor" ]; do
+  page=$(gh_api graphql -f owner="$owner" -f name="$repo" -F pr="$SP_PR" -f oid="$oid" \
+    -f after="$cursor" -f query="$contexts_query") || exit $?
+  json=$(printf '%s\n%s\n' "$json" "$page" | jq -nc '
+    input as $all | (input.data.repository.object.statusCheckRollup.contexts.nodes // []) as $more
+    | $all | .data.repository.pullRequest.commits.nodes[0].commit.statusCheckRollup.contexts.nodes += $more')
+  cursor=$(jq -r '.data.repository.object.statusCheckRollup.contexts.pageInfo // {}
+    | if .hasNextPage then .endCursor else "" end' <<<"$page")
+done
 
 # The required checks that block, each as {kind, name, url, job, run},
 # kind being `failing` or `not-run`, job the CheckRun's id, which for an
@@ -155,10 +198,14 @@ jobs=$(jq -r '.[] | select(.kind == "not-run" and .run != null) | "\(.job) \(.ru
 due=
 while read -r job run; do
   [ -n "$job" ] || continue
-  verdict=$(gh_api "repos/$owner/$repo/actions/runs/$run" --jq '
+  if ! verdict=$(gh api --hostname "$host" "repos/$owner/$repo/actions/runs/$run" --jq '
     if .run_attempt == 1 then "due"
     elif .status == "completed" and (now - (.updated_at | fromdateiso8601)) >= 1800 then "due"
-    else "wait" end') || exit $?
+    else "wait" end'); then
+    printf '%s: GitHub refused the read of run %s on %s; job %s is not re-run\n' \
+      "$SP_PROGRAM" "$run" "$SP_REF" "$job" >&2
+    continue
+  fi
   [ "$verdict" != due ] || due="$due $job"
 done <<<"$jobs"
 
