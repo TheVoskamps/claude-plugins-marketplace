@@ -95,9 +95,10 @@ command_prs() {
   done
 }
 
-# marker_path <host|owner|repo|number> -- print the pull request's marker.
+# marker_path <host|owner|repo|number> -- print the pull request's marker,
+# its host, owner and repository in lower case, as the mint command reads it.
 marker_path() {
   local host owner repo number
   IFS='|' read -r host owner repo number <<<"$1"
-  printf '%s\n' "${XDG_STATE_HOME:-$HOME/.local/state}/gh-cc-id/markers/$host/$owner/$repo/pr$number"
+  printf '%s\n' "${XDG_STATE_HOME:-$HOME/.local/state}/gh-cc-id/markers/$(lower "$host/$owner/$repo")/pr$number"
 }

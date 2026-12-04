@@ -38,7 +38,7 @@
 # The role is default-role, unless <pr-number> is given and a live marker
 # for that pull request names a role the applying entry defines. A marker
 # is the file markers/<host>/<owner>/<repo>/pr<n> under the state directory
-# below, a YAML map:
+# below, its host, owner and repository in lower case, a YAML map:
 #
 #   role: <role>
 #   expires-at: <unix time, in seconds>
@@ -144,7 +144,7 @@ entry=${repo_entry:-$org_entry}
 now=$(date +%s)
 m_role=
 if [ -n "$pr" ]; then
-  marker=$state_dir/markers/$host/$owner/$repo/pr$pr
+  marker=$state_dir/markers/$lhost/$lowner/$(lower "$repo")/pr$pr
   if [ -f "$marker" ]; then
     file_value "$marker" '.role'
     m_role=$VALUE
