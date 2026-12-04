@@ -59,7 +59,8 @@
 #      pr-ready-to-merge refused the PR as not open while pr-view still
 #      read it OPEN, or pr-view reported a state other than OPEN, MERGED
 #      or CLOSED; the failed call's own stderr, and any report
-#      pr-ready-to-merge printed, is on stderr above the script's line
+#      pr-ready-to-merge or sdlc-pr-blockers printed, is on stderr above
+#      the script's line
 #   2  a usage error; nothing was polled
 set -uo pipefail
 

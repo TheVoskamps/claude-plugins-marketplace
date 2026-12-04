@@ -3,8 +3,7 @@
 # sdlc-pr-adjustments -- print the comments posted on a PR since its
 # previous review round, less the fixer briefs, review-detail chunks and
 # requested-changes marks sdlc posts: each comment verbatim, oldest first,
-# under a
-# `--- comment <createdAt> ---` line.
+# under a `--- comment <createdAt> ---` line.
 # What a comment asks for is the reader's to decide. Read-only.
 #
 # The cut instant is the newest pipeline review's submittedAt; with no

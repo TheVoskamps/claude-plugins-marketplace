@@ -241,18 +241,17 @@ sp_pr_view() {
 # without the trailing carriage return a body posted from GitHub's web
 # form carries, and `body_lines`, a body's lines each without it, and
 # binds the markers above as $brief, $records, $review_round,
-# $independent_review and $requested_changes. Over a
-# review it defines `review_round`, the highest round the
-# review's stamp lines name, or null when it carries none,
-# `independent_pass_review`, whether a line of the review's body is the
-# independent-review marker, and `pipeline_review`, whether the review is
-# one a review round posted: one that is no independent-pass review and
-# is stamped or, from before the stamp existed, whose body has both a
-# `## Verdicts` line and a `## Review method` line. A marker line rules a
-# review out of `pipeline_review` whatever else
-# it holds, since an independent pass's review can carry a stamp line or
-# both headings in the detail it transcribes. Call it as
-# `jq "$(sp_jq_prelude)"'<filter>'`.
+# $independent_review and $requested_changes. Over a review it defines
+# `review_round`, the highest round the review's stamp lines name, or
+# null when it carries none, `independent_pass_review`, whether a line of
+# the review's body is the independent-review marker, and
+# `pipeline_review`, whether the review is one a review round posted: one
+# that is no independent-pass review and is stamped or, from before the
+# stamp existed, whose body has both a `## Verdicts` line and a
+# `## Review method` line. A marker line rules a review out of
+# `pipeline_review` whatever else it holds, since an independent pass's
+# review can carry a stamp line or both headings in the detail it
+# transcribes. Call it as `jq "$(sp_jq_prelude)"'<filter>'`.
 sp_jq_prelude() {
   printf '%s' 'def first_line: (split("\n") | .[0] // "") | rtrimstr("\r"); '
   printf '%s' 'def body_lines: (.body // "") | split("\n") | map(rtrimstr("\r")); '
