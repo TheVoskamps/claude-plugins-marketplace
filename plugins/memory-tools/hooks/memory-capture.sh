@@ -20,8 +20,9 @@
 # <host>/<owner>/<repo> comes from the origin remote of the directory
 # holding the file for the agent-project and agent-local kinds, and of the
 # hook's cwd for the other two, an ssh origin's host being the one `ssh -G`
-# reports; with no parseable origin nothing is recorded. A failed call, whose tool_response is a string, is not
-# recorded either.
+# reports, with ssh.github.com as github.com; with no parseable origin
+# nothing is recorded. A failed call, whose tool_response is a string, is
+# not recorded either.
 #
 # The hook only observes: it prints nothing, emits no hookSpecificOutput,
 # and exits 0 on every input, malformed JSON included, so a failure to

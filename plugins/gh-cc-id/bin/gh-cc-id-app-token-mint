@@ -57,8 +57,8 @@
 # one file of mode 600 per applying entry, role and repository, or owner
 # for the owner alone: an installation can cover only some of its account's
 # repositories, so a token minted for one repository is never served for
-# another. A cached
-# token with more than five minutes left is printed with no network call.
+# another. A cached token with more than five minutes left is printed with
+# no network call.
 #
 # --dry-run resolves the entry and the role as a mint would, an enterprise:
 # entry's installation included, and stops there: it mints nothing and
@@ -174,7 +174,7 @@ if [ -n "$pr" ]; then
 fi
 
 # set_cache <index> <role> -- set cache to the cache file for the entry at
-# <index> in <role>, for the repository asked about. Each file is @<role>
+# <index> in <role>, for the target asked about. Each file is @<role>
 # in the repository's directory, or in the owner's for the owner alone; no
 # owner or repository name can begin with @.
 set_cache() {
