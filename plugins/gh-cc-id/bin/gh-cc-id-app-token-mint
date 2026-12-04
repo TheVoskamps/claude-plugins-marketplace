@@ -8,6 +8,11 @@
 #
 # Usage: gh-cc-id-app-token-mint [--dry-run] <host> <owner> <repo> [<pr-number>]
 #
+# An empty <repo>, with no <pr-number>, asks for the owner alone, as a call
+# about an org rather than one of its repositories does: no repo: entry
+# applies to it, and an App's installation on it is the org's,
+# GET /orgs/<owner>/installation, rather than a repository's.
+#
 # The config is ${XDG_CONFIG_HOME:-$HOME/.config}/gh-cc-id/config.yml:
 #
 #   schema-version: 2
@@ -49,9 +54,10 @@
 # writes a marker.
 #
 # Tokens are cached under ${XDG_STATE_HOME:-$HOME/.local/state}/gh-cc-id/,
-# one file of mode 600 per applying entry, role and repository: an
-# installation can cover only some of its account's repositories, so a
-# token minted for one repository is never served for another. A cached
+# one file of mode 600 per applying entry, role and repository, or owner
+# for the owner alone: an installation can cover only some of its account's
+# repositories, so a token minted for one repository is never served for
+# another. A cached
 # token with more than five minutes left is printed with no network call.
 #
 # --dry-run resolves the entry and the role as a mint would, an enterprise:
@@ -99,22 +105,31 @@ fi
 [ "$#" -eq 3 ] || [ "$#" -eq 4 ] || usage
 host=$1 owner=$2 repo=$3 pr=${4-}
 if [ "$#" -eq 4 ]; then
+  [ -n "$repo" ] || usage
   case "$pr" in
     '' | 0* | *[!0123456789]*) usage ;;
   esac
 fi
+# The target, for messages: the repository, or the owner alone.
+target=$host/$owner${repo:+/$repo}
+target_kind=repository
+[ -n "$repo" ] || target_kind=owner
 
 command -v github-ref >/dev/null 2>&1 || die 1 "github-ref is not on PATH; enable the github-tools plugin"
 
 # Each argument is one part, so a / inside one would shift the parts
 # github-ref sees.
-for part in "$host" "$owner" "$repo"; do
+for part in "$host" "$owner"; do
   case "$part" in
     '' | */*) usage ;;
   esac
 done
-github-ref repo -- "$host/$owner/$repo" >/dev/null 2>&1 ||
-  die 2 "github-ref refuses the repository $host/$owner/$repo"
+case "$repo" in
+  */*) usage ;;
+esac
+# github-ref checks a host and an owner only alongside a repository name.
+github-ref repo -- "$host/$owner/${repo:-x}" >/dev/null 2>&1 ||
+  die 2 "github-ref refuses the $target_kind $target"
 
 need_yq
 
@@ -132,7 +147,7 @@ i=0
 while [ "$i" -lt "$count" ]; do
   if [ "${E_HOST[i]}/${E_OWNER[i]}" = "$lhost/$lowner" ]; then
     case "${E_KIND[i]}" in
-      repo) [ "${E_REPO[i]}" = "$repo" ] && repo_entry=$i ;;
+      repo) [ -n "$repo" ] && [ "${E_REPO[i]}" = "$repo" ] && repo_entry=$i ;;
       org) org_entry=$i ;;
     esac
   fi
@@ -160,13 +175,13 @@ fi
 
 # set_cache <index> <role> -- set cache to the cache file for the entry at
 # <index> in <role>, for the repository asked about. Each file is @<role>
-# in the repository's directory; no owner or repository name can begin
-# with @.
+# in the repository's directory, or in the owner's for the owner alone; no
+# owner or repository name can begin with @.
 set_cache() {
   case "${E_KIND[$1]}" in
     repo) cache=$state_dir/cache/repo/${E_HOST[$1]}/${E_OWNER[$1]}/${E_REPO[$1]}/@$2 ;;
-    org) cache=$state_dir/cache/org/${E_HOST[$1]}/${E_OWNER[$1]}/$repo/@$2 ;;
-    enterprise) cache=$state_dir/cache/enterprise/${E_HOST[$1]}/${E_OWNER[$1]}/$lowner/$repo/@$2 ;;
+    org) cache=$state_dir/cache/org/${E_HOST[$1]}/${E_OWNER[$1]}/${repo:+$repo/}@$2 ;;
+    enterprise) cache=$state_dir/cache/enterprise/${E_HOST[$1]}/${E_OWNER[$1]}/$lowner/${repo:+$repo/}@$2 ;;
   esac
 }
 
@@ -186,15 +201,20 @@ serve_cache() {
   fi
 }
 
-# get_installation -- GET the repository's installation as the loaded App,
+# The installation the target's App is asked about: the repository's, or the
+# org's for the owner alone.
+install_path=/repos/$owner/$repo/installation
+[ -n "$repo" ] || install_path=/orgs/$owner/installation
+
+# get_installation -- GET the target's installation as the loaded App,
 # leaving the answer in STATUS and BODY.
 get_installation() {
-  api_call GET "/repos/$owner/$repo/installation"
+  api_call GET "$install_path"
 }
 
 # try_enterprise <role> -- set entry to the first enterprise: entry on the
 # host, in file order, that defines <role> and whose App is installed on the
-# repository, leaving its installation in BODY; return 1 when none is. A
+# target, leaving its installation in BODY; return 1 when none is. A
 # cached token for an entry is served before its App is asked.
 try_enterprise() {
   local i=0
@@ -210,7 +230,7 @@ try_enterprise() {
           return 0
           ;;
         404) ;;
-        *) die 1 "$(api_failure "GET /repos/$owner/$repo/installation as identities.${E_KEY[i]}.$1")" ;;
+        *) die 1 "$(api_failure "GET $install_path as identities.${E_KEY[i]}.$1")" ;;
       esac
     fi
     i=$((i + 1))
@@ -229,8 +249,8 @@ if [ -n "$entry" ]; then
   get_installation
   case "$STATUS" in
     200) ;;
-    404) die 1 "the App $app_id is not installed on $host/$owner/$repo" ;;
-    *) die 1 "$(api_failure "GET /repos/$owner/$repo/installation")" ;;
+    404) die 1 "the App $app_id is not installed on $target" ;;
+    *) die 1 "$(api_failure "GET $install_path")" ;;
   esac
 elif [ -n "$m_role" ] && [ "$m_role" != "$default_role" ] && try_enterprise "$m_role"; then
   role=$m_role
@@ -243,7 +263,7 @@ fi
 
 installation=$(printf '%s' "$BODY" | json '.id')
 case "$installation" in
-  '' | *[!0123456789]*) die 1 "GET /repos/$owner/$repo/installation answered no installation id" ;;
+  '' | *[!0123456789]*) die 1 "GET $install_path answered no installation id" ;;
 esac
 
 api_call POST "/app/installations/$installation/access_tokens"

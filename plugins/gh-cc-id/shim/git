@@ -16,9 +16,10 @@
 # and the call's own -C, -c, --config-env, --git-dir, --work-tree and --bare,
 # and every argument that is one. An SSH URL is [<user>@]<host>:<owner>/<repo>
 # or ssh://[<user>@]<host>[:<port>]/<owner>/<repo>, with or without a
-# trailing .git, whose host, owner and repository github-ref accepts. Its
-# host is the hostname `ssh -G` reports for it, ssh.github.com being
-# github.com.
+# trailing .git, whose host, owner and repository github-ref accepts; an
+# argument in the first form counts only with its <user>@, since a revision
+# or refspec such as HEAD:docs/file has that form's shape too. Its host is
+# the hostname `ssh -G` reports for it, ssh.github.com being github.com.
 #
 # For each such URL gh-cc-id-app-token-mint --dry-run runs for its host,
 # owner and repository, the .git dropped:
@@ -78,7 +79,7 @@ esac
 [ "$GH_CC_ID_REAL_GIT" -ef "${BASH_SOURCE[0]}" ] && refuse "GH_CC_ID_REAL_GIT names this shim"
 
 find_github_ref "$shim_dir/.." || true
-clean_path=$(path_without_shim)
+clean_path=$(path_without_shim "$shim_dir")
 
 # The call's options that say which repository it runs in, for reading its
 # remotes.
@@ -100,11 +101,14 @@ while [ "$i" -le "$#" ]; do
   i=$((i + 1))
 done
 
-# ssh_shape <text> -- set U_HOST, U_OWNER and U_REPO from text shaped as an
-# SSH URL, the host as written and the repository without .git; return 1
-# for any other text. Nothing outside bash runs.
+# ssh_shape <text> [argument] -- set U_HOST, U_OWNER and U_REPO from text
+# shaped as an SSH URL, the host as written and the repository without .git;
+# return 1 for any other text. With `argument`, text in the scp-like form
+# counts only with a <user>@ ahead of its host, since a call's revision or
+# refspec, such as HEAD:docs/file, has that form's shape too; a remote's URL
+# needs none. Nothing outside bash runs.
 ssh_shape() {
-  local rest path
+  local rest path user=@
   case "$1" in
     *[[:space:]=]*) return 1 ;;
   esac
@@ -122,9 +126,18 @@ ssh_shape() {
       U_HOST=${1%%:*}
       path=${1#*:}
       case "$U_HOST" in */*) return 1 ;; esac
+      case "$U_HOST" in *@*) user=${U_HOST%@*} ;; esac
       U_HOST=${U_HOST##*@}
+      if [ -n "${2-}" ]; then
+        case "$user" in
+          @ | '' | *[!$LETTERS$DIGITS._-]*) return 1 ;;
+        esac
+      fi
       ;;
     *) return 1 ;;
+  esac
+  case "$U_HOST" in
+    *[!$LETTERS$DIGITS.-]*) return 1 ;;
   esac
   path=${path%.git}
   case "$path" in
@@ -156,11 +169,11 @@ ssh_host() {
 
 urls=()
 
-# collect <text> -- add <text> to urls when it is shaped as an SSH URL and
-# not yet there.
+# collect <text> [argument] -- add <text> to urls when it is shaped as an SSH
+# URL, as ssh_shape reads it given the same arguments, and not yet there.
 collect() {
   local url
-  ssh_shape "$1" || return 0
+  ssh_shape "$@" || return 0
   for url in ${urls[@]+"${urls[@]}"}; do
     [ "$url" != "$1" ] || return 0
   done
@@ -171,7 +184,7 @@ while IFS= read -r line; do
   collect "${line#* }"
 done <<<"$("$GH_CC_ID_REAL_GIT" ${where[@]+"${where[@]}"} config --get-regexp '^remote\..*\.(url|pushurl)$' 2>/dev/null)"
 for arg in "$@"; do
-  collect "$arg"
+  collect "$arg" argument
 done
 
 # The cached result of a URL is `0 <https URL>`, `3`, or `-` for one whose

@@ -51,7 +51,7 @@ esac
 [ "$#" -eq 0 ] || die 2 "usage: $PROG"
 
 root=$(cd "$bin_dir/.." && pwd) || die 1 "cannot enter the plugin's directory"
-session_path=$(path_without_shim)
+session_path=$(path_without_shim "$root/shim")
 real_gh=$(PATH=$session_path type -P gh) || die 1 "gh is not on PATH"
 real_git=$(PATH=$session_path type -P git) || die 1 "git is not on PATH"
 case "$real_gh" in

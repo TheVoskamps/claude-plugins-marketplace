@@ -66,15 +66,17 @@ need() {
   done
 }
 
-# path_without_shim -- print PATH without each directory holding a gh-cc-id
-# gh shim: one with an executable gh in it and a gh-cc-id-session-env in the
-# bin/ beside it, whichever installed version it belongs to.
+# path_without_shim <shim-dir> -- print PATH without each directory holding
+# a gh-cc-id shim: one with an executable gh in it and a gh-cc-id-session-env
+# in the bin/ beside it, whichever installed version it belongs to, and one
+# whose gh or git is the same file as <shim-dir>'s, such as a link to it.
 path_without_shim() {
   local rest=$PATH: dir out=
   while [ -n "$rest" ]; do
     dir=${rest%%:*}
     rest=${rest#*:}
     [ -x "$dir/gh" ] && [ -x "$dir/../bin/gh-cc-id-session-env" ] && continue
+    [ "$dir/gh" -ef "$1/gh" ] || [ "$dir/git" -ef "$1/git" ] && continue
     out=$out:$dir
   done
   printf '%s\n' "${out#:}"
@@ -141,25 +143,35 @@ retry_wait() {
 
 # transient <file> -- whether the stderr in <file> names a transient cause:
 # a connection error, a timeout, an HTTP 5xx or 429 status, or a rate limit.
+# Each pattern is a phrase git, ssh, curl or gh prints for one, never a word
+# alone, so a failure whose stderr merely quotes such a word, as a pathspec
+# or a count can, is not one. An HTTP status counts only after HTTP, as gh
+# and git's `RPC failed; HTTP 502` print it, or after curl's `The requested
+# URL returned error:`.
 transient() {
   grep -Eiq \
-    -e 'connection (refused|reset|closed|timed out|was reset)|could not (resolve|connect)|couldn.t connect|failed to connect|error connecting' \
-    -e 'network is unreachable|unexpected disconnect|remote end hung up|early eof|broken pipe|tls handshake' \
-    -e 'timed out|timeout' \
-    -e '(http|status|error|code)[^0-9a-z]{0,3}(5[0-9][0-9]|429)([^0-9]|$)|http/[0-9.]+ (5[0-9][0-9]|429)([^0-9]|$)' \
-    -e 'rate limit' \
+    -e 'connection (refused|reset|timed out|was reset|closed by)|could not resolve host|couldn.t connect to server' \
+    -e 'failed to connect to|error connecting to|network is unreachable|unexpected disconnect while reading sideband' \
+    -e 'remote end hung up unexpectedly|(^|[^a-z])early eof|tls handshake timeout' \
+    -e '(operation|request) timed out|i/o timeout|context deadline exceeded|client\.timeout exceeded|gateway time-?out' \
+    -e '(^|[^a-z0-9_])http(/[0-9.]+)? (5[0-9][0-9]|429)([^0-9]|$)|requested url returned error: (5[0-9][0-9]|429)([^0-9]|$)' \
+    -e '(api|secondary) rate limit|rate limit exceeded' \
     "$1"
 }
 
 # attempt <stderr-file> <command>... -- run <command> with the caller's stdin
-# and stdout, its stderr reaching the caller and copied to <stderr-file>, and
-# return its exit status.
+# and stdout and its stderr in <stderr-file>, then print that file on stderr,
+# and return the command's exit status. The stderr reaches the caller once the
+# command exits rather than as it is written: a pipe to the caller would keep
+# this waiting for every process the command leaves holding its stderr, such
+# as an ssh ControlPersist master.
 attempt() {
-  local err=$1
+  local err=$1 rc
   shift
-  : >"$err"
-  { "$@" 2>&1 1>&3 3>&- | tee -a "$err" >&2; } 3>&1
-  return "${PIPESTATUS[0]}"
+  "$@" 2>"$err"
+  rc=$?
+  cat "$err" >&2
+  return "$rc"
 }
 
 # session_cache <kind> <text> -- print the path of the file of mode 600 that
