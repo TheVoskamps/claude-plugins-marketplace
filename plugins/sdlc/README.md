@@ -23,12 +23,15 @@ has.
 - **Several issues run at once.** Issues are grouped into batches, one
   branch and one PR each, and batches that do not depend on one another
   are implemented in parallel.
-- **A PR is gated before it is marked ready.** A PR is marked ready for
-  review only after a gate has found its branch current with its base
-  and free of conflicts, with no required check failing and no review
-  requesting changes. A required check still unfinished after the
-  gate's last wait, or a required review still to come, does not hold
-  the PR back, and the run never calls such a PR mergeable.
+- **A PR is gated before it is marked ready.** Before a PR is marked
+  ready for review, a gate reads its merge state. A branch behind its
+  base or in conflict with it is rebased, a failing required check or a
+  review requesting changes is fixed, and a check still running is
+  waited on. What the gate cannot settle does not hold the PR back: a
+  required check still unfinished after the last wait, a required
+  review still to come, a merge state GitHub did not finish computing,
+  or a state the gate does not name. The run never calls such a PR
+  mergeable.
 - **A run leaves a record.** The rounds, the findings and your rulings
   stay on disk after the merge, and one command turns them into a
   report of where the time went.
@@ -436,9 +439,14 @@ ready. One PR at a time then goes through these stages:
    running: 60 s at a time, up to 10 times. A check still unfinished
    after the last wait no longer holds the stage.
 
-   The stage ends by reporting the state it found. A draft is reported
-   as a draft, and a PR waiting on a required review as waiting on it;
-   neither is called ready or mergeable.
+   The stage ends by reporting the state it found, and every such
+   state goes on to the stages below. A draft is reported as a draft,
+   with the gate's state beside it. A PR that GitHub blocks on a review
+   is reported as waiting on a required review, or on a re-review when
+   GitHub's review decision still reads changes requested. Neither is
+   called ready or mergeable. Any other state is reported as the gate
+   gave it, a merge state GitHub did not finish computing and a state
+   the gate does not name included.
 2. Unless `independent-review` is `off`, the independent pass runs on
    the PR's head, per "The independent pass" below.
 3. `pr-finalizer` posts the review detail on the PR and writes the
@@ -478,8 +486,8 @@ your order or for a failing check or a requested change, and the
 `pr-finalizer` and ready-for-review stages run again after one of them
 failed partway. A ready PR can be merged, by you or by the repository's
 auto-merge, before the gate and the independent pass have seen its new
-head, and In Review says the merge-readiness stage has passed, so
-neither holds while the branch is being changed. The ready-for-review
+head, and In Review says the stages before it have run on that head,
+so neither holds while the branch is being changed. The ready-for-review
 stage sets both again once the stages before it have run.
 
 When the PR cannot be converted to a draft, nothing that moves its head
@@ -516,29 +524,49 @@ error it cannot recover from:
 - a failure the branch did not cause that fails again after its re-run;
 - a check that fails again after a fix round that addressed it;
 - a regression fix that conflicts with a sentence of the issue;
-- a reopened loop that reaches its round cap;
-- a merge-readiness gate that cannot be read, a branch held by another
-  worktree that could not be freed, and a fixer brief that could not be
-  signed, each as a failure to retry;
+- the end of a loop run from these stages, as any loop's end reaches
+  you: at its round cap, or a clean end its loop-end key holds for you;
+- a merge-readiness gate or a read of the PR's blockers that fails or
+  cannot be read, a branch held by another worktree that the
+  merge-readiness stage could not free, and a fixer brief that could
+  not be signed, each as a failure to retry;
+- an earlier ruling on a conflict that lapsed because the gate's next
+  report or the fixer's rebase no longer called for it, named beside
+  the question or the state that followed;
+- any other stop by an agent that neither the issue nor the repository
+  settles, with the agent's report whole;
 - a watched PR that sits unchanged for `merge-max-unchanged-polls`
-  polls, or whose watch ended on an error;
-- a PR closed without merging, or one you chose to stop waiting on, in
-  the summary, with the state the last poll found;
-- a PR that could not be converted back to a draft, in the summary.
+  polls, as the question whether to keep waiting.
+
+The rest reach you in the summary, as needing your attention:
+
+- a branch held by another worktree that the run could not free for an
+  agent it spawned itself, with the agent's report, after which nothing
+  more runs for the PR;
+- a step of the independent pass that failed, with its error, after
+  which the PR goes on to `pr-finalizer`;
+- a correction to the PR body's closing lines that `pr-finalizer` did
+  not apply, quoted;
+- a PR closed without merging, or one you chose to stop waiting on,
+  with the state the last poll found;
+- a PR whose watch ended on an error, with the error and the state the
+  last poll found, if any poll ran;
+- a PR that could not be converted back to a draft, with the error.
 
 A check still running, a check that never ran, a `BLOCKED` state with
-no visible cause and a merge state GitHub has not computed are not
-questions: each is waited on or reported as the state the stage ended
-on. If you choose to leave a failing required check as it is, the PR's
-stages end and the summary lists it as needing your attention, since
-GitHub does not merge the PR while that check fails.
+no visible cause, a merge state GitHub has not computed and a state the
+gate does not name are not questions: each is waited on or reported as
+the state the stage ended on. If you choose to leave a failing required
+check as it is, the PR's stages end and the summary lists it as needing
+your attention, since GitHub does not merge the PR while that check
+fails.
 
 ### The independent pass
 
 The review rounds all work one way: theorems drawn from the issues and
 the diff, carried from round to round. The independent pass is a last
 look by another method. It runs one or more review skills over the PR
-as it stands once the merge-readiness gate has passed it, and no skill
+as it stands once the merge-readiness stage has ended, and no skill
 is handed the rounds' theorems or findings. While it runs, the status
 line's phase reads `independent review`.
 
@@ -849,7 +877,7 @@ from the `/` menu:
 | `code-documenter` | Corrects the comments in the files a round changed, before its review. |
 | `style-checker` | Reports a round's style-guide violations: in code and instruction Markdown in the code loop, in documentation in the documentation loop. |
 | `docs-writer` | Writes a PR's documentation in the documentation loop and fixes what that loop's rounds find in it; for a batch with no code to implement, also creates the branch and opens the PR. |
-| `pr-merge-readiness` | Drives one PR, draft or not, through the merge-readiness gate: sends a branch that is behind or in conflict to `issue-fixer`, returns a failing required check or a requested change as `review loop needed`, re-runs a required check that did not run, and waits a bounded time on unfinished checks. Returns the state it ended on, a draft as `DRAFT`; a conflict the fixer escalated, a regression the fixer names or a gate it could not read as a question; and a fixer brief it could not sign as a failed step. |
+| `pr-merge-readiness` | Drives one PR, draft or not, through the merge-readiness gate: sends a branch that is behind or in conflict to `issue-fixer`, returns a failing required check or a requested change as `review loop needed`, re-runs a required check that did not run, and waits a bounded time on unfinished checks. Returns the state it ended on, a draft as `DRAFT`; a remedy that changed documentation as `documentation loop needed`; a conflict the fixer escalated, a regression the fixer names, a branch it could not free or a gate it could not read as a question; and a fixer brief it could not sign as a failed step. |
 | `skill-pr-reviewer` | Reviews one PR as one reviewer of an independent pass: invokes the one review skill its brief names, posts one comment review carrying the skill's findings and a `PASS` or `FAIL` verdict, and stores the result. Leaves nothing on the branch. |
 | `pr-finalizer` | Posts the run's review detail on a finished PR and writes the run's final section into its body. |
 | `pr-monitor` | Watches one ready PR until it merges, closes unmerged, falls behind or into conflict, has a required check failing (`CHECKS FAILING`) or a review requesting changes (`CHANGES REQUESTED`), or sits unchanged long enough to ask whether to keep waiting. The one change it makes is the re-run of a required check that did not run. |
