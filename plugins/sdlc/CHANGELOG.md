@@ -1,5 +1,99 @@
 # sdlc changelog
 
+## 0.117.0 — 2026-12-03
+
+Two changes to the stages from merge readiness to merge. A PR could
+have its branch changed while it was marked ready, and so be merged
+before the gate and the independent pass had seen its new head. And a
+PR came to you for things that needed no decision: a slow check, a
+check that never ran, a `BLOCKED` state with no visible cause, and a
+failing check or a requested change whose fix was already settled.
+
+- **A PR goes back to draft, and its issues to In Progress, before its
+  head moves again.** Once `pr-finalizer` has started on a PR, a return
+  to the merge-readiness stage or to a review loop first converts the
+  PR to a draft and sets the issues it closes back to In Progress. That
+  covers a PR the monitor sends back, a regression the PR introduces, a
+  reopened review loop, and a close-out run again after it failed
+  partway. Before, a PR sent back by the monitor stayed ready, and
+  every one of these paths left the issues In Review. A documentation
+  loop no longer runs on a PR marked ready.
+- **A failed return to draft stops the PR's stages.** Nothing that
+  moves the head runs and no issue's status changes. A PR found merged
+  or closed is handled as the monitor handles one; any other is listed
+  in the summary as needing your attention, with the error.
+- **Failing checks and requested changes are fixed without asking where
+  no decision is needed.** A required check that ran and did not pass,
+  or a standing review requesting changes by a reviewer with write
+  access, sends the PR to the loop for the class of file the fix
+  changes, with what the issue or the repository settles ruled on for
+  the fixer. You are asked only what neither settles, in the log's or
+  the reviewer's words. A failure the branch did not cause, such as a
+  lost runner, is re-run once in place of a fix. A check that fails
+  again after its fix, or after that re-run, is put to you. Choosing to
+  leave a failing required check ends the PR's stages, and the summary
+  lists it as needing your attention.
+- **A handled review is marked on the PR.** Once every request of a
+  review is fixed or ruled on, the run posts a comment carrying
+  `<!-- sdlc:requested-changes <review url> -->`, and the review no
+  longer counts as a blocker, though GitHub shows it until its reviewer
+  reviews again.
+- **A required check that did not run is re-run.** One that was
+  cancelled, failed to start or went stale is re-run through GitHub
+  Actions: at once on the run's first attempt, and on a later attempt
+  only 30 minutes after it ended. The merge-readiness stage waits on it
+  as on a running check, 60 s at a time and up to 10 times, after
+  which neither holds the stage.
+- **The merge-readiness stage no longer asks about a state.** A
+  `BLOCKED` state, a check still unfinished after the last wait, a
+  merge state GitHub has not computed and a state it has no name for
+  each end the stage with the state reported. A draft is reported as
+  `DRAFT`, and a PR waiting on a required review as `BLOCKED (awaiting
+  review)` or `BLOCKED (awaiting re-review)`; none is called ready or
+  mergeable. Its questions are a conflict the fixer escalated, a
+  regression the fixer names, a branch it could not free, and a gate
+  it could not read. A ruling can no longer name a state to proceed as,
+  a check to stop waiting on, or a remedy for a state other than
+  `BEHIND` and `DIRTY`.
+- **`pr-monitor` returns on blockers.** `sdlc-pr-monitor` ends on the
+  new terminal lines `CHECKS FAILING` and `CHANGES REQUESTED`, the first
+  when both hold, and the PR goes back through the merge-readiness
+  stage as on `BEHIND`. Before, it polled on through a required check
+  that failed after the PR was marked ready. It also re-runs a required
+  check that did not run, on each poll of a PR neither behind nor in
+  conflict, which is the one change it makes; it no longer changes
+  nothing on GitHub.
+- **New executable `sdlc-pr-blockers [--rerun] <PR>`.** It prints one
+  line per blocker and nothing when there is none: `failing <check>
+  <url>`, `not-run <check> <url>` and `changes-requested <review url>`.
+  A check that is optional, queued, running or never created is no
+  blocker, and neither is a review of the run's own, a review a later
+  one by the same reviewer supersedes, or one marked handled. `--rerun`
+  also requests the re-runs above. A re-run GitHub refuses is reported
+  on stderr and leaves the exit status alone, and so is a refused read
+  of the Actions run a check belongs to, whose job is then not re-run.
+  Checks and reviews are read across every page. A later page GitHub
+  promised that comes back without its checks or reviews fails the
+  read with exit 1, since ending quietly there would report a PR with
+  unread blockers as having none. It keeps no state, and reads a PR's
+  comments whatever their total size.
+- **A round cap counts rounds per run of a loop, not per PR.**
+  `code-review-max-rounds` and `docs-review-max-rounds` each cap one
+  run of their loop, and a run starts when the loop starts or is
+  reopened, so a reopened loop counts its rounds from one. A PR sent
+  back to a loop that had used its cap would otherwise be put to you on
+  its first round.
+- **`sdlc-pr-adjustments` leaves out the handled-review comments.** A
+  comment with a requested-changes marker line is the run's own output,
+  so the next round does not read it as an adjustment of yours.
+- **One rule says which reviews are an independent pass's.** The
+  pipeline-review test and `sdlc-pr-blockers` share it, so a review an
+  independent pass posted is never taken for a reviewer's requested
+  change.
+
+Requires github-prs 0.13.0, whose `/pr-ready-to-merge` prints the
+`draft:` line: a gate report without one is returned as a question.
+
 ## 0.116.0 — 2026-12-02
 
 The readiness check graded each acceptance criterion on its own, so an

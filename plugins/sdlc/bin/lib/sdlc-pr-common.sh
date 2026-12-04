@@ -67,6 +67,12 @@ sp_review_round_marker() {
 # its own verdict line above that.
 SP_INDEPENDENT_REVIEW_MARKER_RE='^<!-- sdlc:independent-review (?<pass>[0-9]+) (?<reviewer>[0-9]+:[^ ]+) -->$'
 
+# A line of a PR comment marking a CHANGES_REQUESTED review handled once
+# each of its requests is fixed or ruled on,
+# <!-- sdlc:requested-changes <review url> -->, as a jq regex capturing
+# the review's URL as `url`.
+SP_REQUESTED_CHANGES_MARKER_RE='^<!-- sdlc:requested-changes (?<url>[^ ]+) -->$'
+
 # sp_fail <status> <message> -- print <message>, prefixed with the
 # script's name, and exit with <status>.
 sp_fail() {
@@ -234,17 +240,18 @@ sp_pr_view() {
 # starts with. It defines `first_line`, a comment body's first line
 # without the trailing carriage return a body posted from GitHub's web
 # form carries, and `body_lines`, a body's lines each without it, and
-# binds the markers above as $brief, $records, $review_round and
-# $independent_review. Over a
-# review it defines `review_round`, the highest round the
-# review's stamp lines name, or null when it carries none, and
+# binds the markers above as $brief, $records, $review_round,
+# $independent_review and $requested_changes. Over a review it defines
+# `review_round`, the highest round the review's stamp lines name, or
+# null when it carries none, `independent_pass_review`, whether a line of
+# the review's body is the independent-review marker, and
 # `pipeline_review`, whether the review is one a review round posted: one
-# with no independent-review marker line that is stamped or, from before
-# the stamp existed, whose body has both a `## Verdicts` line and a
-# `## Review method` line. A marker line rules a review out whatever else
-# it holds, since an independent pass's review can carry a stamp line or
-# both headings in the detail it transcribes. Call it as
-# `jq "$(sp_jq_prelude)"'<filter>'`.
+# that is no independent-pass review and is stamped or, from before the
+# stamp existed, whose body has both a `## Verdicts` line and a
+# `## Review method` line. A marker line rules a review out of
+# `pipeline_review` whatever else it holds, since an independent pass's
+# review can carry a stamp line or both headings in the detail it
+# transcribes. Call it as `jq "$(sp_jq_prelude)"'<filter>'`.
 sp_jq_prelude() {
   printf '%s' 'def first_line: (split("\n") | .[0] // "") | rtrimstr("\r"); '
   printf '%s' 'def body_lines: (.body // "") | split("\n") | map(rtrimstr("\r")); '
@@ -256,8 +263,11 @@ sp_jq_prelude() {
   printf '%s' " as \$review_round | "
   sp_jq_string "$SP_INDEPENDENT_REVIEW_MARKER_RE"
   printf '%s' " as \$independent_review | "
+  sp_jq_string "$SP_REQUESTED_CHANGES_MARKER_RE"
+  printf '%s' " as \$requested_changes | "
   printf '%s' "def review_round: [body_lines[] | capture(\$review_round).n | tonumber] | max; "
-  printf '%s' "def pipeline_review: (body_lines | any(.[]; test(\$independent_review)) | not)"
+  printf '%s' "def independent_pass_review: body_lines | any(.[]; test(\$independent_review)); "
+  printf '%s' "def pipeline_review: (independent_pass_review | not)"
   printf '%s' ' and (review_round != null'
   printf '%s' ' or (body_lines | index(["## Verdicts"]) != null and index(["## Review method"]) != null)); '
 }

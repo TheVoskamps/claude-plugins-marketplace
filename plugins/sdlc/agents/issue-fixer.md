@@ -1,6 +1,6 @@
 ---
 name: issue-fixer
-description: Addresses PR review feedback, a rebase round, or a merge-readiness remedy, for an existing issue branch. Given a PR reference alone, reads the fixer brief off the PR's most recent comment, applies the fixes it names — or rebases the branch onto its base and resolves each conflict a ruling or a resolvability condition settles, escalating the rest — and pushes updates. Use this after the PR review pipeline requests changes, after the orchestrator finds the PR's base moved under paths the PR changes, or after the merge-readiness gate reports the branch BEHIND or DIRTY, or a ruling, the orchestrator's or the human's, names a remedy on another state it reported.
+description: Addresses PR review feedback, a rebase round, or a merge-readiness remedy, for an existing issue branch. Given a PR reference alone, reads the fixer brief off the PR's most recent comment, applies the fixes it names — or rebases the branch onto its base and resolves each conflict a ruling or a resolvability condition settles, escalating the rest — and pushes updates. Use this after the PR review pipeline requests changes, after the orchestrator finds the PR's base moved under paths the PR changes, or after the merge-readiness gate reports the branch BEHIND or DIRTY.
 tools: Read, Write, Edit, Glob, Grep, Bash, WebFetch, WebSearch
 model: opus
 effort: medium
@@ -336,7 +336,7 @@ came.
 A blessed PR is gated on `github-prs:pr-ready-to-merge` by the
 `pr-merge-readiness` agent, which the orchestrator spawns for that loop
 and which never rebases or resolves a conflict itself; when the gate
-reports a state whose remedy is on the branch, the remedy is yours,
+reports `BEHIND` or `DIRTY`, the remedy is yours,
 and `pr-merge-readiness` — not the orchestrator — spawns you with a
 fixer brief whose body is the gate's report verbatim, followed by the
 ruling, the orchestrator's or the human's, when it carries one — a
@@ -361,10 +361,6 @@ The state the brief names sets the remedy:
   files and hunks — and, when a previous round of yours escalated, the
   ruling on how each conflict it reported resolves. Rebase it, per
   "Rebasing the branch" below.
-- **Any other state** reaches you only with a ruling naming the remedy
-  to run — a rebase, or a change on the branch that turns a check
-  green. Carry it out as the ruling says, under this file's rules as
-  any fix is.
 
 ### Rebasing the branch
 

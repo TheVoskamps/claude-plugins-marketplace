@@ -1,5 +1,25 @@
 # github-prs changelog
 
+## 0.13.0 — 2026-12-03
+
+- **`/pr-draft` retries a failed attempt.** When the `gh` call or the
+  read-back fails, or the read-back still shows the PR ready, the verb
+  waits 10 s and converts and reads back again, then waits a further
+  30 s and tries a third time. Before, one passing GitHub error left
+  the PR ready, and so mergeable, while its caller stopped. A failure a
+  retry recovers from prints nothing, and a success still prints one
+  line on stdout. Once the third attempt fails, the verb exits with the
+  status and message that failure has with no retry: 1 for a failed
+  command, 3 for a PR that still reads as ready.
+- **`/pr-ready-to-merge` reports the draft flag.** Every report it
+  prints for an open PR carries a `draft: true` or `draft: false` line
+  directly under the state line, read in the same call as the merge
+  fields. That line is what identifies a draft: a draft PR can report
+  any `mergeStateStatus`, `BEHIND`, `DIRTY`, `CLEAN` and `UNSTABLE`
+  included, so a draft lacking only its review looked like a ready PR
+  lacking one. A caller that reads the report by line position finds
+  `reviewDecision:` one line lower.
+
 ## 0.12.1 — 2026-11-30
 
 Documentation only: `/pr-review-submit`'s skill text names

@@ -21,7 +21,7 @@ no row names is owned by the file its name points at.
 | What makes two findings one class | `skills/orchestrate/SKILL.md` |
 | What an agent does with a finding a ruling settled | `agents/issue-fixer.md`, and `agents/docs-writer.md` in the documentation loop |
 | What a rebase-round or merge-readiness brief asks of the fixer | `agents/issue-fixer.md` |
-| Who may reopen the review loop after a close-out | `skills/orchestrate/lib/pr-lifecycle.md` |
+| When the review loop is reopened after a close-out | `skills/orchestrate/lib/pr-lifecycle.md` |
 | Collecting deferred documentation edits and stale PR-body claims | `skills/orchestrate/lib/pr-lifecycle.md` |
 | How a follow-up issue's fields are filed | `skills/orchestrate/lib/issue-lifecycle.md` |
 | The re-check before a batch's In Progress flips | `skills/orchestrate/lib/issue-lifecycle.md` |
@@ -73,7 +73,8 @@ no row names is owned by the file its name points at.
 
 | Fact | Owner |
 | --- | --- |
-| The state root's repository layout, and the fixer-brief, detail-chunk, review-round and independent-review markers | `bin/lib/sdlc-pr-common.sh` |
+| The state root's repository layout, and the fixer-brief, detail-chunk, review-round, independent-review and requested-changes markers | `bin/lib/sdlc-pr-common.sh` |
+| What counts as a blocker of a PR, each blocker line, and when a check that did not run is re-run | `bin/sdlc-pr-blockers` |
 | What the PR-read CLIs take, print and exit with, which reviews are pipeline reviews, and what makes a chain complete | `skills/pr-read-cli-interface/SKILL.md` |
 | Which rounds and records a detail chain holds, in what order, and how a piece is split | `bin/sdlc-pr-post-theorem-records` |
 | What a detail-post report means for the final section, which body claims are checked, and how a closing-line correction is applied | `agents/pr-finalizer.md` |

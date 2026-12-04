@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 #
 # pr-draft -- convert a ready pull request back to a draft, then re-read
-# it and fail unless it is a draft.
+# it and fail unless it is a draft. On a fixed schedule, retries a failed
+# flip, a failed re-read, and a flip that did not land.
 #
 # The contract is plugins/github-prs/skills/pr-draft/SKILL.md.
 set -euo pipefail
@@ -16,10 +17,35 @@ usage() {
 gp_parse_pr "$1"
 gp_resolve_repo
 
-gp_pr ready --undo >/dev/null
+# attempt -- flip the PR to a draft and re-read it, exiting with the
+# catalogue status and line of the first step that fails. Every step
+# handles its own failure, so it may be called as a condition.
+attempt() {
+  local is_draft
+  gp_pr ready --undo >/dev/null
+  is_draft=$(gp_pr view --json isDraft --jq .isDraft) || exit $?
+  [ "$is_draft" = true ] || gp_err_flip_not_landed draft "$is_draft"
+}
 
-is_draft=$(gp_pr view --json isDraft --jq .isDraft) || exit $?
-[ "$is_draft" = true ] ||
-  gp_err_flip_not_landed draft "$is_draft"
+# One delay per retry after the first attempt. A failed attempt's stderr
+# is kept only until the next attempt, so a run that exhausts the
+# schedule prints the last failure alone, as a run with no retry would.
+waits="10 30"
+while :; do
+  rc=0
+  err=$(attempt 2>&1 >/dev/null || exit) || rc=$?
+  [ "$rc" -ne 0 ] || break
+  [ -n "$waits" ] || break
+  sleep "${waits%% *}"
+  case "$waits" in
+    *' '*) waits=${waits#* } ;;
+    *) waits= ;;
+  esac
+done
+
+if [ -n "$err" ]; then
+  printf '%s\n' "$err" >&2
+fi
+[ "$rc" -eq 0 ] || exit "$rc"
 
 echo "PR $GP_PR_NAME is now a draft"
