@@ -38,8 +38,9 @@
 # class list, a design gap with no existing pattern, and a file:
 # evidence that does not check out; ask's plain and detailed views, their
 # reprint by question --detail, plain's refusal of a code term in a
-# printed slot outside a problem's double-quoted span, and the ids, log
-# lines, answer, print and pending the view leaves unchanged. It checks
+# printed slot outside the span from a problem's first double quote to
+# its last, and the ids, log lines, answer, print and pending the view
+# leaves unchanged. It checks
 # that a command a script does not handle exits through that script's
 # own failure exit, and drives sdlc-pr-round,
 # sdlc-pr-adjustments, sdlc-fixer-brief and sdlc-records-chain against a
@@ -2097,6 +2098,11 @@ decision ask --detail plain --pr 'h.example/o/r#7' "$CASE/record.yml"
 check "$RC:$ERR" "0:" "decision ask --detail plain: takes a problem whose code terms are inside double quotes"
 check_contains "$OUT" "Problem: Run \"\`pnpm install\`\" in \"apps/web/run.sh:3\"." \
   "decision ask --detail plain: prints a problem's double-quoted span as written"
+decision_case decision-plain-quoted-odd
+record design-gap "The issue says \\\"Use 12\\\" pipe then run \`make test\`.\\\" Follow it?"
+decision ask --detail plain --pr 'h.example/o/r#7' "$CASE/record.yml"
+check "$RC:$ERR" "0:" \
+  "decision ask --detail plain: a quote holding an odd number of double quotes stays exempt to its last quote"
 plain_refused "a problem holding a backticked literal outside its quote" "P1 problem: holds a backticked literal" design-gap \
   "Run \\\"pnpm install\\\" with \`--frozen-lockfile\`."
 plain_refused "a problem holding a path and line outside its quote" "P1 problem: holds a <path>:<line>" design-gap \
