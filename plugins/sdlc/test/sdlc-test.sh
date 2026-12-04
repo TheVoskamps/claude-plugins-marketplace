@@ -2092,8 +2092,8 @@ check "$RC:$ERR" "0:" "decision ask --detail plain: a number pair such as 10:30 
 # A plain problem holding two or more quote marks of one kind quotes
 # something, and the plain check leaves it alone as a whole; a problem
 # with fewer than two of every kind, and any other slot, is checked whole.
-# plain_quoted <name> <problem>: a problem ask --detail plain takes and
-# prints as written.
+# plain_quoted <name> <problem> <printed>: a problem, escaped for the
+# record's YAML, that ask --detail plain takes and prints as <printed>.
 plain_quoted() {
   decision_case "decision-plain-quoted-$1"
   record design-gap "$2"
