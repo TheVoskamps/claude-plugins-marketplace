@@ -961,6 +961,8 @@ need_checkout() {
 # set, else from the checkout's repository; the branch from the checkout's
 # HEAD, as `git symbolic-ref` names it, less refs/heads/. A branch placeholder
 # stays as written with GH_REPO set or HEAD detached, where gh fails the call.
+# An owner or repository placeholder refuses the call, as repo_arg and
+# need_checkout do, when GH_REPO names no repository or no checkout gives one.
 fill() {
   local rest=$1 part name match ref
   FILLED=
@@ -1022,7 +1024,8 @@ fill() {
 # field's value: a --raw-field's as written; for a --field, the content of
 # the file an @<file> names, or of stdin for @-, and any other value with its
 # placeholders filled. Return 1 for a --field value gh sends as no string:
-# a number, true, false or null.
+# a number, true, false or null. Refuse the call when an @<file> names no
+# file gh can read, and where fill refuses.
 field_string() {
   local file
   case "$1" in
