@@ -5,8 +5,9 @@
 # gh-cc-id-session-env sets give it the App's token. An App has no SSH key,
 # and GitHub takes its installation token over HTTPS alone.
 # gh-cc-id-session-env puts this directory first on a session's PATH. Runs
-# under the bash 3.2 macOS ships, and needs github-ref (the github-tools
-# plugin), openssl and what gh-cc-id-app-token-mint needs on PATH.
+# under the bash 3.2 macOS ships. For a call that reaches an SSH URL it needs
+# openssl and what gh-cc-id-app-token-mint needs on PATH, and github-ref on
+# PATH or in the github-tools plugin installed beside this one.
 #
 # Usage: git <any git arguments>
 #
@@ -45,8 +46,9 @@
 #
 # Exit status: the real git's last run's, or, with no git run and the cause
 # on stderr:
-#   1  GH_CC_ID_REAL_GIT or GH_CC_ID_SESSION is unset or unusable, or a
-#      URL's result cannot be cached or a tool is missing
+#   1  GH_CC_ID_REAL_GIT or GH_CC_ID_SESSION is unset or unusable, a URL's
+#      result cannot be cached, a temporary directory cannot be made, or a
+#      tool is missing
 #   any other status, and 1 too: the mint command's, when its --dry-run
 #      exits with neither 0 nor 3
 

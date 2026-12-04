@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
 #
 # gh-cc-id-test.sh -- drive every executable under plugins/gh-cc-id/bin/,
-# the gh shim and the marker hooks under the bash 3.2 macOS ships, against
-# stubs of curl, gh and op that play the GitHub API, the GitHub CLI and the
-# 1Password CLI. The mint is covered for every exit status, --dry-run, entry
-# precedence across repo:, org: and enterprise: entries, `user` entries,
-# markers live and expired, the ghe.com API base and the cache; the
-# credential helper for its answers; the registration flow for its listener,
-# its state check and what it saves; the 1Password push and pull for what
-# they write; the gh shim for the target, the role and the token of each
-# call, its origin lookups, its retries and what it refuses; the session
-# environment and the git shim for what git does under them, the git shim's
-# retries included; the hooks for the markers they write and remove; and
-# where github-ref is found beside the plugin.
+# the gh and git shims and the marker hooks under the bash 3.2 macOS ships,
+# against stubs of curl, gh and op that play the GitHub API, the GitHub CLI
+# and the 1Password CLI. The mint is covered for every exit status,
+# --dry-run, entry precedence across repo:, org: and enterprise: entries,
+# `user` entries, markers live and expired, the ghe.com API base and the
+# cache; the credential helper for its answers; the registration flow for
+# its listener, its state check and what it saves; the 1Password push and
+# pull for what they write; the gh shim for the target, the role and the
+# token of each call, its origin lookups, its retries and what it refuses;
+# the session environment and the git shim for what git does under them, the
+# git shim's retries included; the hooks for the markers they write and
+# remove; and where github-ref is found beside the plugin.
 #
 # Needs mikefarah yq v4 or higher, openssl, python3, curl and lsof on PATH,
 # and plugins/github-tools/bin/github-ref in the same checkout. Reaches no
@@ -811,9 +811,9 @@ checkout() {
   git config --file "$SANDBOX/repo/.git/config" remote.origin.url "$1"
 }
 
-# shim <arg>... -- run the shim first on PATH, in $SANDBOX/repo, with `in` on
-# stdin; leaves OUT, ERR, RC, CALLS, GHCALLS (the real gh's calls) and SLEEPS
-# (the waits, on one line).
+# shim <arg>... -- run the gh shim first on PATH, in $SANDBOX/repo, with `in`
+# on stdin; leaves OUT, ERR, RC, CALLS, GHCALLS (the real gh's calls) and
+# SLEEPS (the waits, on one line).
 GH_CC_ID_REAL_GIT=$(type -P git)
 export GH_CC_ID_REAL_GH="$SANDBOX/real/gh" GH_CC_ID_SESSION=s1 GH_CC_ID_REAL_GIT
 shim() {
@@ -1313,7 +1313,7 @@ check "$OUT" "ghs_2222222_52" "the mint command reads a marker for the pull requ
 fresh
 
 # --- github-ref beside the plugin ---------------------------------------------
-# find <plugin-root> -- run find_github_ref from $SANDBOX/proj with no
+# find_ref <plugin-root> -- run find_github_ref from $SANDBOX/proj with no
 # github-ref on PATH; print the directory it appended, or `none`.
 find_ref() {
   (
