@@ -429,7 +429,7 @@ under GitHub's comment cap, and posts it as a chain of comments whose
 markers name the rounds the chain holds. It posts only the rounds
 above the highest round a complete chain on the PR already covers, so a
 close-out re-run after a failure past this step posts nothing, and a
-close-out after the human reopened the review loop posts one
+close-out after the review loop was reopened posts one
 supplementary chain holding only the rounds run since:
 
 ```bash
