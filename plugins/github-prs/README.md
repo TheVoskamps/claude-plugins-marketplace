@@ -311,7 +311,18 @@ PR that looked ready turns out to need more work and must not merge
 meanwhile. A PR that is already a draft is left as it is. Stdout is
 `PR <PR> is now a draft`.
 
-- **Exit 3** — the PR still reads as ready.
+A failed attempt is retried. When the `gh` call or the read-back
+fails, or the read-back still shows the PR ready, the verb waits 10 s
+and converts and reads back again, then waits a further 30 s and tries
+a third time. A caller converts a PR to a draft to keep it from merging
+while its branch changes, so a passing GitHub error is worth outwaiting
+before the caller has to stop. A failure a retry recovers from prints
+nothing, and a success prints its one line whether or not a retry ran.
+Once the third attempt fails, the verb exits with that failure's status
+and message alone, as it would with no retry.
+
+- **Exit 1** — a command failed on every attempt.
+- **Exit 3** — the third read-back still shows the PR ready.
 
 ### `/pr-ready-to-merge <PR>`
 
@@ -322,10 +333,16 @@ checks. This verb reads the fields that do:
 
 ```text
 PR <PR>: mergeable <MERGEABLE|CONFLICTING>, mergeStateStatus <STATE> — <meaning>
+draft: <true|false>
 reviewDecision: <REVIEW_REQUIRED|APPROVED|CHANGES_REQUESTED|(none)>
 checks running: <none, or one indented line per entry>
 checks not green: <none, or one indented line per entry>
 ```
+
+The `draft:` line is what identifies a draft PR. It is the PR's draft
+flag, read in the same call as the merge fields. A draft can report any
+`mergeStateStatus`, `BEHIND`, `DIRTY`, `CLEAN` and `UNSTABLE` included,
+so the state line alone never says whether the PR is one.
 
 | `mergeStateStatus` | Meaning |
 | --- | --- |
