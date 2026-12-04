@@ -283,6 +283,8 @@ open_problems() {
 # need_yq -- the failure exit unless a mikefarah v4+ yq is on PATH.
 need_yq() {
   command -v yq >/dev/null 2>&1 || sp_fail 1 "yq (mikefarah v4+) is required and is not on PATH"
+  # Not grep -q: under pipefail, a grep that exits on its first match can
+  # kill the writer with SIGPIPE and fail the pipeline on a match.
   yq --version 2>/dev/null | grep -iE 'mikefarah|version v?4' >/dev/null ||
     sp_fail 1 "yq is on PATH but is not the mikefarah v4+ build"
 }
@@ -452,6 +454,7 @@ if [ "$mode" = answer ]; then
   errors=
   if [ -z "$open" ] && [ -n "$by" ]; then
     errors="decision $decision: was superseded by decision $by; answer that record instead"
+  # Not grep -q, for the SIGPIPE race need_yq names.
   elif [ -z "$open" ] && printf '%s\n' "$log" | grep '^answered ' >/dev/null; then
     errors="decision $decision: is already answered"
   elif [ -z "$open" ]; then

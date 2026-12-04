@@ -38,8 +38,8 @@
 # class list, a design gap with no existing pattern, and a file:
 # evidence that does not check out; ask's plain and detailed views, their
 # reprint by question --detail, plain's refusal of a code term in a
-# printed slot outside a problem's double-quoted span, and the ids, log lines, answer, print and pending the
-# view leaves unchanged. It checks
+# printed slot outside a problem's double-quoted span, and the ids, log
+# lines, answer, print and pending the view leaves unchanged. It checks
 # that a command a script does not handle exits through that script's
 # own failure exit, and drives sdlc-pr-round,
 # sdlc-pr-adjustments, sdlc-fixer-brief and sdlc-records-chain against a
