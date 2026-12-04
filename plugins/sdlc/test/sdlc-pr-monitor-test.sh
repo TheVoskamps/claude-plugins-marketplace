@@ -67,8 +67,9 @@ check_contains() {
 # the file for their n-th call, <kind>.<n>, and repeat <kind>.last past
 # the end, logging their arguments to <kind>.args; when <kind>.fail
 # exists they print it and exit 1 instead, and when <kind>.err.<n> exists
-# the n-th call prints it on stderr alone and exits 1. When <kind>.rc.<n> exists the
-# n-th call exits with the status it holds after serving its file.
+# the n-th call prints it on stderr alone and exits 1. When <kind>.rc.<n>
+# exists the n-th call exits with the status it holds after serving its
+# file.
 # sleep adds its argument to the fake clock and logs it.
 mkdir -p "$SANDBOX/bin"
 for kind in view gate blockers; do
