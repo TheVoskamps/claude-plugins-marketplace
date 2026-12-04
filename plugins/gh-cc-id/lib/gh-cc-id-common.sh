@@ -85,14 +85,103 @@ path_without_shim() {
 # Claude Code puts a plugin's bin/ on the Bash tool's PATH alone, so a hook
 # and a command run before the session exists find it this way. The two
 # layouts are a marketplace checkout's, <plugins>/<plugin>, and the plugin
-# cache's, <marketplace>/<plugin>/<version>.
+# cache's, <plugins>/cache/<marketplace>/<plugin>/<version>. The cache can
+# hold several versions, so there the version is the one
+# <plugins>/installed_plugins.json records for github-tools@<marketplace>:
+# that of the entry whose projectPath is the working directory or holds it,
+# the longest such path first, else that of the user-scope entry. Needs yq
+# for the cache layout only.
 find_github_ref() {
-  local dir
+  local mkt file line scope path version best='' best_len=-1 len
   command -v github-ref >/dev/null 2>&1 && return 0
-  for dir in "$1"/../github-tools/bin "$1"/../../github-tools/*/bin; do
-    [ -x "$dir/github-ref" ] && PATH=$PATH:$dir && return 0
-  done
-  return 1
+  if [ -x "$1/../github-tools/bin/github-ref" ]; then
+    PATH=$PATH:$1/../github-tools/bin
+    return 0
+  fi
+  file=$1/../../../../installed_plugins.json
+  mkt=$(cd "$1/../.." 2>/dev/null && pwd) || return 1
+  mkt=${mkt##*/}
+  [ -f "$file" ] && command -v yq >/dev/null 2>&1 || return 1
+  while IFS= read -r line; do
+    scope=${line%%|*}
+    line=${line#*|}
+    path=${line%|*}
+    version=${line##*|}
+    if [ "$scope" = user ]; then
+      len=0
+    else
+      case "$path" in
+        '') continue ;;
+      esac
+      case "$PWD/" in
+        "${path%/}/"*) len=$((${#path} + 1)) ;;
+        *) continue ;;
+      esac
+    fi
+    [ "$len" -gt "$best_len" ] || continue
+    best=$version
+    best_len=$len
+  done <<<"$(K="github-tools@$mkt" yq eval -p=json \
+    '.plugins[strenv(K)] // [] | .[] | (.scope // "") + "|" + (.projectPath // "") + "|" + (.version // "")' \
+    "$file" 2>/dev/null)"
+  case "$best" in
+    '' | . | .. | */*) return 1 ;;
+  esac
+  [ -x "$1/../../github-tools/$best/bin/github-ref" ] || return 1
+  PATH=$PATH:$1/../../github-tools/$best/bin
+}
+
+# retry_wait <n> -- sleep before the <n>th retry, from 1, of a call that
+# failed for a transient cause: 2, 4 and 8 seconds. Return 1 with no wait
+# when <n> is past the last retry.
+retry_wait() {
+  [ "$1" -le 3 ] || return 1
+  sleep $((1 << $1))
+}
+
+# transient <file> -- whether the stderr in <file> names a transient cause:
+# a connection error, a timeout, an HTTP 5xx or 429 status, or a rate limit.
+transient() {
+  grep -Eiq \
+    -e 'connection (refused|reset|closed|timed out|was reset)|could not (resolve|connect)|couldn.t connect|failed to connect|error connecting' \
+    -e 'network is unreachable|unexpected disconnect|remote end hung up|early eof|broken pipe|tls handshake' \
+    -e 'timed out|timeout' \
+    -e '(http|status|error|code)[^0-9a-z]{0,3}(5[0-9][0-9]|429)([^0-9]|$)|http/[0-9.]+ (5[0-9][0-9]|429)([^0-9]|$)' \
+    -e 'rate limit' \
+    "$1"
+}
+
+# attempt <stderr-file> <command>... -- run <command> with the caller's stdin
+# and stdout, its stderr reaching the caller and copied to <stderr-file>, and
+# return its exit status.
+attempt() {
+  local err=$1
+  shift
+  : >"$err"
+  { "$@" 2>&1 1>&3 3>&- | tee -a "$err" >&2; } 3>&1
+  return "${PIPESTATUS[0]}"
+}
+
+# session_cache <kind> <text> -- print the path of the file of mode 600 that
+# holds this session's <kind> lookup of <text>, named by the text's SHA-256
+# under ${XDG_STATE_HOME:-$HOME/.local/state}/gh-cc-id/<kind>/<GH_CC_ID_SESSION>/,
+# and return 1 when openssl cannot hash it.
+session_cache() {
+  local key
+  key=$(printf '%s' "$2" | openssl dgst -sha256 -r) || return 1
+  printf '%s\n' "${XDG_STATE_HOME:-$HOME/.local/state}/gh-cc-id/$1/$GH_CC_ID_SESSION/${key%% *}"
+}
+
+# cache_write <file> <line> -- write <line> to <file>, mode 600, through a
+# temporary file renamed over it, so a reader never sees a partial one.
+cache_write() {
+  (
+    umask 077
+    mkdir -p "${1%/*}" &&
+      tmp=$(mktemp "${1%/*}/.cache.XXXXXX") &&
+      printf '%s\n' "$2" >"$tmp" &&
+      mv -f "$tmp" "$1"
+  ) 2>/dev/null
 }
 
 # need_yq -- exit 1 unless the yq on PATH is mikefarah yq v4 or higher.

@@ -18,17 +18,18 @@ set -uo pipefail
 readonly PROG=pr-marker-write.sh
 
 root=$(dirname "${BASH_SOURCE[0]}")/..
-# shellcheck source=../lib/gh-cc-id-common.sh
-. "$root/lib/gh-cc-id-common.sh"
-# shellcheck source=../lib/gh-cc-id-config.sh
-. "$root/lib/gh-cc-id-config.sh"
-# shellcheck source=../lib/gh-cc-id-marker.sh
-. "$root/lib/gh-cc-id-marker.sh"
 
 # write_markers -- write the event's markers. Any die in it ends the subshell
-# it is run in.
+# it is run in, and so does an unset variable the libraries it sources
+# expand, such as HOME.
 write_markers() {
   local prs pr role marker dir tmp
+  # shellcheck source=../lib/gh-cc-id-common.sh
+  . "$root/lib/gh-cc-id-common.sh"
+  # shellcheck source=../lib/gh-cc-id-config.sh
+  . "$root/lib/gh-cc-id-config.sh"
+  # shellcheck source=../lib/gh-cc-id-marker.sh
+  . "$root/lib/gh-cc-id-marker.sh"
   read_event || return 0
   find_github_ref "$root" || die 1 "github-ref is not on PATH; enable the github-tools plugin"
   prs=$(event '.tool_input.command // ""' | command_prs)
