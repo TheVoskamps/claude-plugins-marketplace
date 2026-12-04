@@ -11,10 +11,11 @@
 # `## Acceptance` section, and, when `## Files affected (floor)` is
 # absent, each other `## ` heading whose text holds the word "file" or
 # "files" and the word "affected", in either order and any case, and no
-# negating word negating "affected" outside parentheses, over a section holding a list item that lists a path,
-# each get a gap line opening `mechanical: `, as does the neither-section
-# line when an `## Acceptance` section holds at least one bullet outside
-# a fenced block. An item lists a path when its first token is
+# negating word negating "affected" outside parentheses, over a section
+# holding a list item that lists a path, each get a gap line opening
+# `mechanical: `, as does the neither-section line when an
+# `## Acceptance` section holds at least one bullet outside a fenced
+# block. An item lists a path when its first token is
 # in backticks and holds a slash or ends in a file extension, or when
 # the item ends in a files-affected tag. Such a mistitled section's
 # well-formed bullets are then read as the files-affected list.
