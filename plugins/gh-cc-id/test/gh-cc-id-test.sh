@@ -779,6 +779,30 @@ check "$RC|$OUT|$CALLS" "2||" "a pull-request number with no repository is a usa
 mint github.com -acme ''
 check "$RC|$OUT|$ERR" "2||gh-cc-id-app-token-mint: github-ref refuses the owner github.com/-acme" \
   "an owner github-ref refuses exits 2 naming the owner"
+# rui and ana are user accounts an org: entry covers; the App is installed
+# on rui's.
+config "$GOOD_CONFIG
+  org:github.com/rui:
+    contributor:
+      app-id: 1111111
+      private-key: acme-contributor.pem
+  org:github.com/ana:
+    contributor:
+      app-id: 1111111
+      private-key: acme-contributor.pem"
+api 1111111 GET "$GH/users/rui/installation" 200 '{"id":57}'
+api 1111111 POST "$GH/app/installations/57/access_tokens" 201 \
+  '{"token":"ghs_1111111_57","expires_at":"2099-01-01T00:00:00Z"}'
+mint github.com rui ''
+check "$RC|$OUT|$CALLS" "0|ghs_1111111_57|1111111 GET $GH/orgs/rui/installation
+1111111 GET $GH/users/rui/installation
+1111111 POST $GH/app/installations/57/access_tokens" \
+  "the owner alone that is a user account mints from the user's installation once the org's answers 404"
+mint github.com ana ''
+check "$RC|$OUT|$ERR|$CALLS" "1||gh-cc-id-app-token-mint: the App 1111111 is not installed on github.com/ana|1111111 GET $GH/orgs/ana/installation
+1111111 GET $GH/users/ana/installation" \
+  "the owner alone installed on neither an org nor a user exits 1"
+config "$GOOD_CONFIG"
 
 # --- git runs under a config of its own ---------------------------------------
 # Every git below reads only $SANDBOX/gitconfig, its repository's config and
@@ -790,8 +814,9 @@ check "$RC|$OUT|$ERR" "2||gh-cc-id-app-token-mint: github-ref refuses the owner 
 # git-credential get` with a user's login.
 # When the first line of $STUB_DIR/gh/fail is `<glob>|<stderr>|<status>` and
 # the glob matches its arguments, it takes that line off, prints <stderr> and
-# exits <status>. The stub sleep logs its argument to $STUB_DIR/sleeps and
-# returns at once.
+# exits <status>. While $STUB_DIR/gh/hold exists, it prints `held stderr` on
+# stderr and waits 2 seconds first. The stub sleep logs its argument to
+# $STUB_DIR/sleeps and returns at once.
 export GIT_CONFIG_GLOBAL="$SANDBOX/gitconfig" GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0
 # No git finds a repository above the sandbox, wherever TMPDIR puts it.
 export GIT_CEILING_DIRECTORIES="${SANDBOX%/*}"
@@ -814,6 +839,10 @@ if [ -s "$STUB_DIR/gh/fail" ]; then
       exit "${rest##*|}"
       ;;
   esac
+fi
+if [ -e "$STUB_DIR/gh/hold" ]; then
+  printf 'held stderr\n' >&2
+  /bin/sleep 2
 fi
 case "$*" in
   "repo view "*)
@@ -942,6 +971,25 @@ target "ghs_3333333_53|tenant.ghe.com" "--repo takes a missing host from --hostn
 GH_REPO=github.com/acme/special target "ghs_4444444_54|github.com" "GH_REPO" pr list
 GH_REPO=github.com/acme/special target "ghs_1111111_51|github.com" "--repo beats GH_REPO" pr list -R github.com/acme/widgets
 GH_HOST=tenant.ghe.com target "ghs_3333333_53|tenant.ghe.com" "GH_HOST gives the host" api repos/mobilize/app
+target "ghs_1111111_51|github.com" ":owner and :repo are the checkout's" api repos/:owner/:repo/issues
+GH_REPO=github.com/nobody/widgets target "ghs_1111111_51|github.com" \
+  "an endpoint's owner beats GH_REPO's, and {repo} is GH_REPO's name" api "repos/acme/{repo}/issues"
+GH_REPO=github.com/nobody/x target "ghs_1111111_51|github.com" "an endpoint's owner and repository beat GH_REPO's" \
+  api repos/acme/widgets/issues
+GH_REPO=github.com/nobody/x target "ghs_4444444_54|github.com" "GraphQL's owner= and repo= beat GH_REPO's" \
+  api graphql -f owner=acme -f repo=special
+GH_REPO=github.com/mobilize/app GH_HOST=tenant.ghe.com target "ghs_3333333_53|tenant.ghe.com" \
+  "gh api takes GH_HOST over GH_REPO's host" api "repos/{owner}/{repo}/issues"
+SHIM_CWD=$SANDBOX GH_REPO=github.com/acme/special target "ghs_4444444_54|github.com" \
+  "gh api fills {owner} and {repo} from GH_REPO with no checkout" api "repos/{owner}/{repo}/issues"
+target "ghs_4444444_54|github.com" "a pull-request URL names its repository for a gh issue verb" \
+  issue comment https://github.com/acme/special/pull/3 -b x
+target "ghs_4444444_54|github.com" "an issue URL with a fragment names its repository" \
+  issue view "https://github.com/acme/special/issues/3#issuecomment-5"
+target "ghs_4444444_54|github.com" "an upper-case scheme and a www. host are read as gh reads them" \
+  pr view HTTPS://WWW.GitHub.com/acme/special/pull/3
+target "ghs_1111111_51|github.com" "a URL that is no pull request's is a branch, of the checkout's repository" \
+  pr view https://github.com/acme/special/issues/3
 GH_TOKEN=inherited shim pr view 7 --repo tenant.ghe.com/other/app
 check "$RC|$ERR|$GHCALLS|$CALLS" "0||||pr view 7 --repo tenant.ghe.com/other/app|" "with no entry gh runs with GH_TOKEN cleared"
 GH_TOKEN=inherited shim pr view 7 --repo github.com/acme/private
@@ -951,7 +999,9 @@ check "$RC|$ERR|$GHCALLS" "0||||pr view 7 --repo github.com/acme/private" "with 
 marker acme widgets 7 approver $((NOW + 3600))
 for args in "pr review 7 --approve" "pr review --approve #7" "pr review -ab 9 7" "pr review --body 9 --approve 7" \
   "pr view https://github.com/acme/widgets/pull/7" "pr merge -d -m 7" "pr close -c 9 7" \
-  "api repos/acme/widgets/pulls/7/reviews" "api repos/{owner}/{repo}/pulls/7" "pr comment --attach ./x.png 7"; do
+  "api repos/acme/widgets/pulls/7/reviews" "api repos/{owner}/{repo}/pulls/7" "pr comment --attach ./x.png 7" \
+  "pr view https://github.com/acme/widgets/pull/7/files" "pr view https://github.com/acme/widgets/pull/7?w=1" \
+  "pr view https://github.com/acme/widgets/pull/7#issuecomment-1" "pr view https://github.com:443/acme/widgets/pull/007"; do
   read -ra argv <<<"$args"
   target "ghs_2222222_52|github.com" "'$args' is made in the marker's role" "${argv[@]}"
 done
@@ -1011,10 +1061,14 @@ printf '%s\n' "$(printf 'other' | openssl base64 -A)" "$(printf 'stored' | opens
 shim pr comment 7 --body stored
 check "$RC|$SLEEPS|$(runs '^pr comment')|$(runs 'api --hostname github.com --paginate repos/acme/widgets/issues/7/comments')" \
   "1|2 |1|1" "a comment GitHub stored before the call failed is not sent again"
+check "$(runs 'issues/7/comments --jq .\[\] | select(((.created_at // "") != "") and ((.created_at | fromdateiso8601) >= ')" 1 \
+  "  and only a comment created since a minute before the call is read back"
 fails '*pr review*|HTTP 502|1'
 shim pr review 7 --approve --body-file -
 check "$RC|$OUT|$(runs '^pr review')|$(runs 'repos/acme/widgets/pulls/7/reviews')" "0|in|2|1" \
   "a review GitHub did not store is sent again, with the same stdin"
+check "$(runs 'pulls/7/reviews --jq .\[\] | select(((.submitted_at // "") != "") and ((.submitted_at | fromdateiso8601) >= ')" 1 \
+  "  and only a review submitted since a minute before the call is read back"
 fails '*pr comment*|HTTP 502|1'
 shim pr comment --body fresh
 check "$RC|$(runs '^pr comment')|$(runs '^pr view --json number --jq .number$')|$(runs 'repos/acme/widgets/issues/7/comments')" \
@@ -1046,6 +1100,8 @@ fails '*issue create*|HTTP 502|1'
 shim issue create --title t -b fresh
 check "$RC|$(runs '^issue create')|$(runs 'repos/acme/widgets/issues?state=all')" "0|2|1" \
   "an issue GitHub did not store is created again"
+check "$(runs 'per_page=30 --jq .\[\] | select(((.created_at // "") != "") and ((.created_at | fromdateiso8601) >= ')" 1 \
+  "  and only an issue created since a minute before the call is read back"
 : >"$SANDBOX/gh/items"
 fails '*PATCH*|HTTP 502|1'
 shim api -X PATCH repos/acme/widgets/issues/1 -f title=x
@@ -1067,6 +1123,36 @@ GH_TOKEN=inherited shim issue list --repo tenant.ghe.com/other/app
 check "$RC|$(runs '^issue list')|$(printf '%s\n' "$GHCALLS" | grep -c '^|')" "0|2|3" \
   "a call no App covers is retried as the user, the read of the repository too"
 rm -f "$SANDBOX/gh/fail"
+
+# signalled <file> <command>... -- run <command> in the background, its
+# stderr in <file>, send SIGTERM to it alone once $STUB_DIR/<calls> names a
+# call, and leave its status in RC. CALLS_FILE names the calls file.
+signalled() {
+  local file=$1 pid n=0
+  shift
+  rm -f "$SANDBOX/$CALLS_FILE"
+  "$@" 2>"$file" &
+  pid=$!
+  until [ -s "$SANDBOX/$CALLS_FILE" ] || [ "$n" -ge 50 ]; do
+    /bin/sleep 0.1
+    n=$((n + 1))
+  done
+  /bin/sleep 0.2
+  kill -TERM "$pid"
+  # The redirection keeps bash's report of the ended job out of the output.
+  { wait "$pid"; } 2>/dev/null
+  RC=$?
+}
+# shim_alone <arg>... -- the gh shim as the process itself, in $SANDBOX/repo.
+# shellcheck disable=SC2329 # signalled runs it.
+shim_alone() {
+  cd "$SANDBOX/repo" && exec env PATH="$SHIM:$REAL_PATH" /bin/bash "$SHIM/gh" "$@" </dev/null >/dev/null
+}
+touch "$SANDBOX/gh/hold"
+CALLS_FILE=gh.calls signalled "$SANDBOX/signal.err" shim_alone issue list
+rm -f "$SANDBOX/gh/hold"
+check "$RC|$(cat "$SANDBOX/signal.err")" "143|held stderr" \
+  "a gh shim ended by SIGTERM while gh runs relays gh's stderr and exits 143"
 
 # refused <status> <stderr> <label> <arg>... -- the shim runs no gh, and
 # exits with that status and that on stderr.
@@ -1203,12 +1289,24 @@ git -C "$SANDBOX/repo" remote add tools git@github.com:solo/tool-tools
 check "$(in_session git remote get-url --push origin)|$(in_session git remote get-url --push tools)" \
   "https://github.com/solo/tool.git|git@github.com:solo/tool-tools" \
   "of two remotes written without .git, one with an App and one whose name begins with its name, the second stays on SSH"
+# An ssh that folds the alias github_work to github.com, and knows no other.
+cat >"$SANDBOX/real/ssh" <<'EOF'
+#!/bin/sh
+[ "$*" = '-G -- github_work' ] || exit 1
+printf 'user git\nhostname github.com\nport 22\n'
+EOF
+pushes git@github_work:acme/widgets.git https://github.com/acme/widgets.git \
+  "an ssh alias holding _ that folds to github.com goes over HTTPS"
+pushes git@other_work:acme/widgets.git git@other_work:acme/widgets.git \
+  "an ssh alias holding _ that folds to nothing else stays on SSH"
+printf '#!/bin/sh\nexit 1\n' >"$SANDBOX/real/ssh"
 
 # A real git stand-in: it hands `config --get-regexp` to the real git, logs
 # every other call's arguments to $STUB_DIR/git.calls, and fails as the first
 # line of $STUB_DIR/git.fail, `<stderr>|<status>`, says, taking it off. While
 # $STUB_DIR/git.background exists, it leaves a process holding its stderr
-# for 6 seconds.
+# for 6 seconds, and while $STUB_DIR/git.hold exists, it prints `held
+# stderr` on stderr and waits 2 seconds.
 mkdir -p "$SANDBOX/fakegit"
 cat >"$SANDBOX/fakegit/git" <<'EOF'
 #!/bin/bash
@@ -1217,6 +1315,10 @@ case " $* " in
 esac
 printf '%s\n' "$*" >>"$STUB_DIR/git.calls"
 [ ! -e "$STUB_DIR/git.background" ] || /bin/sleep 6 &
+if [ -e "$STUB_DIR/git.hold" ]; then
+  printf 'held stderr\n' >&2
+  /bin/sleep 2
+fi
 if [ -s "$STUB_DIR/git.fail" ]; then
   IFS= read -r first <"$STUB_DIR/git.fail"
   tail -n +2 "$STUB_DIR/git.fail" >"$STUB_DIR/git.fail.next"
@@ -1280,6 +1382,21 @@ started=$(date +%s)
 gitshim fetch
 check "$RC|$(($(date +%s) - started < 4))" "0|1" "the git shim returns when git exits, though a process it left holds its stderr"
 rm -f "$SANDBOX/git.background"
+# gitshim_alone <arg>... -- the git shim as the process itself, in the session.
+# shellcheck disable=SC2329 # signalled runs it.
+gitshim_alone() {
+  local line vars=()
+  while IFS= read -r line; do
+    vars+=("$line")
+  done <<<"$ENV_LINES"
+  cd "$SANDBOX/repo" && exec env "${vars[@]}" GH_CC_ID_REAL_GIT="$SANDBOX/fakegit/git" /bin/bash "$SHIM/git" "$@" \
+    </dev/null >/dev/null
+}
+touch "$SANDBOX/git.hold"
+CALLS_FILE=git.calls signalled "$SANDBOX/signal.err" gitshim_alone fetch
+rm -f "$SANDBOX/git.hold"
+check "$RC|$(cat "$SANDBOX/signal.err")" "143|held stderr" \
+  "a git shim ended by SIGTERM while git runs relays git's stderr and exits 143"
 
 # Revisions and refspecs shaped like an scp-like URL with no user are no
 # URL, and need neither openssl nor github-ref.

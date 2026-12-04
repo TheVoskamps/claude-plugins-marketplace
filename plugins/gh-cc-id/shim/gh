@@ -10,17 +10,20 @@
 #
 # The call's target host, owner and repository come from, in this order:
 #   - the pull-request or issue URL a `gh pr <verb>` or `gh issue <verb>`
-#     names, whose repository gh itself acts on whatever --repo says;
+#     names, as gh reads one: its path begins /<owner>/<repo>/pull/<n>, or
+#     for `gh issue` /issues/<n> too, whatever follows; gh acts on its
+#     repository whatever --repo says;
+#   - for `gh api`, an endpoint beginning repos/<owner>/<repo> or
+#     orgs/<org>, and for `gh api graphql` the fields owner= and repo=, an
+#     endpoint's {owner}, {repo}, :owner or :repo naming no part;
 #   - --repo or -R;
 #   - GH_REPO;
-#   - for `gh api`, an endpoint beginning repos/<owner>/<repo> or
-#     orgs/<org>, and for `gh api graphql` the fields owner= and repo=;
-#   - for the host, --hostname, then GH_HOST;
-#   - for each part still missing or written as {owner} or {repo}, the
-#     checkout's repository, as `github-ref origin` resolves it, except a
-#     repository missing beside an owner other than the checkout's: that
-#     target is the owner alone, and the mint command gets an empty
-#     repository.
+#   - for the host, --hostname, then GH_HOST, and for `gh api`, which takes
+#     no host from GH_REPO, GH_REPO's host after both;
+#   - for each part still missing, the checkout's repository, as `github-ref
+#     origin` resolves it, except a repository left out, not written as a
+#     placeholder, beside an owner other than the checkout's: that target is
+#     the owner alone, and the mint command gets an empty repository.
 # A `gh pr <verb>` that names a pull request, and a `gh api` endpoint under
 # repos/<owner>/<repo>/pulls/<n>, pass its number to the mint command, which
 # picks the role. Nothing here chooses one.
@@ -43,17 +46,19 @@
 # `users/<owner>`, for an owner alone, under the same token, and on a failed
 # read goes on to the next wait. Once the read succeeds it runs the call
 # again when the call only reads, is a `gh api` PATCH, PUT or DELETE, or
-# creates a comment, a review, an issue or a pull request that a read of the
-# target's items of that kind finds no item carrying the body of, or, for a
-# review given no body, no review in its state submitted since a minute
-# before the call; see classify. Any other call, a GraphQL mutation and a
-# create given no body included, is not run again, and neither is a gh auth
-# verb. The stderr of every failed run reaches the caller.
+# creates a comment, a review, an issue or a pull request of which a read of
+# the target's items of that kind, created or submitted since a minute
+# before the call, finds none carrying the body, or, for a review given no
+# body, none in its state; see classify. Any other call, a GraphQL mutation
+# and a create given no body included, is not run again, and neither is a gh
+# auth verb. The stderr of every failed run reaches the caller, and so does
+# that of a run under way when a SIGHUP, SIGINT or SIGTERM ends the shim.
 #
 # Environment: GH_CC_ID_REAL_GH, the real gh's path, and GH_CC_ID_SESSION.
 #
-# Exit status: the real gh's last run's, or, with no gh run and the cause on
-# stderr:
+# Exit status: the real gh's last run's; 128 plus the signal's number when a
+# SIGHUP, SIGINT or SIGTERM ends the shim; or, with no gh run and the cause
+# on stderr:
 #   1  GH_CC_ID_REAL_GH or GH_CC_ID_SESSION is unset or unusable, a part of
 #      the target cannot be resolved, the origin cache cannot be written or
 #      a temporary directory made, or github-ref or openssl is missing
@@ -358,23 +363,75 @@ number() {
   return 0
 }
 
+# unescape <text> -- set UNESCAPED to <text> with each %<hex><hex> decoded, as
+# a URL's path is; return 1 for a % not followed by two hex digits.
+unescape() {
+  local rest=$1 hex
+  UNESCAPED=
+  while :; do
+    case "$rest" in
+      *%*) ;;
+      *) break ;;
+    esac
+    UNESCAPED=$UNESCAPED${rest%%\%*}
+    rest=${rest#*%}
+    hex=${rest:0:2}
+    case "$hex" in
+      [0-9A-Fa-f][0-9A-Fa-f]) ;;
+      *) return 1 ;;
+    esac
+    # shellcheck disable=SC2059 # The format is the escape itself.
+    UNESCAPED=$UNESCAPED$(printf "\\x$hex")
+    rest=${rest:2}
+  done
+  UNESCAPED=$UNESCAPED$rest
+}
+
+# item_url <url> -- set host, owner, repo and item from a pull-request or
+# issue URL as gh reads one for the command: an http or https URL whose path
+# begins /<owner>/<repo>/pull/<digits>, or for `gh issue` /issues/<digits>
+# too, whatever follows the digits, a query string and a fragment included.
+# The host loses a user, a port and a leading www., in lower case. Return 1,
+# setting nothing, for any other text, which gh reads as no URL.
+item_url() {
+  local rest scheme authority path seg=() digits kinds=pull
+  case "$1" in *://*) ;; *) return 1 ;; esac
+  scheme=$(lower "${1%%://*}")
+  case "$scheme" in http | https) ;; *) return 1 ;; esac
+  rest=${1#*://}
+  authority=${rest%%[/?#]*}
+  path=${rest#"$authority"}
+  path=${path%%[?#]*}
+  authority=${authority##*@}
+  case "$authority" in
+    *:*) authority=${authority%:*} ;;
+  esac
+  authority=$(lower "$authority")
+  authority=${authority#www.}
+  [ -n "$authority" ] || return 1
+  unescape "$path" || return 1
+  IFS=/ read -ra seg <<<"$UNESCAPED"
+  [ "$cmd" != issue ] || kinds='pull issues'
+  [ "${#seg[@]}" -ge 5 ] && [ -z "${seg[0]}" ] && [ -n "${seg[1]}" ] && [ -n "${seg[2]}" ] || return 1
+  case " $kinds " in *" ${seg[3]} "*) ;; *) return 1 ;; esac
+  digits=${seg[4]%%[!$DIGITS]*}
+  [ -n "$digits" ] || return 1
+  host=$authority owner=${seg[1]} repo=${seg[2]}
+  # gh reads the digits as a decimal number.
+  while [ "${digits#0}" != "$digits" ]; do digits=${digits#0}; done
+  item=$digits
+}
+
 # The number of the pull request or issue a `gh pr` or `gh issue` verb names,
 # empty when it names none or names it by branch; a pull request's goes to
-# the mint command as pr too.
+# the mint command as pr too. A URL names the repository gh acts on, whatever
+# --repo says.
 item=''
 case "$cmd:$verb" in
   pr:create | pr:list | pr:status | issue:create | issue:list | issue:status) ;;
   pr:* | issue:*)
     selector=${words[2]-}
-    case "$selector" in
-      http://* | https://*)
-        need github-ref
-        ref=$(github-ref item --type "$cmd" -- "$selector" </dev/null) ||
-          refuse "github-ref refuses the $cmd $selector"
-        IFS='|' read -r host owner repo item _ <<<"$ref"
-        ;;
-      *) number "${selector#'#'}" && item=${selector#'#'} ;;
-    esac
+    item_url "$selector" || { number "${selector#'#'}" && item=${selector#'#'}; }
     [ "$cmd" != pr ] || pr=$item
     ;;
 esac
@@ -387,11 +444,17 @@ elif [ -n "${GH_REPO-}" ]; then
   take_repo GH_REPO "$GH_REPO"
 fi
 
-# The owner and repository a `gh api` call names, empty where it names none,
-# and whether its endpoint writes the repository as {repo}, which gh fills
-# from the checkout whatever the owner.
-named_owner='' named_repo='' endpoint='' placeholder_repo=''
+# The owner and repository a `gh api` call names, empty where it names none
+# or writes a placeholder, and whether its endpoint writes the repository as
+# {repo} or :repo. gh fills a placeholder from GH_REPO when it is set, else
+# from the checkout, whatever the owner the endpoint names; an owner or a
+# repository the endpoint names beats GH_REPO's. gh takes the host from
+# --hostname, then GH_HOST; GH_REPO's host is tried after both.
+named_owner='' named_repo='' endpoint='' placeholder_repo='' base_host=''
 if [ "$cmd" = api ]; then
+  base_repo=$repo
+  base_host=$host
+  host=
   endpoint=${verb#/}
   endpoint=${endpoint%%[?#]*}
   case "$endpoint" in
@@ -421,15 +484,23 @@ if [ "$cmd" = api ]; then
       named_owner=${rest%%/*}
       ;;
   esac
-  [ "$named_owner" != '{owner}' ] || named_owner=
-  if [ "$named_repo" = '{repo}' ]; then
-    named_repo=
-    placeholder_repo=1
+  case "$named_owner" in '{owner}' | :owner) named_owner= ;; esac
+  case "$named_repo" in
+    '{repo}' | :repo)
+      named_repo=
+      placeholder_repo=1
+      ;;
+  esac
+  if [ -n "$named_owner" ]; then
+    owner=$named_owner
+    repo=
+    [ -z "$placeholder_repo" ] || repo=$base_repo
   fi
-  owner=${owner:-$named_owner}
-  repo=${repo:-$named_repo}
+  [ -z "$named_repo" ] || repo=$named_repo
+  # A placeholder GH_REPO filled needs no checkout.
+  [ -z "$repo" ] || placeholder_repo=
 fi
-host=${host:-${hostname:-${GH_HOST-}}}
+host=${host:-${hostname:-${GH_HOST:-$base_host}}}
 
 # read_origin -- set o_host, o_owner and o_repo to the checkout's repository.
 read_origin() {
@@ -464,11 +535,6 @@ if [ -z "$repo" ]; then
 fi
 target=$host/$owner${repo:+/$repo}
 
-# GH_REPO can settle on a repository other than the one an endpoint's
-# pull-request number belongs to.
-if [ -n "$named_owner" ] && [ "$(lower "$named_owner")" != "$(lower "$owner")" ]; then pr=; fi
-if [ -n "$named_repo" ] && [ "$(lower "$named_repo")" != "$(lower "$repo")" ]; then pr=; fi
-
 # mint [--dry-run] -- run the mint command for the target, an owner alone
 # passing an empty repository, with the shim's directory off PATH and the
 # call's stdin left for gh.
@@ -500,6 +566,7 @@ esac
 
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/gh-cc-id-shim.XXXXXX") || refuse "could not make a temporary directory"
 trap 'rm -rf "$tmp"' EXIT
+relay_on_signal
 
 # A call that reads its stdin gets it again on each run.
 stdin=/dev/stdin
@@ -545,13 +612,21 @@ field_text() {
 kind=none read_path='' read_all='' read_filter=true sent_body=''
 resolve=() create_path=''
 
+# since <field> -- print a jq condition selecting an item whose time <field>
+# is no earlier than a minute before the call started.
+since() {
+  printf '((.%s // "") != "") and ((.%s | fromdateiso8601) >= %s)' "$1" "$1" $((started - 60))
+}
+
 # create_of <path> -- set kind, read_path, read_all and read_filter for a
 # create in the REST collection repos/<owner>/<repo>/<path>: the comments of
 # an issue or a pull request, the reviews of a pull request, its issues, or
-# its pull requests. Leave them unset for any other path. A review given no
-# body is read back by its state and by being submitted since a minute
-# before the call, since an empty body matches every other such review; one
-# whose state is unknown is left unset.
+# its pull requests. Leave them unset for any other path. Only an item
+# created, or a review submitted, since a minute before the call is read
+# back, so an older item carrying the same body, such as an earlier
+# `/retest`, is not taken for this call's. A review given no body is read
+# back by its state too, since an empty body matches every other such
+# review; one whose state is unknown is left unset.
 create_of() {
   local base="repos/$owner/$repo" seg=()
   IFS=/ read -ra seg <<<"$1"
@@ -559,18 +634,20 @@ create_of() {
     3:pulls:reviews)
       number "${seg[1]}" || return 0
       [ -n "$sent_body" ] || [ -n "$review_state" ] || return 0
-      [ -n "$sent_body" ] ||
-        read_filter="(.state == \"$review_state\") and ((.submitted_at // \"\") != \"\") and ((.submitted_at | fromdateiso8601) >= $((started - 60)))"
+      read_filter=$(since submitted_at)
+      [ -n "$sent_body" ] || read_filter="(.state == \"$review_state\") and $read_filter"
       read_path="$base/$1"
       read_all=1
       ;;
     3:issues:comments | 3:pulls:comments)
       number "${seg[1]}" && [ -n "$sent_body" ] || return 0
+      read_filter=$(since created_at)
       read_path="$base/$1"
       read_all=1
       ;;
     1:issues: | 1:pulls:)
       [ -n "$sent_body" ] || return 0
+      read_filter=$(since created_at)
       read_path="$base/$1?state=all&sort=created&direction=desc&per_page=30"
       ;;
     *) return 0 ;;
@@ -675,11 +752,14 @@ found() {
 # for the create's pull request or issue; return 2 when that read fails for
 # a transient cause, and 3 when it fails otherwise or prints no number.
 resolve_item() {
-  local number_read
-  if ! number_read=$(attempt "$tmp/resolve.err" "$GH_CC_ID_REAL_GH" "${resolve[@]}" </dev/null); then
+  local number_read=''
+  # The number goes through a file rather than a command substitution, whose
+  # subshell would not relay the read's stderr on a signal.
+  if ! attempt "$tmp/resolve.err" "$GH_CC_ID_REAL_GH" "${resolve[@]}" >"$tmp/resolve" </dev/null; then
     transient "$tmp/resolve.err" && return 2
     return 3
   fi
+  IFS= read -r number_read <"$tmp/resolve"
   number "$number_read" || return 3
   create_of "${create_path%:*}/$number_read/${create_path#*:}"
   [ -n "$read_path" ] || return 3
