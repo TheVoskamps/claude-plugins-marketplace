@@ -23,9 +23,12 @@ has.
 - **Several issues run at once.** Issues are grouped into batches, one
   branch and one PR each, and batches that do not depend on one another
   are implemented in parallel.
-- **Ready means mergeable.** A PR is marked ready for review only after
-  a gate has found its branch current with its base, free of conflicts
-  and passing its required checks.
+- **A PR is gated before it is marked ready.** A PR is marked ready for
+  review only after a gate has found its branch current with its base
+  and free of conflicts, with no required check failing and no review
+  requesting changes. A required check still unfinished after the
+  gate's last wait, or a required review still to come, does not hold
+  the PR back, and the run never calls such a PR mergeable.
 - **A run leaves a record.** The rounds, the findings and your rulings
   stay on disk after the merge, and one command turns them into a
   report of where the time went.
@@ -35,7 +38,8 @@ has.
 - Claude Code with this plugin enabled. Its dependencies, the `issues`,
   `git-tools`, `github-prs`, `cc-tools` and `github-tools` plugins, are
   installed and enabled with it; `issues` has to be 0.20.0 or later,
-  `cc-tools` 0.12.0 or later and `github-tools` 0.2.0 or later.
+  `github-prs` 0.13.0 or later, `cc-tools` 0.12.0 or later and
+  `github-tools` 0.2.0 or later.
 - A repository whose pull requests are on GitHub. Every PR is opened,
   read, reviewed and commented on through `github-prs`, which works
   through `gh`.
@@ -518,6 +522,8 @@ error it cannot recover from:
   signed, each as a failure to retry;
 - a watched PR that sits unchanged for `merge-max-unchanged-polls`
   polls, or whose watch ended on an error;
+- a PR closed without merging, or one you chose to stop waiting on, in
+  the summary, with the state the last poll found;
 - a PR that could not be converted back to a draft, in the summary.
 
 A check still running, a check that never ran, a `BLOCKED` state with
@@ -959,9 +965,14 @@ In the repository: each batch's branch and its commits, pushed to
 verbs.
 
 On GitHub: each draft PR, its reviews, the fixer-brief, adjustments
-and review-detail comments on it, the final section of its body, the
-status and assignee of its issues, and the readiness stamp, one comment
-on each issue a check found ready.
+and review-detail comments on it, the comment marking a review that
+requested changes as handled, which carries the line
+`<!-- sdlc:requested-changes <review url> -->`, the final section of
+its body, a re-run through GitHub Actions of a required check that
+ended without a result, or, by `gh run rerun --failed`, of one that
+failed for a cause outside the branch, the status and assignee of its
+issues, and the readiness stamp, one comment on each issue a check
+found ready.
 
 Every PR body, PR comment and review among those ends with a signature
 line:
