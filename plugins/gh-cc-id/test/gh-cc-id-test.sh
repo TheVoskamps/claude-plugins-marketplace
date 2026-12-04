@@ -204,6 +204,10 @@ installed 7777777 "$GH" alpha app 71
 installed 7777777 "$GH" epsilon app 72
 installed 7777777 "$GH" beta app 73
 api 6666666 GET "$GH/repos/delta/app/installation" 500 '{"message":"Server Error"}'
+# The installations on an org itself, for a target that is the owner alone.
+api 1111111 GET "$GH/orgs/acme/installation" 200 '{"id":51}'
+api 3333333 GET "https://api.tenant.ghe.com/orgs/mobilize/installation" 200 '{"id":53}'
+api 6666666 GET "$GH/orgs/beta/installation" 200 '{"id":61}'
 
 GOOD_CONFIG='schema-version: 2
 default-role: contributor
@@ -749,12 +753,40 @@ mint --dry-run github.com acme widgets
 check "$RC|$OUT" "4|" "--dry-run on an absent config exits 4"
 config "$GOOD_CONFIG"
 
+# --- the owner alone ----------------------------------------------------------
+fresh
+mint github.com acme ''
+check "$RC|$OUT|$CALLS" "0|ghs_1111111_51|1111111 GET $GH/orgs/acme/installation
+1111111 POST $GH/app/installations/51/access_tokens" \
+  "an empty repository mints for the owner alone, from the org's installation"
+check "$(ls "$STATE/cache/org/github.com/acme")" "@contributor" "the owner's token is cached apart from every repository's"
+mint github.com acme ''
+check "$RC|$OUT|$CALLS" "0|ghs_1111111_51|" "the owner's cached token is reused with no API call"
+mint github.com acme widgets
+check "$(printf '%s\n' "$CALLS" | grep -c 'repos/acme/widgets/installation')" 1 \
+  "the owner's token is not served for one of its repositories"
+mint --dry-run tenant.ghe.com mobilize ''
+check "$RC|$OUT|$CALLS" "0||" "--dry-run for the owner alone exits 0 with an org: entry"
+mint tenant.ghe.com mobilize ''
+check "$RC|$OUT" "0|ghs_3333333_53" "the owner alone on a ghe.com host mints from its org: entry"
+mint github.com beta ''
+check "$RC|$OUT|$(printf '%s\n' "$CALLS" | head -n 1)" "0|ghs_6666666_61|6666666 GET $GH/orgs/beta/installation" \
+  "the owner alone is minted from an enterprise: App installed on the org"
+mint --dry-run github.com nobody ''
+check "$RC|$OUT" "3|" "the owner alone with no entry exits 3"
+mint github.com acme '' 7
+check "$RC|$OUT|$CALLS" "2||" "a pull-request number with no repository is a usage error"
+mint github.com -acme ''
+check "$RC|$OUT|$ERR" "2||gh-cc-id-app-token-mint: github-ref refuses the owner github.com/-acme" \
+  "an owner github-ref refuses exits 2 naming the owner"
+
 # --- git runs under a config of its own ---------------------------------------
 # Every git below reads only $SANDBOX/gitconfig, its repository's config and
 # the environment, and every gh and ssh it can reach is a stub. The real gh
 # of these cases logs `<GH_TOKEN>|<GH_HOST>|<arguments>` to $STUB_DIR/gh.calls
 # and answers `repo view` with the URL it is given, `auth token` with
-# GH_TOKEN, a read of a create's items, which a --jq ending in @base64 marks,
+# GH_TOKEN, a `view` asking for a number with 7, a read of a create's items,
+# which a --jq ending in @base64 marks,
 # from $STUB_DIR/gh/items, and `auth git-credential get` with a user's login.
 # When the first line of $STUB_DIR/gh/fail is `<glob>|<stderr>|<status>` and
 # the glob matches its arguments, it takes that line off, prints <stderr> and
@@ -790,6 +822,7 @@ case "$*" in
     ;;
   "auth token"*) printf '%s\n' "$GH_TOKEN" ;;
   "auth git-credential get") printf 'username=rui\npassword=login%s\n' "${GH_TOKEN-}" ;;
+  *"view "*"--json number --jq .number") echo 7 ;;
   *@base64) cat "$STUB_DIR/gh/items" ;;
   *) cat ;;
 esac
@@ -885,6 +918,7 @@ target() {
 target "ghs_4444444_54|github.com" "--repo <host/owner/repo>" pr view 7 --repo github.com/acme/special
 target "ghs_4444444_54|github.com" "-R against its value" pr view -Rgithub.com/acme/special 7
 target "ghs_4444444_54|github.com" "--repo=<url>" issue view --repo=https://github.com/acme/special.git 7
+target "ghs_4444444_54|github.com" "an issue URL names its repository" issue comment https://github.com/acme/special/issues/3 -b x
 target "ghs_3333333_53|tenant.ghe.com" "gh api --hostname <host> repos/<owner>/<repo>" \
   api --hostname tenant.ghe.com repos/mobilize/app/issues
 target "ghs_4444444_54|github.com" "gh api with method and field flags ahead of the endpoint" \
@@ -893,6 +927,13 @@ target "ghs_4444444_54|github.com" "gh api graphql with owner= and repo=" \
   api --hostname github.com graphql -f query=q -F n=1 -f owner=acme -f repo=special
 target "ghs_1111111_51|github.com" "gh api graphql with only owner= takes the checkout's repository" api graphql -f owner=ACME
 target "ghs_1111111_51|github.com" "gh api orgs/<org> takes the checkout's repository" api orgs/acme/teams
+target "ghs_3333333_53|tenant.ghe.com" "gh api graphql with only the owner= of another org mints for that owner alone" \
+  api --hostname tenant.ghe.com graphql -f query=q -f owner=mobilize
+target "ghs_3333333_53|tenant.ghe.com" "gh api orgs/<org> of another org mints for that owner alone" \
+  api --hostname tenant.ghe.com orgs/mobilize/teams
+target "|" "gh api orgs/<org> of an org with no entry runs as the user" api orgs/nobody/teams
+SHIM_CWD=$SANDBOX target "ghs_3333333_53|tenant.ghe.com" "an owner and a host need no checkout" \
+  api --hostname tenant.ghe.com orgs/mobilize/teams
 target "ghs_1111111_51|github.com" "{owner} and {repo} are the checkout's" api "repos/{owner}/{repo}/issues"
 target "ghs_1111111_51|github.com" "a --body holding a flag names no target" pr comment 7 --body --repo=x/y
 target "ghs_1111111_51|github.com" "a -b holding a flag names no target" pr comment 7 -b -Rx/y
@@ -946,6 +987,20 @@ check "$RC|$SLEEPS|$(runs '^issue list')" "4|2 4 8 |4" "a read is retried at mos
 fails '*issue list*|HTTP 404: Not Found|1'
 shim issue list
 check "$RC|$SLEEPS|$(runs '^issue list')" "1||1" "a call that fails otherwise is not retried"
+for stderr in "error: 500 files changed" "error: pathspec 'timeout.c' did not match any file(s) known to git" \
+  "could not resolve 'HEAD~9'" "rate limited.md: no such file"; do
+  fails "*issue list*|$stderr|1"
+  shim issue list
+  check "$RC|$SLEEPS|$(runs '^issue list')" "1||1" "a failure whose stderr reads '$stderr' is not retried"
+done
+fails '*orgs/mobilize*|HTTP 502: Bad Gateway|1'
+shim api --hostname tenant.ghe.com orgs/mobilize/teams
+check "$RC|$SLEEPS|$(runs 'orgs/mobilize')|$(runs 'api --hostname tenant.ghe.com users/mobilize$')" "0|2 |2|1" \
+  "a call about the owner alone is retried after a read of the owner"
+fails '*auth status*|HTTP 502|1'
+shim auth status
+check "$RC|$SLEEPS|$(runs '^auth status')|$ERR" "1||1|HTTP 502" \
+  "a gh auth verb is not retried, its stderr reaching the caller"
 fails '*issue list*|API rate limit exceeded|1' 'api --hostname github.com repos/acme/widgets|HTTP 500|1' \
   'api --hostname github.com repos/acme/widgets|HTTP 500|1'
 shim issue list
@@ -960,6 +1015,33 @@ fails '*pr review*|HTTP 502|1'
 shim pr review 7 --approve --body-file -
 check "$RC|$OUT|$(runs '^pr review')|$(runs 'repos/acme/widgets/pulls/7/reviews')" "0|in|2|1" \
   "a review GitHub did not store is sent again, with the same stdin"
+fails '*pr comment*|HTTP 502|1'
+shim pr comment --body fresh
+check "$RC|$(runs '^pr comment')|$(runs '^pr view --json number --jq .number$')|$(runs 'repos/acme/widgets/issues/7/comments')" \
+  "0|2|1|1" "a comment on the current branch's pull request GitHub did not store is sent again"
+fails '*pr comment*|HTTP 502|1'
+shim pr comment feature -R github.com/acme/widgets --body stored
+check "$RC|$(runs '^pr comment')|$(runs '^pr view feature --repo github.com/acme/widgets --json number')" \
+  "1|1|1" "a comment on a branch's pull request GitHub stored is not sent again"
+fails '*pr comment*|HTTP 502|1'
+shim pr comment https://github.com/acme/widgets/pull/7 --body fresh
+check "$RC|$(runs '^pr comment')|$(runs 'pr view')|$(runs 'repos/acme/widgets/issues/7/comments')" "0|2|0|1" \
+  "a comment on a pull request named by URL GitHub did not store is sent again"
+fails '*pr review*|HTTP 502|1'
+shim pr review 7 --approve
+check "$RC|$(runs '^pr review')|$(runs 'repos/acme/widgets/pulls/7/reviews')|$(runs 'select((.state == "APPROVED")')" "0|2|1|1" \
+  "an approval given no body GitHub did not store is sent again, read back by its state"
+printf '\n' >"$SANDBOX/gh/items"
+fails '*pr review*|HTTP 502|1'
+shim pr review -a
+check "$RC|$(runs '^pr review')|$(runs '^pr view --json number')" "1|1|1" \
+  "an approval given no body GitHub stored is not sent again"
+: >"$SANDBOX/gh/items"
+fails '*/reviews*|HTTP 502|1'
+shim api repos/acme/widgets/pulls/7/reviews -f event=REQUEST_CHANGES
+check "$RC|$(runs '/reviews -f')|$(runs 'select((.state == "CHANGES_REQUESTED")')" "0|2|1" \
+  "a gh api review given no body GitHub did not store is sent again, read back by its state"
+printf '%s\n' "$(printf 'stored' | openssl base64 -A)" >"$SANDBOX/gh/items"
 fails '*issue create*|HTTP 502|1'
 shim issue create --title t -b fresh
 check "$RC|$(runs '^issue create')|$(runs 'repos/acme/widgets/issues?state=all')" "0|2|1" \
@@ -1067,6 +1149,11 @@ check "$(printf '%s\n' "$OUT" | grep '^GH_CC_ID_REAL_GIT=')" "GH_CC_ID_REAL_GIT=
 check "$(printf '%s\n' "$OUT" | grep -cE '^GH_CC_ID_SESSION=[0-9a-f]{32}$')" 1 "the session identifier is 32 hex digits"
 check "$(printf '%s\n' "$OUT" | grep -vcE '^(PATH|GH_CC_ID_(REAL_GH|REAL_GIT|SESSION)|GIT_CONFIG_(COUNT|KEY_[0-9]+|VALUE_[0-9]+))=')" 0 \
   "every line is one of the documented variables"
+mkdir -p "$SANDBOX/gitonly"
+ln -sf "$SHIM/git" "$SANDBOX/gitonly/git"
+GITONLY=$(PATH="$SANDBOX/gitonly:$SHIM:$REAL_PATH" /bin/bash "$BIN/gh-cc-id-session-env" 2>>"$SANDBOX/all.stderr")
+check "$(printf '%s\n' "$GITONLY" | grep -E '^(PATH|GH_CC_ID_REAL_GIT)=')" "PATH=$SHIM:$REAL_PATH
+GH_CC_ID_REAL_GIT=$REAL_GIT" "a directory holding only a link to the git shim is dropped, and its git is not the real one"
 check "$(printf '%s\n' "$OUT" | grep -ci 'insteadOf')|$(test -e "$SANDBOX/gh.calls" && echo called)|$CALLS" "0||" \
   "the session environment sets no insteadOf key, and calls neither gh nor the API"
 check "$(printf '%s\n' "$OUT" | grep -A1 'credential.https://github.com.helper' | grep VALUE | cut -d= -f2-)" "
@@ -1119,7 +1206,9 @@ check "$(in_session git remote get-url --push origin)|$(in_session git remote ge
 
 # A real git stand-in: it hands `config --get-regexp` to the real git, logs
 # every other call's arguments to $STUB_DIR/git.calls, and fails as the first
-# line of $STUB_DIR/git.fail, `<stderr>|<status>`, says, taking it off.
+# line of $STUB_DIR/git.fail, `<stderr>|<status>`, says, taking it off. While
+# $STUB_DIR/git.background exists, it leaves a process holding its stderr
+# for 6 seconds.
 mkdir -p "$SANDBOX/fakegit"
 cat >"$SANDBOX/fakegit/git" <<'EOF'
 #!/bin/bash
@@ -1127,6 +1216,7 @@ case " $* " in
   *" config --get-regexp "*) exec "$STUB_REAL_GIT" "$@" ;;
 esac
 printf '%s\n' "$*" >>"$STUB_DIR/git.calls"
+[ ! -e "$STUB_DIR/git.background" ] || /bin/sleep 6 &
 if [ -s "$STUB_DIR/git.fail" ]; then
   IFS= read -r first <"$STUB_DIR/git.fail"
   tail -n +2 "$STUB_DIR/git.fail" >"$STUB_DIR/git.fail.next"
@@ -1173,14 +1263,39 @@ printf '%s\n' "fatal: unable to access 'x': The requested URL returned error: 50
   "ssh: connect to host github.com port 22: Connection timed out|128" >"$SANDBOX/git.fail"
 gitshim fetch
 check "$RC|$SLEEPS|$(printf '%s\n' "$GITCALLS" | grep -c fetch)" "0|2 4 |3" "a git call that fails transiently is run again after 2 and 4 seconds"
-printf '%s\n' "error: 429|1" "error: 429|1" "error: 429|1" "error: 429|7" >"$SANDBOX/git.fail"
+E429="fatal: unable to access 'x': The requested URL returned error: 429"
+printf '%s\n' "$E429|1" "$E429|1" "$E429|1" "$E429|7" >"$SANDBOX/git.fail"
 gitshim fetch
 check "$RC|$SLEEPS|$(printf '%s\n' "$GITCALLS" | grep -c fetch)|$(printf '%s\n' "$ERR" | grep -c 429)" "7|2 4 8 |4|4" \
   "a git call is run again at most 3 times, every failed run's stderr reaching the caller"
 printf '%s\n' "fatal: repository not found|128" >"$SANDBOX/git.fail"
 gitshim fetch
 check "$RC|$SLEEPS|$(printf '%s\n' "$GITCALLS" | grep -c fetch)" "128||1" "a git call that fails otherwise is not run again"
+printf '%s\n' "error: pathspec 'timeout.c' did not match any file(s) known to git|1" >"$SANDBOX/git.fail"
+gitshim add timeout.c
+check "$RC|$SLEEPS|$(printf '%s\n' "$GITCALLS" | grep -c add)" "1||1" "a pathspec naming a timeout is no transient failure"
 rm -f "$SANDBOX/git.fail"
+touch "$SANDBOX/git.background"
+started=$(date +%s)
+gitshim fetch
+check "$RC|$(($(date +%s) - started < 4))" "0|1" "the git shim returns when git exits, though a process it left holds its stderr"
+rm -f "$SANDBOX/git.background"
+
+# Revisions and refspecs shaped like an scp-like URL with no user are no
+# URL, and need neither openssl nor github-ref.
+mkdir -p "$SANDBOX/noopenssl"
+for tool in bash sh env cat mktemp rm tr date; do
+  ln -sf "$(PATH=$REAL_PATH type -P "$tool")" "$SANDBOX/noopenssl/$tool"
+done
+checkout https://github.com/acme/widgets.git
+for args in "show HEAD:docs/file" "show v1.2:docs/file" "push origin HEAD:release/x" "ls-remote github.com:acme/widgets"; do
+  read -ra argv <<<"$args"
+  rm -f "$SANDBOX/git.calls"
+  (cd "$SANDBOX/repo" && PATH="$SANDBOX/noopenssl" GH_CC_ID_REAL_GIT="$SANDBOX/fakegit/git" \
+    GH_CC_ID_SESSION=revs /bin/bash "$SHIM/git" "${argv[@]}" >/dev/null 2>"$SANDBOX/stderr")
+  check "$?|$(cat "$SANDBOX/stderr")|$(cat "$SANDBOX/git.calls" 2>/dev/null)" "0||$args" \
+    "'git $args' runs as it is, with no openssl on PATH"
+done
 
 # credential <path> -- ask git for a github.com credential in the session;
 # leaves OUT as username|password, ERR and RC.
