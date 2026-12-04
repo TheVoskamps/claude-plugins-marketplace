@@ -511,10 +511,11 @@ read_origin() {
 }
 
 # A missing host or owner is the checkout's, and with a missing owner so is a
-# missing repository. A repository missing beside a named owner is the
-# checkout's only when the checkout is that owner's on that host; otherwise
-# the target is the owner alone, as for orgs/<org> or a GraphQL owner=, and
-# the repository stays empty.
+# missing repository, as is a placeholder GH_REPO left unfilled, whatever the
+# owner. A repository left out beside a named owner is the checkout's only
+# when the checkout is that owner's on that host; otherwise the target is the
+# owner alone, as for orgs/<org> or a GraphQL owner=, and the repository
+# stays empty.
 o_host=''
 if [ -z "$host" ] || [ -z "$owner" ] || [ -n "$placeholder_repo" ]; then
   read_origin
