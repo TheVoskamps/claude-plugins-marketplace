@@ -8,22 +8,27 @@
 #
 # Usage: gh <any gh arguments>
 #
-# The call's target host, owner and repository come from, in this order:
-#   - the pull-request or issue URL a `gh pr <verb>` or `gh issue <verb>`
-#     names, as gh reads one: its path begins /<owner>/<repo>/pull/<n>, or
-#     for `gh issue` /issues/<n> too, whatever follows; gh acts on its
-#     repository whatever --repo says;
-#   - for `gh api`, an endpoint beginning repos/<owner>/<repo> or
-#     orgs/<org>, and for `gh api graphql` the fields owner= and repo=, an
-#     endpoint's {owner}, {repo}, :owner or :repo naming no part;
-#   - --repo or -R;
-#   - GH_REPO;
-#   - for the host, --hostname, then GH_HOST, and for `gh api`, which takes
-#     no host from GH_REPO, GH_REPO's host after both;
-#   - for each part still missing, the checkout's repository, as `github-ref
-#     origin` resolves it, except a repository left out, not written as a
-#     placeholder, beside an owner other than the checkout's: that target is
-#     the owner alone, and the mint command gets an empty repository.
+# The call's target host, owner and repository are the ones gh 2.106.1
+# derives for it, as the functions below read gh's own rules:
+#   - `gh pr <verb>` and `gh issue <verb>` act on the repository of the
+#     pull-request or issue URL the verb names, whatever --repo says; else on
+#     --repo or -R, else on GH_REPO, either of which leaving out the host
+#     means gh's default host; else on the checkout's repository;
+#   - `gh api` sends to the host --hostname names, else to gh's default
+#     host, never GH_REPO's or the checkout's. Its owner and repository are
+#     the ones an endpoint beginning repos/<owner>/<repo> or orgs/<org>
+#     names, or `gh api graphql`'s fields owner= and repo=, once gh has
+#     filled each {owner}, {repo}, :owner and :repo in the endpoint and in a
+#     --field, never in a --raw-field, from GH_REPO, else from the checkout's
+#     repository; else GH_REPO's, else the checkout's;
+#   - `gh auth` takes the host as `gh api` does, and GH_REPO's owner and
+#     repository, else the checkout's;
+#   - any other command takes all three as a `gh pr` verb naming no URL.
+# gh's default host is GH_HOST, else the one host gh's config lists, else
+# github.com. The checkout's repository is the one gh takes as its base when
+# it cannot prompt; see base_repo. A repository left out beside an owner
+# other than the checkout's leaves the target the owner alone, and the mint
+# command gets an empty repository.
 # A `gh pr <verb>` that names a pull request, and a `gh api` endpoint under
 # repos/<owner>/<repo>/pulls/<n>, pass its number to the mint command, which
 # picks the role. Nothing here chooses one.
@@ -177,7 +182,9 @@ fi
 # its verb, or the endpoint of `gh api`.
 words=()
 cmd='' verb=''
-repo_flag='' hostname='' field_owner='' field_repo=''
+# The owner= and repo= fields of `gh api` go with the flag that gave each,
+# since gh fills placeholders in a --field and sends a --raw-field as it is.
+repo_flag='' hostname='' field_owner='' field_owner_flag='' field_repo='' field_repo_flag=''
 # What a retry needs: the method and the body or query fields of `gh api`,
 # with each field's flag, and its --input; the --body or --body-file of any
 # other command, whether --edit-last or --delete-last is given, and whether
@@ -244,8 +251,14 @@ take() {
         '--field '*=@- | '-F '*=@-) reads_stdin=1 ;;
       esac
       case "$2" in
-        owner=*) field_owner=${2#owner=} ;;
-        repo=*) field_repo=${2#repo=} ;;
+        owner=*)
+          field_owner=${2#owner=}
+          field_owner_flag=$1
+          ;;
+        repo=*)
+          field_repo=${2#repo=}
+          field_repo_flag=$1
+          ;;
         body=*)
           body=${2#body=}
           body_flag=$1
@@ -327,32 +340,23 @@ while [ "$i" -lt "$#" ]; do
   verb=${words[1]-}
 done
 
-host='' owner='' repo='' pr=''
+# A call that reads its stdin gets it again on each run, and a --field's @-
+# reads it before then, so the shim holds it from here on.
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/gh-cc-id-shim.XXXXXX") || refuse "could not make a temporary directory"
+trap 'rm -rf "$tmp"' EXIT
+relay_on_signal
+stdin=/dev/stdin
+if [ -n "$reads_stdin" ]; then
+  stdin=$tmp/stdin
+  cat >"$stdin"
+fi
 
-# take_repo <source> <value> -- set host, owner and repo from a repository
-# given as [<host>/]<owner>/<repo> or an https URL, as gh reads one.
-take_repo() {
-  local value=$2
-  case "$value" in
-    https://*)
-      value=${value#https://}
-      value=${value%/}
-      value=${value%.git}
-      case "$value" in */*/*) ;; *) refuse "$1 names no repository: $2" ;; esac
-      ;;
-  esac
-  case "$value" in
-    *:* | */*/*/* | /* | */ | *//*) refuse "$1 names no repository: $2" ;;
-    */*/*)
-      host=${value%%/*}
-      value=${value#*/}
-      ;;
-    */*) ;;
-    *) refuse "$1 names no repository: $2" ;;
-  esac
-  owner=${value%%/*}
-  repo=${value#*/}
-}
+host='' owner='' repo='' pr='' item=''
+
+# The bytes Go's url.Parse refuses in a URL ahead of its fragment: the ASCII
+# control characters and DEL.
+readonly CTL=$'\001\002\003\004\005\006\007\010\011\012\013\014\015\016\017\020\021\022\023\024\025\026\027\030\031\032\033\034\035\036\037\177'
+readonly HEX=0123456789ABCDEFabcdef
 
 # number <text> -- whether <text> is a pull-request number the mint command
 # accepts.
@@ -363,11 +367,48 @@ number() {
   return 0
 }
 
-# unescape <text> -- set UNESCAPED to <text> with each %<hex><hex> decoded, as
-# a URL's path is; return 1 for a % not followed by two hex digits.
+# atoi <text> -- whether Go's strconv.Atoi takes <text>: an optional sign
+# and decimal digits, within 64 bits. ATOI is then its value, with no
+# leading zero and a - when negative.
+atoi() {
+  local t=$1 sign='' max=9223372036854775807
+  case "$t" in
+    +*) t=${t#+} ;;
+    -*)
+      sign=-
+      t=${t#-}
+      max=9223372036854775808
+      ;;
+  esac
+  case "$t" in '' | *[!$DIGITS]*) return 1 ;; esac
+  while [ "${t#0}" != "$t" ]; do t=${t#0}; done
+  if [ -z "$t" ]; then
+    ATOI=0
+    return 0
+  fi
+  # Nineteen digits can pass 64 bits, so they are compared in two halves.
+  if [ "${#t}" -gt 19 ] || { [ "${#t}" -eq 19 ] &&
+    { [ "${t:0:10}" -gt "${max:0:10}" ] ||
+      { [ "${t:0:10}" -eq "${max:0:10}" ] && [ $((10#${t:10})) -gt $((10#${max:10})) ]; }; }; }; then
+    return 1
+  fi
+  ATOI=$sign$t
+}
+
+# unescape <text> [host | zone] -- set UNESCAPED to <text> with each
+# %<hex><hex> decoded, as Go's url package decodes a part of a URL; return 1
+# where it refuses one: on a % not followed by two hex digits; in a host or
+# an IPv6 zone, on an ASCII character a host may not hold; in a host, on a
+# %-escape of an ASCII byte other than %25; and in a zone, on a %-escape of
+# a byte a host may not hold, other than %25 and %20.
 unescape() {
-  local rest=$1 hex
+  local rest=$1 hex byte
   UNESCAPED=
+  case "${2-}" in
+    host | zone)
+      case "$rest" in *[' #/?@\^`{|}']*) return 1 ;; esac
+      ;;
+  esac
   while :; do
     case "$rest" in
       *%*) ;;
@@ -377,162 +418,788 @@ unescape() {
     rest=${rest#*%}
     hex=${rest:0:2}
     case "$hex" in
-      [0-9A-Fa-f][0-9A-Fa-f]) ;;
+      [$HEX][$HEX]) ;;
       *) return 1 ;;
     esac
+    case "${2-}:$hex" in
+      host:25 | host:[89ABCDEFabcdef]? | zone:25 | zone:20) ;;
+      host:*) return 1 ;;
+    esac
     # shellcheck disable=SC2059 # The format is the escape itself.
-    UNESCAPED=$UNESCAPED$(printf "\\x$hex")
+    printf -v byte "\\x$hex"
+    if [ "${2-}" = zone ] && [ "$hex" != 25 ] && [ "$hex" != 20 ]; then
+      case "$byte" in
+        [$LETTERS$DIGITS] | ['$&()*+,;=:<>"_.~!-'] | "'" | '[' | ']') ;;
+        *) return 1 ;;
+      esac
+    fi
+    UNESCAPED=$UNESCAPED$byte
     rest=${rest:2}
   done
   UNESCAPED=$UNESCAPED$rest
 }
 
-# item_url <url> -- set host, owner, repo and item from a pull-request or
-# issue URL as gh reads one for the command: an http or https URL whose path
-# begins /<owner>/<repo>/pull/<digits>, or for `gh issue` /issues/<digits>
-# too, whatever follows the digits, a query string and a fragment included.
-# The host loses a user, a port and a leading www., in lower case. Return 1,
-# setting nothing, for any other text, which gh reads as no URL.
-item_url() {
-  local rest scheme authority path seg=() digits kinds=pull
-  case "$1" in *://*) ;; *) return 1 ;; esac
-  scheme=$(lower "${1%%://*}")
-  case "$scheme" in http | https) ;; *) return 1 ;; esac
-  rest=${1#*://}
-  authority=${rest%%[/?#]*}
-  path=${rest#"$authority"}
-  path=${path%%[?#]*}
-  authority=${authority##*@}
-  case "$authority" in
-    *:*) authority=${authority%:*} ;;
+# port_ok <text> -- whether <text> is a port as Go's url package takes one
+# after a host: empty, or a colon followed by digits, or by nothing.
+port_ok() {
+  case "$1" in
+    '' | :) return 0 ;;
+    :*[!$DIGITS]*) return 1 ;;
+    :*) return 0 ;;
   esac
-  authority=$(lower "$authority")
-  authority=${authority#www.}
-  [ -n "$authority" ] || return 1
-  unescape "$path" || return 1
-  IFS=/ read -ra seg <<<"$UNESCAPED"
-  [ "$cmd" != issue ] || kinds='pull issues'
-  [ "${#seg[@]}" -ge 5 ] && [ -z "${seg[0]}" ] && [ -n "${seg[1]}" ] && [ -n "${seg[2]}" ] || return 1
-  case " $kinds " in *" ${seg[3]} "*) ;; *) return 1 ;; esac
-  digits=${seg[4]%%[!$DIGITS]*}
+  return 1
+}
+
+# ipv4 <text> -- whether <text> is four decimal fields from 0 to 255, none
+# with a leading zero, joined by dots, as Go's netip reads an IPv4 address.
+ipv4() {
+  local rest=$1. field n=0
+  while [ -n "$rest" ]; do
+    field=${rest%%.*}
+    rest=${rest#*.}
+    case "$field" in
+      '' | 0?* | *[!$DIGITS]* | ????*) return 1 ;;
+    esac
+    [ "$field" -le 255 ] || return 1
+    n=$((n + 1))
+  done
+  [ "$n" -eq 4 ]
+}
+
+# ipv6 <text> -- whether <text> is an IPv6 address with an optional
+# %<zone>, as Go's netip.ParseAddr takes one: up to eight fields of one to
+# four hex digits, at most one :: standing for one field or more of zeros,
+# and an IPv4 address in place of the last two fields.
+ipv6() {
+  local s=$1 field ellipsis=-1 i=0
+  case "${s%%[.:%]*}" in "$s") return 1 ;; esac
+  case "${s#"${s%%[.:%]*}"}" in :*) ;; *) return 1 ;; esac
+  case "$s" in
+    *%*)
+      [ -n "${s#*%}" ] || return 1
+      s=${s%%\%*}
+      ;;
+  esac
+  case "$s" in
+    ::*)
+      ellipsis=0
+      s=${s#::}
+      [ -n "$s" ] || return 0
+      ;;
+  esac
+  while [ "$i" -lt 16 ]; do
+    field=${s%%[!"$HEX"]*}
+    [ -n "$field" ] && [ "${#field}" -le 4 ] || return 1
+    s=${s#"$field"}
+    case "$s" in
+      .*)
+        [ "$ellipsis" -ge 0 ] || [ "$i" -eq 12 ] || return 1
+        [ $((i + 4)) -le 16 ] && ipv4 "$field$s" || return 1
+        i=$((i + 4))
+        s=
+        break
+        ;;
+    esac
+    i=$((i + 2))
+    [ -n "$s" ] || break
+    case "$s" in
+      : | [!:]*) return 1 ;;
+    esac
+    s=${s#:}
+    case "$s" in
+      :*)
+        [ "$ellipsis" -lt 0 ] || return 1
+        ellipsis=$i
+        s=${s#:}
+        [ -n "$s" ] || break
+        ;;
+    esac
+  done
+  [ -z "$s" ] || return 1
+  if [ "$i" -lt 16 ]; then
+    [ "$ellipsis" -ge 0 ]
+  else
+    [ "$ellipsis" -lt 0 ]
+  fi
+}
+
+# url_host <scheme> <host> -- set U_HOST to the host Go's url package reads
+# from a URL's authority with no user in it, without its port or brackets;
+# return 1 where it refuses the host. An http or https host holds at most
+# one colon, the port's.
+url_host() {
+  local h=$2 inner zone=''
+  case "$h" in
+    ?*'['*) return 1 ;;
+    '['*)
+      case "$h" in *']'*) ;; *) return 1 ;; esac
+      port_ok "${h##*\]}" || return 1
+      inner=${h#\[}
+      inner=${inner%\]*}
+      case "$inner" in
+        *%25*)
+          zone=%25${inner#*%25}
+          inner=${inner%%%25*}
+          ;;
+      esac
+      unescape "$inner" host || return 1
+      inner=$UNESCAPED
+      if [ -n "$zone" ]; then
+        unescape "$zone" zone || return 1
+        inner=$inner$UNESCAPED
+      fi
+      ipv6 "$inner" || return 1
+      U_HOST=$inner
+      return 0
+      ;;
+    *:*)
+      case "$1" in
+        http | https) port_ok ":${h#*:}" || return 1 ;;
+        *) port_ok ":${h##*:}" || return 1 ;;
+      esac
+      ;;
+  esac
+  unescape "$h" host || return 1
+  U_HOST=$UNESCAPED
+  case "$U_HOST" in
+    *:*) ! port_ok ":${U_HOST##*:}" || U_HOST=${U_HOST%:*} ;;
+  esac
+}
+
+# url_parse <text> -- set U_SCHEME, in lower case, U_HOST, as url_host sets
+# it, and U_PATH, %-escapes decoded, from <text> as Go's url.Parse reads it;
+# return 1 for text it refuses. A URL with a scheme and no / after it, or
+# no //, leaves the host empty, and the first of these also the path.
+url_parse() {
+  local raw=${1%%#*} rest authority='' path user
+  U_SCHEME='' U_HOST='' U_PATH=''
+  case "$raw" in *["$CTL"]*) return 1 ;; esac
+  case "$1" in *'#'*) unescape "${1#*#}" || return 1 ;; esac
+  rest=$raw
+  case "$raw" in
+    :*) return 1 ;;
+    [$LETTERS]*:*)
+      case "${raw%%:*}" in
+        *[!$LETTERS$DIGITS+.-]*) ;;
+        *)
+          U_SCHEME=$(lower "${raw%%:*}")
+          rest=${raw#*:}
+          ;;
+      esac
+      ;;
+  esac
+  case "$rest" in
+    *'?')
+      case "${rest%'?'}" in
+        *'?'*) rest=${rest%%'?'*} ;;
+        *) rest=${rest%'?'} ;;
+      esac
+      ;;
+    *) rest=${rest%%'?'*} ;;
+  esac
+  case "$rest" in
+    /*) ;;
+    *)
+      [ -z "$U_SCHEME" ] || return 0
+      case "${rest%%/*}" in *:*) return 1 ;; esac
+      ;;
+  esac
+  case "$rest" in
+    ///*) [ -z "$U_SCHEME" ] || authority=1 ;;
+    //*) authority=1 ;;
+  esac
+  if [ -n "$authority" ]; then
+    authority=${rest#//}
+    path=
+    case "$authority" in
+      */*)
+        path=/${authority#*/}
+        authority=${authority%%/*}
+        ;;
+    esac
+    rest=$path
+    case "$authority" in
+      *@*)
+        user=${authority%@*}
+        url_host "$U_SCHEME" "${authority##*@}" || return 1
+        case "$user" in *[!$LETTERS$DIGITS"._:~!\$&'()*+,;=%@-"]*) return 1 ;; esac
+        unescape "$user" || return 1
+        ;;
+      *) url_host "$U_SCHEME" "$authority" || return 1 ;;
+    esac
+  fi
+  unescape "$rest" || return 1
+  U_PATH=$UNESCAPED
+}
+
+# normal_host <host> -- print <host> as gh's repositories carry one: a
+# leading www. dropped, then in lower case, so a WWW. stays.
+normal_host() {
+  lower "${1#www.}"
+}
+
+# git_url <url> -- set U_SCHEME, U_HOST and U_PATH as url_parse does, for a
+# git URL as gh normalizes one: one that holds a colon and no backslash and
+# does not begin ssh:, git+ssh:, git:, http:, git+https:, https:, ftp:,
+# ftps: or file: is scp-like, read as ssh://<url> with its first colon made a
+# /; git+https and git+ssh are read as https and ssh; and an ssh path
+# beginning // loses one /. Return 1 where url_parse does.
+git_url() {
+  local raw=$1
+  case "$raw" in
+    ssh:* | git+ssh:* | git:* | http:* | git+https:* | https:* | ftp:* | ftps:* | file:*) ;;
+    *\\*) ;;
+    *:*) raw=ssh://${raw%%:*}/${raw#*:} ;;
+  esac
+  url_parse "$raw" || return 1
+  case "$U_SCHEME" in
+    git+https) U_SCHEME=https ;;
+    git+ssh) U_SCHEME=ssh ;;
+  esac
+  if [ "$U_SCHEME" = ssh ]; then
+    case "$U_PATH" in //*) U_PATH=${U_PATH#/} ;; esac
+  fi
+  return 0
+}
+
+# ssh_translate -- set U_HOST, an ssh URL's host, to the hostname `ssh -G`
+# reports for it, as gh's translator does: U_HOST as it stands when ssh
+# fails or reports none, then ssh.github.com, in any case, as github.com.
+# With no ssh on PATH, leave U_HOST as it stands.
+ssh_translate() {
+  local out line key value real=''
+  (
+    PATH=$clean_path
+    command -v ssh
+  ) >/dev/null 2>&1 || return 0
+  if out=$(PATH=$clean_path ssh -G -- "$U_HOST" </dev/null 2>/dev/null); then
+    while IFS= read -r line; do
+      key=${line%% *}
+      value=${line#* }
+      [ "$key" != hostname ] || [ "$value" = "$line" ] || real=$value
+    done <<<"$out"
+  fi
+  U_HOST=${real:-$U_HOST}
+  case "$(lower "$U_HOST")" in ssh.github.com) U_HOST=github.com ;; esac
+}
+
+# repo_of_url -- set R_HOST, R_OWNER and R_REPO to the repository of the URL
+# git_url read, as gh takes one from a URL: the host, as normal_host prints
+# it, and a path of exactly two segments once every leading and trailing /
+# is trimmed, the second losing a trailing .git. Return 1 for any other.
+repo_of_url() {
+  local p=$U_PATH
+  [ -n "$U_HOST" ] || return 1
+  while [ "${p#/}" != "$p" ]; do p=${p#/}; done
+  while [ "${p%/}" != "$p" ]; do p=${p%/}; done
+  case "$p" in
+    */*/*) return 1 ;;
+    */*) ;;
+    *) return 1 ;;
+  esac
+  R_HOST=$(normal_host "$U_HOST")
+  R_OWNER=${p%%/*}
+  R_REPO=${p#*/}
+  R_REPO=${R_REPO%.git}
+}
+
+# config_hosts -- print the hosts gh's config lists, one per line: the keys
+# of hosts in config.yml when it has that map, and else those of hosts.yml,
+# in the directory GH_CONFIG_DIR names, else $XDG_CONFIG_HOME/gh, else
+# ~/.config/gh. Print nothing when either file does not parse, as gh then
+# reads no config.
+config_hosts() {
+  local dir tag=''
+  if [ -n "${GH_CONFIG_DIR-}" ]; then
+    dir=$GH_CONFIG_DIR
+  elif [ -n "${XDG_CONFIG_HOME-}" ]; then
+    dir=$XDG_CONFIG_HOME/gh
+  else
+    dir=$HOME/.config/gh
+  fi
+  if [ -f "$dir/config.yml" ]; then
+    tag=$(yq eval '.hosts | tag' "$dir/config.yml" 2>/dev/null) || return 0
+  fi
+  if [ -f "$dir/hosts.yml" ]; then
+    yq eval 'true' "$dir/hosts.yml" >/dev/null 2>&1 || return 0
+  fi
+  case "$tag" in
+    '!!map') yq eval '.hosts | keys | .[]' "$dir/config.yml" 2>/dev/null ;;
+    '' | '!!null')
+      [ ! -f "$dir/hosts.yml" ] || yq eval 'select(tag == "!!map") | keys | .[]' "$dir/hosts.yml" 2>/dev/null
+      ;;
+  esac
+}
+
+# default_host -- set DEFAULT_HOST to gh's default host, and DEFAULT_FROM to
+# where it came from: GH_HOST, from env, when that is set; else the one host
+# gh's config lists, from config; else github.com, from default. KNOWN gets
+# the hosts gh knows, each followed by a newline: GH_HOST, github.com and
+# every host the config lists.
+DEFAULT_FROM=''
+default_host() {
+  local listed line n=0
+  [ -z "$DEFAULT_FROM" ] || return 0
+  listed=$(config_hosts)
+  KNOWN="${GH_HOST:+$GH_HOST$'\n'}github.com"$'\n'
+  DEFAULT_HOST=github.com
+  DEFAULT_FROM=default
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    KNOWN=$KNOWN$line$'\n'
+    n=$((n + 1))
+    [ "$n" -ne 1 ] || DEFAULT_HOST=$line
+  done <<<"$listed"
+  if [ -n "${GH_HOST-}" ]; then
+    DEFAULT_HOST=$GH_HOST
+    DEFAULT_FROM='env'
+  elif [ "$n" -eq 1 ]; then
+    DEFAULT_FROM='config'
+  else
+    DEFAULT_HOST=github.com
+  fi
+}
+
+# known <host> -- whether gh knows <host>, ignoring case.
+known() {
+  local line want
+  want=$(lower "$1")
+  while IFS= read -r line; do
+    [ "$(lower "$line")" != "$want" ] || return 0
+  done <<<"$KNOWN"
+  return 1
+}
+
+# parse_repo <value> -- set R_HOST, R_OWNER and R_REPO from a repository as
+# gh's --repo, GH_REPO and gh-resolved take one: text beginning git@ or one
+# of ssh:, git+ssh:, git:, http:, git+https: and https: as a URL, read by
+# git_url and repo_of_url; any other as [<host>/]<owner>/<repo> with no part
+# empty, the host as normal_host prints it, gh's default host where it is
+# left out. Return 1 for text gh refuses.
+parse_repo() {
+  local rest
+  case "$1" in
+    git@* | ssh:* | git+ssh:* | git:* | http:* | git+https:* | https:*)
+      git_url "$1" && repo_of_url
+      return
+      ;;
+    '' | */*/*/* | /* | */ | *//*) return 1 ;;
+    */*/*)
+      R_HOST=$(normal_host "${1%%/*}")
+      rest=${1#*/}
+      ;;
+    */*)
+      default_host
+      R_HOST=$(normal_host "$DEFAULT_HOST")
+      rest=$1
+      ;;
+    *) return 1 ;;
+  esac
+  R_OWNER=${rest%%/*}
+  R_REPO=${rest#*/}
+}
+
+# repo_arg <source> <value> -- parse_repo, refusing the call where gh would
+# refuse <value> from <source>.
+repo_arg() {
+  parse_repo "$2" || refuse "$1 names no repository: $2"
+}
+
+# remote_repo <url> -- set R_HOST, R_OWNER and R_REPO to the repository a
+# remote's URL names as gh reads it, an ssh URL's host translated; return 1
+# when it names none.
+remote_repo() {
+  [ -n "$1" ] && git_url "$1" || return 1
+  [ "$U_SCHEME" != ssh ] || ssh_translate
+  repo_of_url
+}
+
+# score <remote> -- print the rank gh sorts a remote by: 3 for upstream, 2
+# for github, 1 for origin, 0 for any other, ignoring case.
+score() {
+  case "$(lower "$1")" in
+    upstream) echo 3 ;;
+    github) echo 2 ;;
+    origin) echo 1 ;;
+    *) echo 0 ;;
+  esac
+}
+
+# base_repo -- set b_host, b_owner and b_repo to the checkout's repository,
+# the one gh takes as its base repository when it cannot prompt. gh reads the
+# remotes `git remote -v` lists, each naming the repository its fetch URL
+# names, else its push URL's, by remote_repo; keeps those on a host it knows;
+# of those, when its default host is GH_HOST, keeps only the ones on it, and
+# when it is the config's one host, the ones on it when there are any; sorts
+# them upstream, github, origin, then the rest in the order listed; and takes
+# the first one a gh-resolved config value is set for, at its own repository
+# for `base` and at the <owner>/<repo> the value names, on its host, for any
+# other, and else the first one. An origin taken at its own repository is the
+# one `github-ref origin` resolves. Return 1 when there is no such remote,
+# and 2 with WHY set when that origin cannot be resolved.
+base_rc=''
+base_repo() {
+  local out line rest type name url last='' i n key value s pick='' at_own=1
+  local names=() fetch=() push=() resolved=() r_host=() r_owner=() r_repo=() kept=() on_default=() sorted=()
+  [ -z "$base_rc" ] || return "$base_rc"
+  base_rc=1
+  out=$(PATH=$clean_path git remote -v 2>/dev/null) || return 1
+  while IFS= read -r line; do
+    case "$line" in
+      *[$' \t']'(fetch)') type=fetch ;;
+      *[$' \t']'(push)') type=push ;;
+      *) continue ;;
+    esac
+    rest=${line%'('*}
+    while case "$rest" in *[$' \t']) true ;; *) false ;; esac; do rest=${rest%?}; done
+    url=${rest##*[$' \t']}
+    name=${rest%"$url"}
+    while case "$name" in *[$' \t']) true ;; *) false ;; esac; do name=${name%?}; done
+    if [ -z "$name" ] || [ -z "$url" ] || ! git_url "$url"; then
+      continue
+    fi
+    if [ "$name" != "$last" ]; then
+      names+=("$name")
+      fetch+=('')
+      push+=('')
+      resolved+=('')
+      last=$name
+    fi
+    i=$((${#names[@]} - 1))
+    if [ "$type" = fetch ]; then fetch[i]=$url; else push[i]=$url; fi
+  done <<<"$out"
+  n=${#names[@]}
+  [ "$n" -gt 0 ] || return 1
+  out=$(PATH=$clean_path git config --get-regexp '^remote\..*\.gh-resolved$' 2>/dev/null)
+  while IFS= read -r line; do
+    case "$line" in *' '*) ;; *) continue ;; esac
+    key=${line%% *}
+    value=${line#* }
+    case "$key" in *.*) ;; *) continue ;; esac
+    key=${key#*.}
+    key=${key%%.*}
+    i=0
+    while [ "$i" -lt "$n" ]; do
+      if [ "${names[i]}" = "$key" ]; then
+        resolved[i]=$value
+        break
+      fi
+      i=$((i + 1))
+    done
+  done <<<"$out"
+  default_host
+  i=0
+  while [ "$i" -lt "$n" ]; do
+    r_host+=('')
+    r_owner+=('')
+    r_repo+=('')
+    if remote_repo "${fetch[i]}" || remote_repo "${push[i]}"; then
+      r_host[i]=$R_HOST
+      r_owner[i]=$R_OWNER
+      r_repo[i]=$R_REPO
+      if known "$R_HOST"; then
+        kept+=("$i")
+        [ "$(lower "$R_HOST")" != "$(lower "$DEFAULT_HOST")" ] || on_default+=("$i")
+      fi
+    fi
+    i=$((i + 1))
+  done
+  if [ "$DEFAULT_FROM" = env ] || { [ "$DEFAULT_FROM" = config ] && [ "${#on_default[@]}" -gt 0 ]; }; then
+    kept=()
+    [ "${#on_default[@]}" -eq 0 ] || kept=("${on_default[@]}")
+  fi
+  [ "${#kept[@]}" -gt 0 ] || return 1
+  for s in 3 2 1 0; do
+    for i in "${kept[@]}"; do
+      [ "$(score "${names[i]}")" != "$s" ] || sorted+=("$i")
+    done
+  done
+  for i in "${sorted[@]}"; do
+    [ -n "${resolved[i]}" ] || continue
+    pick=$i
+    if [ "${resolved[i]}" != base ]; then
+      at_own=
+      parse_repo "${resolved[i]}" || return 1
+    fi
+    break
+  done
+  if [ -z "$pick" ]; then
+    pick=${sorted[0]}
+  fi
+  b_host=${r_host[pick]}
+  b_owner=${r_owner[pick]}
+  b_repo=${r_repo[pick]}
+  if [ -z "$at_own" ]; then
+    b_owner=$R_OWNER
+    b_repo=$R_REPO
+  elif [ "${names[pick]}" = origin ]; then
+    base_rc=2
+    url=$(origin_url) || {
+      WHY="could not read the checkout's origin URL"
+      return 2
+    }
+    lookup_origin "$url" || return 2
+    b_host=$o_host
+    b_owner=$o_owner
+    b_repo=$o_repo
+  fi
+  base_rc=0
+}
+
+# need_checkout -- base_repo, refusing the call when it finds no repository.
+need_checkout() {
+  base_repo
+  case $? in
+    1) refuse "the call leaves out part of its target, and there is no checkout here with a remote gh can take it from" ;;
+    2) refuse "$WHY" ;;
+  esac
+}
+
+# fill <text> -- set FILLED to <text> with each {owner}, {repo}, and :owner
+# and :repo followed by no letter, digit or _, filled as gh fills a
+# placeholder: from GH_REPO when it is set, else from the checkout's
+# repository.
+fill() {
+  local rest=$1 part
+  FILLED=
+  case "$rest" in
+    *['{:']*) ;;
+    *)
+      FILLED=$rest
+      return 0
+      ;;
+  esac
+  while [ -n "$rest" ]; do
+    part=
+    case "$rest" in
+      '{owner}'*)
+        part=owner
+        rest=${rest#'{owner}'}
+        ;;
+      '{repo}'*)
+        part=repo
+        rest=${rest#'{repo}'}
+        ;;
+      :owner*)
+        case "${rest#:owner}" in
+          [$LETTERS${DIGITS}_]*) ;;
+          *)
+            part=owner
+            rest=${rest#:owner}
+            ;;
+        esac
+        ;;
+      :repo*)
+        case "${rest#:repo}" in
+          [$LETTERS${DIGITS}_]*) ;;
+          *)
+            part=repo
+            rest=${rest#:repo}
+            ;;
+        esac
+        ;;
+    esac
+    if [ -z "$part" ]; then
+      FILLED=$FILLED${rest:0:1}
+      rest=${rest:1}
+      continue
+    fi
+    if [ -z "${fill_owner-}" ]; then
+      if [ -n "${GH_REPO-}" ]; then
+        repo_arg GH_REPO "$GH_REPO"
+        fill_owner=$R_OWNER fill_repo=$R_REPO
+      else
+        need_checkout
+        fill_owner=$b_owner fill_repo=$b_repo
+      fi
+    fi
+    if [ "$part" = owner ]; then FILLED=$FILLED$fill_owner; else FILLED=$FILLED$fill_repo; fi
+  done
+}
+
+# field_string <flag> <value> -- set FIELD to the string gh sends for a
+# field's value: a --raw-field's as written; for a --field, the content of
+# the file an @<file> names, or of stdin for @-, and any other value with its
+# placeholders filled. Return 1 for a --field value gh sends as no string:
+# a number, true, false or null.
+field_string() {
+  local file
+  case "$1" in
+    --raw-field | -f)
+      FIELD=$2
+      return 0
+      ;;
+  esac
+  case "$2" in
+    @*)
+      file=${2#@}
+      [ "$file" != - ] || file=$stdin
+      [ -f "$file" ] && [ -r "$file" ] || refuse "the --field value $2 names no file gh can read"
+      FIELD=
+      IFS= read -r -d '' FIELD <"$file" || :
+      return 0
+      ;;
+    true | false | null) return 1 ;;
+  esac
+  ! atoi "$2" || return 1
+  fill "$2"
+  FIELD=$FILLED
+}
+
+# item_url <url> -- set host, owner, repo and item from a pull-request or
+# issue URL as gh reads one for the command: text url_parse takes, of scheme
+# http or https and with a host, whose path begins
+# /<owner>/<repo>/pull/<digits>, or for `gh issue` /<owner>/<repo>/issues/
+# <digits> too, and for `gh pr` holds no newline after the digits. The host
+# is as normal_host prints it, and the digits are read as gh reads them, a
+# number past 64 bits as the largest one. Return 1, setting nothing, for any
+# other text, which gh reads as no URL, or, with no host, as one it fails on
+# before any request.
+item_url() {
+  local rest url_owner url_repo kind digits
+  url_parse "$1" || return 1
+  case "$U_SCHEME" in http | https) ;; *) return 1 ;; esac
+  [ -n "$U_HOST" ] || return 1
+  rest=${U_PATH#/}
+  [ "$rest" != "$U_PATH" ] || return 1
+  url_owner=${rest%%/*}
+  [ -n "$url_owner" ] && [ "$url_owner" != "$rest" ] || return 1
+  rest=${rest#*/}
+  url_repo=${rest%%/*}
+  [ -n "$url_repo" ] && [ "$url_repo" != "$rest" ] || return 1
+  rest=${rest#*/}
+  kind=${rest%%/*}
+  [ "$kind" != "$rest" ] || return 1
+  case "$cmd:$kind" in
+    pr:pull | issue:pull | issue:issues) ;;
+    *) return 1 ;;
+  esac
+  rest=${rest#*/}
+  digits=${rest%%[!"$DIGITS"]*}
   [ -n "$digits" ] || return 1
-  host=$authority owner=${seg[1]} repo=${seg[2]}
-  # gh reads the digits as a decimal number.
-  while [ "${digits#0}" != "$digits" ]; do digits=${digits#0}; done
-  item=$digits
+  case "$cmd:${rest#"$digits"}" in pr:*$'\n'*) return 1 ;; esac
+  host=$(normal_host "$U_HOST")
+  owner=$url_owner
+  repo=$url_repo
+  atoi "$digits" || ATOI=9223372036854775807
+  [ "$ATOI" = 0 ] || item=$ATOI
 }
 
 # The number of the pull request or issue a `gh pr` or `gh issue` verb names,
 # empty when it names none or names it by branch; a pull request's goes to
 # the mint command as pr too. A URL names the repository gh acts on, whatever
-# --repo says.
-item=''
+# --repo says; any other selector is a number as strconv.Atoi reads it, less
+# one leading #, and only one above zero names an item.
 case "$cmd:$verb" in
   pr:create | pr:list | pr:status | issue:create | issue:list | issue:status) ;;
   pr:* | issue:*)
     selector=${words[2]-}
-    item_url "$selector" || { number "${selector#'#'}" && item=${selector#'#'}; }
+    if ! item_url "$selector" && atoi "${selector#'#'}"; then
+      case "$ATOI" in -* | 0) ;; *) item=$ATOI ;; esac
+    fi
     [ "$cmd" != pr ] || pr=$item
     ;;
 esac
 
-if [ -n "$owner" ]; then
-  :
-elif [ -n "$repo_flag" ]; then
-  take_repo --repo "$repo_flag"
-elif [ -n "${GH_REPO-}" ]; then
-  take_repo GH_REPO "$GH_REPO"
-fi
-
-# The owner and repository a `gh api` call names, empty where it names none
-# or writes a placeholder, and whether its endpoint writes the repository as
-# {repo} or :repo. gh fills a placeholder from GH_REPO when it is set, else
-# from the checkout, whatever the owner the endpoint names; an owner or a
-# repository the endpoint names beats GH_REPO's. gh takes the host from
-# --hostname, then GH_HOST; GH_REPO's host is tried after both.
-named_owner='' named_repo='' endpoint='' placeholder_repo='' base_host=''
-if [ "$cmd" = api ]; then
-  base_repo=$repo
-  base_host=$host
-  host=
-  endpoint=${verb#/}
-  endpoint=${endpoint%%[?#]*}
-  case "$endpoint" in
-    graphql)
-      named_owner=$field_owner
-      named_repo=$field_repo
-      ;;
-    repos/*/*)
-      rest=${endpoint#repos/}
-      named_owner=${rest%%/*}
-      rest=${rest#*/}
-      named_repo=${rest%%/*}
-      case "$rest" in
-        */pulls/*)
+# The target's parts each command names, by the rules at the top. For
+# `gh api`, endpoint is the path gh requests, placeholders filled, less one
+# leading /, a query and a fragment.
+endpoint=''
+case "$cmd" in
+  api)
+    default_host
+    host=${hostname:-$DEFAULT_HOST}
+    named_owner='' named_repo=''
+    if [ "$verb" = graphql ]; then
+      endpoint=graphql
+      if [ -n "$field_owner_flag" ] && field_string "$field_owner_flag" "$field_owner"; then
+        named_owner=$FIELD
+      fi
+      if [ -n "$field_repo_flag" ] && field_string "$field_repo_flag" "$field_repo"; then
+        named_repo=$FIELD
+      fi
+    else
+      fill "$verb"
+      endpoint=${FILLED#/}
+      endpoint=${endpoint%%[?#]*}
+      case "$endpoint" in
+        repos/*/*)
+          rest=${endpoint#repos/}
+          named_owner=${rest%%/*}
           rest=${rest#*/}
+          named_repo=${rest%%/*}
           case "$rest" in
-            pulls/*)
-              rest=${rest#pulls/}
-              number "${rest%%/*}" && pr=${rest%%/*}
+            */pulls/*)
+              rest=${rest#*/}
+              case "$rest" in
+                pulls/*)
+                  rest=${rest#pulls/}
+                  number "${rest%%/*}" && pr=${rest%%/*}
+                  ;;
+              esac
               ;;
           esac
           ;;
+        orgs/?*)
+          rest=${endpoint#orgs/}
+          named_owner=${rest%%/*}
+          ;;
       esac
-      ;;
-    orgs/?*)
-      rest=${endpoint#orgs/}
-      named_owner=${rest%%/*}
-      ;;
-  esac
-  case "$named_owner" in '{owner}' | :owner) named_owner= ;; esac
-  case "$named_repo" in
-    '{repo}' | :repo)
-      named_repo=
-      placeholder_repo=1
-      ;;
-  esac
-  if [ -n "$named_owner" ]; then
-    owner=$named_owner
-    repo=
-    [ -z "$placeholder_repo" ] || repo=$base_repo
-  fi
-  [ -z "$named_repo" ] || repo=$named_repo
-  # A placeholder GH_REPO filled needs no checkout.
-  [ -z "$repo" ] || placeholder_repo=
-fi
-host=${host:-${hostname:-${GH_HOST:-$base_host}}}
+    fi
+    if [ -n "$named_owner" ]; then
+      owner=$named_owner
+      repo=$named_repo
+    else
+      if [ -n "${GH_REPO-}" ]; then
+        repo_arg GH_REPO "$GH_REPO"
+        owner=$R_OWNER
+        repo=$R_REPO
+      fi
+      [ -z "$named_repo" ] || repo=$named_repo
+    fi
+    ;;
+  auth)
+    default_host
+    host=${hostname:-$DEFAULT_HOST}
+    if [ -n "${GH_REPO-}" ]; then
+      repo_arg GH_REPO "$GH_REPO"
+      owner=$R_OWNER
+      repo=$R_REPO
+    fi
+    ;;
+  *)
+    if [ -z "$owner" ]; then
+      if [ -n "$repo_flag" ]; then
+        repo_arg --repo "$repo_flag"
+      elif [ -n "${GH_REPO-}" ]; then
+        repo_arg GH_REPO "$GH_REPO"
+      fi
+      if [ -n "$repo_flag${GH_REPO-}" ]; then
+        host=$R_HOST
+        owner=$R_OWNER
+        repo=$R_REPO
+      fi
+    fi
+    ;;
+esac
 
-# read_origin -- set o_host, o_owner and o_repo to the checkout's repository.
-read_origin() {
-  local url
-  url=$(origin_url) ||
-    refuse "the call leaves out part of its target, and there is no checkout with an origin remote here to take it from"
-  lookup_origin "$url" || refuse "$WHY"
-}
-
-# A missing host or owner is the checkout's, and with a missing owner so is a
-# missing repository, as is a placeholder GH_REPO left unfilled, whatever the
-# owner. A repository left out beside a named owner is the checkout's only
-# when the checkout is that owner's on that host; otherwise the target is the
-# owner alone, as for orgs/<org> or a GraphQL owner=, and the repository
-# stays empty.
-o_host=''
-if [ -z "$host" ] || [ -z "$owner" ] || [ -n "$placeholder_repo" ]; then
-  read_origin
-  host=${host:-$o_host}
-  if [ -z "$owner" ]; then
-    owner=$o_owner
-    repo=${repo:-$o_repo}
-  fi
-  [ -z "$placeholder_repo" ] || repo=${repo:-$o_repo}
+# A missing owner is the checkout's, and with it a missing host and
+# repository. A repository left out beside a named owner is the checkout's
+# only when the checkout is that owner's on that host; otherwise the target
+# is the owner alone, as for orgs/<org> or a GraphQL owner=, and the
+# repository stays empty.
+if [ -z "$owner" ]; then
+  need_checkout
+  host=${host:-$b_host}
+  owner=$b_owner
+  repo=${repo:-$b_repo}
 fi
 if [ -z "$repo" ]; then
-  if [ -z "$o_host" ] && url=$(origin_url); then
-    lookup_origin "$url" || refuse "$WHY"
-  fi
-  if [ -n "$o_host" ] && [ "$(lower "$o_host/$o_owner")" = "$(lower "$host/$owner")" ]; then
-    repo=$o_repo
-  fi
+  base_repo
+  case $? in
+    0) [ "$(lower "$b_host/$b_owner")" != "$(lower "$host/$owner")" ] || repo=$b_repo ;;
+    2) refuse "$WHY" ;;
+  esac
 fi
 target=$host/$owner${repo:+/$repo}
 
@@ -562,18 +1229,11 @@ esac
 
 # gh auth verbs can print a credential on stderr, as `auth status
 # --show-token` does, so their stderr goes straight to the caller, never
-# through a file, and they are not retried.
-[ "$cmd" != auth ] || exec "$GH_CC_ID_REAL_GH" "$@"
-
-tmp=$(mktemp -d "${TMPDIR:-/tmp}/gh-cc-id-shim.XXXXXX") || refuse "could not make a temporary directory"
-trap 'rm -rf "$tmp"' EXIT
-relay_on_signal
-
-# A call that reads its stdin gets it again on each run.
-stdin=/dev/stdin
-if [ -n "$reads_stdin" ]; then
-  stdin=$tmp/stdin
-  cat >"$stdin"
+# through a file, and they are not retried. An exec runs no EXIT trap, so the
+# temporary directory goes first.
+if [ "$cmd" = auth ]; then
+  rm -rf "$tmp"
+  exec "$GH_CC_ID_REAL_GH" "$@"
 fi
 
 # run_gh -- run the call with the real gh, returning its status.
