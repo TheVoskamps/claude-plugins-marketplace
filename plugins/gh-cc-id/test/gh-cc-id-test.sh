@@ -14,9 +14,9 @@
 # git shim's retries included; the hooks for the markers they write and
 # remove; and where github-ref is found beside the plugin.
 #
-# Needs mikefarah yq v4 or higher, openssl, python3, curl and lsof on PATH,
-# and plugins/github-tools/bin/github-ref in the same checkout. Reaches no
-# network beyond 127.0.0.1.
+# Needs mikefarah yq v4 or higher, git, openssl, python3, curl and lsof on
+# PATH, and plugins/github-tools/bin/github-ref in the same checkout. Reaches
+# no network beyond 127.0.0.1.
 #
 # Usage: gh-cc-id-test.sh    (exit 0 when every case passes)
 
@@ -1209,7 +1209,8 @@ check "$(printf '%s\n' "$OUT" | grep -c 'GIT_CONFIG_KEY_0=')|$(printf '%s\n' "$O
   "0|1|GIT_CONFIG_COUNT=$((1 + $(printf '%s\n' "$OUT" | grep -c '^GIT_CONFIG_KEY_')))" \
   "the pairs go on from those already in the environment, and the count is the total"
 
-# session_fails <status> <stderr> <label>
+# session_fails <status> <stderr> <label> -- the script exits <status>,
+# prints nothing on stdout, and prints <stderr> on stderr after its name.
 session_fails() {
   session
   check "$RC|$OUT|$ERR" "$1||gh-cc-id-session-env: $2" "$3"
