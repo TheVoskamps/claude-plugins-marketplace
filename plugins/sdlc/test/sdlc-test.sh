@@ -38,7 +38,7 @@
 # class list, a design gap with no existing pattern, and a file:
 # evidence that does not check out; ask's plain and detailed views, their
 # reprint by question --detail, plain's refusal of a code term in a
-# printed slot, and the ids, log lines, answer, print and pending the
+# printed slot outside a problem's double-quoted span, and the ids, log lines, answer, print and pending the
 # view leaves unchanged. It checks
 # that a command a script does not handle exits through that script's
 # own failure exit, and drives sdlc-pr-round,
@@ -2087,6 +2087,25 @@ decision_case decision-plain-times
 plain_slot why 'It is small: 3 of 4 rounds end by 10:30.'
 decision ask --detail plain --pr 'h.example/o/r#7' "$CASE/record.yml"
 check "$RC:$ERR" "0:" "decision ask --detail plain: a number pair such as 10:30 is no <path>:<line>"
+
+# A double-quoted span of a plain problem carries an exact quote, which
+# the plain check leaves alone; outside the span, and in any other slot,
+# the check still holds.
+decision_case decision-plain-quoted
+record design-gap "Run \\\"\`pnpm install\`\\\" in \\\"apps/web/run.sh:3\\\"."
+decision ask --detail plain --pr 'h.example/o/r#7' "$CASE/record.yml"
+check "$RC:$ERR" "0:" "decision ask --detail plain: takes a problem whose code terms are inside double quotes"
+check_contains "$OUT" "Problem: Run \"\`pnpm install\`\" in \"apps/web/run.sh:3\"." \
+  "decision ask --detail plain: prints a problem's double-quoted span as written"
+plain_refused "a problem holding a backticked literal outside its quote" "P1 problem: holds a backticked literal" design-gap \
+  "Run \\\"pnpm install\\\" with \`--frozen-lockfile\`."
+plain_refused "a problem holding a path and line outside its quote" "P1 problem: holds a <path>:<line>" design-gap \
+  'Run \"pnpm install\" in apps/web/run.sh:3.'
+decision_case decision-plain-quoted-does
+plain_slot does "Run \\\"\`make\`\\\"."
+decision ask --detail plain --pr 'h.example/o/r#7' "$CASE/record.yml"
+check_contains "$RC:$ERR" "3:sdlc-decision: P1.1 does: holds a backticked literal" \
+  "decision ask --detail plain: a double-quoted span exempts only the problem"
 
 decision_case decision-print-newline
 record design-gap

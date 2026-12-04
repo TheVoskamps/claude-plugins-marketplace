@@ -44,7 +44,8 @@
 # prints neither, though ask still checks both, repeats the recommended
 # option's text after its id on the Recommendation line, and closes on a
 # line offering the evidence; ask refuses a plain record whose problem,
-# does, cost or why holds a <path>:<line> or a backticked literal.
+# does, cost or why holds a <path>:<line> or a backticked literal, except
+# inside a double-quoted span of problem, which carries an exact quote.
 # `question --detail` prints any record in the view it names, whatever
 # view ask printed it in. The view changes nothing else: option ids, the
 # log, answer, print and pending are the same for either.
@@ -539,17 +540,20 @@ read -r -d '' CHECK_JQ <<'EOF' || true
 def text: if type == "string" then sub("\n+$"; "") elif type == "number" or type == "boolean" then tostring else null end;
 def blank: (text // "") | test("^\\s*$");
 def items: if type == "array" then . elif . == null then [] else [.] end;
-# plain($slot): under --detail plain, one error naming the first
+# plain($slot; $quoted): under --detail plain, one error naming the first
 # <path>:<line> the slot's text holds, and one naming the first backticked
-# literal; nothing under detailed.
-def plain($slot):
+# literal; nothing under detailed. With $quoted, text inside a
+# double-quoted span is left out of the check, each span read as a space
+# so the text on either side of it never joins into a match.
+def plain($slot; $quoted):
   if $detail != "plain" then empty
-  else (text // "") as $t
+  else (text // "" | if $quoted then gsub("\"[^\"]*\""; " ") else . end) as $t
     | ([$t | match("[\\w.~/-]*[A-Za-z][\\w.~/-]*:[0-9]+"; "g") | .string] | first // empty
        | "\($slot): holds a <path>:<line>, which a plain record leaves out: \(.)"),
       ([$t | match("`[^`\\n]+`"; "g") | .string] | first // empty
        | "\($slot): holds a backticked literal, which a plain record leaves out: \(.)")
   end;
+def plain($slot): plain($slot; false);
 if length != 1 then "record: holds \(length) YAML documents, not one"
 elif (.[0] | type) != "object" or ((.[0].problems | type) != "array") or (.[0].problems | length) == 0
 then "problems: is missing or holds no problem"
@@ -560,7 +564,7 @@ else .[0].problems | to_entries[] | ("P\(.key + 1)") as $p | .value as $q
          elif ($classes | index($q.class | text)) == null then "\($p) class: is outside the class list: \($q.class | text)"
          else empty end),
         (if ($q.problem | blank) then "\($p) problem: is empty" else empty end),
-        ($q.problem | plain("\($p) problem")),
+        ($q.problem | plain("\($p) problem"; true)),
         (if ($q.why | blank) then "\($p) why: is empty" else empty end),
         ($q.why | plain("\($p) why")),
         (if ($q.class | text) == "design-gap" and ($q["existing-pattern"] | blank)
