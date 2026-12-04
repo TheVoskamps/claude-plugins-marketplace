@@ -38,11 +38,23 @@ git -C <checkout-path> remote get-url origin
 
 With no `origin`, stop and say so: nothing is recorded for a repo
 without one. Otherwise reduce the URL to `<host>/<owner>/<repo>` the way
-the hook does — for `https://` and `ssh://` URLs the host is what
-follows `://` up to the first `/`, and for the `user@host:path` form it
+the hook does — for a `<scheme>://` URL the host is what follows `://`
+up to the first `/`, and for the `user@host:path` form it
 is what precedes the `:`; drop a `user@` and a `:port` from the host, a
 trailing `/` and `.git` from the path, and take the path's last two
 segments as owner and repo.
+
+An SSH URL — the `user@host:path` form, or one whose scheme is `ssh`,
+`git+ssh` or `ssh+git` — then has its host folded as ssh resolves it:
+
+```bash
+ssh -G -- <host>
+```
+
+The value on its `hostname` line replaces the host, and a host that
+comes out as `ssh.github.com`, in any case, becomes `github.com`. When
+`ssh` is missing or fails, or prints no `hostname` line, keep the host
+as written.
 
 The records are the `*.yml` files directly in
 `${XDG_STATE_HOME:-$HOME/.local/state}/memory-tools/<host>/<owner>/<repo>/`,
