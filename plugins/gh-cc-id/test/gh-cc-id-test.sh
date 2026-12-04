@@ -966,8 +966,8 @@ SHIM_CWD=$SANDBOX target "ghs_3333333_53|tenant.ghe.com" "an owner and a host ne
 target "ghs_1111111_51|github.com" "{owner} and {repo} are the checkout's" api "repos/{owner}/{repo}/issues"
 target "ghs_1111111_51|github.com" "a --body holding a flag names no target" pr comment 7 --body --repo=x/y
 target "ghs_1111111_51|github.com" "a -b holding a flag names no target" pr comment 7 -b -Rx/y
-target "ghs_3333333_53|tenant.ghe.com" "--repo takes a missing host from --hostname or GH_HOST" \
-  pr view 7 --repo mobilize/app --hostname tenant.ghe.com
+GH_HOST=tenant.ghe.com target "ghs_3333333_53|tenant.ghe.com" "--repo takes a missing host from GH_HOST" \
+  pr view 7 --repo mobilize/app
 GH_REPO=github.com/acme/special target "ghs_4444444_54|github.com" "GH_REPO" pr list
 GH_REPO=github.com/acme/special target "ghs_1111111_51|github.com" "--repo beats GH_REPO" pr list -R github.com/acme/widgets
 GH_HOST=tenant.ghe.com target "ghs_3333333_53|tenant.ghe.com" "GH_HOST gives the host" api repos/mobilize/app
@@ -987,7 +987,9 @@ target "ghs_4444444_54|github.com" "a pull-request URL names its repository for 
 target "ghs_4444444_54|github.com" "an issue URL with a fragment names its repository" \
   issue view "https://github.com/acme/special/issues/3#issuecomment-5"
 target "ghs_4444444_54|github.com" "an upper-case scheme and a www. host are read as gh reads them" \
-  pr view HTTPS://WWW.GitHub.com/acme/special/pull/3
+  pr view HTTPS://www.GitHub.com/acme/special/pull/3
+target "|" "gh drops a www. before it lowers the host's case, so a WWW. stays" \
+  pr view https://WWW.github.com/acme/special/pull/3
 target "ghs_1111111_51|github.com" "a URL that is no pull request's is a branch, of the checkout's repository" \
   pr view https://github.com/acme/special/issues/3
 GH_TOKEN=inherited shim pr view 7 --repo tenant.ghe.com/other/app
@@ -995,13 +997,78 @@ check "$RC|$ERR|$GHCALLS|$CALLS" "0||||pr view 7 --repo tenant.ghe.com/other/app
 GH_TOKEN=inherited shim pr view 7 --repo github.com/acme/private
 check "$RC|$ERR|$GHCALLS" "0||||pr view 7 --repo github.com/acme/private" "with a user entry gh runs with GH_TOKEN cleared"
 
+# gh api and gh auth send to --hostname, else to gh's default host: GH_HOST,
+# else the one host gh's config lists, else github.com.
+GH_REPO=tenant.ghe.com/acme/special target "ghs_4444444_54|github.com" \
+  "gh api sends to gh's default host, never GH_REPO's" api "repos/{owner}/{repo}/issues"
+GH_REPO=tenant.ghe.com/mobilize/app target "|" "gh auth takes gh's default host, never GH_REPO's" auth token
+mkdir -p "$XDG_CONFIG_HOME/gh"
+printf 'tenant.ghe.com:\n  user: rui\n' >"$XDG_CONFIG_HOME/gh/hosts.yml"
+target "ghs_3333333_53|tenant.ghe.com" "the one host gh's config lists is gh api's default host" api orgs/mobilize/teams
+target "ghs_3333333_53|tenant.ghe.com" "and --repo's, where it leaves the host out" pr view 7 --repo mobilize/app
+target "ghs_1111111_51|github.com" "a checkout on no remote of that host is still the base repository" pr view 7
+rm -f "$XDG_CONFIG_HOME/gh/hosts.yml"
+
+# The checkout's repository is the remote gh takes as its base: the first
+# gh-resolved one, else the first of upstream, github and origin, on a host
+# gh knows.
+remote() {
+  git config --file "$SANDBOX/repo/.git/config" "$@"
+}
+remote remote.upstream.url https://github.com/acme/special.git
+target "ghs_4444444_54|github.com" "{repo} is the upstream remote's, the first in gh's order" api "repos/acme/{repo}/issues"
+target "ghs_4444444_54|github.com" "a gh pr verb with no --repo acts on the upstream remote's repository" pr view 7
+check "$(printf '%s\n' "$GHCALLS" | grep -c 'repo view')" 0 "  and looks no repository up through gh"
+remote remote.origin.gh-resolved base
+target "ghs_1111111_51|github.com" "a remote whose gh-resolved is base comes before the order" api "repos/{owner}/{repo}/issues"
+remote remote.origin.gh-resolved acme/special
+target "ghs_4444444_54|github.com" "a gh-resolved <owner>/<repo> names the repository" pr view 7
+remote --unset remote.origin.gh-resolved
+remote remote.upstream.url https://tenant.ghe.com/acme/special.git
+target "ghs_1111111_51|github.com" "a remote on a host gh does not know is passed over" api "repos/{owner}/{repo}/issues"
+GH_HOST=github.com target "ghs_1111111_51|github.com" "with GH_HOST set, only a remote on that host counts" pr view 7
+remote remote.upstream.url git@ssh.github.com:acme/special.git
+target "ghs_4444444_54|github.com" "an ssh remote on ssh.github.com is github.com's" pr view 7
+remote --remove-section remote.upstream
+remote remote.github.url https://github.com/acme/gadgets.git
+remote remote.Upstream.url https://github.com/acme/special.git
+target "ghs_4444444_54|github.com" "gh orders remote names ignoring case" pr view 7
+checkout https://github.com/acme/widgets.git
+
+# What gh reads as no pull-request URL is a branch of the checkout's
+# repository, and what it reads as one names its repository.
+for url in 'http://github.com:abc/acme/special/pull/1' 'http://exa mple/acme/special/pull/1' \
+  'http://[1.2.3.4]/acme/special/pull/1' 'http://[::1/acme/special/pull/1' 'http://x[::1]/acme/special/pull/1' \
+  'https://github.com/acme/special/pull/1#%zz' 'https://github.com/acme/special/pull/1%0Afiles' \
+  'https://git{hub.com/acme/special/pull/1' 'https://github.com:1:2/acme/special/pull/1' \
+  'https://u%zz@github.com/acme/special/pull/1' 'https://u^@github.com/acme/special/pull/1' \
+  'https://gith%41ub.com/acme/special/pull/1' 'https:/acme/special/pull/1'; do
+  target "ghs_1111111_51|github.com" "'$url' is no URL to gh" pr view "$url"
+done
+for url in 'https://u:p@github.com/acme/special/pull/1' 'https://github.com:/acme/special/pull/1' \
+  'https://github.com/acme/special/pull/1?a=b#c' 'https://github.com/acme/special/issues/1%0Afiles'; do
+  target "ghs_4444444_54|github.com" "'$url' names its repository" issue view "$url"
+done
+shim pr view 'http://[::1]:8080/acme/special/pull/1'
+check "$RC|$ERR|$GHCALLS" "2|gh-cc-id-app-token-mint: github-ref refuses the repository ::1/acme/special|" \
+  "an IPv6 host is read without its brackets and port, and handed to the mint command"
+
+# gh fills placeholders in a --field, never in a --raw-field.
+GH_REPO=github.com/acme/special target "ghs_4444444_54|github.com" "a --field's :owner and {repo} are GH_REPO's" \
+  api graphql -f query=q -F owner=:owner -F 'repo={repo}'
+printf 'acme' >"$SANDBOX/owner"
+target "ghs_4444444_54|github.com" "a --field's @<file> owner is the file's content" \
+  api graphql -f query=q -F "owner=@$SANDBOX/owner" -f repo=special
+target "ghs_1111111_51|github.com" "a --field gh sends as a number names no owner" api graphql -f query=q -F owner=12
+
 # The mint command takes its role from the marker for the number it is given.
 marker acme widgets 7 approver $((NOW + 3600))
 for args in "pr review 7 --approve" "pr review --approve #7" "pr review -ab 9 7" "pr review --body 9 --approve 7" \
   "pr view https://github.com/acme/widgets/pull/7" "pr merge -d -m 7" "pr close -c 9 7" \
   "api repos/acme/widgets/pulls/7/reviews" "api repos/{owner}/{repo}/pulls/7" "pr comment --attach ./x.png 7" \
   "pr view https://github.com/acme/widgets/pull/7/files" "pr view https://github.com/acme/widgets/pull/7?w=1" \
-  "pr view https://github.com/acme/widgets/pull/7#issuecomment-1" "pr view https://github.com:443/acme/widgets/pull/007"; do
+  "pr view https://github.com/acme/widgets/pull/7#issuecomment-1" "pr view https://github.com:443/acme/widgets/pull/007" \
+  "pr view 007" "pr review +7 --approve" "pr view #07"; do
   read -ra argv <<<"$args"
   target "ghs_2222222_52|github.com" "'$args' is made in the marker's role" "${argv[@]}"
 done
@@ -1178,8 +1245,11 @@ GH_CC_ID_SESSION=../x refused 1 "gh-cc-id gh shim: GH_CC_ID_SESSION is not lette
 GH_CC_ID_REAL_GH="$SHIM/gh" refused 1 "gh-cc-id gh shim: GH_CC_ID_REAL_GH names this shim; gh was not run" \
   "a GH_CC_ID_REAL_GH that is the shim" pr list
 refused 1 "gh-cc-id gh shim: --repo names no repository: widgets; gh was not run" "a --repo with no owner" pr list -R widgets
+GH_REPO=github.com/acme/special refused 2 "gh-cc-id-app-token-mint: github-ref refuses the repository github.com/:owner/:repo" \
+  "a --raw-field's :owner and :repo are sent as they stand, which names no repository" \
+  api graphql -f query=q -f owner=:owner -f repo=:repo
 SHIM_CWD=$SANDBOX refused 1 \
-  "gh-cc-id gh shim: the call leaves out part of its target, and there is no checkout with an origin remote here to take it from; gh was not run" \
+  "gh-cc-id gh shim: the call leaves out part of its target, and there is no checkout here with a remote gh can take it from; gh was not run" \
   "a target with no checkout to complete it" api user
 touch "$SANDBOX/gh/noview"
 GH_CC_ID_SESSION=s3 refused 1 \
