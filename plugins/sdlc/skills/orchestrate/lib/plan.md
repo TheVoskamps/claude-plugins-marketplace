@@ -134,9 +134,8 @@ a resolving install's states the three points above, with the options
 above. Under `decision-detail: plain`, a resolving install's problem
 quotes the install command and its directory, and a body instruction's
 problem quotes the issue's sentence, each inside double quotes and
-holding no form the plain check refuses: a sentence written with
-backticks is quoted with them removed, and its exact form goes in the
-option's evidence. The rest of the record is plain. A plan carrying a
+holding no form the plain check refuses. The rest of the record is
+plain. A plan carrying a
 decision item always waits, and ends with what `sdlc-decision ask`
 printed in place of the `Ready to proceed?` prompt: the reply both
 settles the items and confirms the plan, and an adjustment in it is a
