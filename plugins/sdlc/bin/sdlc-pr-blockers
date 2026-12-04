@@ -132,15 +132,19 @@ checks=$(jq -c '
 
 jq -r '.[] | "\(.kind) \(.name) \(.url)"' <<<"$checks"
 
-jq -r --argjson comments "$comments" "$(sp_jq_prelude)"'
-  .data.viewer.login as $me
+# The comments reach jq on stdin, ahead of the GraphQL read, since a PR's
+# comments can outgrow what one command-line argument may hold.
+printf '%s\n%s\n' "$comments" "$json" | jq -nr "$(sp_jq_prelude)"'
+  input as $comments
+  | input
+  | .data.viewer.login as $me
   | [$comments.comments[] | select(.author.login == $me)
      | body_lines[] | capture($requested_changes).url] as $handled
   | .data.repository.pullRequest.latestOpinionatedReviews.nodes[]
   | select(.state == "CHANGES_REQUESTED")
-  | select((pipeline_review | not) and (body_lines | any(.[]; test($independent_review)) | not))
+  | select((pipeline_review | not) and (independent_pass_review | not))
   | select(.url as $u | $handled | index([$u]) | not)
-  | "changes-requested \(.url)"' <<<"$json"
+  | "changes-requested \(.url)"'
 
 [ -n "$rerun" ] || exit 0
 

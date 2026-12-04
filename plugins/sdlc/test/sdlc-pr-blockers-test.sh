@@ -3,7 +3,8 @@
 # sdlc-pr-blockers-test.sh -- drive plugins/sdlc/bin/sdlc-pr-blockers
 # against a stub gh serving a case's GraphQL read, its PR comments and its
 # Actions runs: each line kind, each check and review that prints none,
-# the query's server-side review filters, the --rerun limit on a run's
+# the query's server-side review filters, comments too large for one
+# command-line argument, the --rerun limit on a run's
 # first and later attempts, a re-run GitHub refuses, a page too many,
 # the usage errors and a failing read. Every run starts in an empty
 # directory with an empty TMPDIR, so a file the script left behind is
@@ -256,6 +257,17 @@ add_review "$(rv CHANGES_REQUESTED 2 "FAIL
 <!-- sdlc:independent-review 1 1:code-review -->")"
 run "$PR"
 check "$OUT" "" "changes-requested: none for a pipeline review or an independent-pass review"
+
+new_case changes-large-comments
+add_review "$(rv CHANGES_REQUESTED 1)"
+add_review "$(rv CHANGES_REQUESTED 2)"
+comment me "<!-- sdlc:requested-changes $URL/pull/7#pullrequestreview-2 -->"
+jq '.comments += [{author: {login: "me"}, body: ("x" * 2097152)}]' "$CASE/comments.json" >"$CASE/comments.next"
+mv "$CASE/comments.next" "$CASE/comments.json"
+run "$PR"
+check "$RC" 0 "changes-requested: comments too large for one command-line argument still exit 0"
+check "$OUT" "changes-requested $URL/pull/7#pullrequestreview-1" \
+  "changes-requested: comments too large for one command-line argument are still read"
 
 new_case superseded
 add_review "$(rv APPROVED 4)"

@@ -243,11 +243,13 @@ sp_pr_view() {
 # binds the markers above as $brief, $records, $review_round,
 # $independent_review and $requested_changes. Over a
 # review it defines `review_round`, the highest round the
-# review's stamp lines name, or null when it carries none, and
-# `pipeline_review`, whether the review is one a review round posted: one
-# with no independent-review marker line that is stamped or, from before
-# the stamp existed, whose body has both a `## Verdicts` line and a
-# `## Review method` line. A marker line rules a review out whatever else
+# review's stamp lines name, or null when it carries none,
+# `independent_pass_review`, whether a line of the review's body is the
+# independent-review marker, and `pipeline_review`, whether the review is
+# one a review round posted: one that is no independent-pass review and
+# is stamped or, from before the stamp existed, whose body has both a
+# `## Verdicts` line and a `## Review method` line. A marker line rules a
+# review out of `pipeline_review` whatever else
 # it holds, since an independent pass's review can carry a stamp line or
 # both headings in the detail it transcribes. Call it as
 # `jq "$(sp_jq_prelude)"'<filter>'`.
@@ -265,7 +267,8 @@ sp_jq_prelude() {
   sp_jq_string "$SP_REQUESTED_CHANGES_MARKER_RE"
   printf '%s' " as \$requested_changes | "
   printf '%s' "def review_round: [body_lines[] | capture(\$review_round).n | tonumber] | max; "
-  printf '%s' "def pipeline_review: (body_lines | any(.[]; test(\$independent_review)) | not)"
+  printf '%s' "def independent_pass_review: body_lines | any(.[]; test(\$independent_review)); "
+  printf '%s' "def pipeline_review: (independent_pass_review | not)"
   printf '%s' ' and (review_round != null'
   printf '%s' ' or (body_lines | index(["## Verdicts"]) != null and index(["## Review method"]) != null)); '
 }

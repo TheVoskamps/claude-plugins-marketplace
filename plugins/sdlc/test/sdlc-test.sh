@@ -2528,6 +2528,12 @@ check "$OUT" "$ADJUSTMENT" "pr-adjustments: cuts at the newest pipeline review, 
 check "$CALLS" "gh pr view 7 --repo h.example/o/r --json reviews,comments,createdAt" \
   "pr-adjustments: with a pipeline review, reads the PR alone"
 
+pr_case adjust-requested-changes "$(adjust_json '[{"submittedAt": "2026-01-03T00:00:00Z", "body": "<!-- sdlc:review-round 2 -->"}]' \
+  'All fixed.\r\n<!-- sdlc:requested-changes https://h.example/o/r/pull/7#pullrequestreview-9 -->\r\n\r\nPosted by orchestrate for Test User' |
+  jq '.comments[4].createdAt = "2026-01-06T00:00:00Z"')"
+pr_read sdlc-pr-adjustments --pr 'h.example/o/r#7' --round 3
+check "$OUT" "$ADJUSTMENT" "pr-adjustments: a comment with a requested-changes marker line is not an adjustment"
+
 pr_case adjust-scanning "$(adjust_json "[$(legacy_review 1), $(scanning_review 3)]" 'before the code-scanning review')"
 pr_read sdlc-pr-adjustments --pr 'h.example/o/r#7' --round 2
 check "$OUT" "--- comment 2026-01-02T00:00:00Z ---

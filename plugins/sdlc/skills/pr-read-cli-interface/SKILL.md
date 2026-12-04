@@ -104,7 +104,9 @@ code-scanning or human review still reaches the next round.
 
 A comment whose first line is a fixer-brief marker or a
 theorem-records chunk marker, in either form `sdlc-records-chain`
-reads, is never printed: each is sdlc's own output, not an adjustment.
+reads, or one with any line that is the requested-changes marker
+`<!-- sdlc:requested-changes <review url> -->`, is never printed: each
+is sdlc's own output, not an adjustment.
 Nothing printed means no comment was posted since the cut. Never exits
 3.
 
