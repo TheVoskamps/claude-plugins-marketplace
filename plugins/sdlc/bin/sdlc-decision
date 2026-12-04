@@ -44,9 +44,10 @@
 # prints neither, though ask still checks both, repeats the recommended
 # option's text after its id on the Recommendation line, and closes on a
 # line offering the evidence; ask refuses a plain record whose problem,
-# does, cost or why holds a <path>:<line> or a backticked literal, except
-# between the first and the last double quote of problem, which carries
-# an exact quote.
+# does, cost or why holds a <path>:<line> or a backticked literal. A
+# problem holding two or more quote marks of one kind (straight double,
+# straight single, curly double or curly single) quotes something, and is
+# exempt from that check as a whole.
 # `question --detail` prints any record in the view it names, whatever
 # view ask printed it in. The view changes nothing else: option ids, the
 # log, answer, print and pending are the same for either.
@@ -544,16 +545,19 @@ read -r -d '' CHECK_JQ <<'EOF' || true
 def text: if type == "string" then sub("\n+$"; "") elif type == "number" or type == "boolean" then tostring else null end;
 def blank: (text // "") | test("^\\s*$");
 def items: if type == "array" then . elif . == null then [] else [.] end;
+# quotes: the text holds two or more quote marks of one kind, a kind being
+# straight double, straight single, curly double (either direction) or
+# curly single (either direction).
+def quotes:
+  (text // "") as $t
+  | any("\"", "'", "[“”]", "[‘’]"; . as $k | [$t | scan($k)] | length >= 2);
 # plain($slot; $quoted): under --detail plain, one error naming the first
 # <path>:<line> the slot's text holds, and one naming the first backticked
-# literal; nothing under detailed. With $quoted, the text from the
-# slot's first double quote to its last is left out of the check, so a
-# quote holding a quote character of its own stays whole; that span is
-# read as a space so the text on either side of it never joins into a
-# match.
+# literal; nothing under detailed. With $quoted, a slot whose text quotes
+# something is exempt as a whole.
 def plain($slot; $quoted):
-  if $detail != "plain" then empty
-  else (text // "" | if $quoted then sub("\"[\\s\\S]*\""; " ") else . end) as $t
+  if $detail != "plain" or ($quoted and quotes) then empty
+  else (text // "") as $t
     | ([$t | match("[\\w.~/-]*[A-Za-z][\\w.~/-]*:[0-9]+"; "g") | .string] | first // empty
        | "\($slot): holds a <path>:<line>, which a plain record leaves out: \(.)"),
       ([$t | match("`[^`\\n]+`"; "g") | .string] | first // empty

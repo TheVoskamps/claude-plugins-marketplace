@@ -38,8 +38,8 @@
 # class list, a design gap with no existing pattern, and a file:
 # evidence that does not check out; ask's plain and detailed views, their
 # reprint by question --detail, plain's refusal of a code term in a
-# printed slot outside the span from a problem's first double quote to
-# its last, and the ids, log lines, answer, print and pending the view
+# printed slot other than a problem holding two or more quote marks of
+# one kind, and the ids, log lines, answer, print and pending the view
 # leaves unchanged. It checks
 # that a command a script does not handle exits through that script's
 # own failure exit, and drives sdlc-pr-round,
@@ -2089,29 +2089,35 @@ plain_slot why 'It is small: 3 of 4 rounds end by 10:30.'
 decision ask --detail plain --pr 'h.example/o/r#7' "$CASE/record.yml"
 check "$RC:$ERR" "0:" "decision ask --detail plain: a number pair such as 10:30 is no <path>:<line>"
 
-# A double-quoted span of a plain problem carries an exact quote, which
-# the plain check leaves alone; outside the span, and in any other slot,
-# the check still holds.
-decision_case decision-plain-quoted
-record design-gap "Run \\\"\`pnpm install\`\\\" in \\\"apps/web/run.sh:3\\\"."
-decision ask --detail plain --pr 'h.example/o/r#7' "$CASE/record.yml"
-check "$RC:$ERR" "0:" "decision ask --detail plain: takes a problem whose code terms are inside double quotes"
-check_contains "$OUT" "Problem: Run \"\`pnpm install\`\" in \"apps/web/run.sh:3\"." \
-  "decision ask --detail plain: prints a problem's double-quoted span as written"
-decision_case decision-plain-quoted-odd
-record design-gap "The issue says \\\"Use 12\\\" pipe then run \`make test\`.\\\" Follow it?"
-decision ask --detail plain --pr 'h.example/o/r#7' "$CASE/record.yml"
-check "$RC:$ERR" "0:" \
-  "decision ask --detail plain: a quote holding an odd number of double quotes stays exempt to its last quote"
-plain_refused "a problem holding a backticked literal outside its quote" "P1 problem: holds a backticked literal" design-gap \
-  "Run \\\"pnpm install\\\" with \`--frozen-lockfile\`."
-plain_refused "a problem holding a path and line outside its quote" "P1 problem: holds a <path>:<line>" design-gap \
-  'Run \"pnpm install\" in apps/web/run.sh:3.'
+# A plain problem holding two or more quote marks of one kind quotes
+# something, and the plain check leaves it alone as a whole; a problem
+# with fewer than two of every kind, and any other slot, is checked whole.
+# plain_quoted <name> <problem>: a problem ask --detail plain takes and
+# prints as written.
+plain_quoted() {
+  decision_case "decision-plain-quoted-$1"
+  record design-gap "$2"
+  decision ask --detail plain --pr 'h.example/o/r#7' "$CASE/record.yml"
+  check "$RC:$ERR" "0:" "decision ask --detail plain: takes a problem quoting with $1"
+  check_contains "$OUT" "Problem: $3" "decision ask --detail plain: prints a problem quoting with $1 as written"
+}
+plain_quoted "straight double quotes" "Run \\\"pnpm install\\\" with \`--frozen-lockfile\` in \\\"apps/web\\\"." \
+  "Run \"pnpm install\" with \`--frozen-lockfile\` in \"apps/web\"."
+plain_quoted "straight double quotes around a path and line" "Run \\\"pnpm install\\\" at apps/web/run.sh:3." \
+  "Run \"pnpm install\" at apps/web/run.sh:3."
+plain_quoted "straight single quotes" "Run 'make' with \`--frozen-lockfile\`." \
+  "Run 'make' with \`--frozen-lockfile\`."
+plain_quoted "curly double quotes" 'Run “make” at apps/web/run.sh:3.' 'Run “make” at apps/web/run.sh:3.'
+plain_quoted "curly single quotes" "Run ‘make’ with \`--frozen-lockfile\`." "Run ‘make’ with \`--frozen-lockfile\`."
+plain_refused "a problem holding a backticked literal and one double quote" "P1 problem: holds a backticked literal" \
+  design-gap "Run \\\"pnpm install with \`--frozen-lockfile\`."
+plain_refused "a problem holding a path and line and one quote mark of each kind" "P1 problem: holds a <path>:<line>" \
+  design-gap "Run \\\"it ' ‘ "'“'" at apps/web/run.sh:3."
 decision_case decision-plain-quoted-does
 plain_slot does "Run \\\"\`make\`\\\"."
 decision ask --detail plain --pr 'h.example/o/r#7' "$CASE/record.yml"
 check_contains "$RC:$ERR" "3:sdlc-decision: P1.1 does: holds a backticked literal" \
-  "decision ask --detail plain: a double-quoted span exempts only the problem"
+  "decision ask --detail plain: quote marks exempt only the problem"
 
 decision_case decision-print-newline
 record design-gap

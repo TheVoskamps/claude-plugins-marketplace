@@ -33,9 +33,10 @@ means for the human: no file paths, line numbers, flag names, script
 names or quoted code. Say what an option changes in the run the human
 sees, such as "the agent waits up to ten minutes before it gives up",
 rather than the mechanism behind it. A problem that must show text
-exactly quotes it verbatim inside double quotes; `ask` leaves the text
-from the first double quote of `problem` to its last out of its plain
-check, and of no other slot. The evidence and the existing
+exactly quotes it verbatim inside double quotes. `ask` exempts from its
+plain check, as a whole, a `problem` holding two or more quote marks of
+one kind — straight double, straight single, curly double or curly
+single — and no other slot. The evidence and the existing
 pattern are written as under `detailed`, and `ask` checks them the
 same way; it only leaves them out of what it prints.
 
