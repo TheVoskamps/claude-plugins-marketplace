@@ -23,10 +23,12 @@
 # for `## Acceptance` and for a files-affected list under another `## `
 # heading, which is then read as the list, in either word order and over
 # any list item that lists a path, a prose section whose heading names
-# files affected, a heading holding "files" only inside another word,
-# backticked tokens that are not paths, a files heading below level 2
-# inside the files-affected section and inside an acceptance section, a
-# body with neither acceptance section and
+# files affected, a heading holding "files" only inside another word, a
+# heading whose negating word negates "affected" and one whose negating
+# word does not, backticked tokens that are not paths, a files heading
+# below level 2 inside the files-affected section and inside an
+# acceptance section, a body with neither acceptance section, beside an
+# `## Acceptance` holding bullets and one holding none outside a fence,
 # sections with no bullet, issue-view or git-issue-branch missing from
 # PATH, an issue-view printing no `closed-by:` row, a call with no
 # --allow-status, the issue's short, full and URL forms, and an issue in
