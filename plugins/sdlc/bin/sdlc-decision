@@ -45,9 +45,10 @@
 # option's text after its id on the Recommendation line, and closes on a
 # line offering the evidence; ask refuses a plain record whose problem,
 # does, cost or why holds a <path>:<line> or a backticked literal. A
-# problem holding two or more quote marks of one kind (straight double,
-# straight single, curly double or curly single) quotes something, and is
-# exempt from that check as a whole.
+# problem holding two or more double quote marks of one kind (straight
+# double, or curly double in either direction) quotes something, and is
+# exempt from that check as a whole; single marks and apostrophes never
+# count.
 # `question --detail` prints any record in the view it names, whatever
 # view ask printed it in. The view changes nothing else: option ids, the
 # log, answer, print and pending are the same for either.
@@ -545,12 +546,12 @@ read -r -d '' CHECK_JQ <<'EOF' || true
 def text: if type == "string" then sub("\n+$"; "") elif type == "number" or type == "boolean" then tostring else null end;
 def blank: (text // "") | test("^\\s*$");
 def items: if type == "array" then . elif . == null then [] else [.] end;
-# quotes: the text holds two or more quote marks of one kind, a kind being
-# straight double, straight single, curly double (either direction) or
-# curly single (either direction).
+# quotes: the text holds two or more double quote marks of one kind, a kind
+# being straight double or curly double (either direction). Single marks
+# never count, so apostrophes quote nothing.
 def quotes:
   (text // "") as $t
-  | any("\"", "'", "[“”]", "[‘’]"; . as $k | [$t | scan($k)] | length >= 2);
+  | any("\"", "[“”]"; . as $k | [$t | scan($k)] | length >= 2);
 # plain($slot; $quoted): under --detail plain, one error naming the first
 # <path>:<line> the slot's text holds, and one naming the first backticked
 # literal; nothing under detailed. With $quoted, a slot whose text quotes

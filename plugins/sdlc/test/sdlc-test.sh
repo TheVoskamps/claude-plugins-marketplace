@@ -38,8 +38,8 @@
 # class list, a design gap with no existing pattern, and a file:
 # evidence that does not check out; ask's plain and detailed views, their
 # reprint by question --detail, plain's refusal of a code term in a
-# printed slot other than a problem holding two or more quote marks of
-# one kind, and the ids, log lines, answer, print and pending the view
+# printed slot other than a problem holding two or more double quote
+# marks of one kind, and the ids, log lines, answer, print and pending the view
 # leaves unchanged. It checks
 # that a command a script does not handle exits through that script's
 # own failure exit, and drives sdlc-pr-round,
@@ -2089,9 +2089,10 @@ plain_slot why 'It is small: 3 of 4 rounds end by 10:30.'
 decision ask --detail plain --pr 'h.example/o/r#7' "$CASE/record.yml"
 check "$RC:$ERR" "0:" "decision ask --detail plain: a number pair such as 10:30 is no <path>:<line>"
 
-# A plain problem holding two or more quote marks of one kind quotes
-# something, and the plain check leaves it alone as a whole; a problem
-# with fewer than two of every kind, and any other slot, is checked whole.
+# A plain problem holding two or more double quote marks of one kind
+# quotes something, and the plain check leaves it alone as a whole; a
+# problem with fewer than two of every double kind, whatever single marks
+# or apostrophes it holds, and any other slot, is checked whole.
 # plain_quoted <name> <problem> <printed>: a problem, escaped for the
 # record's YAML, that ask --detail plain takes and prints as <printed>.
 plain_quoted() {
@@ -2105,19 +2106,29 @@ plain_quoted "straight double quotes" "Run \\\"pnpm install\\\" with \`--frozen-
   "Run \"pnpm install\" with \`--frozen-lockfile\` in \"apps/web\"."
 plain_quoted "straight double quotes around a path and line" "Run \\\"pnpm install\\\" at apps/web/run.sh:3." \
   "Run \"pnpm install\" at apps/web/run.sh:3."
-plain_quoted "straight single quotes" "Run 'make' with \`--frozen-lockfile\`." \
-  "Run 'make' with \`--frozen-lockfile\`."
 plain_quoted "curly double quotes" 'Run “make” at apps/web/run.sh:3.' 'Run “make” at apps/web/run.sh:3.'
-plain_quoted "curly single quotes" "Run ‘make’ with \`--frozen-lockfile\`." "Run ‘make’ with \`--frozen-lockfile\`."
 plain_refused "a problem holding a backticked literal and one double quote" "P1 problem: holds a backticked literal" \
   design-gap "Run \\\"pnpm install with \`--frozen-lockfile\`."
 plain_refused "a problem holding a path and line and one quote mark of each kind" "P1 problem: holds a <path>:<line>" \
   design-gap "Run \\\"it ' ‘ "'“'" at apps/web/run.sh:3."
-decision_case decision-plain-quoted-does
-plain_slot does "Run \\\"\`make\`\\\"."
-decision ask --detail plain --pr 'h.example/o/r#7' "$CASE/record.yml"
-check_contains "$RC:$ERR" "3:sdlc-decision: P1.1 does: holds a backticked literal" \
-  "decision ask --detail plain: quote marks exempt only the problem"
+plain_refused "a problem holding a backticked literal and two apostrophes" "P1 problem: holds a backticked literal" \
+  design-gap "The fixer's change to \`render\` isn't covered."
+plain_refused "a problem holding a path and line and two curly apostrophes" "P1 problem: holds a <path>:<line>" \
+  design-gap "The fixer’s change at bin/sdlc-decision:42 isn’t covered."
+plain_refused "a problem holding a backticked literal and straight single quotes" "P1 problem: holds a backticked literal" \
+  design-gap "Run 'make' with \`--frozen-lockfile\`."
+plain_refused "a problem holding a backticked literal and curly single quotes" "P1 problem: holds a backticked literal" \
+  design-gap "Run ‘make’ with \`--frozen-lockfile\`."
+plain_refused "a cost holding a backticked literal and straight double quotes" "P1.1 cost: holds a backticked literal" \
+  design-gap - - "Run \\\"\`make\`\\\"."
+for slot in does why; do
+  [ "$slot" = does ] && at=P1.1 || at=P1
+  decision_case "decision-plain-quoted-$slot"
+  plain_slot "$slot" "Run \\\"\`make\`\\\"."
+  decision ask --detail plain --pr 'h.example/o/r#7' "$CASE/record.yml"
+  check_contains "$RC:$ERR" "3:sdlc-decision: $at $slot: holds a backticked literal" \
+    "decision ask --detail plain: quote marks exempt only the problem, not $slot"
+done
 
 decision_case decision-print-newline
 record design-gap
