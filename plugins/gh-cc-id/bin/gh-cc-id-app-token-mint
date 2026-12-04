@@ -10,8 +10,9 @@
 #
 # An empty <repo>, with no <pr-number>, asks for the owner alone, as a call
 # about an org rather than one of its repositories does: no repo: entry
-# applies to it, and an App's installation on it is the org's,
-# GET /orgs/<owner>/installation, rather than a repository's.
+# applies to it, and an App's installation on it is the owner's account's,
+# GET /orgs/<owner>/installation for an org and, when that answers 404,
+# GET /users/<owner>/installation for a user, rather than a repository's.
 #
 # The config is ${XDG_CONFIG_HOME:-$HOME/.config}/gh-cc-id/config.yml:
 #
@@ -201,14 +202,19 @@ serve_cache() {
   fi
 }
 
-# The installation the target's App is asked about: the repository's, or the
-# org's for the owner alone.
-install_path=/repos/$owner/$repo/installation
-[ -n "$repo" ] || install_path=/orgs/$owner/installation
-
 # get_installation -- GET the target's installation as the loaded App,
-# leaving the answer in STATUS and BODY.
+# leaving the answer in STATUS and BODY and the path asked last in
+# install_path: the repository's, or for the owner alone the org's, then,
+# when GitHub answers 404 there, the user account's.
 get_installation() {
+  if [ -n "$repo" ]; then
+    install_path=/repos/$owner/$repo/installation
+  else
+    install_path=/orgs/$owner/installation
+    api_call GET "$install_path"
+    [ "$STATUS" = 404 ] || return 0
+    install_path=/users/$owner/installation
+  fi
   api_call GET "$install_path"
 }
 

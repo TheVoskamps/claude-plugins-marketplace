@@ -164,14 +164,37 @@ transient() {
 # and return the command's exit status. The stderr reaches the caller once the
 # command exits rather than as it is written: a pipe to the caller would keep
 # this waiting for every process the command leaves holding its stderr, such
-# as an ssh ControlPersist master.
+# as an ssh ControlPersist master. ATTEMPT_ERR names <stderr-file> while the
+# command runs, for relay_on_signal.
 attempt() {
-  local err=$1 rc
+  local rc
+  ATTEMPT_ERR=$1
   shift
-  "$@" 2>"$err"
+  "$@" 2>"$ATTEMPT_ERR"
   rc=$?
-  cat "$err" >&2
+  cat "$ATTEMPT_ERR" >&2
+  ATTEMPT_ERR=
   return "$rc"
+}
+
+# relay_on_signal -- on SIGHUP, SIGINT or SIGTERM, print the stderr of the
+# command an attempt is running, then die by that signal. Bash runs the trap
+# once that command exits, so the caller gets what it wrote and a status of
+# 128 plus the signal's number.
+relay_on_signal() {
+  local sig
+  for sig in HUP INT TERM; do
+    # shellcheck disable=SC2064 # Each trap names its own signal.
+    trap "relay_signal $sig" "$sig"
+  done
+}
+
+# relay_signal <signal> -- relay_on_signal's trap for <signal>.
+relay_signal() {
+  [ -z "${ATTEMPT_ERR-}" ] || cat "$ATTEMPT_ERR" >&2
+  ATTEMPT_ERR=
+  trap - "$1"
+  kill -"$1" "$$"
 }
 
 # session_cache <kind> <text> -- print the path of the file of mode 600 that

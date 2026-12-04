@@ -41,11 +41,14 @@
 # When the real git fails and its stderr names a transient cause, as
 # `transient` in lib/gh-cc-id-common.sh reads it, the shim runs the call
 # again after each wait `retry_wait` there gives, until a run succeeds or
-# fails otherwise. The stderr of every failed run reaches the caller.
+# fails otherwise. The stderr of every failed run reaches the caller, and so
+# does that of a run under way when a SIGHUP, SIGINT or SIGTERM ends the
+# shim.
 #
 # Environment: GH_CC_ID_REAL_GIT, the real git's path, and GH_CC_ID_SESSION.
 #
-# Exit status: the real git's last run's, or, with no git run and the cause
+# Exit status: the real git's last run's; 128 plus the signal's number when a
+# SIGHUP, SIGINT or SIGTERM ends the shim; or, with no git run and the cause
 # on stderr:
 #   1  GH_CC_ID_REAL_GIT or GH_CC_ID_SESSION is unset or unusable, a URL's
 #      result cannot be cached, a temporary directory cannot be made, or a
@@ -101,6 +104,10 @@ while [ "$i" -le "$#" ]; do
   i=$((i + 1))
 done
 
+# The characters ssh refuses in a host argument, beside whitespace, a control
+# character and a leading hyphen.
+readonly SSH_REFUSED="'\`\"\$\\;&<>|(){},"
+
 # ssh_shape <text> [argument] -- set U_HOST, U_OWNER and U_REPO from text
 # shaped as an SSH URL, the host as written and the repository without .git;
 # return 1 for any other text. With `argument`, text in the scp-like form
@@ -136,8 +143,11 @@ ssh_shape() {
       ;;
     *) return 1 ;;
   esac
+  # The host as written can be an ssh alias, such as github_work, so it is
+  # held to what ssh takes as a host argument; the host it folds to is held
+  # to a DNS name's characters where the URL is read.
   case "$U_HOST" in
-    *[!$LETTERS$DIGITS.-]*) return 1 ;;
+    '' | -* | *["$SSH_REFUSED"]* | *[[:cntrl:]]*) return 1 ;;
   esac
   path=${path%.git}
   case "$path" in
@@ -188,6 +198,7 @@ for arg in "$@"; do
 done
 
 # The cached result of a URL is `0 <https URL>`, `3`, or `-` for one whose
+# folded host holds a character outside letters, digits, . and -, or whose
 # parts github-ref refuses, which is no GitHub repository and is left alone.
 options=()
 for url in ${urls[@]+"${urls[@]}"}; do
@@ -202,8 +213,13 @@ for url in ${urls[@]+"${urls[@]}"}; do
     *)
       ssh_shape "$url"
       U_HOST=$(ssh_host "$U_HOST")
-      if ! PATH=$clean_path github-ref repo -- "$U_HOST/$U_OWNER/$U_REPO" >/dev/null 2>&1; then
-        line=-
+      line=-
+      case "$U_HOST" in
+        *[!$LETTERS$DIGITS.-]*) ;;
+        *) PATH=$clean_path github-ref repo -- "$U_HOST/$U_OWNER/$U_REPO" >/dev/null 2>&1 && line='' ;;
+      esac
+      if [ -n "$line" ]; then
+        :
       else
         PATH=$clean_path "$shim_dir/../bin/gh-cc-id-app-token-mint" --dry-run "$U_HOST" "$U_OWNER" "$U_REPO" </dev/null
         rc=$?
@@ -224,6 +240,7 @@ done
 
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/gh-cc-id-shim.XXXXXX") || refuse "could not make a temporary directory"
 trap 'rm -rf "$tmp"' EXIT
+relay_on_signal
 
 attempt "$tmp/err" "$GH_CC_ID_REAL_GIT" ${options[@]+"${options[@]}"} "$@"
 rc=$?
