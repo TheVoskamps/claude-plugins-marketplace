@@ -31,7 +31,8 @@ The bar is the `issue-developer`'s own escalation rule: **a design
 decision the issue does not answer**. That agent stops and reports
 when it hits one, which costs a full round trip through the
 orchestrator and the human. An issue meets the bar when nothing in it
-can trigger that stop. The items:
+can trigger that stop and its design commitments meet **Coverage**,
+so the review can tell whether the change delivered them. The items:
 
 - **Self-contained**. The body alone suffices. It fails on a reference
   out of the body — to another issue, a PR, a commit, or a document
@@ -108,6 +109,15 @@ can trigger that stop. The items:
   - on a bullet whose subject's class does not match its section; the
     gap line names the bullet and the section it belongs in;
   - on a bullet that is not such a claim.
+- **Coverage**. It fails on each commitment the design prose makes that
+  no acceptance bullet the body carries, under any heading, makes
+  checkable. A commitment is a behavior, constraint, or exclusion the
+  body states as what the change delivers; motivation and problem
+  statements are not commitments. An exclusive claim ("the only retry",
+  "never calls X") is a commitment of its own, separate from the
+  positive behavior beside it. The gap line names the commitment,
+  quoting or closely paraphrasing its sentence, and the design heading
+  it sits under when there is one.
 - **Files affected**. The body carries the files-affected section the
   grammar below defines. Settled against the tree and consulting no
   prose, it fails when the section is absent or departs from that
@@ -294,9 +304,9 @@ field.
    - `full <reason>` — run a full check.
 
    On a non-zero exit, relay its stderr verbatim and stop.
-4. In a full check, grade the rest of each bar item but "No
-   contradicted repo statement", in the order listed above, by reading
-   the body; the script's lines are the whole grading of each
+4. In a full check, grade the rest of each bar item but "Coverage" and
+   "No contradicted repo statement", in the order listed above, by
+   reading the body; the script's lines are the whole grading of each
    `### Mechanical` line's shape and check key, of whether each
    acceptance section is present and carries a bullet under
    `### Mechanical` or `### Semantic`, of an `## Acceptance` section,
@@ -317,6 +327,9 @@ field.
 
    Each failure is a gap under the bar item it falls under. The trace
    never runs a command the body spells.
+
+   Then map each design commitment to the bullet or bullets covering
+   it, and report each unmapped commitment as a Coverage gap.
 6. Grade "No contradicted repo statement" by searching the instruction
    files for statements about what the body's design changes, in every
    full check. At minimum, grep them for every path in the body's
@@ -373,10 +386,14 @@ orchestrate-ready: relay that verdict as it stands, and stop. On
 
 A **mechanical gap** is one the bar alone settles the repair of, so
 no design decision is in it: a section the bar forbids, a sentence that
-fails "Spec quality", and a missing acceptance or files-affected heading
-around content the body already carries. Its gap line opens with the
-label `mechanical:`. The script labels the ones it prints; label each
-"Spec quality" failure you grade yourself.
+fails "Spec quality", the acceptance headings missing around the
+bullets of an `## Acceptance` section, and the files-affected heading
+missing around a files-affected list under another heading. Its gap
+line opens with the label `mechanical:`. The script labels the ones it
+prints; label each "Spec quality" failure you grade yourself. A
+Coverage gap is never mechanical, and neither is an acceptance bullet
+under any heading other than the two acceptance sections and
+`## Acceptance`: neither line carries the label.
 
 ## Output
 

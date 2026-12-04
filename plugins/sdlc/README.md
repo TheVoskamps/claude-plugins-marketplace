@@ -115,18 +115,44 @@ restores it.
 ### Grooming
 
 `/sdlc:orchestrate-ready` checks the issue against the readiness bar
-and lists every gap it found, each with the answer it proposes, before
-its first question. From there:
+and lists every gap it found before its first question. A gap the
+rewrite repairs is listed with its repair. A commitment the design
+makes with no criterion covering it is listed with no answer, because
+its criterion is proposed only in the closing approval, once the design
+is settled. Every other gap is listed with the answer the skill
+proposes. From there:
 
 - A gap with one possible repair is repaired without a question, and
-  the final report lists it. That covers a missing or mistitled
-  acceptance or files-affected heading, a sentence that prescribes an
+  the final report lists it. That covers the bullets of an
+  `## Acceptance` section, which move under the acceptance headings the
+  body lacks, a files-affected list under another heading, which is
+  retitled, a sentence that prescribes an
   implementation step the implementer can derive, which is restated as
   the outcome it was meant to produce, and a gap whose repair lies in a
   system the repository holds no source or config for, where the body
-  states what the change assumes of that system. Out-of-repository
-  work taken out of a body is offered as a separate issue, filed only
-  on your yes.
+  states what the change assumes of that system. A design commitment
+  with no criterion needs no question either when the sentence that
+  makes it is taken out for another gap whatever you answer, with no
+  restatement put in its place. Out-of-repository work taken out of a
+  body is offered as a separate issue, filed only on your yes. Missing
+  acceptance headings are not repaired this way when the body has no
+  `## Acceptance` bullet to move under them: acceptance bullets under
+  any other heading, and a body whose `## Acceptance` section holds
+  none, are settled in the closing approval.
+- The acceptance criteria and the files-affected list are settled
+  together in a closing approval, which `ready-rewrite-approval: auto`
+  skips. It comes once every design question has your answer, and its
+  criteria are worked out against the design as the rewrite will leave
+  it, with your answers in place. A commitment the design makes that no
+  criterion makes checkable is a gap settled there: the approval
+  proposes a criterion for it, whether or not the body already has
+  criteria. No criterion is proposed for a commitment the design does
+  not make, which is a design decision instead.
+- A commitment left with no criterion leaves the issue not ready: you
+  declined the proposed criterion and the commitment stays in the
+  design with none covering it. The final report names the commitment.
+  Nothing records a declined criterion between sessions, so the next
+  grooming session proposes a criterion for it again.
 - Every other gap is a design decision the body leaves open, and is put
   to you as a question, one per turn. Each names the place in the
   repository that already does the thing, or the search that found
@@ -139,12 +165,14 @@ its first question. From there:
   change, such as "`/gh-create-identity-app` still creates a working
   identity". The restatement you accept replaces the sentence, and a
   criterion that tests the behavior joins the acceptance criteria.
-- The acceptance criteria and the files-affected list are settled in
-  one closing approval, which `ready-rewrite-approval: auto` skips.
 
-The status is set only when the check returns no gap and every design
-question has your answer. A session that ends with a question
-open resumes on that question the next time you groom the issue.
+The status is set only when the check returns no gap, every design
+question has your answer and the closing approval is settled. A session
+that ends with any of them open leaves the issue not ready and its
+status unchanged. Only an open design question carries over: the next
+time you groom the issue, the session resumes on that question. A
+closing approval left unanswered is not resumed; the next session works
+its criteria out again.
 
 ### Re-checking an issue
 
@@ -154,7 +182,10 @@ acceptance criterion, the trace reads the code the body names or calls,
 confirms that names, interfaces and validators behave as the body
 assumes and that the criterion can pass for the change as specified,
 and follows any state the change introduces through success, stop and
-re-run.
+re-run. It then maps each commitment the design makes to the criteria
+that cover it, and a commitment with none is a gap, so a body whose
+criteria each pass on their own is still not `ready` while part of its
+design goes untested.
 
 A `ready` verdict is then recorded on the issue as a stamp, so that a
 later check repeats only what could have changed. The stamp is one

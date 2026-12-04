@@ -23,10 +23,12 @@
 # for `## Acceptance` and for a files-affected list under another `## `
 # heading, which is then read as the list, in either word order and over
 # any list item that lists a path, a prose section whose heading names
-# files affected, a heading holding "files" only inside another word,
-# backticked tokens that are not paths, a files heading below level 2
-# inside the files-affected section and inside an acceptance section, a
-# body with neither acceptance section and
+# files affected, a heading holding "files" only inside another word, a
+# heading whose negating word negates "affected" and one whose negating
+# word does not, backticked tokens that are not paths, a files heading
+# below level 2 inside the files-affected section and inside an
+# acceptance section, a body with neither acceptance section, beside an
+# `## Acceptance` holding bullets and one holding none outside a fence,
 # sections with no bullet, issue-view or git-issue-branch missing from
 # PATH, an issue-view printing no `closed-by:` row, a call with no
 # --allow-status, the issue's short, full and URL forms, and an issue in
@@ -782,6 +784,20 @@ check_lines "$OUT" 2 "neither section beside ## Acceptance: the forbidden sectio
 check_contains "$OUT" 'mechanical: Acceptance criteria: the body carries neither "## Code and instruction Markdown acceptance" nor "## Documentation acceptance"' \
   "neither section beside ## Acceptance: the missing headings are a mechanical gap"
 
+run "## Acceptance
+
+### Mechanical
+
+\`\`\`
+- [exists] src/a.sh
+\`\`\`
+
+$FILES_ALL"
+check "$RC" 3 "neither section beside an empty ## Acceptance: exit 3"
+check "$OUT" 'mechanical: Acceptance criteria: the body carries the forbidden section "## Acceptance"; split its bullets into "## Code and instruction Markdown acceptance" and "## Documentation acceptance"
+Acceptance criteria: the body carries neither "## Code and instruction Markdown acceptance" nor "## Documentation acceptance"' \
+  "neither section beside an empty ## Acceptance: the forbidden section is mechanical, the missing headings are not, with no bullet to move"
+
 run "## Design
 
 - prose only
@@ -899,6 +915,32 @@ run "## Documentation acceptance
 - \`dev\`
 - \`prod\`"
 check "$RC:$OUT" "0:" "a heading holding 'files' only inside another word: no retitle gap"
+
+for negated in "## Files not affected" "## No files affected" "## Files that aren't affected" \
+  "## Files that aren$(printf '\342\200\231')t affected"; do
+  run "## Documentation acceptance
+
+### Semantic
+
+- anything
+
+$negated
+
+- \`src/b.sh\` (update)
+- \`docs/c.md\`"
+  check "$RC:$OUT" "0:" "a negated files heading over path bullets, $negated: no retitle gap"
+done
+
+retitled "## Files not affected" "- \`src/a.sh\` (update)"
+check "$RC:$OUT" '3:Acceptance criteria: Mechanical bullet "- [exists] src/a.sh" names a file the files-affected section does not list: src/a.sh' \
+  "a negated files heading: its bullets are not read as the files-affected list"
+
+for qualified in "## Files affected (floor, not a fence)" "## Files affected (non-exhaustive)" \
+  "## Files affected, not exhaustive" "## Files affected (see (x) not affected)"; do
+  retitled "$qualified" "- \`src/a.sh\` (update)"
+  check "$RC:$OUT" "3:$RETITLE \"$qualified\"; retitle it \"## Files affected (floor)\"" \
+    "a negating word that does not negate 'affected', $qualified: retitled, and its bullet read as the list"
+done
 
 run "## Documentation acceptance
 

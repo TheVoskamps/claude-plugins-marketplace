@@ -1,5 +1,53 @@
 # sdlc changelog
 
+## 0.116.0 — 2026-12-02
+
+The readiness check graded each acceptance criterion on its own, so an
+issue whose criteria left part of its design untested still got a
+`ready` verdict.
+
+- **The readiness bar has a Coverage item.** A full check maps each
+  commitment the design makes to the criteria that cover it, and
+  reports each commitment with none as a gap, naming the commitment
+  and, when it sits under a design heading, that heading. A commitment
+  is a behavior, constraint or exclusion the body states as what the
+  change delivers; motivation and problem statements are not. An
+  exclusive claim, such as "never calls X", is a commitment of its own,
+  apart from the behavior beside it. A criterion covers its commitment
+  under whatever heading the body carries it.
+- **`/sdlc:orchestrate-ready` proposes a criterion for each uncovered
+  commitment.** The candidates join the closing approval of the
+  acceptance criteria, whether or not the body already has criteria;
+  before, criteria were derived from the design only for a body with
+  none. They are worked out once every design question is answered,
+  against the design as the rewrite will leave it, so a commitment in a
+  sentence the rewrite takes out gets no candidate, while a commitment
+  in a restatement put in that sentence's place gets one. A criterion
+  the body carries under a heading other than the two acceptance
+  sections and `## Acceptance` joins the approval too, and the rewrite
+  moves it into its acceptance section.
+- **A commitment left with no criterion leaves the issue not ready.**
+  When you decline a proposed criterion and its commitment stays in the
+  design with none covering it, grooming ends with the issue not ready
+  and its report names the commitment. Nothing records a declined
+  criterion between sessions, so the next grooming session proposes a
+  criterion for that commitment again.
+- **A heading that says files are not affected is no longer taken for a
+  mistitled files-affected list.** A section such as
+  `## Files not affected` or `## No files affected` gets no retitle
+  gap, and its bullets are not read as the list. A negating word that
+  does not negate "affected", as in
+  `## Files affected (floor, not a fence)`, changes nothing: that
+  heading is still retitled.
+- **The acceptance sections missing beside an `## Acceptance` section
+  are added without a question only when that section holds a bullet
+  to move under them.** Beside one with no bullet, the missing sections
+  are settled in the closing approval, like any body with no criteria.
+
+An issue stamped `ready` under an earlier version gets a full check the
+next time it is checked, and `/sdlc:orchestrate` refuses it when that
+check finds an uncovered commitment.
+
 ## 0.115.1 — 2026-12-01
 
 Several skills named their `.claude/tmp/` scratch as a relative path,

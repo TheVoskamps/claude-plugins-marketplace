@@ -10,10 +10,12 @@
 # with no bullet, and one when the body carries neither section. A
 # `## Acceptance` section, and, when `## Files affected (floor)` is
 # absent, each other `## ` heading whose text holds the word "file" or
-# "files" and the word "affected", in either order and any case, over a
-# section holding a list item that lists a path, each get a gap line
-# opening `mechanical: `, as does the neither-section line when the body
-# carries `## Acceptance`. An item lists a path when its first token is
+# "files" and the word "affected", in either order and any case, and no
+# negating word negating "affected" outside parentheses, over a section
+# holding a list item that lists a path, each get a gap line opening
+# `mechanical: `, as does the neither-section line when an
+# `## Acceptance` section holds at least one bullet outside a fenced
+# block. An item lists a path when its first token is
 # in backticks and holds a slash or ends in a file extension, or when
 # the item ends in a files-affected tag. Such a mistitled section's
 # well-formed bullets are then read as the files-affected list.
@@ -153,7 +155,7 @@ header=$(printf '%s\n' "$view" | awk '{ sub(/\r$/, "") } $0 == "Body:" { exit } 
 
 # An issue-view older than issues 0.19.0 prints no `closed-by:` row, and
 # reading its absence as `none` would let an open closing PR pass.
-printf '%s\n' "$header" | grep -q '^closed-by:' ||
+grep -q '^closed-by:' <<<"$header" ||
   fail 1 "issue-view $ref printed no closed-by: row; the open-closing-PR refusal needs issue-view from issues 0.19.0 or later"
 
 # The state is the last parenthesized group on the title line, so a
@@ -231,12 +233,14 @@ fi
 # Mechanical` (`X<TAB><line>`), the bullet count of each acceptance
 # section present (`S<TAB><count><TAB><heading>`), the well-formed
 # files-affected bullets (`F<TAB><path><TAB><tag>`), and the headings the
-# mechanical gaps key on: `## Acceptance` (`A<TAB><heading>`), and, with
-# no `## Files affected (floor)`, each other `## ` heading naming files
-# affected over a list of paths (`N<TAB><heading>`), whose well-formed
-# bullets are then the `F` records. A section runs to the next `## `
-# heading; no heading at another level ends one. No other `## `
-# section, `## Acceptance` included, is read past its heading. A bullet
+# mechanical gaps key on: `## Acceptance` (`A<TAB><heading>`), the
+# bullet count of every `## Acceptance` section together (`B<TAB><count>`),
+# and, with no `## Files affected (floor)`, each other `## ` heading
+# naming files affected over a list of paths (`N<TAB><heading>`), whose
+# well-formed bullets are then the `F` records. A section runs to the
+# next `## ` heading; no heading at another level ends one. No other
+# `## ` section is read past its heading, and an `## Acceptance` section
+# only for its bullet count, under any heading inside it. A bullet
 # is a line opening with `- ` followed by text, and continues onto the
 # indented lines directly below it, with no blank line between; a
 # section's count is its bullets under `### Mechanical` and `###
@@ -256,9 +260,22 @@ records=$(printf '%s\n' "$view" | awk '
     return p "\t" t
   }
   # Whether a heading names files affected: the word "file" or "files"
-  # and the word "affected", in either order and any case.
-  function names_files(h,   w) {
-    w = tolower(h); sub(/^#+[ \t]+/, "", w); gsub(/[^a-z]+/, " ", w); w = " " w " "
+  # and the word "affected", in either order and any case, unless a
+  # negating word negates "affected" itself. A negating word is "not",
+  # "no", "non", "never", "none", "nothing" or "without", or a contraction
+  # ending in "n" and an apostrophe, straight or curly, and "t"; it negates
+  # "affected" when only the words "be", "are", "is", "file" and "files"
+  # stand between them, outside any parenthesized text, nested groups
+  # included. So "## Files not
+  # affected" and "## No files affected" name no files affected, and
+  # "## Files affected (floor, not a fence)" does.
+  function names_files(h,   w, n) {
+    w = tolower(h); sub(/^#+[ \t]+/, "", w)
+    n = w; gsub("\342\200\231", "\047", n)
+    while (gsub(/\([^()]*\)/, " ", n)) {}
+    gsub("n\047t", " not", n); gsub(/[^a-z]+/, " ", n); n = " " n " "
+    if (n ~ / (not|no|non|never|none|nothing|without)( (be|are|is|files?))* affected /) return 0
+    gsub(/[^a-z]+/, " ", w); w = " " w " "
     return w ~ / files? / && w ~ / affected /
   }
   # Whether a list item lists a path: its first token is in backticks
@@ -287,7 +304,7 @@ records=$(printf '%s\n' "$view" | awk '
     flush()
     h = $0; sub(/[ \t]+$/, "", h)
     if (h == "## Acceptance") print "A\t" h
-    sec = (h == "## Code and instruction Markdown acceptance" || h == "## Documentation acceptance") ? "acc" : (h == "## Files affected (floor)") ? "files" : ""
+    sec = (h == "## Code and instruction Markdown acceptance" || h == "## Documentation acceptance") ? "acc" : (h == "## Files affected (floor)") ? "files" : (h == "## Acceptance") ? "forbidden" : ""
     if (sec == "acc") { acc = h; if (!(h in count)) { count[h] = 0; order[++n] = h } }
     if (sec == "files") canon = 1
     if (sec == "" && names_files(h)) { sec = "named"; nn++; named[nn] = h; listing[nn] = 0 }
@@ -308,6 +325,7 @@ records=$(printf '%s\n' "$view" | awk '
     if (/[^ \t]/) print "X\t" $0
     next
   }
+  sec == "forbidden" && /^- [ \t]*[^ \t]/ { forbidden++ }
   sec == "files" && /^- `[^`]+` \((new|update|delete)\)[ \t]*$/ { print "F\t" entry($0) }
   sec == "named" && /^[ \t]*([-*+]|[0-9]+[.)])[ \t]+[^ \t]/ {
     if (lists_path($0)) listing[nn]++
@@ -316,6 +334,7 @@ records=$(printf '%s\n' "$view" | awk '
   END {
     flush()
     for (i = 1; i <= n; i++) print "S\t" count[order[i]] "\t" order[i]
+    print "B\t" (forbidden + 0)
     # With no `## Files affected (floor)`, a section holding a list of
     # paths under another files-affected heading is the list, mistitled.
     if (!canon) {
@@ -680,15 +699,19 @@ done <<<"$records"
 # one present, no `## Acceptance`, and a files-affected list under no
 # heading but `## Files affected (floor)`. A gap whose repair is fixed
 # by the grammar alone — a forbidden section, or a heading missing
-# around content the body already carries — is labelled `mechanical:`.
+# around content the body already carries — is labelled `mechanical:`;
+# so the missing acceptance sections are labelled only when an
+# `## Acceptance` section holds a bullet to move under them.
 sections=0
-forbidden=0
+held_bullets=0
 while IFS=$'\t' read -r kind count heading; do
   case "$kind" in
     A)
-      forbidden=1
       printf 'mechanical: Acceptance criteria: the body carries the forbidden section "## Acceptance"; split its bullets into "## Code and instruction Markdown acceptance" and "## Documentation acceptance"\n'
       GAPS=$((GAPS + 1))
+      ;;
+    B)
+      held_bullets=$count
       ;;
     S)
       sections=$((sections + 1))
@@ -701,7 +724,7 @@ while IFS=$'\t' read -r kind count heading; do
 done <<<"$records"
 if [ "$sections" -eq 0 ]; then
   label=
-  [ "$forbidden" -eq 0 ] || label='mechanical: '
+  [ "$held_bullets" -eq 0 ] || label='mechanical: '
   printf '%sAcceptance criteria: the body carries neither "## Code and instruction Markdown acceptance" nor "## Documentation acceptance"\n' "$label"
   GAPS=$((GAPS + 1))
 fi
