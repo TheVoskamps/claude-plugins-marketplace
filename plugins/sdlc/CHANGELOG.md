@@ -23,7 +23,12 @@ option. Choosing often took asking for a restatement first.
 - **`sdlc-decision ask` requires `--detail <plain|detailed>`.** Without
   it `ask` exits 2 and stores nothing. Under `plain` it refuses, with
   exit 3 and the slot named, a record whose `problem`, `does`, `cost`
-  or `why` holds a `<path>:<line>` or a backticked literal.
+  or `why` holds a `<path>:<line>` or a backticked literal. A `problem`
+  holding two or more quote marks of one kind — straight double,
+  straight single, curly double or curly single — quotes something, and
+  is exempt from that refusal as a whole, so a problem can show a
+  command or an issue's sentence exactly; `does`, `cost` and `why` are
+  always checked.
 - **`sdlc-decision question` takes `--detail <plain|detailed>`.** It
   prints any record in the view named, whichever view it was asked in,
   a record asked under an earlier version included. Without `--detail`
