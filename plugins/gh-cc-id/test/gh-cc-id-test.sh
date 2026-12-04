@@ -1012,6 +1012,9 @@ rm -f "$XDG_CONFIG_HOME/gh/hosts.yml"
 # The checkout's repository is the remote gh takes as its base: the first
 # gh-resolved one, else the first of upstream, github and origin, on a host
 # gh knows.
+
+# remote <git config argument>... -- run git config on $SANDBOX/repo's own
+# config file.
 remote() {
   git config --file "$SANDBOX/repo/.git/config" "$@"
 }
