@@ -1,0 +1,165 @@
+#!/usr/bin/env bash
+#
+# sdlc-pr-blockers -- print what blocks an open pull request that a run
+# can act on, one line per blocker, and nothing when there is none:
+#
+#   failing <check> <url>           a required check that ran and did not
+#                                   pass: a StatusContext in FAILURE or
+#                                   ERROR, or a completed CheckRun whose
+#                                   conclusion is neither a pass
+#                                   (SUCCESS, SKIPPED, NEUTRAL) nor one
+#                                   below
+#   not-run <check> <url>           a required CheckRun that ended without
+#                                   running to a result: concluded
+#                                   CANCELLED, STARTUP_FAILURE or STALE
+#   changes-requested <review url>  a standing CHANGES_REQUESTED review:
+#                                   the latest opinionated review of a
+#                                   reviewer with write access, that is
+#                                   neither a pipeline review nor an
+#                                   independent-pass review, and that no
+#                                   PR comment by the authenticated user
+#                                   marks handled with the line
+#                                   <!-- sdlc:requested-changes <review url> -->
+#
+# A check that is not required, is queued or running, or was never
+# created is no blocker. <url> is a CheckRun's details URL, or a
+# StatusContext's target URL, `(none)` when it has none.
+#
+# With --rerun it also re-runs each `not-run` check that belongs to a
+# GitHub Actions run, as a re-run of its job: at once when the run is on
+# its first attempt, and on a later attempt only once that attempt has
+# completed and 30 minutes have passed since. A check of no Actions run
+# is never re-run. A re-run request GitHub refuses is reported on stderr
+# and leaves the exit status as it was. It writes no file and keeps no
+# state between runs: the run's attempt and its end are read from GitHub
+# each time.
+#
+# Usage: sdlc-pr-blockers [--rerun] <PR>
+#
+# Exit statuses are those bin/lib/sdlc-pr-common.sh lists, but for 3,
+# which this script never uses; a PR with more checks or reviews than
+# one page of 100 holds exits 1 rather than report part of them.
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=lib/sdlc-pr-common.sh
+. "${BASH_SOURCE[0]%/*}/lib/sdlc-pr-common.sh"
+
+usage() {
+  echo "usage: $SP_PROGRAM [--rerun] <PR>"
+}
+
+rerun=
+ref=
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --rerun) rerun=yes ;;
+    -*) sp_usage_error "\`$1\` is not an argument $SP_PROGRAM takes." ;;
+    *)
+      [ -z "$ref" ] || sp_usage_error "Pass exactly one PR."
+      ref=$1
+      ;;
+  esac
+  shift
+done
+[ -n "$ref" ] || sp_usage_error "No PR was supplied."
+sp_parse_pr "$ref"
+host=${SP_REPO%%/*}
+owner=${SP_REPO#*/}
+repo=${owner#*/}
+owner=${owner%%/*}
+
+# gh_api <args...> -- `gh api` on the PR's host. Call it as
+# `out=$(gh_api ...) || exit $?`.
+gh_api() {
+  local rc=0
+  gh api --hostname "$host" "$@" || rc=$?
+  [ "$rc" -eq 0 ] || sp_fail 1 "gh api $1 for $SP_REF failed (exit $rc)"
+}
+
+query="query(\$owner: String!, \$name: String!, \$pr: Int!) {
+  viewer { login }
+  repository(owner: \$owner, name: \$name) {
+    pullRequest(number: \$pr) {
+      latestOpinionatedReviews(first: 100, writersOnly: true) {
+        pageInfo { hasNextPage }
+        nodes { state url body }
+      }
+      commits(last: 1) { nodes { commit { statusCheckRollup {
+        contexts(first: 100) {
+          pageInfo { hasNextPage }
+          nodes {
+            __typename
+            ... on CheckRun {
+              name status conclusion detailsUrl databaseId
+              isRequired(pullRequestNumber: \$pr)
+              checkSuite { workflowRun { databaseId } }
+            }
+            ... on StatusContext {
+              context state targetUrl
+              isRequired(pullRequestNumber: \$pr)
+            }
+          }
+        }
+      } } } }
+    }
+  }
+}"
+json=$(gh_api graphql -F owner="$owner" -F name="$repo" -F pr="$SP_PR" -f query="$query") || exit $?
+comments=$(sp_pr_view comments) || exit $?
+
+paged=$(jq -r '.data.repository.pullRequest
+  | [.latestOpinionatedReviews.pageInfo.hasNextPage,
+     (.commits.nodes[0].commit.statusCheckRollup.contexts.pageInfo.hasNextPage // false)]
+  | any' <<<"$json")
+[ "$paged" = false ] || sp_fail 1 "$SP_REF has more than 100 checks or reviews; none is reported"
+
+# The required checks that block, each as {kind, name, url, job, run},
+# kind being `failing` or `not-run`, job the CheckRun's id, which for an
+# Actions check is its job's id, and run the Actions run's id or null.
+checks=$(jq -c '
+  .data.repository.pullRequest.commits.nodes[0].commit.statusCheckRollup.contexts.nodes // []
+  | map(select(.isRequired)
+    | if .__typename == "StatusContext" then
+        select(.state == "FAILURE" or .state == "ERROR")
+        | {kind: "failing", name: .context, url: (.targetUrl // "(none)"), job: null, run: null}
+      else
+        select(.status == "COMPLETED"
+          and (.conclusion | IN("SUCCESS", "SKIPPED", "NEUTRAL") | not))
+        | {kind: (if .conclusion | IN("CANCELLED", "STARTUP_FAILURE", "STALE")
+                  then "not-run" else "failing" end),
+           name, url: (.detailsUrl // "(none)"), job: .databaseId,
+           run: .checkSuite.workflowRun.databaseId}
+      end)' <<<"$json")
+
+jq -r '.[] | "\(.kind) \(.name) \(.url)"' <<<"$checks"
+
+jq -r --argjson comments "$comments" "$(sp_jq_prelude)"'
+  .data.viewer.login as $me
+  | [$comments.comments[] | select(.author.login == $me)
+     | body_lines[] | capture($requested_changes).url] as $handled
+  | .data.repository.pullRequest.latestOpinionatedReviews.nodes[]
+  | select(.state == "CHANGES_REQUESTED")
+  | select((pipeline_review | not) and (body_lines | any(.[]; test($independent_review)) | not))
+  | select(.url as $u | $handled | index([$u]) | not)
+  | "changes-requested \(.url)"' <<<"$json"
+
+[ -n "$rerun" ] || exit 0
+
+# Every run's attempt and end are read before any re-run is asked for:
+# a re-run starts the run's next attempt, which would hold back another
+# not-run job of the same run read after it.
+jobs=$(jq -r '.[] | select(.kind == "not-run" and .run != null) | "\(.job) \(.run)"' <<<"$checks")
+due=
+while read -r job run; do
+  [ -n "$job" ] || continue
+  verdict=$(gh_api "repos/$owner/$repo/actions/runs/$run" --jq '
+    if .run_attempt == 1 then "due"
+    elif .status == "completed" and (now - (.updated_at | fromdateiso8601)) >= 1800 then "due"
+    else "wait" end') || exit $?
+  [ "$verdict" != due ] || due="$due $job"
+done <<<"$jobs"
+
+for job in $due; do
+  if ! gh api --hostname "$host" -X POST "repos/$owner/$repo/actions/jobs/$job/rerun" >/dev/null; then
+    printf '%s: GitHub refused the re-run of job %s on %s\n' "$SP_PROGRAM" "$job" "$SP_REF" >&2
+  fi
+done

@@ -98,7 +98,9 @@ under `agents/` owns:
   fixes it; or
   it reports `documentation loop needed`, because a fixer round left
   documentation to write or a documentation conflict resolved, and you
-  run the documentation loop before re-spawning it
+  run the documentation loop before re-spawning it; or it reports
+  `review loop needed`, with the failing checks and requested changes
+  that block the PR, per "A blocker `pr-merge-readiness` returns"
 - `skill-pr-reviewer` — reviews one PR as one reviewer of the
   independent pass, by invoking the one review skill its brief names.
   When it returns, its comment review is posted and its result written,
@@ -115,7 +117,8 @@ under `agents/` owns:
   is done
 - `pr-monitor` — polls one ready PR until it merges. Its report says
   the PR is merged, or closed without merging, or has gone `BEHIND` or
-  `DIRTY` — `pr-merge-readiness` runs again, then the independent pass
+  `DIRTY`, or has a required check failing or a review requesting
+  changes — `pr-merge-readiness` runs again, then the independent pass
   and the close-out, then `pr-monitor` again —
   or its polls found no change for long enough that it asks whether to
   keep waiting, or its polling script failed and it hands back the
@@ -1604,12 +1607,21 @@ are none.
    asks: a state that needs a ruling comes back as its report's
    question, carrying the gate's output verbatim.
 
-   - A **terminal state** proceeds to the independent pass.
+   - A **terminal state** proceeds to the independent pass. Relay
+     `State: DRAFT` as the PR being a draft with nothing else to fix,
+     and `State: BLOCKED (awaiting review)` and `State: BLOCKED
+     (awaiting re-review)` as named; call none of them, nor a PR whose
+     report reads `draft: true`, ready or mergeable.
+   - **`review loop needed`** — a required check is failing or a
+     review requests changes; handle it per "A blocker
+     `pr-merge-readiness` returns" below.
    - A **question** is handled per "When a teammate escalates", and
      one put to the human ends your turn. On the answer, or on your
      ruling, spawn `pr-merge-readiness` again with it in the brief,
      keyed to the state and cause the question named; it runs the gate
-     afresh and carries on from there. Nothing else is spawned for the
+     afresh and carries on from there. A ruling answers a `BEHIND` or
+     `DIRTY` question with the resolution of each conflict, or asks for
+     a retry. Nothing else is spawned for the
      PR until it returns with a terminal state, save the loop a
      question naming a regression the PR's diff introduces returns it
      to.
@@ -1654,10 +1666,10 @@ are none.
 
    - **Merged** — the PR's stages are done; start the next
      PR's, or the post-merge tail when this was the last.
-   - **`BEHIND` or `DIRTY`** — run the return-to-draft procedure of the
-     PR-lifecycle file, then spawn `pr-merge-readiness` again as in
-     step 1, run step 2 on its terminal state, then step 3, then
-     `pr-monitor` again.
+   - **`BEHIND`, `DIRTY`, `CHECKS FAILING` or `CHANGES REQUESTED`** —
+     run the return-to-draft procedure of the PR-lifecycle file, then
+     spawn `pr-merge-readiness` again as in step 1, run step 2 on its
+     terminal state, then step 3, then `pr-monitor` again.
    - **Closed without merging**, or **no change after its poll
      bound** — the second is a decision whether to keep waiting, per
      "Putting a decision to the human", whose options are to keep
@@ -1695,6 +1707,43 @@ If the human ends the loop without blessing a PR (e.g. it lands in
 end), leave that PR draft and its issues In
 Progress, and run none of these stages for it: the loop has not ended,
 so the body stays frozen for whatever round comes next.
+
+### A blocker `pr-merge-readiness` returns
+
+A `review loop needed` return carries `failing <check> <url>` and
+`changes-requested <review url>` lines. Read each failing check's log
+and each review's comments, then:
+
+- **A failure the log shows the branch did not cause**, such as a lost
+  runner, is re-run once with `gh run rerun <run id> --failed`, not
+  fixed: reopen no loop, and spawn `pr-merge-readiness` again with no
+  ruling. The same failure again is put to the human.
+- **Every other blocker is fixed.** What the issue or the repo settles
+  goes on a fixer brief as an owner ruling, quoting the sentence that
+  settles it, with no question to the human. What neither settles is put
+  to the human, per "Putting a decision to the human", with the
+  reviewer's or the log's words, and the answer goes on the brief.
+- **The brief goes to the loop the file class of the fix names**, as
+  for a regression the PR's diff introduces: run the return-to-draft
+  procedure of the PR-lifecycle file when the PR's close-out has
+  started, run that loop's rounds from the brief, and on that loop's end
+  run what follows it as any end of that loop does — a code loop's end
+  the documentation loop and then the stages from the
+  `pr-merge-readiness` spawn on, a documentation loop's end those
+  stages. The reopened loop is a new run of that loop, so its rounds
+  count from one against its cap.
+- **A check that fails again** after a fixer round that addressed it is
+  put to the human.
+- **A pick to leave a failing required check as it is** ends the PR's
+  stages with a **Needs Your Attention** row: GitHub does not merge the
+  PR while that check fails.
+- **A review whose every request has been fixed or ruled on** gets the
+  line `<!-- sdlc:requested-changes <review url> -->`, on a line of its
+  own, in a comment posted once the loop has ended and before the next
+  `pr-merge-readiness` spawn — never during the loop, where the fixer
+  brief must stay the PR's most recent comment. Sign it as
+  `orchestrate` with `sdlc-posted-by`, as a fixer brief is signed, and
+  post it with `/github-prs:pr-comment <PR_REF> --body-file <path>`.
 
 ### The post-merge tail and the summary, once per run
 
@@ -1754,11 +1803,13 @@ definition, `CLAUDE.md` or global rules file already states.
   is settled at the Discovery and Planning confirm step; once a branch
   carries commits and a PR, the only way a member leaves the batch is
   the developer's drop protocol (see "A dropped batch member").
-- **Max review rounds per PR: `code-review-max-rounds` for the code
-  loop and `docs-review-max-rounds` for the documentation loop**,
-  counted separately, so no code-loop round counts against the
-  documentation loop's cap. A loop whose key is `unlimited` has no cap
-  and runs until a review approves with no findings. Escalate to the
+- **Max review rounds per run of a loop: `code-review-max-rounds` for
+  the code loop and `docs-review-max-rounds` for the documentation
+  loop**, counted separately, so no code-loop round counts against the
+  documentation loop's cap. A run starts when the loop starts or is
+  reopened, so a reopened loop's rounds count from one. A loop whose
+  key is `unlimited` has no cap and runs until a review approves with
+  no findings. Escalate to the
   human after a loop reaches its cap — save while a regression the PR's
   diff introduces is open, which the regression paragraph of "Handling
   review findings — the fix loop" rules. A round is one
@@ -1785,6 +1836,9 @@ What you do yourself is orchestration mechanics:
   removal is not on this list, beyond the local branch `reclaim`
   deletes so a teammate can check the branch out again: the post-merge
   tail's `/sdlc:orchestrate-cleanup <PR>` invocation owns it.
+- **Re-run a failed check** with `gh run rerun <run id> --failed`, once,
+  only for a failure the branch did not cause, per "A blocker
+  `pr-merge-readiness` returns".
 - **Comment on a PR** — orchestration metadata, the human's review
   adjustments, and the fixer brief. Findings you relay
   un-tiered; a ruling — scope or owner — is the one judgment you write

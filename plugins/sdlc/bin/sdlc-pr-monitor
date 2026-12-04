@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
 #
 # sdlc-pr-monitor -- poll one ready pull request until it merges, closes,
-# falls BEHIND or DIRTY, or sits unchanged for <bound> consecutive polls,
-# waiting <interval> seconds between polls. It changes nothing on GitHub
-# or in the repo; its one write is a temporary file holding the last
-# call's stderr, removed on exit.
+# falls BEHIND or DIRTY, has a required check failing or a review
+# requesting changes, or sits unchanged for <bound> consecutive polls,
+# waiting <interval> seconds between polls. The one change it makes on
+# GitHub is re-running a required check that did not run, through
+# sdlc-pr-blockers --rerun; it changes nothing in the repo, and its one
+# write is a temporary file holding the last call's stderr, removed on
+# exit.
 #
 # One run polls until a terminal line, however long that takes, so the
 # caller starts it once, in the background, and waits for it to exit.
@@ -16,11 +19,16 @@
 # state after its own retries reports `mergeable UNKNOWN`, which is
 # polled again like any other state; a gate that refuses the PR as not
 # open sends the poll back to `pr-view`, which reads the merge or close
-# that happened in between. Runs under the bash 3.2 macOS ships.
+# that happened in between. A gate that reports neither BEHIND nor DIRTY
+# is followed by `sdlc-pr-blockers --rerun`, also called by name off
+# PATH: a `failing` line ends the loop with CHECKS FAILING, and otherwise
+# a `changes-requested` line with CHANGES REQUESTED; a `not-run` line
+# ends nothing. Runs under the bash 3.2 macOS ships.
 #
-# A failed pr-view or pr-ready-to-merge call whose stderr names a
-# transient cause -- a connection error, a timeout, an HTTP 5xx or 429,
-# a rate limit -- is recoverable: the poll is tried again after
+# A failed pr-view, pr-ready-to-merge or sdlc-pr-blockers call whose
+# stderr names a transient cause -- a connection error, a timeout, an
+# HTTP 5xx or 429, a rate limit -- is recoverable: the poll is tried
+# again after
 # <retry-wait> seconds, leaving the unchanged-poll count and the last
 # state as they were. A poll that completes resets the run of
 # consecutive failures; a run longer than <max-retries> ends the loop as
@@ -40,9 +48,10 @@
 # recoverable failure, `Polled <PR>: recoverable failure
 # <k>/<max-retries>: <first line of the failed call's stderr>`. On exit
 # 0 those are followed by exactly one terminal line: `Merged`, `Closed
-# without merging`, `BEHIND`, `DIRTY` or `No change after <bound>
-# polls`. On a non-zero exit there is no such line: stdout holds only
-# the poll lines printed before the failure, and none on exit 2.
+# without merging`, `BEHIND`, `DIRTY`, `CHECKS FAILING`, `CHANGES
+# REQUESTED` or `No change after <bound> polls`. On a non-zero exit
+# there is no such line: stdout holds only the poll lines printed before
+# the failure, and none on exit 2.
 #
 # Exit statuses:
 #   0  the last line is a terminal line
@@ -237,15 +246,43 @@ while :; do
   else
     pass_err
   fi
-  failures=0
   compact "$report"
-  echo "Polled $pr: OPEN; $STATE"
-
   merge_state=${STATE#*mergeStateStatus }
   merge_state=${merge_state%% *}
+
+  # A PR that is neither BEHIND nor DIRTY has its blockers read, which
+  # re-runs a required check that did not run. The call is part of the
+  # poll, so a failure of it retries the whole poll before the poll line
+  # is printed.
+  blockers=
+  case "$merge_state" in
+    BEHIND | DIRTY) ;;
+    *)
+      found=0
+      blockers=$(sdlc-pr-blockers --rerun "$pr" 2>"$errfile" || exit) || found=$?
+      if [ "$found" -ne 0 ]; then
+        call_failed "sdlc-pr-blockers --rerun $pr" "$blockers"
+        continue
+      fi
+      pass_err
+      ;;
+  esac
+  failures=0
+  echo "Polled $pr: OPEN; $STATE"
+
   case "$merge_state" in
     BEHIND | DIRTY)
       echo "$merge_state"
+      exit 0
+      ;;
+  esac
+  case "$NL$blockers" in
+    *"${NL}failing "*)
+      echo "CHECKS FAILING"
+      exit 0
+      ;;
+    *"${NL}changes-requested "*)
+      echo "CHANGES REQUESTED"
       exit 0
       ;;
   esac

@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
 #
 # sdlc-pr-monitor-test.sh -- drive plugins/sdlc/bin/sdlc-pr-monitor
-# against stub pr-view and pr-ready-to-merge executables serving a
-# scripted sequence of polls, and a stub sleep executable that advances
-# a fake clock, so no case waits: each terminal line, the gate's report
+# against stub pr-view, pr-ready-to-merge and sdlc-pr-blockers
+# executables serving a scripted sequence of polls, and a stub sleep
+# executable that advances a fake clock, so no case waits: each terminal
+# line, CHECKS FAILING winning over CHANGES REQUESTED, a not-run blocker
+# and a BLOCKED with no blocker polled on, a recoverable or other
+# sdlc-pr-blockers failure, the gate's report
 # compacted onto the poll line, a gate exit 3 for a merge state still
 # UNKNOWN and for a PR that merged or closed after the state read, the
 # unchanged-poll bound, a state change resetting the count, one run
@@ -61,18 +64,21 @@ check_contains() {
   esac
 }
 
-# The stubs. pr-view and pr-ready-to-merge each serve the file for their
-# n-th call, <kind>.<n>, and repeat <kind>.last past the end, logging
+# The stubs. pr-view, pr-ready-to-merge and sdlc-pr-blockers each serve
+# the file for their n-th call, <kind>.<n>, and repeat <kind>.last past
+# the end -- for sdlc-pr-blockers an empty file unless a case serves one --
+# logging
 # their arguments to <kind>.args; when <kind>.fail exists they print it
 # and exit 1 instead, and when <kind>.err.<n> exists the n-th call
 # prints it on stderr alone and exits 1. When <kind>.rc.<n> exists the
 # n-th call exits with the status it holds after serving its file.
 # sleep adds its argument to the fake clock and logs it.
 mkdir -p "$SANDBOX/bin"
-for kind in view gate; do
+for kind in view gate blockers; do
   case "$kind" in
     view) name=pr-view ;;
     gate) name=pr-ready-to-merge ;;
+    blockers) name=sdlc-pr-blockers ;;
   esac
   cat >"$SANDBOX/bin/$name" <<EOF
 #!/bin/sh
@@ -112,6 +118,7 @@ reset() {
   mkdir -p "$SANDBOX/serve"
   echo 1000 >"$SANDBOX/serve/clock"
   : >"$SANDBOX/serve/sleeps"
+  : >"$SANDBOX/serve/blockers.last"
 }
 
 # serve <kind> <file>...: serves each file's text in turn as the n-th
@@ -131,6 +138,7 @@ serve() {
 block() {
   {
     echo "PR $PR: mergeable MERGEABLE, mergeStateStatus $2 — meaning"
+    echo "draft: false"
     echo "reviewDecision: REVIEW_REQUIRED"
     if [ -n "${3:-}" ]; then
       printf 'checks running:\n  %s: status IN_PROGRESS\n' "$3"
@@ -207,6 +215,88 @@ run "$PR" 60 3 45 2
 check "$RC" 0 "dirty: exit 0"
 check "$LAST" "DIRTY" "dirty: the terminal line"
 check "$(polls)" 1 "dirty: one poll"
+check "$(cat "$SANDBOX/serve/blockers.n" 2>/dev/null || echo 0)" 0 "dirty: no blockers read on DIRTY"
+
+# --- the blockers -----------------------------------------------------
+
+echo 'failing ci https://h.example/o/r/checks/ci' >"$SANDBOX/failing"
+echo 'changes-requested https://h.example/o/r/pull/7#pullrequestreview-1' >"$SANDBOX/changes"
+cat "$SANDBOX/changes" "$SANDBOX/failing" >"$SANDBOX/both"
+echo 'not-run ci https://h.example/o/r/checks/ci' >"$SANDBOX/not-run"
+
+reset
+serve view "$SANDBOX/OPEN"
+serve gate "$SANDBOX/blocked"
+serve blockers "$SANDBOX/empty" "$SANDBOX/failing"
+run "$PR" 60 3 45 2
+check "$RC" 0 "checks failing: exit 0"
+check "$LAST" "CHECKS FAILING" "checks failing: the terminal line"
+check "$(polls)" 2 "checks failing: polls on until the blocker appears"
+check "$(sed -n 1p "$SANDBOX/serve/blockers.args")" "--rerun $PR" "checks failing: reads the blockers with --rerun"
+
+reset
+serve view "$SANDBOX/OPEN"
+serve gate "$SANDBOX/clean"
+serve blockers "$SANDBOX/changes"
+run "$PR" 60 3 45 2
+check "$LAST" "CHANGES REQUESTED" "changes requested: the terminal line"
+check_contains "$OUT" "Polled $PR: OPEN; PR $PR: mergeable MERGEABLE, mergeStateStatus CLEAN" \
+  "changes requested: the poll line comes first"
+
+reset
+serve view "$SANDBOX/OPEN"
+serve gate "$SANDBOX/blocked"
+serve blockers "$SANDBOX/both"
+run "$PR" 60 3 45 2
+check "$LAST" "CHECKS FAILING" "both: a failing check wins over requested changes"
+
+reset
+serve view "$SANDBOX/OPEN" "$SANDBOX/OPEN" "$SANDBOX/MERGED"
+serve gate "$SANDBOX/blocked"
+serve blockers "$SANDBOX/not-run"
+run "$PR" 60 3 45 2
+check "$LAST" "Merged" "not-run: ends nothing, and polling goes on"
+check "$(cat "$SANDBOX/serve/blockers.n")" 2 "not-run: the blockers are read on every poll of an open PR"
+
+reset
+serve view "$SANDBOX/OPEN"
+serve gate "$SANDBOX/behind"
+serve blockers "$SANDBOX/failing"
+run "$PR" 60 3 45 2
+check "$LAST" "BEHIND" "behind: BEHIND is reported, not the blockers"
+check "$(cat "$SANDBOX/serve/blockers.n" 2>/dev/null || echo 0)" 0 "behind: no blockers read on BEHIND"
+
+reset
+serve view "$SANDBOX/OPEN" "$SANDBOX/OPEN" "$SANDBOX/MERGED"
+serve gate "$SANDBOX/blocked"
+echo 'HTTP 502: Bad Gateway (https://api.github.com/graphql)' >"$SANDBOX/serve/blockers.err.1"
+run "$PR" 60 10 45 2
+check "$RC" 0 "blockers 5xx: exit 0"
+check "$(printf '%s\n' "$OUT" | sed -n 1p)" \
+  "Polled $PR: recoverable failure 1/2: HTTP 502: Bad Gateway (https://api.github.com/graphql)" \
+  "blockers 5xx: retried like a gate failure, before the poll line"
+check "$(polls)" 3 "blockers 5xx: the retried poll and the next both complete"
+check "$SLEEPS" "45 60 " "blockers 5xx: the retry waits <retry-wait>"
+check "$LAST" "Merged" "blockers 5xx: polling goes on to the terminal line"
+
+reset
+serve view "$SANDBOX/OPEN"
+serve gate "$SANDBOX/blocked"
+for n in 1 2 3; do echo "timeout $n" >"$SANDBOX/serve/blockers.err.$n"; done
+run "$PR" 60 10 45 2
+check "$RC" 1 "blockers past max-retries: exit 1"
+check "$ERR" "timeout 3
+sdlc-pr-monitor: sdlc-pr-blockers --rerun $PR failed" \
+  "blockers past max-retries: the last failure's stderr, then the script's line"
+check "$(printf '%s\n' "$OUT" | grep -c 'OPEN;')" 0 "blockers past max-retries: no completed poll line"
+
+reset
+serve view "$SANDBOX/OPEN"
+serve gate "$SANDBOX/blocked"
+echo 'GraphQL: Could not resolve to a PullRequest' >"$SANDBOX/serve/blockers.err.1"
+run "$PR" 60 10 45 2
+check "$RC" 1 "blockers non-recoverable: exit 1"
+check "$SLEEPS" "" "blockers non-recoverable: no retry wait"
 
 # --- the poll line ----------------------------------------------------
 
@@ -215,7 +305,7 @@ serve view "$SANDBOX/OPEN" "$SANDBOX/OPEN" "$SANDBOX/MERGED"
 serve gate "$SANDBOX/blocked-ci" "$SANDBOX/blocked-wait"
 run "$PR" 60 3 45 2
 check "$(printf '%s\n' "$OUT" | sed -n 1p)" \
-  "Polled $PR: OPEN; PR $PR: mergeable MERGEABLE, mergeStateStatus BLOCKED — meaning; reviewDecision: REVIEW_REQUIRED; checks running: ci: status IN_PROGRESS; checks not green: none" \
+  "Polled $PR: OPEN; PR $PR: mergeable MERGEABLE, mergeStateStatus BLOCKED — meaning; draft: false; reviewDecision: REVIEW_REQUIRED; checks running: ci: status IN_PROGRESS; checks not green: none" \
   "poll line: the report on one line, a check entry joined onto its label"
 check_contains "$(printf '%s\n' "$OUT" | sed -n 2p)" "mergeStateStatus BLOCKED" "poll line: a gate wait announcement is dropped"
 check "$(printf '%s\n' "$OUT" | grep -c 'still computing')" 0 "poll line: no wait announcement reaches stdout"

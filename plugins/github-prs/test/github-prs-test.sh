@@ -1213,6 +1213,7 @@ check "$(calls)" "" "pr-review-submit: a usage error calls no gh"
 new_case merge-clean
 echo MERGEABLE >"$CASE/mergeable-seq"
 echo APPROVED >"$CASE/review-decision"
+echo false >"$CASE/draft"
 cat >"$CASE/rollup" <<'JSON'
 [{"__typename":"CheckRun","name":"build","status":"COMPLETED","conclusion":"SUCCESS"},
  {"__typename":"CheckRun","name":"lint","status":"IN_PROGRESS","conclusion":""},
@@ -1223,9 +1224,11 @@ cat >"$CASE/rollup" <<'JSON'
 JSON
 run pr-ready-to-merge 7
 check "$RC" "0" "pr-ready-to-merge: exit 0 on a resolved state"
-check_contains "$(call_line 2)" "pr view 7 --json number,state,mergeable,mergeStateStatus,reviewDecision,statusCheckRollup --jq" \
-  "pr-ready-to-merge: reads state, merge fields, review decision and checks"
+check_contains "$(call_line 2)" "pr view 7 --json number,state,isDraft,mergeable,mergeStateStatus,reviewDecision,statusCheckRollup --jq" \
+  "pr-ready-to-merge: reads state, the draft flag, merge fields, review decision and checks in one call"
+check "$(calls | grep -c '^pr view')" "1" "pr-ready-to-merge: one read on a resolved state"
 check "$OUT" "PR #7: mergeable MERGEABLE, mergeStateStatus CLEAN — mergeable
+draft: false
 reviewDecision: APPROVED
 checks running:
   lint: status IN_PROGRESS
@@ -1243,7 +1246,9 @@ check "$(tr '\n' ' ' <"$CASE/sleeps")" "10 30 " "pr-ready-to-merge: waits 10 s, 
 check "$(calls | grep -c '^pr view')" "3" "pr-ready-to-merge: reads three times"
 check_contains "$OUT" "PR #7: merge state still computing, attempt 2 of 3 — waiting 10 s." \
   "pr-ready-to-merge: announces the first wait"
-check_contains "$OUT" "mergeStateStatus BEHIND — the branch is behind its base" "pr-ready-to-merge: BEHIND's meaning"
+check_contains "$OUT" "mergeStateStatus BEHIND — the branch is behind its base
+draft: true
+" "pr-ready-to-merge: a draft PR's draft: true line, directly under the state line, whatever its state"
 check_contains "$OUT" "reviewDecision: (none)" "pr-ready-to-merge: an empty review decision reads (none)"
 check_contains "$OUT" "checks running: none" "pr-ready-to-merge: an empty list reads none"
 
@@ -1253,8 +1258,8 @@ echo UNKNOWN >"$CASE/merge-state"
 run pr-ready-to-merge 7
 check "$RC" "3" "pr-ready-to-merge: still UNKNOWN after three reads exits 3"
 check "$(calls | grep -c '^pr view')" "3" "pr-ready-to-merge: gives up after three reads"
-check_contains "$OUT" "mergeable UNKNOWN, mergeStateStatus UNKNOWN — still computing after the whole retry schedule" \
-  "pr-ready-to-merge: reports UNKNOWN rather than a guess"
+check_contains "$OUT" "mergeable UNKNOWN, mergeStateStatus UNKNOWN — still computing after the whole retry schedule
+draft: true" "pr-ready-to-merge: reports UNKNOWN rather than a guess, with the draft line"
 check "$ERR" "pr-ready-to-merge: PR #7: mergeable is still UNKNOWN after 3 reads. GitHub has not finished computing the merge state." \
   "pr-ready-to-merge: the still-unknown message"
 

@@ -287,10 +287,10 @@ into a brief.
    names as such rather than as a fix or a merge-readiness remedy. A
    brief from the close-out's merge-readiness
    gate carries no finding at all: its body is the gate's report — the
-   state it found, for `DIRTY` the conflicts, and the ruling on that
-   state, the orchestrator's or the human's, when one was carried — and
-   the commit it drove is a merge-readiness remedy, a rebase unless the
-   ruling named another,
+   state it found, `BEHIND` or `DIRTY`, for `DIRTY` the conflicts, and
+   the ruling on those conflicts, the orchestrator's or the human's,
+   when one was carried — and the commit it drove is a merge-readiness
+   remedy, a rebase,
    which "What changed in response" names as such rather than as a
    fix. Together the briefs are the loop's own account of what drove
    which commits. The PR's other comments — the human's review
@@ -493,8 +493,7 @@ The rest of the section belongs to no type, and carries:
   verdict, as step 2's `print-pass` printed them, a reviewer with no
   result included, and the pass's verdict. The detail is on each reviewer's posted
   review. Leave the part out when the PR has no pass.
-- **The merge-readiness remedies** — each a rebase unless the ruling,
-  the orchestrator's or the human's, named another, and the change it
+- **The merge-readiness remedies** — each a rebase, and the change it
   drove, drawn from the commits and the fixer briefs. Leave the part
   out when there were none.
 - **The scope notes the run settled** — the one list of what a scope

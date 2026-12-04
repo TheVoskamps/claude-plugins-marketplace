@@ -347,13 +347,15 @@ first spawn>
 Drive the PR to a merge-ready state per your agent definition. Report
 back the state you reached, the question you stopped on — its state
 and cause, with the gate's report verbatim — that a documentation
-loop is needed, with the fixer's entries that need it, or the step
-that failed, with its message; any ruling this
+loop is needed, with the fixer's entries that need it, that a review
+loop is needed, with the blocker lines, or the step that failed, with
+its message; any ruling this
 brief carried that went unconsumed — by the gate's report, with what
 the gate reported instead, or by the fixer's rebase on whatever state
 its brief named, as the fixer reported it — quoted; every issue-fixer
-round you ran; every wait you took on a running check, with the checks
-it named; and every spawn record that failed, with the CLI's message.
+round you ran; every wait you took, with the checks it named and each
+re-run you requested before it; and every spawn record that failed,
+with the CLI's message.
 ```
 
 ## The close-out
@@ -428,13 +430,11 @@ finalizer overwrites its own section rather than stacking one.
 
 ### Reopening the review loop after a close-out
 
-Only the human may reopen the review loop once a close-out has run, at
-any point before merge; never reopen it on your own judgment, whatever
-the gate, the monitor or a later comment turns up — save a regression
-the PR's diff introduces, for which `skills/orchestrate/SKILL.md` →
-"Handling review findings — the fix loop" reopens the loop that fixes
-it with no word from the human. The return-to-draft procedure below
-runs before the loop reopens.
+You reopen the review loop once a close-out has run, at any point
+before merge, when the human orders it, or when the fix you reopen it
+for needs no decision of the human's. Never reopen it otherwise,
+whatever the gate, the monitor or a later comment turns up. The
+return-to-draft procedure below runs before the loop reopens.
 
 The loop then runs as any review loop does. A reopened code loop's
 end starts the documentation loop, as any code loop's end does. Only
@@ -459,8 +459,8 @@ whenever such a PR goes back to `pr-merge-readiness` or to a review
 loop, whether it is ready or still a draft, and before anything that
 can move its head is spawned:
 
-- on a `BEHIND` or `DIRTY` report from `pr-monitor`, before
-  `pr-merge-readiness` spawns;
+- on a `pr-monitor` report that sends the PR back to
+  `pr-merge-readiness`, before it spawns;
 - on a regression the PR's diff introduces, before the loop that fixes
   it runs;
 - on a review loop reopened per "Reopening the review loop after a
@@ -495,8 +495,9 @@ the head, set no issue's status, and read the PR's state once:
 Give it the PR reference, the branch name, and the resolved
 `merge-poll-interval-seconds`, `merge-max-unchanged-polls`,
 `merge-poll-error-retry-seconds` and `merge-poll-error-max-retries`
-from pre-flight, on every spawn — the first, and each re-spawn after a
-`BEHIND` or `DIRTY` remedy or a pick to keep waiting:
+from pre-flight, on every spawn — the first, and each re-spawn after
+the stages a monitor outcome sent the PR back through, or a pick to
+keep waiting:
 
 ```text
 PR #<n> is ready for review. Branch: <branch-name>

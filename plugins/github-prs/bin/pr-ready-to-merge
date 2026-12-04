@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 #
 # pr-ready-to-merge -- report an open pull request's merge readiness:
-# mergeable and mergeStateStatus with GitHub's meaning, the review
-# decision, and the status checks still running or not green. Retries
+# mergeable and mergeStateStatus with GitHub's meaning, whether it is a
+# draft, the review decision, and the status checks still running or not
+# green. Retries
 # while GitHub is still computing the merge commit. Read-only.
 #
 # The contract is plugins/github-prs/skills/pr-ready-to-merge/SKILL.md.
@@ -19,15 +20,16 @@ gp_parse_pr "$1"
 gp_resolve_repo
 
 # One read yields a header line -- state, mergeable, mergeStateStatus,
-# reviewDecision -- then one line per status check that is running (R)
-# or not green (N). A CheckRun carries status and conclusion, a
-# StatusContext carries state.
+# reviewDecision, isDraft -- then one line per status check that is
+# running (R) or not green (N). A CheckRun carries status and conclusion,
+# a StatusContext carries state.
 read_pr() {
   gp_pr view \
-    --json number,state,mergeable,mergeStateStatus,reviewDecision,statusCheckRollup \
+    --json number,state,isDraft,mergeable,mergeStateStatus,reviewDecision,statusCheckRollup \
     --jq '
       ([.state, .mergeable, .mergeStateStatus,
-        (if (.reviewDecision // "") == "" then "(none)" else .reviewDecision end)]
+        (if (.reviewDecision // "") == "" then "(none)" else .reviewDecision end),
+        (.isDraft | tostring)]
        | join(" ")),
       ((.statusCheckRollup // [])[] |
         if .__typename == "StatusContext" then
@@ -48,7 +50,7 @@ attempt=1
 waits="10 30"
 while :; do
   report=$(read_pr) || exit $?
-  read -r pr_state mergeable merge_state review <<EOF
+  read -r pr_state mergeable merge_state review draft <<EOF
 $report
 EOF
 
@@ -93,6 +95,7 @@ check_list() {
 }
 
 echo "PR $GP_PR_NAME: mergeable $mergeable, mergeStateStatus $merge_state$meaning"
+echo "draft: $draft"
 echo "reviewDecision: $review"
 check_list R "checks running"
 check_list N "checks not green"

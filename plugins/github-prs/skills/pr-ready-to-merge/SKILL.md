@@ -1,13 +1,14 @@
 ---
 name: pr-ready-to-merge
-description: Report an open GitHub pull request's merge readiness — its `mergeable` and `mergeStateStatus` values, with `reviewDecision` and `statusCheckRollup` alongside so a caller can tell what a `BLOCKED` is blocked on — retrying on a fixed schedule while GitHub is still computing the merge commit. Read-only; refuses a PR that is not open.
+description: Report an open GitHub pull request's merge readiness — its `mergeable` and `mergeStateStatus` values, with its draft flag, and `reviewDecision` and `statusCheckRollup` alongside so a caller can tell what a `BLOCKED` is blocked on — retrying on a fixed schedule while GitHub is still computing the merge commit. Read-only; refuses a PR that is not open.
 ---
 
 # PR Ready To Merge
 
 Report one pull request's merge readiness and nothing else. The skill
-reads `mergeable` and `mergeStateStatus` off the PR, and `reviewDecision`
-and `statusCheckRollup` alongside them, and reports the state it found;
+reads `mergeable` and `mergeStateStatus` off the PR, and `isDraft`,
+`reviewDecision` and `statusCheckRollup` alongside them, and reports the
+state it found;
 it writes nothing, flips nothing, and remedies nothing. The two extra
 fields are there because `mergeStateStatus: BLOCKED` names no cause —
 a missing required review, a failing required check and a required
@@ -65,6 +66,7 @@ wrong.
 
   ```text
   PR <PR>: mergeable <MERGEABLE|CONFLICTING>, mergeStateStatus <STATE> — <meaning>
+  draft: <true|false>
   reviewDecision: <REVIEW_REQUIRED|APPROVED|CHANGES_REQUESTED|(none)>
   checks running: <none, or one indented line per entry>
   checks not green: <none, or one indented line per entry>
@@ -79,6 +81,11 @@ wrong.
   and stdout is the block above reporting `UNKNOWN` — never a guessed
   state — while stderr says the state is still uncomputed. Report
   either as a failure.
+
+`draft:` is the PR's `isDraft`, read in the same call as the merge
+fields. It is what identifies a draft: a draft PR can report any
+`mergeStateStatus`, `BEHIND`, `DIRTY`, `CLEAN` and `UNSTABLE` included,
+so the state line alone never says whether the PR is one.
 
 `reviewDecision` is `(none)` when the base's rules require no review.
 Each check line names an entry of `statusCheckRollup` with the values it

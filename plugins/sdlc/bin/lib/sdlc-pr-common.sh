@@ -67,6 +67,12 @@ sp_review_round_marker() {
 # its own verdict line above that.
 SP_INDEPENDENT_REVIEW_MARKER_RE='^<!-- sdlc:independent-review (?<pass>[0-9]+) (?<reviewer>[0-9]+:[^ ]+) -->$'
 
+# A line of a PR comment marking a CHANGES_REQUESTED review handled once
+# each of its requests is fixed or ruled on,
+# <!-- sdlc:requested-changes <review url> -->, as a jq regex capturing
+# the review's URL as `url`.
+SP_REQUESTED_CHANGES_MARKER_RE='^<!-- sdlc:requested-changes (?<url>[^ ]+) -->$'
+
 # sp_fail <status> <message> -- print <message>, prefixed with the
 # script's name, and exit with <status>.
 sp_fail() {
@@ -234,8 +240,8 @@ sp_pr_view() {
 # starts with. It defines `first_line`, a comment body's first line
 # without the trailing carriage return a body posted from GitHub's web
 # form carries, and `body_lines`, a body's lines each without it, and
-# binds the markers above as $brief, $records, $review_round and
-# $independent_review. Over a
+# binds the markers above as $brief, $records, $review_round,
+# $independent_review and $requested_changes. Over a
 # review it defines `review_round`, the highest round the
 # review's stamp lines name, or null when it carries none, and
 # `pipeline_review`, whether the review is one a review round posted: one
@@ -256,6 +262,8 @@ sp_jq_prelude() {
   printf '%s' " as \$review_round | "
   sp_jq_string "$SP_INDEPENDENT_REVIEW_MARKER_RE"
   printf '%s' " as \$independent_review | "
+  sp_jq_string "$SP_REQUESTED_CHANGES_MARKER_RE"
+  printf '%s' " as \$requested_changes | "
   printf '%s' "def review_round: [body_lines[] | capture(\$review_round).n | tonumber] | max; "
   printf '%s' "def pipeline_review: (body_lines | any(.[]; test(\$independent_review)) | not)"
   printf '%s' ' and (review_round != null'
