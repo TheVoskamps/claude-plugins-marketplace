@@ -934,7 +934,7 @@ check "$RC:$OUT" '3:Acceptance criteria: Mechanical bullet "- [exists] src/a.sh"
   "a negated files heading: its bullets are not read as the files-affected list"
 
 for qualified in "## Files affected (floor, not a fence)" "## Files affected (non-exhaustive)" \
-  "## Files affected, not exhaustive"; do
+  "## Files affected, not exhaustive" "## Files affected (see (x) not affected)"; do
   retitled "$qualified" "- \`src/a.sh\` (update)"
   check "$RC:$OUT" "3:$RETITLE \"$qualified\"; retitle it \"## Files affected (floor)\"" \
     "a negating word that does not negate 'affected', $qualified: retitled, and its bullet read as the list"

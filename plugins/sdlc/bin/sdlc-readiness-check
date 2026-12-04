@@ -265,12 +265,14 @@ records=$(printf '%s\n' "$view" | awk '
   # "no", "non", "never", "none", "nothing" or "without", or a contraction
   # ending in "n" and an apostrophe, straight or curly, and "t"; it negates
   # "affected" when only the words "be", "are", "is", "file" and "files"
-  # stand between them, outside any parenthesized text. So "## Files not
+  # stand between them, outside any parenthesized text, nested groups
+  # included. So "## Files not
   # affected" and "## No files affected" name no files affected, and
   # "## Files affected (floor, not a fence)" does.
   function names_files(h,   w, n) {
     w = tolower(h); sub(/^#+[ \t]+/, "", w)
-    n = w; gsub("\342\200\231", "\047", n); gsub(/\([^)]*\)/, " ", n)
+    n = w; gsub("\342\200\231", "\047", n)
+    while (gsub(/\([^()]*\)/, " ", n)) {}
     gsub("n\047t", " not", n); gsub(/[^a-z]+/, " ", n); n = " " n " "
     if (n ~ / (not|no|non|never|none|nothing|without)( (be|are|is|files?))* affected /) return 0
     gsub(/[^a-z]+/, " ", w); w = " " w " "
