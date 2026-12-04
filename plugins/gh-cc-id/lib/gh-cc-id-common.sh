@@ -164,7 +164,8 @@ attempt() {
 
 # session_cache <kind> <text> -- print the path of the file of mode 600 that
 # holds this session's <kind> lookup of <text>, named by the text's SHA-256
-# under ${XDG_STATE_HOME:-$HOME/.local/state}/gh-cc-id/<kind>/<GH_CC_ID_SESSION>/,
+# under
+# ${XDG_STATE_HOME:-$HOME/.local/state}/gh-cc-id/<kind>/<GH_CC_ID_SESSION>/,
 # and return 1 when openssl cannot hash it.
 session_cache() {
   local key

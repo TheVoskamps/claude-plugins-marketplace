@@ -35,23 +35,23 @@
 #
 # When the real gh fails and its stderr names a transient cause, as
 # `transient` in lib/gh-cc-id-common.sh reads it, the shim retries after
-# each wait `retry_wait` there gives. Each retry first reads the target repository,
-# `gh api --hostname <host> repos/<owner>/<repo>`, under the same token, and
-# on a failed read goes on to the next wait. Once the read succeeds it runs
-# the call again when the call only reads, is a `gh api` PATCH, PUT or
-# DELETE, or creates a comment, a review, an issue or a pull request that a
-# read of the target's items of that kind finds no item carrying the body
-# of; see classify. Any other call, a GraphQL mutation and a create given no
-# body included, is not run again. The stderr of every failed run reaches
-# the caller.
+# each wait `retry_wait` there gives. Each retry first reads the target
+# repository, `gh api --hostname <host> repos/<owner>/<repo>`, under the same
+# token, and on a failed read goes on to the next wait. Once the read
+# succeeds it runs the call again when the call only reads, is a `gh api`
+# PATCH, PUT or DELETE, or creates a comment, a review, an issue or a pull
+# request that a read of the target's items of that kind finds no item
+# carrying the body of; see classify. Any other call, a GraphQL mutation and
+# a create given no body included, is not run again. The stderr of every
+# failed run reaches the caller.
 #
 # Environment: GH_CC_ID_REAL_GH, the real gh's path, and GH_CC_ID_SESSION.
 #
 # Exit status: the real gh's last run's, or, with no gh run and the cause on
 # stderr:
 #   1  GH_CC_ID_REAL_GH or GH_CC_ID_SESSION is unset or unusable, a part of
-#      the target cannot be resolved, the origin cache cannot be written, or
-#      github-ref or openssl is missing
+#      the target cannot be resolved, the origin cache cannot be written or
+#      a temporary directory made, or github-ref or openssl is missing
 #   any other status, and 1 too: the mint command's, when its --dry-run exits
 #      with neither 0 nor 3, or the mint after it does not exit 0
 

@@ -28,9 +28,9 @@
 #
 # Exit status, with nothing on stdout on any but 0:
 #   0  the variables are on stdout
-#   1  a tool is missing, GIT_CONFIG_COUNT is not a count, openssl could not
-#      make the identifier, or a value would not fit one line; stderr names
-#      the cause
+#   1  a tool is missing, the plugin's directory cannot be entered,
+#      GIT_CONFIG_COUNT is not a count, openssl could not make the
+#      identifier, or a value would not fit one line; stderr names the cause
 #   2  a usage error
 #   4  the config is absent, malformed or invalid, as the mint command
 #      defines it
