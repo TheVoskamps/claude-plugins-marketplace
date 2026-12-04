@@ -220,9 +220,7 @@ merge-poll-interval-seconds: 300
   option `/issue-create`'s size evaluation heuristic picks from the
   issue's body.
 - **`decision-detail`** — the view a decision record is written for and
-  printed in, passed to every `sdlc-decision ask` as `--detail <value>`:
-  `plain` for a question in plain words with no evidence shown,
-  `detailed` for one showing its evidence.
+  printed in.
 
 ### Standing rulings
 
