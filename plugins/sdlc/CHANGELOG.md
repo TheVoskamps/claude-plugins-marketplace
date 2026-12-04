@@ -69,9 +69,14 @@ failing check or a requested change whose fix was already settled.
   A check that is optional, queued, running or never created is no
   blocker, and neither is a review of the run's own, a review a later
   one by the same reviewer supersedes, or one marked handled. `--rerun`
-  also requests the re-runs above; a re-run GitHub refuses is reported
-  on stderr and leaves the exit status alone. It keeps no state, and
-  reads a PR's comments whatever their total size.
+  also requests the re-runs above. A re-run GitHub refuses is reported
+  on stderr and leaves the exit status alone, and so is a refused read
+  of the Actions run a check belongs to, whose job is then not re-run.
+  Checks and reviews are read across every page. A later page GitHub
+  promised that comes back without its checks or reviews fails the
+  read with exit 1, since ending quietly there would report a PR with
+  unread blockers as having none. It keeps no state, and reads a PR's
+  comments whatever their total size.
 - **A round cap counts rounds per run of a loop, not per PR.**
   `code-review-max-rounds` and `docs-review-max-rounds` each cap one
   run of their loop, and a run starts when the loop starts or is
