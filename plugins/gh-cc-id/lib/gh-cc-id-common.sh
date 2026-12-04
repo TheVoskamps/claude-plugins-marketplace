@@ -182,11 +182,9 @@ attempt() {
 # once that command exits, so the caller gets what it wrote and a status of
 # 128 plus the signal's number.
 relay_on_signal() {
-  local sig
-  for sig in HUP INT TERM; do
-    # shellcheck disable=SC2064 # Each trap names its own signal.
-    trap "relay_signal $sig" "$sig"
-  done
+  trap 'relay_signal HUP' HUP
+  trap 'relay_signal INT' INT
+  trap 'relay_signal TERM' TERM
 }
 
 # relay_signal <signal> -- relay_on_signal's trap for <signal>.
