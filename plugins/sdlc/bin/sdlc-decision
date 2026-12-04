@@ -85,8 +85,9 @@
 #   0  the script did what it says; for pending, no design-gap problem is
 #      pending
 #   1  a command the script ran failed, jq is not on PATH, ask or a
-#      question with no stored question file found no mikefarah v4+ yq on
-#      PATH, or, in ask, laying out the repository's state directory
+#      question given --detail or with no stored question file found no
+#      mikefarah v4+ yq on PATH, or, in ask, laying out the repository's
+#      state directory
 #      failed, with that step's own line, such as the refusal when the
 #      repository's state is at both its old-layout and its current path
 #   2  a usage error; nothing was stored

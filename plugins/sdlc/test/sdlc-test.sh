@@ -1944,9 +1944,9 @@ check "$RC" "2" "decision question: --decision is required"
 # --detail plain prints a record with every cost, the recommended
 # option's text beside its id, and the closing line offering the
 # evidence, but no evidence or existing pattern; --detail detailed prints
-# each evidence and a design gap's existing pattern. Either view of a record is reprinted
-# by question --detail, and the view changes no id, log line, answer,
-# print or pending.
+# each evidence and a design gap's existing pattern. Either view of a
+# record is reprinted by question --detail, and the view changes no id,
+# log line, answer, print or pending.
 # plain_question <n>: the plain question of record <n> holding record's
 # default design gap.
 plain_question() {
