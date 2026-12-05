@@ -16,7 +16,8 @@
 #   2    a usage error; nothing was done
 #   3    the verb's own negative outcome: a change that did not land on
 #        the re-read, a PR that is not open, a merge state still UNKNOWN
-#   4    .issues/repo-config.md is missing or lacks a key the verb reads
+#   4    .issues/repo-config.md is missing or lacks a key the verb reads;
+#        for pr-abandon, a merged PR it refuses
 #   126  bash: a command the verb ran was not executable
 #   127  bash: a command the verb ran was not found
 #   128+N  killed by signal N
@@ -484,6 +485,14 @@ gp_err_review_state() {
 gp_err_review_body() {
   gp_not_landed "the review" "review $1's body is not the body written"
 }
+# gp_err_close_not_landed <state read back>
+gp_err_close_not_landed() {
+  gp_not_landed "the close" "the re-read still reports state $1"
+}
+# gp_err_branch_not_deleted <branch> <owner/repo>
+gp_err_branch_not_deleted() {
+  gp_not_landed "the branch deletion" "branch $1 is still on $2"
+}
 
 # Exit 1: a command the verb ran failed.
 # gp_err_command <command> <its exit status> -- the ERR trap's entry,
@@ -520,4 +529,9 @@ gp_err_no_config() {
 # gp_err_config_key <key>
 gp_err_config_key() {
   gp_fail 4 "\`.issues/repo-config.md\` has no \`$1\` in its front matter."
+}
+
+# Exit 4: pr-abandon's refusal.
+gp_err_merged() {
+  gp_fail 4 "PR $GP_PR_NAME is merged; a merged pull request is not abandoned."
 }
