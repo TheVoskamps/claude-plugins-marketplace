@@ -37,10 +37,11 @@
 # picks the role. Nothing here chooses one.
 #
 # The mint command runs with --dry-run first. On exit 3 no App applies, and
-# the real gh runs with GH_TOKEN unset. On exit 0 the token is minted, and
-# the real gh runs with it in GH_TOKEN, and in GH_ENTERPRISE_TOKEN as well
-# when the target's host is a GitHub Enterprise Server host, and, but for
-# `gh api`, the target's host in GH_HOST.
+# the real gh runs with GH_TOKEN and GH_ENTERPRISE_TOKEN unset. On exit 0 the
+# token is minted, and the real gh runs with it in GH_TOKEN, and in
+# GH_ENTERPRISE_TOKEN as well when the target's host is a GitHub Enterprise
+# Server host, GH_ENTERPRISE_TOKEN unset otherwise, and, but for `gh api`,
+# the target's host in GH_HOST.
 #
 # Each origin URL's lookup is cached for the session in
 # ${XDG_STATE_HOME:-$HOME/.local/state}/gh-cc-id/origin/<GH_CC_ID_SESSION>/,
@@ -71,8 +72,10 @@
 # on stderr:
 #   1  GH_CC_ID_REAL_GH or GH_CC_ID_SESSION is unset or unusable, a part of
 #      the target cannot be resolved, a `gh api` endpoint holding :// is a
-#      URL gh sends no request to, the origin cache cannot be written or a
-#      temporary directory made, or github-ref or openssl is missing
+#      URL gh sends no request to or one with no hostname, two remotes gh
+#      may order either way name different repositories, the origin cache
+#      cannot be written or a temporary directory made, or github-ref or
+#      openssl is missing
 #   any other status, and 1 too: the mint command's, when its --dry-run exits
 #      with neither 0 nor 3, or the mint after it does not exit 0
 
@@ -131,7 +134,7 @@ lookup_origin() {
       # The lookup runs with the shim off PATH, since github-ref calls gh, and
       # as the user, as every call no App covers does.
       line=$(
-        unset GH_TOKEN
+        unset GH_TOKEN GH_ENTERPRISE_TOKEN
         PATH=$clean_path
         need github-ref
         GH_CC_ID_LOOKUP=1 github-ref origin </dev/null
@@ -529,10 +532,12 @@ ipv6() {
 }
 
 # url_host <scheme> <host> -- set U_HOST to the host Go's url package reads
-# from a URL's authority with no user in it, without its port or brackets;
+# from a URL's authority with no user in it, without its port or brackets,
+# and U_AUTHORITY to <host> as written, which is empty when Go's URL.Host is;
 # return 1 where it refuses the host. An http or https host holds at most
 # one colon, the port's.
 url_host() {
+  U_AUTHORITY=$2
   local h=$2 inner zone=''
   case "$h" in
     ?*'['*) return 1 ;;
@@ -577,7 +582,7 @@ url_host() {
 # no //, leaves the host empty, and the first of these also the path.
 url_parse() {
   local raw=${1%%#*} rest authority='' path user
-  U_SCHEME='' U_HOST='' U_PATH=''
+  U_SCHEME='' U_HOST='' U_AUTHORITY='' U_PATH=''
   case "$raw" in *["$CTL"]*) return 1 ;; esac
   case "$1" in *'#'*) unescape "${1#*#}" || return 1 ;; esac
   rest=$raw
@@ -635,12 +640,6 @@ url_parse() {
   fi
   unescape "$rest" || return 1
   U_PATH=$UNESCAPED
-}
-
-# normal_host <host> -- print <host> as gh's repositories carry one: a
-# leading www. dropped, then in lower case, so a WWW. stays.
-normal_host() {
-  lower "${1#www.}"
 }
 
 # ascii <text> -- whether <text> holds only ASCII characters, on which lower
@@ -869,6 +868,21 @@ score() {
   esac
 }
 
+# repo_key <index> -- print, in lower case, the repository gh takes from the
+# remote at <index> of base_repo's arrays: the remote's own, or for a
+# gh-resolved value other than base, the <owner>/<repo> the value names, on
+# the remote's host; return 1 when that value names no repository. It reads
+# base_repo's local arrays, so only base_repo calls it.
+repo_key() {
+  local i=$1
+  if [ -n "${resolved[i]}" ] && [ "${resolved[i]}" != base ]; then
+    parse_repo "${resolved[i]}" || return 1
+    lower "${r_host[i]}/$R_OWNER/$R_REPO"
+  else
+    lower "${r_host[i]}/${r_owner[i]}/${r_repo[i]}"
+  fi
+}
+
 # base_repo -- set b_host, b_owner and b_repo to the checkout's repository,
 # the one gh takes as its base repository when it cannot prompt. gh reads the
 # remotes `git remote -v` lists, each naming the repository its fetch URL
@@ -882,12 +896,15 @@ score() {
 # fetch URL naming one, is the one `github-ref origin` resolves from that
 # URL; one only its push URL names is that URL's repository. Return 1 when
 # there is no such remote or the gh-resolved value taken names no
-# repository, and 2 with WHY set when that origin cannot be resolved, or
-# when a host is not ASCII and gh could take it for a host it knows: gh
-# compares hosts ignoring case by Unicode's rules, which this shim cannot.
+# repository, and 2 with WHY set when that origin cannot be resolved, when
+# a host is not ASCII and gh could take it for a host it knows, since gh
+# compares hosts ignoring case by Unicode's rules, which this shim cannot,
+# or when gh parses more than 12 remotes, past which its sort leaves the
+# order of equal scores open, and a remote gh could take in place of the
+# pick names another repository.
 base_rc=''
 base_repo() {
-  local out line rest type name url last='' i n key value s pick='' at_own=1
+  local out line rest type name url last='' i n key value s pick='' at_own=1 want
   local names=() fetch=() push=() resolved=() r_host=() r_owner=() r_repo=() by_fetch=() kept=() on_default=() sorted=()
   [ -z "$base_rc" ] || return "$base_rc"
   base_rc=1
@@ -984,16 +1001,30 @@ base_repo() {
     done
   done
   for i in "${sorted[@]}"; do
-    [ -n "${resolved[i]}" ] || continue
-    pick=$i
-    if [ "${resolved[i]}" != base ]; then
-      at_own=
-      parse_repo "${resolved[i]}" || return 1
-    fi
-    break
+    [ -z "${resolved[i]}" ] || {
+      pick=$i
+      break
+    }
   done
-  if [ -z "$pick" ]; then
-    pick=${sorted[0]}
+  [ -n "$pick" ] || pick=${sorted[0]}
+  # Go's sort.Sort keeps the listed order among equal scores for 12 elements
+  # or fewer, and not past that, and gh sorts every remote it parses. Past
+  # 12, any remote sharing the pick's score, and set by gh-resolved when the
+  # pick is, could be the one gh takes.
+  if [ "$n" -gt 12 ] && want=$(repo_key "$pick"); then
+    for i in "${sorted[@]}"; do
+      [ "$(score "${names[i]}")" = "$(score "${names[pick]}")" ] &&
+        [ "${resolved[i]:+1}" = "${resolved[pick]:+1}" ] || continue
+      if [ "$(repo_key "$i")" != "$want" ]; then
+        WHY="the remotes ${names[pick]} and ${names[i]} name different repositories, and gh, with more than 12 remotes, may take either"
+        base_rc=2
+        return 2
+      fi
+    done
+  fi
+  if [ -n "${resolved[pick]}" ] && [ "${resolved[pick]}" != base ]; then
+    at_own=
+    parse_repo "${resolved[pick]}" || return 1
   fi
   b_host=${r_host[pick]}
   b_owner=${r_owner[pick]}
@@ -1196,15 +1227,21 @@ case "$cmd" in
       fill "$verb"
       case "$FILLED" in
         *://*)
-          # gh sends an endpoint holding :// as written, and a URL url_parse
-          # takes with a host and an http or https scheme is the only one it
-          # sends a request to. The token is the URL host's, and a GHES API
-          # path begins api/v3/, or is api/graphql.
-          url_parse "$FILLED" || U_HOST=
-          case "$U_SCHEME:$U_HOST" in
-            http:?* | https:?*) ;;
+          # gh sends an endpoint holding :// as written, and sends a request
+          # only for a URL url_parse takes with an http or https scheme and a
+          # host part, its port included, that is not empty. One whose host
+          # part is a port alone has no hostname to take a token for. The
+          # token is the URL host's, and a GHES API path begins api/v3/, or is
+          # api/graphql.
+          url_parse "$FILLED" || U_SCHEME=
+          case "$U_SCHEME" in
+            http | https) ;;
             *) refuse "the endpoint $FILLED is a URL gh sends no request to" ;;
           esac
+          if [ -z "$U_HOST" ]; then
+            [ -z "$U_AUTHORITY" ] || refuse "the endpoint $FILLED has no hostname, so the shim cannot tell whose token gh takes for it"
+            refuse "the endpoint $FILLED is a URL gh sends no request to"
+          fi
           host=$(auth_host "$U_HOST")
           endpoint=${U_PATH#/}
           case "$endpoint" in
@@ -1319,12 +1356,18 @@ case "$rc" in
       exit "$rc"
     fi
     export GH_TOKEN=$token
-    ! enterprise "$host" || export GH_ENTERPRISE_TOKEN=$token
+    # An inherited GH_ENTERPRISE_TOKEN can be the App token a parent call
+    # minted for another target.
+    if enterprise "$host"; then
+      export GH_ENTERPRISE_TOKEN=$token
+    else
+      unset GH_ENTERPRISE_TOKEN
+    fi
     # gh api already sends to a host it takes the target's token for, and a
     # GH_HOST would narrow the remotes it fills placeholders from to one host.
     [ "$cmd" = api ] || export GH_HOST=$host
     ;;
-  3) unset GH_TOKEN ;;
+  3) unset GH_TOKEN GH_ENTERPRISE_TOKEN ;;
   *) exit "$rc" ;;
 esac
 

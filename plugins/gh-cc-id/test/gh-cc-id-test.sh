@@ -811,7 +811,8 @@ config "$GOOD_CONFIG"
 # and answers `repo view` with the URL it is given, `auth token` with
 # GH_TOKEN, a `view` asking for a number with 7, a read of a create's items,
 # which a --jq ending in @base64 marks, from $STUB_DIR/gh/items, and `auth
-# git-credential get` with a user's login.
+# git-credential get` with a user's login, followed by GH_TOKEN and
+# GH_ENTERPRISE_TOKEN.
 # When the first line of $STUB_DIR/gh/fail is `<glob>|<stderr>|<status>` and
 # the glob matches its arguments, it takes that line off, prints <stderr> and
 # exits <status>. While $STUB_DIR/gh/hold exists, it prints `held stderr` on
@@ -850,7 +851,7 @@ case "$*" in
     printf '%s\n' "${3%.git}"
     ;;
   "auth token"*) printf '%s\n' "$GH_TOKEN" ;;
-  "auth git-credential get") printf 'username=rui\npassword=login%s\n' "${GH_TOKEN-}" ;;
+  "auth git-credential get") printf 'username=rui\npassword=login%s%s\n' "${GH_TOKEN-}" "${GH_ENTERPRISE_TOKEN-}" ;;
   *"view "*"--json number --jq .number") echo 7 ;;
   *@base64) cat "$STUB_DIR/gh/items" ;;
   *) cat ;;
@@ -979,6 +980,14 @@ target "ghs_3333333_53|" "a GHES-shaped full-URL endpoint loses its api/v3/" \
 shim api 'repos/acme/widgets/contents?ref=https://x'
 check "$RC|$ERR|$GHCALLS" "1|gh-cc-id gh shim: the endpoint repos/acme/widgets/contents?ref=https://x is a URL gh sends no request to; gh was not run|" \
   "an endpoint holding :// that is no http or https URL with a host is refused"
+shim api https:///repos/acme/widgets
+check "$RC|$ERR|$GHCALLS" "1|gh-cc-id gh shim: the endpoint https:///repos/acme/widgets is a URL gh sends no request to; gh was not run|" \
+  "a URL endpoint with an empty host part is refused as one gh sends no request to"
+for url in https://:8080/repos/acme/widgets https://@:8080/repos/acme/widgets; do
+  shim api "$url"
+  check "$RC|$ERR|$GHCALLS" "1|gh-cc-id gh shim: the endpoint $url has no hostname, so the shim cannot tell whose token gh takes for it; gh was not run|" \
+    "a URL endpoint whose host part is a port alone is refused as one with no hostname: $url"
+done
 target "ghs_1111111_51|github.com" "a --body holding a flag names no target" pr comment 7 --body --repo=x/y
 target "ghs_1111111_51|github.com" "a -b holding a flag names no target" pr comment 7 -b -Rx/y
 GH_HOST=tenant.ghe.com target "ghs_3333333_53|tenant.ghe.com" "--repo takes a missing host from GH_HOST" \
@@ -1008,6 +1017,9 @@ target "|" "gh drops a www. before it lowers the host's case, so a WWW. stays" \
 shim pr view https://GHÉ.com/acme/special/pull/3
 check "$RC|$ERR|$GHCALLS" "1|gh-cc-id gh shim: the target's host ghÉ.com is not ASCII, and the shim cannot put it in lower case as gh does; gh was not run|" \
   "a URL's host that is not ASCII is refused, since gh lowers it by Unicode's rules"
+LC_ALL=en_US.UTF-8 shim pr view 'https://a%ffb.com/acme/special/pull/3'
+check "$RC|$ERR|$GHCALLS" "1|gh-cc-id gh shim: the target's host a"$'\377'"b.com is not ASCII, and the shim cannot put it in lower case as gh does; gh was not run|" \
+  "a URL's host holding a byte that is not UTF-8 is refused whole under a UTF-8 locale"
 target "ghs_1111111_51|github.com" "a URL that is no pull request's is a branch, of the checkout's repository" \
   pr view https://github.com/acme/special/issues/3
 GH_TOKEN=inherited shim pr view 7 --repo tenant.ghe.com/other/app
@@ -1072,6 +1084,19 @@ remote --remove-section remote.upstream
 remote remote.github.url https://github.com/acme/gadgets.git
 remote remote.Upstream.url https://github.com/acme/special.git
 target "ghs_4444444_54|github.com" "gh orders remote names ignoring case" pr view 7
+# Past 12 remotes gh's sort can put either of two equal scores first.
+checkout https://github.com/acme/widgets.git
+remote remote.Origin.url https://github.com/acme/special.git
+for n in 1 2 3 4 5 6 7 8 9 10; do
+  remote "remote.r$n.url" "https://github.com/acme/r$n.git"
+done
+target "ghs_4444444_54|github.com" "with 12 remotes, Origin, which git remote -v lists before origin, is taken" pr view 7
+remote remote.r11.url https://github.com/acme/r11.git
+shim pr view 7
+check "$RC|$GHCALLS|$(printf '%s\n' "$ERR" | grep -c 'name different repositories, and gh, with more than 12 remotes, may take either; gh was not run$')" \
+  "1||1" "with 13 remotes, origin and Origin naming different repositories are refused"
+remote remote.Origin.url https://github.com/acme/widgets.git
+target "ghs_1111111_51|github.com" "with 13 remotes, origin and Origin naming one repository are not" pr view 7
 checkout /srv/mirror/widgets.git
 remote remote.origin.pushurl https://github.com/acme/special.git
 target "ghs_4444444_54|github.com" "an origin only its push URL names is that URL's repository" pr view 7
@@ -1329,13 +1354,15 @@ chmod +x "$SANDBOX/turn/bin/gh-cc-id-app-token-mint"
 SHIM="$SANDBOX/turn/shim" refused 3 \
   "gh-cc-id gh shim: an App applied to github.com/acme/widgets, and none did at the mint; gh was not run" \
   "a mint that exits 3 after --dry-run exited 0" pr list
-# A mint command that mints for any host, and a real gh that logs
+# A mint command that mints for any host, and finds no App while
+# $STUB_DIR/ent-none exists, and a real gh that logs
 # `<GH_ENTERPRISE_TOKEN>|<GH_TOKEN>|<GH_HOST>|<arguments>`.
 mkdir -p "$SANDBOX/ent/shim" "$SANDBOX/ent/bin" "$SANDBOX/ent/real"
 cp "$SHIM/gh" "$SANDBOX/ent/shim/gh"
 cp -R "$BIN/../lib" "$SANDBOX/ent/lib"
 cat >"$SANDBOX/ent/bin/gh-cc-id-app-token-mint" <<'EOF'
 #!/bin/sh
+[ ! -e "$STUB_DIR/ent-none" ] || exit 3
 [ "$1" = --dry-run ] || echo ghs_ent
 EOF
 cat >"$SANDBOX/ent/real/gh" <<'EOF'
@@ -1355,8 +1382,13 @@ ent "ghs_ent|ghs_ent|ghes.example.com" "a GitHub Enterprise Server target gets t
   pr view 7 --repo ghes.example.com/acme/widgets
 ent "ghs_ent|ghs_ent|" "a gh api call to a GitHub Enterprise Server host gets it in GH_ENTERPRISE_TOKEN too" \
   api --hostname GHES.Example.com repos/acme/widgets
-GH_ENTERPRISE_TOKEN=inherited ent "inherited|ghs_ent|github.com" "a github.com target leaves GH_ENTERPRISE_TOKEN alone" \
+GH_ENTERPRISE_TOKEN=inherited ent "|ghs_ent|github.com" "a github.com target clears an inherited GH_ENTERPRISE_TOKEN" \
   pr view 7 --repo github.com/acme/widgets
+touch "$STUB_DIR/ent-none"
+GH_ENTERPRISE_TOKEN=inherited GH_TOKEN=inherited ent "||" \
+  "a GitHub Enterprise Server target no App covers clears an inherited GH_ENTERPRISE_TOKEN and GH_TOKEN" \
+  pr view 7 --repo ghes.example.com/acme/widgets
+rm -f "$STUB_DIR/ent-none"
 ent "|ghs_ent|tenant.ghe.com" "a ghe.com tenant's target gets the token in GH_TOKEN alone" \
   pr view 7 --repo tenant.ghe.com/acme/widgets
 ent "|ghs_ent|" "a host under github.localhost gets the token in GH_TOKEN alone" \
@@ -1373,7 +1405,11 @@ SESSION_CONFIG="$(printf '%s\n' "$GOOD_CONFIG" | yq eval 'del(.identities["repo:
   enterprise:github.com/apponly:
     approver:
       app-id: 6666668
-      private-key: ent-approver.pem"
+      private-key: ent-approver.pem
+  org:ghes.example.com/corp:
+    contributor:
+      app-id: 1111111
+      private-key: acme-contributor.pem"
 installed 6666668 "$GH" omega app 68
 
 # session -- run the script with a shim already on PATH; leaves OUT, ERR, RC
@@ -1406,7 +1442,7 @@ check "$(printf '%s\n' "$OUT" | grep -ci 'insteadOf')|$(test -e "$SANDBOX/gh.cal
   "the session environment sets no insteadOf key, and calls neither gh nor the API"
 check "$(printf '%s\n' "$OUT" | grep -A1 'credential.https://github.com.helper' | grep VALUE | cut -d= -f2-)" "
 $BIN/gh-cc-id-app-git-credential-helper
-!unset GH_TOKEN; $SANDBOX/real/gh auth git-credential" "a host's helpers are cleared, then ours, then the real gh"
+!unset GH_TOKEN GH_ENTERPRISE_TOKEN; $SANDBOX/real/gh auth git-credential" "a host's helpers are cleared, then ours, then the real gh"
 
 # in_session <command>... -- run a command in the printed environment, in
 # $SANDBOX/repo.
@@ -1577,12 +1613,13 @@ for args in "show HEAD:docs/file" "show v1.2:docs/file" "push origin HEAD:releas
     "'git $args' runs as it is, with no openssl on PATH"
 done
 
-# credential <path> -- ask git for a github.com credential in the session;
-# leaves OUT as username|password, ERR and RC.
+# credential <path> [<host>] -- ask git for a credential for <host>, by
+# default github.com, in the session, with GH_TOKEN and GH_ENTERPRISE_TOKEN
+# inherited; leaves OUT as username|password, ERR and RC.
 credential() {
   rm -f "$SANDBOX/other-helper" "$SANDBOX/gh.calls"
-  OUT=$(printf 'protocol=https\nhost=github.com\npath=%s\n\n' "$1" |
-    GH_TOKEN=inherited in_session git credential fill 2>"$SANDBOX/stderr")
+  OUT=$(printf 'protocol=https\nhost=%s\npath=%s\n\n' "${2:-github.com}" "$1" |
+    GH_TOKEN=inherited GH_ENTERPRISE_TOKEN=inherited in_session git credential fill 2>"$SANDBOX/stderr")
   RC=$?
   ERR=$(cat "$SANDBOX/stderr")
   OUT=$(printf '%s\n' "$OUT" | grep -E '^(username|password)=' | cut -d= -f2- | tr '\n' '|')
@@ -1594,7 +1631,10 @@ installed 1111111 "$GH" AcMe widgets 51
 credential AcMe/widgets.git
 check "$RC|$OUT|$OTHER" "0|x-access-token|ghs_1111111_51||not asked" "git gets the App's token, and no helper of the user's is asked"
 credential nobody/app.git
-check "$RC|$OUT|$OTHER" "0|rui|login||not asked" "with no App git gets the user's gh login, GH_TOKEN cleared"
+check "$RC|$OUT|$OTHER" "0|rui|login||not asked" "with no App git gets the user's gh login, GH_TOKEN and GH_ENTERPRISE_TOKEN cleared"
+credential nobody/app.git ghes.example.com
+check "$RC|$OUT|$OTHER" "0|rui|login||not asked" \
+  "on a GitHub Enterprise Server host, a repository no App covers gets the user's gh login, both tokens cleared"
 credential acme/notinstalled.git
 check "$OUT|$OTHER|$(cat "$SANDBOX/gh.calls" 2>/dev/null)|$([ "$RC" -ne 0 ] && echo failed)" "|not asked||failed" \
   "after a failed mint git stops and asks no later helper"
@@ -1699,6 +1739,12 @@ done
 fresh
 hook pr-marker-write.sh sdlc:pr-approver "x GitHub.com/ACME/Widgets#7"
 check "$(markers)" "./github.com/acme/widgets/pr7 " "a marker's path is in lower case"
+fresh
+hook pr-marker-write.sh sdlc:pr-approver "x https://www.github.com/acme/widgets/pull/7 https://WWW.github.com/acme/gadgets/pull/8"
+check "$(markers)" "./github.com/acme/widgets/pr7 ./www.github.com/acme/gadgets/pr8 " \
+  "a marker's host drops a leading www. before its case is lowered, as the gh shim reads a URL's host"
+mint github.com acme widgets 7
+check "$OUT" "ghs_2222222_52" "the mint command reads the marker of a www. URL for the host the gh shim passes"
 mint github.com acme widgets 7
 check "$OUT" "ghs_2222222_52" "the mint command reads it for the pull request spelled in lower case"
 fresh
