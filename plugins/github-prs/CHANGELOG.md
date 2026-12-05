@@ -1,5 +1,25 @@
 # github-prs changelog
 
+## 0.14.0 — 2026-12-04
+
+A new verb, `/pr-abandon <PR>`, closes a pull request without merging
+and deletes its head branch on the remote. Before, the plugin could not
+close a PR it had not merged, and nothing deleted a PR's branch, so
+abandoning one took both steps by hand.
+
+- The verb reads the PR back after the close and the remote after the
+  delete, and exits 3 when either change is not there. A close that did
+  not land deletes no branch.
+- It is safe to run more than once: a PR already closed is not closed
+  again, and a branch already gone is reported rather than failed on.
+- A merged PR is refused with exit 4 before anything is sent.
+- The PR is closed and its head branch kept, with a
+  `Kept branch <branch>: <reason>` line and exit 0, when the branch is
+  in a fork, was in a fork that has since been deleted, is the
+  repository's default branch, or is the head of another open PR. A
+  deleted fork is named by its owner's login alone.
+- No local branch is deleted or changed.
+
 ## 0.13.0 — 2026-12-03
 
 - **`/pr-draft` retries a failed attempt.** When the `gh` call or the
