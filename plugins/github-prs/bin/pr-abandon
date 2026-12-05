@@ -3,9 +3,10 @@
 # pr-abandon -- close a pull request without merging, re-read it and fail
 # unless it is closed, then delete its head branch on the remote and fail
 # unless the branch is gone. A merged PR is refused before anything is
-# sent. The head branch is kept when it is in a fork, when it is the
-# repository's default branch, or when another open PR uses it. Every
-# change goes through the GitHub API, so no local branch is changed.
+# sent. The head branch is kept when it is in a fork, deleted or not,
+# when it is the repository's default branch, or when another open PR
+# uses it. Every change goes through the GitHub API, so no local branch
+# is changed.
 #
 # The contract is plugins/github-prs/skills/pr-abandon/SKILL.md.
 set -euo pipefail
@@ -20,17 +21,18 @@ usage() {
 gp_parse_pr "$1"
 gp_resolve_repo
 
-# A head repository GitHub reports as null is a fork that was deleted;
-# it is named by its owner's login and the base repository's name.
+# A head repository GitHub reports as null is a fork that was deleted,
+# read as an empty line; only its owner's login is still known.
 path=$(gp_repo_path "pulls/$GP_PR") || exit $?
 info=$(gp_gh api "$path" --jq '.state, .merged, .head.ref,
-  (.head.repo.full_name // (.head.user.login + "/" + .base.repo.name)),
+  (.head.repo.full_name // ""), (.head.user.login // ""),
   .base.repo.full_name, .base.repo.default_branch') || exit $?
 {
   read -r state
   read -r merged
   read -r branch
   read -r head_repo
+  read -r head_owner
   read -r base_repo
   read -r default_branch
 } <<<"$info"
@@ -46,6 +48,10 @@ else
   echo "PR $GP_PR_NAME is now closed"
 fi
 
+if [ -z "$head_repo" ]; then
+  echo "Kept branch $branch: its fork by $head_owner was deleted"
+  exit 0
+fi
 head_lc=$(gp_lc "$head_repo") || exit $?
 base_lc=$(gp_lc "$base_repo") || exit $?
 if [ "$head_lc" != "$base_lc" ]; then

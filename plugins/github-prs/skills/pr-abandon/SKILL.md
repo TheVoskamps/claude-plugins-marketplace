@@ -32,8 +32,8 @@ branch already gone is no failure, so the script is safe to run more
 than once.
 
 The head branch is kept, with the PR still closed, when it is the
-repository's default branch, when it is in a fork, or when another
-open PR has it as its head.
+repository's default branch, when it is in a fork, including one since
+deleted, or when another open PR has it as its head.
 
 ## Output and exit status
 
@@ -47,6 +47,9 @@ open PR has it as its head.
   - `Branch <branch> on <owner>/<repo> is already gone`
   - `Kept branch <branch>: it is the default branch`
   - `Kept branch <branch>: it is in the fork <owner>/<repo>`
+  - `Kept branch <branch>: its fork by <owner> was deleted`, when
+    GitHub reports no head repository; `<owner>` is the login of the
+    fork's owner
   - `Kept branch <branch>: open PR <ref> uses it`, `<ref>` the first
     such PR's canonical reference, `<host>/<owner>/<repo>#<N>`
 - **Exit 1** — a command the script ran failed, such as a `gh` call,

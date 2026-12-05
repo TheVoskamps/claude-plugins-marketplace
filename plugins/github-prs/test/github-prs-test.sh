@@ -1264,7 +1264,7 @@ run pr-abandon 7
 check "$RC" "0" "pr-abandon: exit 0 when the close and the deletion land"
 check "$(calls)" "$REPO_VIEW
 api --hostname github.com repos/o/r/pulls/7 --jq .state, .merged, .head.ref,
-  (.head.repo.full_name // (.head.user.login + \"/\" + .base.repo.name)),
+  (.head.repo.full_name // \"\"), (.head.user.login // \"\"),
   .base.repo.full_name, .base.repo.default_branch
 pr close 7 --repo github.com/o/r
 pr view 7 --json state --jq .state --repo github.com/o/r
@@ -1353,8 +1353,11 @@ abandon_case fork-deleted
 echo null >"$CASE/head-repo"
 echo alice >"$CASE/head-owner"
 run pr-abandon 7
+check "$RC" "0" "pr-abandon: exit 0 when the head fork was deleted"
 check "$OUT" "PR #7 is now closed
-Kept branch feature: it is in the fork alice/r" "pr-abandon: a deleted head fork is still a fork"
+Kept branch feature: its fork by alice was deleted" "pr-abandon: keeps a deleted fork's branch, naming only its owner"
+check "$(calls | grep -c '^pr close')" "1" "pr-abandon: closes a PR whose head fork was deleted"
+check "$(calls | grep -c 'git/')" "0" "pr-abandon: touches no branch when the head fork was deleted"
 
 abandon_case same-repo-other-case
 echo O/R >"$CASE/head-repo"
