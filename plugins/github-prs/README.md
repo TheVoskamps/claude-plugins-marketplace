@@ -3,9 +3,9 @@
 Skills for the operations a GitHub pull request goes through: open it
 as a draft, read it, fetch its diff, list the files it changes, list
 the PRs a branch has opened, review it, comment on it, replace its
-body, flip it between draft and ready for review, report whether it can
-be merged, enumerate its merge conflicts, and link it to the issues it
-closes.
+body, flip it between draft and ready for review, abandon it, report
+whether it can be merged, enumerate its merge conflicts, and link it to
+the issues it closes.
 
 Each skill runs a script of the same name that ships with the plugin.
 The script makes the `gh` call, and a verb that changes a PR reads the
@@ -77,7 +77,7 @@ A status means the same thing whichever verb returned it:
 | 1 | a command the verb ran failed; that command's own error is on stderr, above a line naming the command and its status |
 | 2 | a usage error; nothing was sent to GitHub |
 | 3 | the verb's own negative outcome: a change that did not land, a PR that is not open, a merge state GitHub never finished computing |
-| 4 | `.issues/repo-config.md` is missing or lacks a key the verb reads |
+| 4 | `.issues/repo-config.md` is missing or lacks a key the verb reads; from `/pr-abandon`, a merged PR it refuses |
 | 126 | bash: a command the verb ran was not executable |
 | 127 | bash: a command the verb ran was not found |
 | 128+N | killed by signal N |
@@ -156,6 +156,7 @@ recognizer misses therefore costs one extra `Closes` line from
 | `/pr-update <PR> --body-file <path>` | Replace a PR's whole body with a file |
 | `/pr-ready <PR>` | Mark a draft PR ready for review |
 | `/pr-draft <PR>` | Convert a ready PR back to a draft |
+| `/pr-abandon <PR>` | Close a PR without merging and delete its branch on the remote |
 | `/pr-ready-to-merge <PR>` | Report an open PR's merge readiness |
 | `/pr-merge-conflicts <PR>` | Enumerate a PR's merge conflicts with its base |
 | `/pr-link-issue <PR> <issue>…` | Make the PR body close every issue given |
@@ -323,6 +324,51 @@ and message alone, as it would with no retry.
 
 - **Exit 1** — a command failed on every attempt.
 - **Exit 3** — the third read-back still shows the PR ready.
+
+### `/pr-abandon <PR>`
+
+Abandons a PR: closes it without merging and reads it back, then
+deletes its head branch on the remote and checks that the branch is
+gone. Every change goes through the GitHub API, so no local branch is
+deleted or changed, a checkout of the head branch included.
+
+A PR that is already closed is not closed again, and a branch that is
+already gone is no failure, so the verb is safe to run more than once.
+A merged PR is refused before anything is sent.
+
+The PR is still closed, and its head branch is kept, when the branch:
+
+- is in a fork, since the verb deletes only in the PR's own repository;
+- was in a fork that has since been deleted, so GitHub reports no head
+  repository and there is nothing to delete;
+- is the repository's default branch; or
+- is the head of another open PR in the repository, which would lose
+  its head.
+
+Stdout is two lines. The first is `PR <PR> is now closed` or
+`PR <PR> is already closed`. The second says what became of the
+branch:
+
+```text
+Deleted branch <branch> on <owner>/<repo>
+Branch <branch> on <owner>/<repo> is already gone
+Kept branch <branch>: it is in the fork <owner>/<repo>
+Kept branch <branch>: its fork by <owner> was deleted
+Kept branch <branch>: it is the default branch
+Kept branch <branch>: open PR <ref> uses it
+```
+
+A deleted fork is named by its owner's login alone, because GitHub no
+longer reports the repository's name. `<ref>` is the canonical
+reference of the first open PR found on the branch.
+
+- **Exit 3** — a change did not land, and stderr says which. Either the
+  read-back still shows the PR open, in which case no branch was
+  deleted, or the PR is closed and its head branch is still on the
+  remote after the delete.
+- **Exit 4** — the PR is merged. Stderr reads
+  `PR <PR> is merged; a merged pull request is not abandoned.`, and
+  neither the PR nor its branch was changed.
 
 ### `/pr-ready-to-merge <PR>`
 
