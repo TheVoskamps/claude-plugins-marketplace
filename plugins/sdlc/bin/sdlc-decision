@@ -8,11 +8,12 @@
 # waits on the human's answer. Runs under the bash 3.2 macOS ships.
 #
 # Usage:
-#   sdlc-decision ask      (--pr <ref> | --issue <ref>) --detail <plain|detailed> [--ruling <class>=<value>]...
-#                          [--supersedes <n>] <record-file>
+#   sdlc-decision ask      (--pr <ref> | --issue <ref>) --detail <plain|detailed> --format <markdown|text>
+#                          [--ruling <class>=<value>]... [--supersedes <n>] <record-file>
 #   sdlc-decision answer   (--pr <ref> | --issue <ref>) --decision <n> [--pick <P>=<option-id|none>]...
 #                          --reply-file <path>
-#   sdlc-decision question (--pr <ref> | --issue <ref>) --decision <n> [--detail <plain|detailed>]
+#   sdlc-decision question (--pr <ref> | --issue <ref>) --decision <n>
+#                          [--detail <plain|detailed> --format <markdown|text>]
 #   sdlc-decision print    (--pr <ref> | --issue <ref>)
 #   sdlc-decision pending  (--pr <ref> | --issue <ref>)
 #
@@ -41,16 +42,27 @@
 #
 # --detail names the view ask prints the question in. `detailed` prints
 # each option's evidence and a design gap's existing pattern. `plain`
-# prints neither, though ask still checks both, repeats the recommended
-# option's text after its id on the Recommendation line, and closes on a
-# line offering the evidence; ask refuses a plain record whose problem,
-# does, cost or why holds a <path>:<line>, a backticked literal, a heading
-# marker (two to six # and a space) or a placeholder (<, lowercase
-# letters, digits, hyphens or underscores, >), whatever quote marks it
-# holds.
-# `question --detail` prints any record in the view it names, whatever
-# view ask printed it in. The view changes nothing else: option ids, the
-# log, answer, print and pending are the same for either.
+# prints neither, though ask still checks both, in the text layout
+# repeats the recommended option's text after its id on the
+# Recommendation line, and closes on a line offering the evidence; ask
+# refuses a plain record whose problem, does, cost or why holds a
+# <path>:<line>, a backticked literal, a heading marker (two to six # and
+# a space) or a placeholder (<, lowercase letters, digits, hyphens or
+# underscores, >), whatever quote marks it holds.
+#
+# --format names the layout ask prints the question in. `text` lays it
+# out as labelled lines, Problem:, Options:, Recommendation: and Why:,
+# each option's evidence and cost indented under it. `markdown` lays the
+# same question out as Markdown: a heading per record and per asked
+# problem, bold labels, one bullet per option with its evidence and cost
+# nested under it, the recommended option's id alone with no repeat of
+# its text, and every code span and fenced block delimited by more
+# backticks than the longest run its text holds.
+#
+# `question --detail --format` prints any record in the view and layout
+# they name, whatever ask printed it in; the two flags go together. The
+# view and the layout change nothing else: option ids, the log, answer,
+# print and pending are the same for either.
 #
 # Problems are numbered P1, P2, … in record order, and each problem's
 # options P<i>.1, P<i>.2, …, so every option of a record has an id no
@@ -61,8 +73,8 @@
 # whose value is `ask` resolves nothing.
 #
 # Each record's directory holds record.yml, the record as given; question,
-# the text ask printed for it, in the view ask printed it in, absent from
-# a record asked before ask stored one; log, whose lines are
+# the text ask printed for it, in the view and layout ask printed it in,
+# absent from a record asked before ask stored one; log, whose lines are
 #   asked <instant>
 #   problem P<i> <class> <recommendation> <option count>
 #   resolved P<i> <value>
@@ -111,9 +123,9 @@ readonly CLASSES='outside-criteria-finding recurring-finding-class loop-cap-reac
 
 usage() {
   cat <<EOF
-usage: $SP_PROGRAM ask      (--pr <ref> | --issue <ref>) --detail <plain|detailed> [--ruling <class>=<value>]... [--supersedes <n>] <record-file>
+usage: $SP_PROGRAM ask      (--pr <ref> | --issue <ref>) --detail <plain|detailed> --format <markdown|text> [--ruling <class>=<value>]... [--supersedes <n>] <record-file>
        $SP_PROGRAM answer   (--pr <ref> | --issue <ref>) --decision <n> [--pick <P>=<option-id|none>]... --reply-file <path>
-       $SP_PROGRAM question (--pr <ref> | --issue <ref>) --decision <n> [--detail <plain|detailed>]
+       $SP_PROGRAM question (--pr <ref> | --issue <ref>) --decision <n> [--detail <plain|detailed> --format <markdown|text>]
        $SP_PROGRAM print    (--pr <ref> | --issue <ref>)
        $SP_PROGRAM pending  (--pr <ref> | --issue <ref>)
 EOF
@@ -143,9 +155,10 @@ record_file=
 rulings='{}'
 picks=
 detail=
+format=
 while [ "$#" -gt 0 ]; do
   case "$1" in
-    --pr | --issue | --ruling | --decision | --supersedes | --pick | --reply-file | --detail)
+    --pr | --issue | --ruling | --decision | --supersedes | --pick | --reply-file | --detail | --format)
       [ "$#" -ge 2 ] || sp_usage_error "$1 needs a value."
       ;;
   esac
@@ -157,6 +170,12 @@ while [ "$#" -gt 0 ]; do
       case "$2" in
         plain | detailed) detail=$2 ;;
         *) sp_usage_error "--detail takes plain or detailed: $2" ;;
+      esac
+      ;;
+    --format)
+      case "$2" in
+        markdown | text) format=$2 ;;
+        *) sp_usage_error "--format takes markdown or text: $2" ;;
       esac
       ;;
     --supersedes)
@@ -214,7 +233,12 @@ esac
   sp_usage_error "--decision is accepted only by answer and question."
 [ "$mode" = ask ] || [ "$mode" = question ] || [ -z "$detail" ] ||
   sp_usage_error "--detail is accepted only by ask and question."
+[ "$mode" = ask ] || [ "$mode" = question ] || [ -z "$format" ] ||
+  sp_usage_error "--format is accepted only by ask and question."
 [ "$mode" != ask ] || [ -n "$detail" ] || sp_usage_error "ask needs --detail <plain|detailed>."
+[ "$mode" != ask ] || [ -n "$format" ] || sp_usage_error "ask needs --format <markdown|text>."
+[ "$mode" != question ] || [ -z "$detail$format" ] || { [ -n "$detail" ] && [ -n "$format" ]; } ||
+  sp_usage_error "question takes --detail and --format together, or neither."
 [ "$mode" != ask ] || [ -n "$record_file" ] || sp_usage_error "ask needs a record file."
 if [ "$mode" = answer ] || [ "$mode" = question ]; then
   case "$decision" in
@@ -291,24 +315,71 @@ need_yq() {
     sp_fail 1 "yq is on PATH but is not the mikefarah v4+ build"
 }
 
-# render <n> <record as a JSON array of documents> <log> <view> -- the
-# question for record <n>: a problem the log has a `resolved` line for is
-# printed as resolved by its class, with that line's value. <view> is
-# `detailed` for the detailed question, which shows each evidence and a
+# render <n> <record as a JSON array of documents> <log> <view> <format>
+# -- the question for record <n>: a problem the log has a `resolved` line
+# for is printed as resolved by its class, with that line's value. <view>
+# is `detailed` for the detailed question, which shows each evidence and a
 # design gap's existing pattern; `plain` for the plain one, which shows
-# neither, repeats the recommended option's text after its id and closes
-# on the line offering the evidence; and `no-pattern` for the one an ask
-# that stored no question file printed, the detailed question without
-# the existing pattern.
+# neither and closes on the line offering the evidence, and in the text
+# layout repeats the recommended option's text after its id; and
+# `no-pattern` for the one an ask that stored no question file printed,
+# the detailed question without the existing pattern, in the text layout.
+# <format> is `text` or `markdown`, the layout.
 render() {
   local resolved
   resolved=$(printf '%s\n' "$3" | awk '$1 == "resolved" {print $2 "\t" $3}' |
     jq -R -s -c 'split("\n") | map(select(length > 0) | split("\t") | {(.[0]): .[1]}) | add // {}') || return 1
-  printf '%s' "$2" | jq -r --arg n "$1" --argjson resolved "$resolved" --arg view "$4" '
+  printf '%s' "$2" | jq -r --arg n "$1" --argjson resolved "$resolved" --arg view "$4" --arg format "$5" '
   def text: if type == "string" then sub("\n+$"; "") else tostring end;
   def items: if type == "array" then . else [.] end;
   def hang($pad): split("\n") | .[0] + (.[1:] | map("\n" + $pad + .) | join(""));
   def block($pad): split("\n") | map($pad + .) | join("\n");
+  # The Markdown layout: a code span or fenced block is delimited by one
+  # backtick more than the longest run its text holds, and a span whose
+  # text starts or ends on a backtick is padded with a space each side.
+  def ticks: [scan("`+") | length] | max // 0;
+  def span: ("`" * (ticks + 1)) as $d | $d + (if test("^`|`$") then " \(.) " else . end) + $d;
+  def fence($pad): ("`" * ([ticks + 1, 3] | max)) as $f
+    | $pad + $f + "\n" + (split("\n") | map(if . == "" then . else $pad + . end) | join("\n")) + "\n" + $pad + $f;
+  if $format == "markdown" then
+  [.[0].problems | to_entries[] | "P\(.key + 1)" as $p | .value as $q | ($q.class | text) as $c
+   | if $resolved[$p] != null then
+       {asks: false, text: "\($p) resolved by \($c): \($resolved[$p])"}
+     else
+       {asks: true, text: ([
+         "### \($p) (\($c))",
+         "",
+         "**Problem**",
+         "",
+         ($q.problem | text),
+         (if $view == "detailed" and $c == "design-gap" and ($q["existing-pattern"] // "" | text | test("\\S")) then "", "**Existing pattern:** " + ($q["existing-pattern"] | text) else empty end),
+         "",
+         "**Options**",
+         "",
+         ($q.options | items | to_entries[] | "\($p).\(.key + 1)" as $o | .value
+          | "- **\($o)** — " + (.does | text | hang("  ")),
+            (if $view == "plain" then empty else
+             .evidence | items[]
+             | if .file != null then "  - Evidence: \(.file | text | span): \(.quote | text | span | hang("    "))"
+               elif (.output | text) == "" then "  - Evidence: \(.command | text | span | hang("    ")), which printed nothing."
+               else "  - Evidence: \(.command | text | span | hang("    ")), which printed:", (.output | text | fence("    "))
+               end end),
+            "  - Cost to you: " + (.cost | text | hang("    "))),
+         "",
+         "**Recommended: \($q.recommendation | text)**",
+         "",
+         ($q.why | text)
+       ] | join("\n"))}
+     end] as $parts
+  | "## Decision \($n)",
+    ($parts[] | "", .text),
+    (if any($parts[]; .asks) then
+       "",
+       if $view == "plain" then
+         "Reply with one option id per problem, such as P1.1, answer in your own words, or reply `details` to see the evidence."
+       else "Reply with one option id per problem, such as P1.1, or answer in your own words." end
+     else empty end)
+  else
   [.[0].problems | to_entries[] | "P\(.key + 1)" as $p | .value as $q | ($q.class | text) as $c
    | ($q.recommendation | text) as $r
    | if $resolved[$p] != null then
@@ -341,7 +412,8 @@ render() {
        if $view == "plain" then
          "Reply with one option id per problem, such as P1.1, answer in your own words, or reply details to see the evidence."
        else "Reply with one option id per problem, such as P1.1, or answer in your own words." end
-     else empty end)'
+     else empty end)
+  end'
 }
 
 # ---------------------------------------------------------------------------
@@ -418,13 +490,14 @@ fi
 # ---------------------------------------------------------------------------
 # question
 #
-# With no --detail, the question ask printed for the record: its stored
-# question file, or, for a record asked before ask stored one, the same
-# text rendered from record.yml and the log. ask writes the question file
-# before the log, so a record with a log and no question file was asked
-# by an ask that stored none, and that ask printed no existing pattern.
-# With --detail, the record rendered in the view it names, whatever view
-# ask printed it in.
+# With no --detail and --format, the question ask printed for the record:
+# its stored question file, or, for a record asked before ask stored one,
+# the same text rendered from record.yml and the log. ask writes the
+# question file before the log, so a record with a log and no question
+# file was asked by an ask that stored none, and that ask printed no
+# existing pattern, in the text layout. With --detail and --format, the
+# record rendered in the view and layout they name, whatever ask printed
+# it in.
 
 if [ "$mode" = question ]; then
   at="$dir/$decision"
@@ -437,7 +510,7 @@ if [ "$mode" = question ]; then
   need_yq
   docs=$(yq ea -o=json -I=0 '[.]' "$at/record.yml" 2>/dev/null || exit) ||
     refuse "decision $decision: its record.yml is not YAML"
-  question=$(render "$decision" "$docs" "$(cat "$at/log")" "${detail:-no-pattern}") ||
+  question=$(render "$decision" "$docs" "$(cat "$at/log")" "${detail:-no-pattern}" "${format:-text}") ||
     sp_fail 1 "jq failed to render decision $decision"
   printf '%s\n' "$question"
   exit 0
@@ -699,7 +772,7 @@ fi
 # problem again by printing it. It is stored before the log, which is
 # what makes the record exist for every other mode, so no record this
 # ask stores lacks the question it printed.
-question=$(render "$n" "$docs" "$log" "$detail") || sp_fail 1 "jq failed to render decision $n"
+question=$(render "$n" "$docs" "$log" "$detail" "$format") || sp_fail 1 "jq failed to render decision $n"
 put "$dir/$n/question" "$question
 " || sp_fail 1 "cannot store $dir/$n/question"
 

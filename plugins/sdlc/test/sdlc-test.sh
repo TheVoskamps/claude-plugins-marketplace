@@ -1428,7 +1428,7 @@ EOF
 
 decision_case decision-ask
 record design-gap
-decision ask --detail detailed --pr 'h.example/o/r#7' "$CASE/record.yml"
+decision ask --format text --detail detailed --pr 'h.example/o/r#7' "$CASE/record.yml"
 check "$RC" "0" "decision ask: a sound record exits 0"
 check_contains "$OUT" "Decision 1
 
@@ -1450,21 +1450,21 @@ check "$([ -f "$XDG_STATE_HOME/$DECISIONS_REL/1/record.yml" ] && echo stored || 
   "decision ask: a PR's record is stored under pr<n>/decisions/"
 check "$(sed -n 2p "$XDG_STATE_HOME/$DECISIONS_REL/1/log")" "problem P1 design-gap P1.1 2" \
   "decision ask: the log records the problem's class, recommendation and option count"
-decision ask --detail detailed --pr 'h.example/o/r#7' "$CASE/record.yml"
+decision ask --format text --detail detailed --pr 'h.example/o/r#7' "$CASE/record.yml"
 check_contains "$OUT" "Decision 2" "decision ask: the next record takes the next number"
 
 decision_case decision-issue
 record design-gap
-decision ask --detail detailed --issue 'h.example/o/r#9' "$CASE/record.yml"
+decision ask --format text --detail detailed --issue 'h.example/o/r#9' "$CASE/record.yml"
 check "$RC" "0" "decision ask --issue: exits 0"
 check "$([ -f "$XDG_STATE_HOME/sdlc/h.example/o/r/issue9/decisions/1/record.yml" ] && echo stored || echo none)" "stored" \
   "decision ask --issue: an issue's record is stored under issue<n>/decisions/"
 for bad in 'h.example/o/r#' 'https://h.example/o/r/pull/9'; do
-  decision ask --detail detailed --issue "$bad" "$CASE/record.yml"
+  decision ask --format text --detail detailed --issue "$bad" "$CASE/record.yml"
   check "$RC" "2" "decision ask --issue: \`$bad\` is refused"
   check_contains "$ERR" "\`$bad\` is not an issue reference" "decision ask --issue: the refusal of \`$bad\` names the reference"
 done
-decision ask --detail detailed --pr 'https://h.example/o/r/issues/7' "$CASE/record.yml"
+decision ask --format text --detail detailed --pr 'https://h.example/o/r/issues/7' "$CASE/record.yml"
 check_contains "$RC:$ERR" "2:" "decision ask --pr: an issue URL is refused"
 check_contains "$ERR" "is not a PR reference" "decision ask --pr: the refusal calls it no PR reference"
 # A short form, run from a checkout of h.example/o/r, keys the record set
@@ -1482,7 +1482,7 @@ refused() {
   shift 2
   decision_case "decision-refuse-$name"
   record "$@"
-  decision ask --detail detailed --pr 'h.example/o/r#7' "$CASE/record.yml"
+  decision ask --format text --detail detailed --pr 'h.example/o/r#7' "$CASE/record.yml"
   check "$RC" "3" "decision ask: refuses $name"
   check_contains "$ERR" "$slot" "decision ask: the refusal of $name names the slot"
   check "$([ -e "$XDG_STATE_HOME/$DECISIONS_REL" ] && echo stored || echo none)" "none" \
@@ -1501,13 +1501,13 @@ refused "a design gap with no existing pattern" "P1 existing-pattern: is empty" 
 
 decision_case decision-pattern-other-class
 record merge-state - - - - ''
-decision ask --detail detailed --pr 'h.example/o/r#7' "$CASE/record.yml"
+decision ask --format text --detail detailed --pr 'h.example/o/r#7' "$CASE/record.yml"
 check "$RC" "0" "decision ask: a problem of another class needs no existing pattern"
 check "$(printf '%s\n' "$OUT" | grep -c '^Existing pattern:')" "0" \
   "decision ask: an empty existing pattern is not printed"
 decision_case decision-pattern-other-class-set
 record merge-state
-decision ask --detail detailed --pr 'h.example/o/r#7' "$CASE/record.yml"
+decision ask --format text --detail detailed --pr 'h.example/o/r#7' "$CASE/record.yml"
 check "$RC:$(printf '%s\n' "$OUT" | grep -c '^Existing pattern:')" "0:0" \
   "decision ask: a problem of another class prints no existing pattern, even one it carries"
 QUOTED="$SANDBOX/decision-refuse-a quote not on the named line/evidence.txt"
@@ -1531,7 +1531,7 @@ problems:
     recommendation: P1.1
     why: It exists.
 EOF
-OUT=$(cd "$TEST_DIR" && "$DECISION" ask --detail detailed --pr 'h.example/o/r#7' "$CASE/record.yml" 2>&1)
+OUT=$(cd "$TEST_DIR" && "$DECISION" ask --format text --detail detailed --pr 'h.example/o/r#7' "$CASE/record.yml" 2>&1)
 check "$?" "0" "decision ask: a relative file: path is read against the working tree's top level"
 
 decision_case decision-multi
@@ -1554,7 +1554,7 @@ problems:
     recommendation: P2.1
     why: D.
 EOF
-decision ask --detail detailed --pr 'h.example/o/r#7' "$CASE/record.yml"
+decision ask --format text --detail detailed --pr 'h.example/o/r#7' "$CASE/record.yml"
 check "$(printf '%s\n' "$OUT" | grep -E '^  P[0-9]+\.[0-9]+ ' | awk '{print $1}' | tr '\n' ' ')" "P1.1 P1.2 P1.3 P2.1 P2.2 " \
   "decision ask: every option of a multi-problem record gets an id of its own"
 check_contains "$OUT" "P2 (unclassified)" "decision ask: the second problem is P2"
@@ -1570,7 +1570,7 @@ check_contains "$OUT" "  P1 design-gap recommended P1.3 picked P1.3
 # old-layout state into it first, so persist runs on after it.
 decision_case decision-repo-yml
 record design-gap
-decision ask --detail detailed --issue 'h.example/o/r#9' "$CASE/record.yml"
+decision ask --format text --detail detailed --issue 'h.example/o/r#9' "$CASE/record.yml"
 check "$(cat "$XDG_STATE_HOME/sdlc/h.example/o/r/repo.yml" 2>/dev/null)" "$REPO_YML" \
   "decision ask: a state directory ask creates gets repo.yml"
 check "$("$PERSIST" --mode repos 2>&1 </dev/null)" "repo h.example/o/r h.example/o/r" \
@@ -1579,7 +1579,7 @@ check "$("$PERSIST" --mode repos 2>&1 </dev/null)" "repo h.example/o/r h.example
 migrate_case decision-migrate
 printf 'first line\nthe quoted line\nthird line\n' >"$CASE/evidence.txt"
 record design-gap
-decision ask --detail detailed --pr 'h.example/o/r#7' "$CASE/record.yml"
+decision ask --format text --detail detailed --pr 'h.example/o/r#7' "$CASE/record.yml"
 check "$RC" "0" "decision ask: exits 0 over old-layout state"
 check "$([ -e "$XDG_STATE_HOME/sdlc/o" ] && echo present || echo gone)" "gone" \
   "decision ask: old-layout state is moved before the record is stored"
@@ -1591,13 +1591,13 @@ $SEED" "decision ask: persist runs on after ask moved old-layout state"
 
 decision_case decision-resolved
 record merge-state
-decision ask --detail detailed --pr 'h.example/o/r#7' --ruling merge-state=rebase "$CASE/record.yml"
+decision ask --format text --detail detailed --pr 'h.example/o/r#7' --ruling merge-state=rebase "$CASE/record.yml"
 check "$RC:$OUT" "0:Decision 1
 
 P1 resolved by merge-state: rebase" "decision ask: a ruled class prints resolved by <class>: <value> and no question"
 check "$(grep '^resolved ' "$XDG_STATE_HOME/$DECISIONS_REL/1/log")" "resolved P1 rebase" \
   "decision ask: the record is stored as resolved by the ruling"
-decision ask --detail detailed --pr 'h.example/o/r#7' --ruling merge-state=ask "$CASE/record.yml"
+decision ask --format text --detail detailed --pr 'h.example/o/r#7' --ruling merge-state=ask "$CASE/record.yml"
 check_contains "$OUT" "Problem: " "decision ask: a ruling of ask resolves nothing"
 
 # The standing rulings sdlc's config defines, each resolving a record
@@ -1605,7 +1605,7 @@ check_contains "$OUT" "Problem: " "decision ask: a ruling of ask resolves nothin
 for ruling in outside-criteria-finding=fix-in-pr recurring-finding-class=fix-class; do
   decision_case "decision-resolved-${ruling%%=*}"
   record "${ruling%%=*}"
-  decision ask --detail detailed --pr 'h.example/o/r#7' --ruling "$ruling" "$CASE/record.yml"
+  decision ask --format text --detail detailed --pr 'h.example/o/r#7' --ruling "$ruling" "$CASE/record.yml"
   check "$RC:$OUT" "0:Decision 1
 
 P1 resolved by ${ruling%%=*}: ${ruling#*=}" "decision ask: --ruling $ruling resolves a record of its class with no question"
@@ -1613,7 +1613,7 @@ done
 
 decision_case decision-unclassified
 record unclassified
-decision ask --detail detailed --pr 'h.example/o/r#7' --ruling unclassified=fix --ruling design-gap=fix "$CASE/record.yml"
+decision ask --format text --detail detailed --pr 'h.example/o/r#7' --ruling unclassified=fix --ruling design-gap=fix "$CASE/record.yml"
 check "$RC" "0" "decision ask: an unclassified record with rulings exits 0"
 check_contains "$OUT" "P1 (unclassified)
 Problem: " "decision ask: an unclassified record prints the question whatever the rulings"
@@ -1621,12 +1621,12 @@ check "$(printf '%s\n' "$OUT" | grep -c 'resolved by')" "0" "decision ask: an un
 
 decision_case decision-ruling-usage
 record design-gap
-decision ask --detail detailed --pr 'h.example/o/r#7' --ruling scope=fix "$CASE/record.yml"
+decision ask --format text --detail detailed --pr 'h.example/o/r#7' --ruling scope=fix "$CASE/record.yml"
 check "$RC" "2" "decision ask: a ruling for a class outside the class list is a usage error"
 
 decision_case decision-answer
 record design-gap
-decision ask --detail detailed --pr 'h.example/o/r#7' "$CASE/record.yml"
+decision ask --format text --detail detailed --pr 'h.example/o/r#7' "$CASE/record.yml"
 printf 'P1.2, but file it\nunder the docs epic.\n' >"$CASE/reply"
 decision answer --pr 'h.example/o/r#7' --decision 1 --pick P1=P1.3 --reply-file "$CASE/reply"
 check "$RC" "3" "decision answer: a pick that is no option of its problem is refused"
@@ -1643,7 +1643,7 @@ check_contains "$OUT" "  P1 design-gap recommended P1.1 picked P1.2
 check_contains "$OUT" "decision 1 asked " "decision print: names the record and when it was asked"
 decision answer --pr 'h.example/o/r#7' --decision 1 --pick P1=P1.1 --reply-file "$CASE/reply"
 check "$RC" "3" "decision answer: a record already answered is refused"
-decision ask --detail detailed --pr 'h.example/o/r#7' "$CASE/record.yml"
+decision ask --format text --detail detailed --pr 'h.example/o/r#7' "$CASE/record.yml"
 printf 'Neither; drop it.\n' >"$CASE/reply"
 decision answer --pr 'h.example/o/r#7' --decision 2 --pick P1=none --reply-file "$CASE/reply"
 decision print --pr 'h.example/o/r#7'
@@ -1655,7 +1655,7 @@ check_contains "$OUT" "  P1 design-gap recommended P1.1 picked none
 # the record open.
 decision_case decision-answer-log-fails
 record design-gap
-decision ask --detail detailed --pr 'h.example/o/r#7' "$CASE/record.yml"
+decision ask --format text --detail detailed --pr 'h.example/o/r#7' "$CASE/record.yml"
 mkdir -p "$CASE/fakebin"
 cat >"$CASE/fakebin/mv" <<'STUB'
 #!/bin/sh
@@ -1685,7 +1685,7 @@ check "$(find "$XDG_STATE_HOME/$DECISIONS_REL/1" -name '*.partial-*')" "" \
 answer_case() {
   decision_case "$1"
   record design-gap
-  decision ask --detail detailed --pr 'h.example/o/r#7' "$CASE/record.yml"
+  decision ask --format text --detail detailed --pr 'h.example/o/r#7' "$CASE/record.yml"
   AT=$XDG_STATE_HOME/$DECISIONS_REL/1
   printf 'earlier\n' >"$AT/reply"
   printf 'P1.2\n' >"$CASE/reply"
@@ -1805,11 +1805,11 @@ decision_case decision-pending
 decision pending --issue 'h.example/o/r#9'
 check "$RC:$ERR" "0:" "decision pending: an issue with no record exits 0"
 record unclassified
-decision ask --detail detailed --issue 'h.example/o/r#9' "$CASE/record.yml"
+decision ask --format text --detail detailed --issue 'h.example/o/r#9' "$CASE/record.yml"
 decision pending --issue 'h.example/o/r#9'
 check "$RC" "0" "decision pending: an open record with no design gap exits 0"
 record design-gap
-decision ask --detail detailed --issue 'h.example/o/r#9' "$CASE/record.yml"
+decision ask --format text --detail detailed --issue 'h.example/o/r#9' "$CASE/record.yml"
 decision pending --issue 'h.example/o/r#9'
 check "$RC" "4" "decision pending: an unanswered design gap exits 4"
 check "$ERR" "sdlc-decision: decision 2 P1: a design gap with no answer from the human" \
@@ -1823,7 +1823,7 @@ check "$RC:$ERR" "0:" "decision pending: a design gap the human answered exits 0
 # same record takes the later answer.
 decision_case decision-pending-unanswered
 record design-gap
-decision ask --detail detailed --issue 'h.example/o/r#9' "$CASE/record.yml"
+decision ask --format text --detail detailed --issue 'h.example/o/r#9' "$CASE/record.yml"
 cmp -s "$XDG_STATE_HOME/sdlc/h.example/o/r/issue9/decisions/1/question" <(printf '%s\n' "$OUT")
 check "$?" "0" "decision ask: the printed question is stored beside the record"
 printf 'Not now.\n' >"$CASE/reply"
@@ -1848,7 +1848,7 @@ check "$RC" "3" "decision answer: a record with no open problem left is refused"
 # A stored reply with no final newline is kept apart from the next one.
 decision_case decision-reply-newline
 record design-gap
-decision ask --detail detailed --issue 'h.example/o/r#9' "$CASE/record.yml"
+decision ask --format text --detail detailed --issue 'h.example/o/r#9' "$CASE/record.yml"
 printf 'Not now.' >"$CASE/reply"
 decision answer --issue 'h.example/o/r#9' --decision 1 --reply-file "$CASE/reply"
 printf 'P1.2\n' >"$CASE/reply2"
@@ -1862,19 +1862,19 @@ P1.2" "decision answer: a stored reply with no final newline gets one before the
 # existing pattern.
 decision_case decision-question
 record design-gap
-decision ask --detail detailed --issue 'h.example/o/r#9' "$CASE/record.yml"
+decision ask --format text --detail detailed --issue 'h.example/o/r#9' "$CASE/record.yml"
 ASKED=$OUT
 decision question --issue 'h.example/o/r#9' --decision 1
 check "$RC:$OUT" "0:$ASKED" "decision question: prints the question ask stored for a design gap"
 check_contains "$OUT" "Existing pattern: $CASE/evidence.txt:2" \
   "decision question: the stored question of a design gap keeps its existing pattern"
 record merge-state
-decision ask --detail detailed --issue 'h.example/o/r#9' "$CASE/record.yml"
+decision ask --format text --detail detailed --issue 'h.example/o/r#9' "$CASE/record.yml"
 ASKED=$OUT
 decision question --issue 'h.example/o/r#9' --decision 2
 check "$RC:$OUT" "0:$ASKED" "decision question: prints the question ask stored for another class"
 record merge-state
-decision ask --detail detailed --issue 'h.example/o/r#9' --ruling merge-state=rebase "$CASE/record.yml"
+decision ask --format text --detail detailed --issue 'h.example/o/r#9' --ruling merge-state=rebase "$CASE/record.yml"
 ASKED=$OUT
 decision question --issue 'h.example/o/r#9' --decision 3
 check "$RC:$OUT" "0:$ASKED" "decision question: prints the question ask stored for a resolved problem"
@@ -1991,12 +1991,12 @@ untimed() {
 }
 decision_case decision-detail
 record design-gap
-decision ask --detail plain --issue 'h.example/o/r#9' "$CASE/record.yml"
+decision ask --format text --detail plain --issue 'h.example/o/r#9' "$CASE/record.yml"
 check "$RC:$OUT" "0:$(plain_question 1)" \
-  "decision ask --detail plain: prints every cost and the recommended option's text, with no evidence or existing pattern"
+  "decision ask --format text --detail plain: prints every cost and the recommended option's text, with no evidence or existing pattern"
 PLAIN=$OUT
-decision ask --detail detailed --issue 'h.example/o/r#10' "$CASE/record.yml"
-check "$RC:$OUT" "0:$(detailed_question 1)" "decision ask --detail detailed: prints the question as ask printed it before plain"
+decision ask --format text --detail detailed --issue 'h.example/o/r#10' "$CASE/record.yml"
+check "$RC:$OUT" "0:$(detailed_question 1)" "decision ask --format text --detail detailed: prints the question as ask printed it before plain"
 DETAILED=$OUT
 check "$(printf '%s\n' "$PLAIN" | grep -E '^  P[0-9]+\.[0-9]+ ' | awk '{print $1}')" \
   "$(printf '%s\n' "$DETAILED" | grep -E '^  P[0-9]+\.[0-9]+ ' | awk '{print $1}')" \
@@ -2006,9 +2006,9 @@ I10=$XDG_STATE_HOME/sdlc/h.example/o/r/issue10/decisions/1
 check "$(untimed "$I9/log")" "$(untimed "$I10/log")" "decision ask: a plain and a detailed record log the same lines"
 decision question --issue 'h.example/o/r#9' --decision 1
 check "$RC:$OUT" "0:$PLAIN" "decision question: with no --detail, prints a plain record as ask printed it"
-decision question --issue 'h.example/o/r#9' --decision 1 --detail detailed
+decision question --issue 'h.example/o/r#9' --decision 1 --detail detailed --format text
 check "$RC:$OUT" "0:$(detailed_question 1)" "decision question --detail detailed: prints a plain record with its evidence and existing pattern"
-decision question --issue 'h.example/o/r#10' --decision 1 --detail plain
+decision question --issue 'h.example/o/r#10' --decision 1 --detail plain --format text
 check "$RC:$OUT" "0:$(plain_question 1)" "decision question --detail plain: prints a detailed record in the plain view"
 decision question --issue 'h.example/o/r#10' --decision 1
 check "$RC:$OUT" "0:$DETAILED" "decision question: with no --detail, prints a detailed record as ask printed it"
@@ -2026,13 +2026,183 @@ PRINT9=$(printf '%s\n' "$OUT" | grep -v -e '^decision ' -e '^  record: ')
 decision print --issue 'h.example/o/r#10'
 check "$PRINT9" "$(printf '%s\n' "$OUT" | grep -v -e '^decision ' -e '^  record: ')" \
   "decision print: reports a plain record as it reports a detailed one"
-decision ask --issue 'h.example/o/r#9' "$CASE/record.yml"
+decision ask --format text --issue 'h.example/o/r#9' "$CASE/record.yml"
 check "$RC:$([ -e "$XDG_STATE_HOME/sdlc/h.example/o/r/issue9/decisions/2" ] && echo stored || echo none)" "2:none" \
   "decision ask: no --detail is a usage error and stores nothing"
-decision ask --detail terse --issue 'h.example/o/r#9' "$CASE/record.yml"
+decision ask --format text --detail terse --issue 'h.example/o/r#9' "$CASE/record.yml"
 check "$RC" "2" "decision ask: a --detail other than plain or detailed is a usage error"
 decision print --issue 'h.example/o/r#9' --detail plain
 check "$RC" "2" "decision print: --detail is a usage error"
+
+# --format markdown lays the same question out as Markdown; --format text
+# is the layout above. ask requires --format, question takes it with
+# --detail or not at all, and the layout changes no id, log line or file.
+# md_plain_question <n>: the plain Markdown question of record <n> holding
+# record's default design gap.
+md_plain_question() {
+  printf '%s\n' "## Decision $1
+
+### P1 (design-gap)
+
+**Problem**
+
+The finding lies outside the criteria.
+
+**Options**
+
+- **P1.1** — Fix it in this PR.
+  - Cost to you: none
+- **P1.2** — File a follow-up issue.
+  - Cost to you: Read the follow-up later.
+
+**Recommended: P1.1**
+
+The fix is small.
+
+Reply with one option id per problem, such as P1.1, answer in your own words, or reply \`details\` to see the evidence."
+}
+# md_detailed_question <n>: the detailed Markdown question of the same record.
+md_detailed_question() {
+  printf '%s\n' "## Decision $1
+
+### P1 (design-gap)
+
+**Problem**
+
+The finding lies outside the criteria.
+
+**Existing pattern:** $CASE/evidence.txt:2
+
+**Options**
+
+- **P1.1** — Fix it in this PR.
+  - Evidence: \`$CASE/evidence.txt:2\`: \`quoted line\`
+  - Cost to you: none
+- **P1.2** — File a follow-up issue.
+  - Evidence: \`touch $CASE/ran\`, which printed nothing.
+  - Cost to you: Read the follow-up later.
+
+**Recommended: P1.1**
+
+The fix is small.
+
+Reply with one option id per problem, such as P1.1, or answer in your own words."
+}
+decision_case decision-format
+record design-gap
+decision ask --detail plain --format markdown --issue 'h.example/o/r#9' "$CASE/record.yml"
+check "$RC:$OUT" "0:$(md_plain_question 1)" "decision ask --format markdown: prints the plain question as Markdown"
+MD_PLAIN=$OUT
+decision ask --detail detailed --format markdown --issue 'h.example/o/r#10' "$CASE/record.yml"
+check "$RC:$OUT" "0:$(md_detailed_question 1)" "decision ask --format markdown: prints the detailed question as Markdown"
+MD_DETAILED=$OUT
+decision ask --detail plain --format text --issue 'h.example/o/r#11' "$CASE/record.yml"
+check "$RC:$OUT" "0:$(plain_question 1)" "decision ask --format text: prints the plain question as ask printed it before --format"
+decision ask --detail detailed --format text --issue 'h.example/o/r#12' "$CASE/record.yml"
+check "$RC:$OUT" "0:$(detailed_question 1)" "decision ask --format text: prints the detailed question as ask printed it before --format"
+F9=$XDG_STATE_HOME/sdlc/h.example/o/r/issue9/decisions/1
+F10=$XDG_STATE_HOME/sdlc/h.example/o/r/issue10/decisions/1
+F11=$XDG_STATE_HOME/sdlc/h.example/o/r/issue11/decisions/1
+check "$(cat "$F9/question")" "$MD_PLAIN" "decision ask: the stored question of a Markdown record is what ask printed"
+check "$(cat "$F10/question")" "$MD_DETAILED" "decision ask: the stored question of a detailed Markdown record is what ask printed"
+check "$(cd "$F9" && printf '%s ' *)" "$(cd "$F11" && printf '%s ' *)" \
+  "decision ask --format markdown: stores the same files as --format text"
+check "$(cd "$F9" && printf '%s ' *)" "log question record.yml " "decision ask: a record's directory holds log, question and record.yml"
+check "$(untimed "$F9/log")" "$(untimed "$F11/log")" "decision ask: a Markdown and a text record log the same lines"
+check "$(printf '%s\n' "$MD_PLAIN" | grep -oE '^- \*\*P[0-9]+\.[0-9]+\*\*' | tr -d '*- ')" \
+  "$(plain_question 1 | grep -E '^  P[0-9]+\.[0-9]+ ' | awk '{print $1}')" \
+  "decision ask: a Markdown and a text record get the same option ids"
+decision question --issue 'h.example/o/r#9' --decision 1
+check "$RC:$OUT" "0:$MD_PLAIN" "decision question: with neither flag, prints a Markdown record as ask printed it"
+decision question --issue 'h.example/o/r#9' --decision 1 --detail plain --format markdown
+check "$RC:$OUT" "0:$(md_plain_question 1)" "decision question --detail plain --format markdown: prints as ask does"
+decision question --issue 'h.example/o/r#9' --decision 1 --detail detailed --format markdown
+check "$RC:$OUT" "0:$(md_detailed_question 1)" "decision question --detail detailed --format markdown: prints as ask does"
+decision question --issue 'h.example/o/r#9' --decision 1 --detail plain --format text
+check "$RC:$OUT" "0:$(plain_question 1)" "decision question --detail plain --format text: prints as ask does"
+decision question --issue 'h.example/o/r#9' --decision 1 --detail detailed --format text
+check "$RC:$OUT" "0:$(detailed_question 1)" "decision question --detail detailed --format text: prints as ask does"
+decision question --issue 'h.example/o/r#9' --decision 1 --detail plain
+check "$RC" "2" "decision question: --detail without --format is a usage error"
+decision question --issue 'h.example/o/r#9' --decision 1 --format markdown
+check "$RC" "2" "decision question: --format without --detail is a usage error"
+decision ask --detail plain --issue 'h.example/o/r#13' "$CASE/record.yml"
+check "$RC:$([ -e "$XDG_STATE_HOME/sdlc/h.example/o/r/issue13" ] && echo stored || echo none)" "2:none" \
+  "decision ask: no --format is a usage error and stores nothing"
+decision ask --detail plain --format html --issue 'h.example/o/r#13' "$CASE/record.yml"
+check "$RC:$([ -e "$XDG_STATE_HOME/sdlc/h.example/o/r/issue13" ] && echo stored || echo none)" "2:none" \
+  "decision ask: a --format other than markdown or text is a usage error and stores nothing"
+printf 'P1.1\n' >"$CASE/reply"
+decision answer --issue 'h.example/o/r#9' --decision 1 --pick P1=P1.1 --reply-file "$CASE/reply" --format text
+check "$RC" "2" "decision answer: --format is a usage error"
+decision print --issue 'h.example/o/r#9' --format text
+check "$RC" "2" "decision print: --format is a usage error"
+decision pending --issue 'h.example/o/r#9' --format text
+check "$RC" "2" "decision pending: --format is a usage error"
+
+# In the Markdown layout a quote, a command or an output holding
+# backticks is delimited by a longer run than any it holds, an empty
+# output prints as `which printed nothing`, and a resolved problem as its
+# resolved line.
+decision_case decision-format-ticks
+printf 'first\nthe %s line\n' "\`\`\`x\`\`" >"$CASE/ticks.txt"
+cat >"$CASE/record.yml" <<EOF
+problems:
+  - class: unclassified
+    problem: Pick one.
+    options:
+      - does: Quote it.
+        evidence: [{file: "$CASE/ticks.txt:2", quote: "the \`\`\`x\`\` line"}]
+        cost: none
+      - does: Run it.
+        evidence:
+          - command: "\`echo\` it"
+            output: "a \`\`\` b\nc"
+        cost: none
+    recommendation: P1.1
+    why: Quoting is enough.
+  - class: merge-state
+    problem: Merge it?
+    options:
+      - does: Rebase.
+        evidence: [{command: "true", output: ""}]
+        cost: none
+      - does: Merge.
+        evidence: [{command: "true", output: ""}]
+        cost: none
+    recommendation: P2.1
+    why: Linear history.
+EOF
+decision ask --detail detailed --format markdown --ruling merge-state=rebase --pr 'h.example/o/r#7' "$CASE/record.yml"
+check "$RC:$OUT" "0:## Decision 1
+
+### P1 (unclassified)
+
+**Problem**
+
+Pick one.
+
+**Options**
+
+- **P1.1** — Quote it.
+  - Evidence: \`$CASE/ticks.txt:2\`: \`\`\`\`the \`\`\`x\`\` line\`\`\`\`
+  - Cost to you: none
+- **P1.2** — Run it.
+  - Evidence: \`\` \`echo\` it \`\`, which printed:
+    \`\`\`\`
+    a \`\`\` b
+    c
+    \`\`\`\`
+  - Cost to you: none
+
+**Recommended: P1.1**
+
+Quoting is enough.
+
+P2 resolved by merge-state: rebase
+
+Reply with one option id per problem, such as P1.1, or answer in your own words." \
+  "decision ask --format markdown: delimits backticked text with a longer run and prints a resolved problem as its line"
 
 # plain_refused <name> <slot message> <record args...>: a record ask
 # --detail plain refuses, naming the slot, with nothing stored.
@@ -2041,11 +2211,11 @@ plain_refused() {
   shift 2
   decision_case "decision-plain-refuse-$name"
   record "$@"
-  decision ask --detail plain --pr 'h.example/o/r#7' "$CASE/record.yml"
-  check "$RC" "3" "decision ask --detail plain: refuses $name"
-  check_contains "$ERR" "$slot" "decision ask --detail plain: the refusal of $name names the slot"
+  decision ask --format text --detail plain --pr 'h.example/o/r#7' "$CASE/record.yml"
+  check "$RC" "3" "decision ask --format text --detail plain: refuses $name"
+  check_contains "$ERR" "$slot" "decision ask --format text --detail plain: the refusal of $name names the slot"
   check "$([ -e "$XDG_STATE_HOME/$DECISIONS_REL" ] && echo stored || echo none)" "none" \
-    "decision ask --detail plain: a refused $name stores nothing"
+    "decision ask --format text --detail plain: a refused $name stores nothing"
 }
 plain_refused "an option with no evidence" "P1.1 evidence: is missing" design-gap - '[]'
 plain_refused "a design gap with no existing pattern" "P1 existing-pattern: is empty" design-gap - - - - ''
@@ -2077,17 +2247,17 @@ for slot in does why; do
   for term in 'Edit lib/x.sh:7.' "Pass \`--pick\`."; do
     decision_case "decision-plain-refuse-$slot"
     plain_slot "$slot" "$term"
-    decision ask --detail plain --pr 'h.example/o/r#7' "$CASE/record.yml"
+    decision ask --format text --detail plain --pr 'h.example/o/r#7' "$CASE/record.yml"
     check_contains "$RC:$ERR" "3:sdlc-decision: $at $slot: holds a " \
-      "decision ask --detail plain: refuses a $slot holding $term naming the slot"
+      "decision ask --format text --detail plain: refuses a $slot holding $term naming the slot"
   done
-  decision ask --detail detailed --pr 'h.example/o/r#7' "$CASE/record.yml"
-  check "$RC" "0" "decision ask --detail detailed: takes a $slot holding a code term"
+  decision ask --format text --detail detailed --pr 'h.example/o/r#7' "$CASE/record.yml"
+  check "$RC" "0" "decision ask --format text --detail detailed: takes a $slot holding a code term"
 done
 decision_case decision-plain-times
 plain_slot why 'It is small: 3 of 4 rounds end by 10:30.'
-decision ask --detail plain --pr 'h.example/o/r#7' "$CASE/record.yml"
-check "$RC:$ERR" "0:" "decision ask --detail plain: a number pair such as 10:30 is no <path>:<line>"
+decision ask --format text --detail plain --pr 'h.example/o/r#7' "$CASE/record.yml"
+check "$RC:$ERR" "0:" "decision ask --format text --detail plain: a number pair such as 10:30 is no <path>:<line>"
 
 # Quote marks exempt no slot: a problem holding a refused form is refused
 # whatever quote marks it holds.
@@ -2112,9 +2282,9 @@ for slot in does why; do
   for form in 'heading marker:Add ## Design to it.' 'placeholder:Open <url> now.'; do
     decision_case "decision-plain-refuse-form-$slot"
     plain_slot "$slot" "${form#*:}"
-    decision ask --detail plain --pr 'h.example/o/r#7' "$CASE/record.yml"
+    decision ask --format text --detail plain --pr 'h.example/o/r#7' "$CASE/record.yml"
     check_contains "$RC:$ERR" "3:sdlc-decision: $at $slot: holds a ${form%%:*}" \
-      "decision ask --detail plain: refuses a $slot holding a ${form%%:*}, naming the slot and the form"
+      "decision ask --format text --detail plain: refuses a $slot holding a ${form%%:*}, naming the slot and the form"
   done
 done
 # plain_taken <name> <problem>: a problem, escaped for the record's YAML,
@@ -2122,8 +2292,8 @@ done
 plain_taken() {
   decision_case "decision-plain-taken-$1"
   record design-gap "$2"
-  decision ask --detail plain --pr 'h.example/o/r#7' "$CASE/record.yml"
-  check "$RC:$ERR" "0:" "decision ask --detail plain: takes a problem holding $1"
+  decision ask --format text --detail plain --pr 'h.example/o/r#7' "$CASE/record.yml"
+  check "$RC:$ERR" "0:" "decision ask --format text --detail plain: takes a problem holding $1"
 }
 plain_taken "an issue reference" 'Issue #878 asks for it.'
 plain_taken "a placeholder with an uppercase letter" 'Pass <N> as the issue.'
@@ -2131,15 +2301,15 @@ plain_taken "a placeholder with a space" 'Pass <the issue> as the issue.'
 plain_taken "a quoted sentence" 'The issue says \"the check refuses a placeholder\" and nothing more.'
 decision_case decision-detailed-forms
 record design-gap "Run \`make\` at apps/web/run.sh:3, under ## Design, with <url>."
-decision ask --detail detailed --pr 'h.example/o/r#7' "$CASE/record.yml"
+decision ask --format text --detail detailed --pr 'h.example/o/r#7' "$CASE/record.yml"
 check "$RC:$ERR" "0:" \
-  "decision ask --detail detailed: takes a problem holding a backticked literal, a path and line, a heading marker and a placeholder"
+  "decision ask --format text --detail detailed: takes a problem holding a backticked literal, a path and line, a heading marker and a placeholder"
 
 decision_case decision-print-newline
 record design-gap
 NL_STATE="$CASE/state
 home"
-OUT=$(XDG_STATE_HOME=$NL_STATE "$DECISION" ask --detail detailed --pr 'h.example/o/r#7' "$CASE/record.yml" 2>&1 </dev/null)
+OUT=$(XDG_STATE_HOME=$NL_STATE "$DECISION" ask --format text --detail detailed --pr 'h.example/o/r#7' "$CASE/record.yml" 2>&1 </dev/null)
 OUT=$(XDG_STATE_HOME=$NL_STATE "$DECISION" print --pr 'h.example/o/r#7' 2>&1 </dev/null)
 check_contains "$OUT" "  record: $NL_STATE/$DECISIONS_REL/1/record.yml
   P1 design-gap recommended P1.1 open" "decision print: names the record under a state root whose path holds a newline"
@@ -2149,9 +2319,9 @@ check_contains "$OUT" "  record: $NL_STATE/$DECISIONS_REL/1/record.yml
 # print names the record that superseded them.
 decision_case decision-supersede
 record design-gap
-decision ask --detail detailed --pr 'h.example/o/r#7' "$CASE/record.yml"
+decision ask --format text --detail detailed --pr 'h.example/o/r#7' "$CASE/record.yml"
 AT=$XDG_STATE_HOME/$DECISIONS_REL
-decision ask --detail detailed --pr 'h.example/o/r#7' --supersedes 1 "$CASE/record.yml"
+decision ask --format text --detail detailed --pr 'h.example/o/r#7' --supersedes 1 "$CASE/record.yml"
 check "$RC:$ERR" "0:" "decision ask --supersedes: superseding an open record exits 0"
 check_contains "$OUT" "Decision 2" "decision ask --supersedes: prints the new record's question"
 check "$([ -f "$AT/2/log" ] && echo stored || echo none)" "stored" "decision ask --supersedes: stores the new record"
@@ -2196,11 +2366,11 @@ problems:
     recommendation: P2.1
     why: C.
 EOF
-decision ask --detail detailed --pr 'h.example/o/r#7' "$CASE/record.yml"
+decision ask --format text --detail detailed --pr 'h.example/o/r#7' "$CASE/record.yml"
 printf 'P1.2; and what does D cost?\n' >"$CASE/reply"
 decision answer --pr 'h.example/o/r#7' --decision 1 --pick P1=P1.2 --reply-file "$CASE/reply"
 record design-gap
-decision ask --detail detailed --pr 'h.example/o/r#7' --supersedes 1 "$CASE/record.yml"
+decision ask --format text --detail detailed --pr 'h.example/o/r#7' --supersedes 1 "$CASE/record.yml"
 check "$RC:$(grep '^superseded ' "$XDG_STATE_HOME/$DECISIONS_REL/1/log")" "0:superseded P2 2" \
   "decision ask --supersedes: closes only the problems still open"
 decision print --pr 'h.example/o/r#7'
@@ -2212,7 +2382,7 @@ check_contains "$OUT" "  P1 unclassified recommended P1.1 picked P1.2
 supersede_refused() {
   local before
   before=$(cat "$XDG_STATE_HOME/$DECISIONS_REL"/*/log)
-  decision ask --detail detailed --pr 'h.example/o/r#7' --supersedes "$3" "$CASE/record.yml"
+  decision ask --format text --detail detailed --pr 'h.example/o/r#7' --supersedes "$3" "$CASE/record.yml"
   check "$RC" "3" "decision ask --supersedes: refuses $1"
   check_contains "$ERR" "$2" "decision ask --supersedes: the refusal of $1 names it"
   check "$(find "$XDG_STATE_HOME/$DECISIONS_REL" -mindepth 1 -maxdepth 1 | sed 's,.*/,,')" "1" \
@@ -2221,23 +2391,23 @@ supersede_refused() {
 }
 decision_case decision-supersede-missing
 record design-gap
-decision ask --detail detailed --pr 'h.example/o/r#7' "$CASE/record.yml"
+decision ask --format text --detail detailed --pr 'h.example/o/r#7' "$CASE/record.yml"
 supersede_refused "a record that does not exist" "--supersedes 5: no such record for h.example/o/r#7" 5
 decision_case decision-supersede-answered
 record design-gap
-decision ask --detail detailed --pr 'h.example/o/r#7' "$CASE/record.yml"
+decision ask --format text --detail detailed --pr 'h.example/o/r#7' "$CASE/record.yml"
 printf 'P1.1\n' >"$CASE/reply"
 decision answer --pr 'h.example/o/r#7' --decision 1 --pick P1=P1.1 --reply-file "$CASE/reply"
 supersede_refused "an answered record" "--supersedes 1: decision 1 has no open problem" 1
 decision_case decision-supersede-resolved
 record merge-state
-decision ask --detail detailed --pr 'h.example/o/r#7' --ruling merge-state=rebase "$CASE/record.yml"
+decision ask --format text --detail detailed --pr 'h.example/o/r#7' --ruling merge-state=rebase "$CASE/record.yml"
 supersede_refused "a record a ruling resolved" "--supersedes 1: decision 1 has no open problem" 1
 
 decision_case decision-supersede-usage
 record design-gap
 for bad in 0 x ''; do
-  decision ask --detail detailed --pr 'h.example/o/r#7' --supersedes "$bad" "$CASE/record.yml"
+  decision ask --format text --detail detailed --pr 'h.example/o/r#7' --supersedes "$bad" "$CASE/record.yml"
   check "$RC" "2" "decision ask --supersedes: \`$bad\` is a usage error"
 done
 decision print --pr 'h.example/o/r#7' --supersedes 1
@@ -2249,7 +2419,7 @@ check "$RC" "2" "decision print: --supersedes is a usage error"
 supersede_stubbed() {
   decision_case "$1"
   record design-gap
-  decision ask --detail detailed --pr 'h.example/o/r#7' "$CASE/record.yml"
+  decision ask --format text --detail detailed --pr 'h.example/o/r#7' "$CASE/record.yml"
   AT=$XDG_STATE_HOME/$DECISIONS_REL
   cp "$AT/1/log" "$CASE/log.before"
   mkdir -p "$CASE/fakebin"
@@ -2260,7 +2430,7 @@ case \$last in $2) exit 1 ;; esac
 exec /bin/mv "\$@"
 STUB
   chmod +x "$CASE/fakebin/mv"
-  OUT=$(PATH="$CASE/fakebin:$PATH" "$DECISION" ask --detail detailed --pr 'h.example/o/r#7' --supersedes 1 "$CASE/record.yml" \
+  OUT=$(PATH="$CASE/fakebin:$PATH" "$DECISION" ask --format text --detail detailed --pr 'h.example/o/r#7' --supersedes 1 "$CASE/record.yml" \
     2>"$CASE/err" </dev/null)
   RC=$?
   ERR=$(cat "$CASE/err")
@@ -2296,19 +2466,19 @@ link_persist "$CASE/bin"
 chmod +x "$CASE/bin/pr-view" "$CASE/bin/gh" "$CASE/bin/sdlc-decision" "$CASE/bin/git-issue-branch"
 record design-gap
 printf 'ok\n' >"$CASE/reply"
-decision ask --detail detailed --pr 'h.example/o/r#7' "$CASE/record.yml"
+decision ask --format text --detail detailed --pr 'h.example/o/r#7' "$CASE/record.yml"
 decision answer --pr 'h.example/o/r#7' --decision 1 --pick P1=P1.1 --reply-file "$CASE/reply"
-decision ask --detail detailed --pr 'h.example/o/r#7' "$CASE/record.yml"
+decision ask --format text --detail detailed --pr 'h.example/o/r#7' "$CASE/record.yml"
 decision answer --pr 'h.example/o/r#7' --decision 2 --pick P1=P1.2 --reply-file "$CASE/reply"
-decision ask --detail detailed --pr 'h.example/o/r#7' "$CASE/record.yml"
-decision ask --detail detailed --pr 'h.example/o/r#7' --supersedes 3 "$CASE/record.yml"
+decision ask --format text --detail detailed --pr 'h.example/o/r#7' "$CASE/record.yml"
+decision ask --format text --detail detailed --pr 'h.example/o/r#7' --supersedes 3 "$CASE/record.yml"
 record merge-state
-decision ask --detail detailed --pr 'h.example/o/r#7' --ruling merge-state=rebase "$CASE/record.yml"
+decision ask --format text --detail detailed --pr 'h.example/o/r#7' --ruling merge-state=rebase "$CASE/record.yml"
 record rebase-conflict
-decision ask --detail detailed --issue 'h.example/o/r#9' "$CASE/record.yml"
+decision ask --format text --detail detailed --issue 'h.example/o/r#9' "$CASE/record.yml"
 decision answer --issue 'h.example/o/r#9' --decision 1 --pick P1=P1.1 --reply-file "$CASE/reply"
 record loop-cap-reached
-decision ask --detail detailed --issue 'h.example/o/r#8' "$CASE/record.yml"
+decision ask --format text --detail detailed --issue 'h.example/o/r#8' "$CASE/record.yml"
 decision answer --issue 'h.example/o/r#8' --decision 1 --pick P1=none --reply-file "$CASE/reply"
 OUT=$(PATH="$CASE/bin:$PATH" "$TEST_DIR/../bin/sdlc-orchestrate-analysis" 7 2>"$CASE/err" </dev/null)
 check "$?" "0" "analysis: a PR with decision records exits 0"
