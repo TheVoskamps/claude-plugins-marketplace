@@ -91,12 +91,12 @@ shell_word() {
 
 # add_helpers <host> -- make the host's credential helpers, in order, an empty
 # value, which clears every helper configured before it; the plugin's own;
-# and the real gh with GH_TOKEN cleared, so a repository no App covers gets
-# the user's gh login.
+# and the real gh with GH_TOKEN and GH_ENTERPRISE_TOKEN cleared, so a
+# repository no App covers gets the user's gh login.
 add_helpers() {
   add "credential.https://$1.helper" ''
   add "credential.https://$1.helper" "$(shell_word "$root/bin/gh-cc-id-app-git-credential-helper")"
-  add "credential.https://$1.helper" "!unset GH_TOKEN; $(shell_word "$real_gh") auth git-credential"
+  add "credential.https://$1.helper" "!unset GH_TOKEN GH_ENTERPRISE_TOKEN; $(shell_word "$real_gh") auth git-credential"
 }
 
 hosts=' '

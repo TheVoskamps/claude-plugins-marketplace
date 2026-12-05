@@ -26,10 +26,17 @@ flag_value() {
   esac
 }
 
-# lower <text> -- print <text> in lower case. tr is given the letters
-# spelled out, since what a range matches follows the locale.
+# lower <text> -- print <text> with its ASCII letters in lower case and every
+# other byte as it stands. tr runs in the C locale, since in a UTF-8 one it
+# stops at the first byte that is not UTF-8 and drops the rest.
 lower() {
-  printf '%s' "$1" | tr "$UPPER" "$LOWER"
+  printf '%s' "$1" | LC_ALL=C tr "$UPPER" "$LOWER"
+}
+
+# normal_host <host> -- print <host> as gh's repositories carry one: a
+# leading www. dropped, then in lower case, so a WWW. stays.
+normal_host() {
+  lower "${1#www.}"
 }
 
 # valid_label <label> -- whether <label> is ASCII letters, digits and
