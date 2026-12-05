@@ -1,5 +1,25 @@
 # sdlc changelog
 
+## 0.120.0 — 2026-12-04
+
+`/sdlc:orchestrate-slug <issue>…` prints a name for the Claude Code
+session that works on the issues given, so you no longer compose one by
+hand. The name is one line: a kebab-case slug of at most five words,
+then each issue as `#N` in the order you gave them, as in
+`config-viewer-session-slug #879 #880`.
+
+- **One issue** is named after its title, lowercased, in at most five
+  words.
+- **Several issues** get a slug composed from their titles that names
+  what the issues share. It is chosen without asking you.
+- **An issue is given as `N` or `#N`.** A longer form, such as
+  `owner/repo#N` or a URL, is refused, and an issue that does not
+  resolve stops the skill with the error it met. Either way no name is
+  printed.
+
+The skill only reads: it writes no file and changes no issue, branch or
+PR.
+
 ## 0.119.0 — 2026-12-04
 
 Quote marks no longer exempt a plain `problem`. Under
