@@ -50,13 +50,14 @@
 # a space) or a placeholder (<, lowercase letters, digits, hyphens or
 # underscores, >), whatever quote marks it holds.
 #
-# --format names the layout ask prints the question in. `text` is the
-# layout ask printed before --format existed. `markdown` lays the same
-# question out as Markdown: a heading per record and per asked problem,
-# bold labels, one bullet per option with its evidence and cost nested
-# under it, the recommended option's id alone with no repeat of its text,
-# and every code span and fenced block delimited by more backticks than
-# the longest run its text holds.
+# --format names the layout ask prints the question in. `text` lays it
+# out as labelled lines, Problem:, Options:, Recommendation: and Why:,
+# each option's evidence and cost indented under it. `markdown` lays the
+# same question out as Markdown: a heading per record and per asked
+# problem, bold labels, one bullet per option with its evidence and cost
+# nested under it, the recommended option's id alone with no repeat of
+# its text, and every code span and fenced block delimited by more
+# backticks than the longest run its text holds.
 #
 # `question --detail --format` prints any record in the view and layout
 # they name, whatever ask printed it in; the two flags go together. The
