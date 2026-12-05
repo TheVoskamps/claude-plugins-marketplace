@@ -1015,8 +1015,9 @@ check "$RC|$ERR|$GHCALLS|$CALLS" "0||||pr view 7 --repo tenant.ghe.com/other/app
 GH_TOKEN=inherited shim pr view 7 --repo github.com/acme/private
 check "$RC|$ERR|$GHCALLS" "0||||pr view 7 --repo github.com/acme/private" "with a user entry gh runs with GH_TOKEN cleared"
 
-# gh api and gh auth send to --hostname, else to gh's default host: GH_HOST,
-# else the one host gh's config lists, else github.com.
+# gh api, for an endpoint that is no URL, and gh auth take the host
+# --hostname names, else gh's default host: GH_HOST, else the one host gh's
+# config lists, else github.com.
 GH_REPO=tenant.ghe.com/acme/special target "ghs_4444444_54|" \
   "gh api sends to gh's default host, never GH_REPO's" api "repos/{owner}/{repo}/issues"
 GH_REPO=tenant.ghe.com/mobilize/app target "|" "gh auth takes gh's default host, never GH_REPO's" auth token
