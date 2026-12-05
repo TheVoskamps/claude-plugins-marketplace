@@ -6,7 +6,13 @@
 # macOS ships. Needs mikefarah yq v4 or higher, github-ref (the
 # github-tools plugin), openssl and curl on PATH.
 #
-# Usage: gh-cc-id-app-token-mint <host> <owner> <repo> [<pr-number>]
+# Usage: gh-cc-id-app-token-mint [--dry-run] <host> <owner> <repo> [<pr-number>]
+#
+# An empty <repo>, with no <pr-number>, asks for the owner alone, as a call
+# about an org rather than one of its repositories does: no repo: entry
+# applies to it, and an App's installation on it is the owner's account's,
+# GET /orgs/<owner>/installation for an org and, when that answers 404,
+# GET /users/<owner>/installation for a user, rather than a repository's.
 #
 # The config is ${XDG_CONFIG_HOME:-$HOME/.config}/gh-cc-id/config.yml:
 #
@@ -38,7 +44,7 @@
 # The role is default-role, unless <pr-number> is given and a live marker
 # for that pull request names a role the applying entry defines. A marker
 # is the file markers/<host>/<owner>/<repo>/pr<n> under the state directory
-# below, a YAML map:
+# below, its host, owner and repository in lower case, a YAML map:
 #
 #   role: <role>
 #   expires-at: <unix time, in seconds>
@@ -49,17 +55,24 @@
 # writes a marker.
 #
 # Tokens are cached under ${XDG_STATE_HOME:-$HOME/.local/state}/gh-cc-id/,
-# one file of mode 600 per applying entry, role and repository: an
-# installation can cover only some of its account's repositories, so a
-# token minted for one repository is never served for another. A cached
-# token with more than five minutes left is printed with no network call.
+# one file of mode 600 per applying entry, role and repository, or owner
+# for the owner alone: an installation can cover only some of its account's
+# repositories, so a token minted for one repository is never served for
+# another. A cached token with more than five minutes left is printed with
+# no network call.
+#
+# --dry-run resolves the entry and the role as a mint would, an enterprise:
+# entry's installation included, and stops there: it mints nothing and
+# prints nothing on stdout. For a repo: or org: entry it makes no API call
+# and reads neither app-id nor private-key.
 #
 # Exit status:
-#   0  the token is on stdout, and nothing else is
-#   1  an App entry applies and the mint failed, an API call failed while
-#      trying an enterprise: entry, or yq, github-ref, openssl or curl is
-#      missing, or the yq is not mikefarah yq v4 or higher; stderr names
-#      the cause
+#   0  the token is on stdout, and nothing else is; under --dry-run, an App
+#      applies and stdout is empty
+#   1  an App entry applies and the mint failed or the entry defines no App
+#      for the role, an API call failed while trying an enterprise: entry,
+#      or yq, github-ref, openssl or curl is missing, or the yq is not
+#      mikefarah yq v4 or higher; stderr names the cause
 #   2  a usage error, or a host, owner or repository github-ref's part rules
 #      refuse; no network call is made
 #   3  no App here: no entry applies, or the applying entry is `user`
@@ -70,8 +83,6 @@
 set -uo pipefail
 
 readonly PROG=gh-cc-id-app-token-mint
-readonly SCHEMA_PIN=2
-readonly ROLES="contributor approver"
 
 case "${BASH_SOURCE[0]}" in
   */*) bin_dir=${BASH_SOURCE[0]%/*} ;;
@@ -79,194 +90,65 @@ case "${BASH_SOURCE[0]}" in
 esac
 # shellcheck source=../lib/gh-cc-id-common.sh
 . "$bin_dir/../lib/gh-cc-id-common.sh"
+# shellcheck source=../lib/gh-cc-id-config.sh
+. "$bin_dir/../lib/gh-cc-id-config.sh"
 
 # usage -- print the synopsis on stderr and exit 2.
 usage() {
-  die 2 "usage: $PROG <host> <owner> <repo> [<pr-number>]"
+  die 2 "usage: $PROG [--dry-run] <host> <owner> <repo> [<pr-number>]"
 }
 
+dry_run=
+if [ "${1-}" = --dry-run ]; then
+  dry_run=1
+  shift
+fi
 [ "$#" -eq 3 ] || [ "$#" -eq 4 ] || usage
 host=$1 owner=$2 repo=$3 pr=${4-}
 if [ "$#" -eq 4 ]; then
+  [ -n "$repo" ] || usage
   case "$pr" in
     '' | 0* | *[!0123456789]*) usage ;;
   esac
 fi
+# The target, for messages: the repository, or the owner alone.
+target=$host/$owner${repo:+/$repo}
+target_kind=repository
+[ -n "$repo" ] || target_kind=owner
 
 command -v github-ref >/dev/null 2>&1 || die 1 "github-ref is not on PATH; enable the github-tools plugin"
 
 # Each argument is one part, so a / inside one would shift the parts
 # github-ref sees.
-for part in "$host" "$owner" "$repo"; do
+for part in "$host" "$owner"; do
   case "$part" in
     '' | */*) usage ;;
   esac
 done
-github-ref repo -- "$host/$owner/$repo" >/dev/null 2>&1 ||
-  die 2 "github-ref refuses the repository $host/$owner/$repo"
+case "$repo" in
+  */*) usage ;;
+esac
+# github-ref checks a host and an owner only alongside a repository name.
+github-ref repo -- "$host/$owner/${repo:-x}" >/dev/null 2>&1 ||
+  die 2 "github-ref refuses the $target_kind $target"
 
 need_yq
 
-config_dir=${XDG_CONFIG_HOME:-$HOME/.config}/gh-cc-id
-config=$config_dir/config.yml
 state_dir=${XDG_STATE_HOME:-$HOME/.local/state}/gh-cc-id
 
-# bad <message> -- exit 4 naming the config.
-bad() {
-  die 4 "$config: $1"
-}
-
-# query <expression> -- the expression's value over the config, empty when
-# yq cannot evaluate it. The config is known to parse before the first call.
-query() {
-  yq eval "$1" "$config" 2>/dev/null
-}
-
-# file_value <file> <expression> -- set VALUE to the expression's value over
-# <file>, empty when yq cannot evaluate it, keeping the value's own trailing
-# newlines. The x stops command substitution from stripping them along with
-# the one yq prints after every value, so a value such as "contributor\n" is
-# never read as contributor.
-file_value() {
-  VALUE=$(
-    yq eval "$2" "$1" 2>/dev/null
-    printf x
-  )
-  VALUE=${VALUE%x}
-  VALUE=${VALUE%$'\n'}
-}
-
-# query_value <expression> -- file_value over the config.
-query_value() {
-  file_value "$config" "$1"
-}
-
-[ -f "$config" ] || bad "no config file"
-[ -r "$config" ] || bad "cannot read the config file"
-[ "$(yq eval-all '[.] | length' "$config" 2>/dev/null)" = 1 ] || bad "malformed YAML, or not one document"
-[ "$(query tag)" = '!!map' ] || bad "malformed: the top level is not a map"
-
-[ "$(query '.["schema-version"] | tag')" = '!!int' ] || bad "schema-version is absent or not an integer"
-schema=$(query '.["schema-version"]')
-# The !!int tag also admits hex, octal and _-grouped notation, which -ge
-# cannot compare.
-[[ $schema =~ ^-?(0|[1-9][0-9]*)$ ]] || bad "schema-version $schema is not a decimal integer"
-# yq tags a decimal up to 2^64-1 !!int, but test's arithmetic stops at
-# 2^63-1 and fails both comparisons on a larger one.
-if ! [ "$schema" -ge "$SCHEMA_PIN" ] 2>/dev/null; then
-  [ "$schema" -lt "$SCHEMA_PIN" ] 2>/dev/null &&
-    bad "schema-version $schema is lower than $SCHEMA_PIN, the lowest this reader understands"
-  bad "schema-version $schema is too large for this reader to compare"
-fi
-
-[ "$(query '.["default-role"] | tag')" = '!!str' ] || bad "default-role is absent or not a string"
-query_value '.["default-role"]'
-default_role=$VALUE
-
-case "$(query '.identities | tag')" in
-  '!!map') ;;
-  '!!null') ;;
-  *) bad "identities is not a map" ;;
-esac
-case "$(query '.["agent-roles"] | tag')" in
-  '!!map' | '!!null') ;;
-  *) bad "agent-roles is not a map" ;;
-esac
-
-# Every entry is read by its index, so no key is ever spliced into a yq
-# expression. The E_ arrays hold each entry's key, kind, host and owner in
-# lower case, repository, and whether it is a role map. defined collects
-# each role some entry defines, as a list of role names separated by
-# spaces.
-defined=
-count=$(query '.identities | length')
-i=0
-while [ "$i" -lt "$count" ]; do
-  query_value ".identities | to_entries | .[$i].key"
-  key=$VALUE
-  shape="identities key $key is not repo:<host>/<owner>/<repo>, org:<host>/<owner> or enterprise:<host>/<enterprise>"
-  case "$key" in
-    *$'\n'*) bad "$shape" ;;
-  esac
-  kind=${key%%:*}
-  rest=${key#*:}
-  # An org: or enterprise: key is checked as the repository
-  # <host>/<owner>/x, since github-ref checks a host and an owner only
-  # alongside a name.
-  case "$kind:$rest" in
-    repo:*/*/*/*) bad "$shape" ;;
-    repo:*/*/*) ref=$rest ;;
-    org:*/*/* | enterprise:*/*/*) bad "$shape" ;;
-    org:*/* | enterprise:*/*) ref=$rest/x ;;
-    *) bad "$shape" ;;
-  esac
-  github-ref repo -- "$ref" >/dev/null 2>&1 || bad "$shape"
-  E_KEY[i]=$key
-  E_KIND[i]=$kind
-  E_HOST[i]=$(lower "${rest%%/*}")
-  rest=${rest#*/}
-  E_OWNER[i]=$(lower "${rest%%/*}")
-  E_REPO[i]=
-  [ "$kind" = repo ] && E_REPO[i]=${rest#*/}
-  j=0
-  while [ "$j" -lt "$i" ]; do
-    [ "${E_KIND[j]}:${E_HOST[j]}/${E_OWNER[j]}/${E_REPO[j]}" = "$kind:${E_HOST[i]}/${E_OWNER[i]}/${E_REPO[i]}" ] &&
-      bad "identities keys ${E_KEY[j]} and $key name the same $kind ignoring case"
-    j=$((j + 1))
-  done
-  entry=".identities | to_entries | .[$i].value"
-  E_MAP[i]=
-  case "$(query "$entry | tag")" in
-    '!!str')
-      query_value "$entry"
-      [ "$VALUE" = user ] || bad "identities.$key is neither a role map nor user"
-      ;;
-    '!!map')
-      [ "$(query "[$entry | keys | .[] | select(. != \"contributor\" and . != \"approver\")] | length")" = 0 ] ||
-        bad "identities.$key is neither a role map nor user: a role is contributor or approver"
-      [ "$(query "[$entry | .[] | tag | select(. != \"!!map\")] | length")" = 0 ] ||
-        bad "identities.$key is neither a role map nor user: a role's value is not a map"
-      for role in $ROLES; do
-        [ "$(query "$entry | has(\"$role\")")" = true ] && defined="$defined $role"
-      done
-      E_MAP[i]=1
-      ;;
-    *) bad "identities.$key is neither a role map nor user" ;;
-  esac
-  i=$((i + 1))
-done
-
-# is_defined <role> -- whether <role> is, whole, a role some entry defines.
-is_defined() {
-  local r
-  for r in $defined; do
-    [ "$r" = "$1" ] && return 0
-  done
-  return 1
-}
-
-is_defined "$default_role" || bad "default-role $default_role is defined by no identity"
-n=$(query '.["agent-roles"] | length')
-i=0
-while [ "$i" -lt "$n" ]; do
-  query_value ".[\"agent-roles\"] | to_entries | .[$i].value"
-  role=$VALUE
-  is_defined "$role" ||
-    bad "agent-roles.$(query ".[\"agent-roles\"] | to_entries | .[$i].key") names $role, which no identity defines"
-  i=$((i + 1))
-done
+read_config
 
 lhost=$(lower "$host")
 lowner=$(lower "$owner")
 
 # The repo: entry for the repository, else the org: entry for its owner;
-# duplicates are refused above, so there is at most one of each.
+# read_config refuses duplicates, so there is at most one of each.
 repo_entry='' org_entry=''
 i=0
 while [ "$i" -lt "$count" ]; do
   if [ "${E_HOST[i]}/${E_OWNER[i]}" = "$lhost/$lowner" ]; then
     case "${E_KIND[i]}" in
-      repo) [ "${E_REPO[i]}" = "$repo" ] && repo_entry=$i ;;
+      repo) [ -n "$repo" ] && [ "${E_REPO[i]}" = "$repo" ] && repo_entry=$i ;;
       org) org_entry=$i ;;
     esac
   fi
@@ -275,15 +157,10 @@ done
 entry=${repo_entry:-$org_entry}
 [ -z "$entry" ] || [ -n "${E_MAP[entry]}" ] || exit 3
 
-# has_role <index> <role> -- whether the entry at <index> defines <role>.
-has_role() {
-  [ "$(R=$2 query ".identities | to_entries | .[$1].value | has(strenv(R))")" = true ]
-}
-
 now=$(date +%s)
 m_role=
 if [ -n "$pr" ]; then
-  marker=$state_dir/markers/$host/$owner/$repo/pr$pr
+  marker=$state_dir/markers/$lhost/$lowner/$(lower "$repo")/pr$pr
   if [ -f "$marker" ]; then
     file_value "$marker" '.role'
     m_role=$VALUE
@@ -298,19 +175,19 @@ if [ -n "$pr" ]; then
 fi
 
 # set_cache <index> <role> -- set cache to the cache file for the entry at
-# <index> in <role>, for the repository asked about. Each file is @<role>
-# in the repository's directory; no owner or repository name can begin
-# with @.
+# <index> in <role>, for the target asked about. Each file is @<role>
+# in the repository's directory, or in the owner's for the owner alone; no
+# owner or repository name can begin with @.
 set_cache() {
   case "${E_KIND[$1]}" in
     repo) cache=$state_dir/cache/repo/${E_HOST[$1]}/${E_OWNER[$1]}/${E_REPO[$1]}/@$2 ;;
-    org) cache=$state_dir/cache/org/${E_HOST[$1]}/${E_OWNER[$1]}/$repo/@$2 ;;
-    enterprise) cache=$state_dir/cache/enterprise/${E_HOST[$1]}/${E_OWNER[$1]}/$lowner/$repo/@$2 ;;
+    org) cache=$state_dir/cache/org/${E_HOST[$1]}/${E_OWNER[$1]}/${repo:+$repo/}@$2 ;;
+    enterprise) cache=$state_dir/cache/enterprise/${E_HOST[$1]}/${E_OWNER[$1]}/$lowner/${repo:+$repo/}@$2 ;;
   esac
 }
 
-# serve_cache -- print the token in the cache file and exit 0, when it has
-# more than five minutes left.
+# serve_cache -- print the token in the cache file, or nothing under
+# --dry-run, and exit 0, when it has more than five minutes left.
 serve_cache() {
   local c_token c_expiry
   [ -f "$cache" ] || return 0
@@ -320,45 +197,30 @@ serve_cache() {
     '' | *[!0123456789]*) return 0 ;;
   esac
   if [ -n "$c_token" ] && [ "$c_token" != null ] && [ $((c_expiry - now)) -gt 300 ]; then
-    printf '%s\n' "$c_token"
+    [ -n "$dry_run" ] || printf '%s\n' "$c_token"
     exit 0
   fi
 }
 
-# load_app <index> <role> -- set app_id to the App the entry at <index>
-# names for <role>, and JWT to a JWT signed with its private key; exit 1
-# when either is not as the config section describes.
-load_app() {
-  local app=".identities | to_entries | .[$1].value[strenv(R)]" name="identities.${E_KEY[$1]}.$2"
-  [ "$(R=$2 query "$app | .[\"app-id\"] | tag")" = '!!int' ] ||
-    die 1 "$name has no decimal integer app-id"
-  app_id=$(R=$2 query "$app | .[\"app-id\"]")
-  # The !!int tag also admits hex, octal and _-grouped notation, which
-  # would reach the JWT's iss as written.
-  case "$app_id" in
-    '' | 0* | *[!0123456789]*) die 1 "$name has no decimal integer app-id" ;;
-  esac
-  # A decimal above 2^63-1 is still tagged !!int, and test fails it.
-  [ "$app_id" -gt 0 ] 2>/dev/null || die 1 "$name app-id $app_id is too large for this reader"
-  [ "$(R=$2 query "$app | .[\"private-key\"] | tag")" = '!!str' ] || die 1 "$name has no private-key"
-  R=$2 query_value "$app | .[\"private-key\"]"
-  key_file=$config_dir/$VALUE
-  [ -f "$key_file" ] || die 1 "the private key $key_file is missing"
-  [ -r "$key_file" ] || die 1 "the private key $key_file is unreadable"
-  api_base "$lhost"
-  need openssl curl
-  sign_jwt "$app_id" "$key_file"
-}
-
-# get_installation -- GET the repository's installation as the loaded App,
-# leaving the answer in STATUS and BODY.
+# get_installation -- GET the target's installation as the loaded App,
+# leaving the answer in STATUS and BODY and the path asked last in
+# install_path: the repository's, or for the owner alone the org's, then,
+# when GitHub answers 404 there, the user account's.
 get_installation() {
-  api_call GET "/repos/$owner/$repo/installation"
+  if [ -n "$repo" ]; then
+    install_path=/repos/$owner/$repo/installation
+  else
+    install_path=/orgs/$owner/installation
+    api_call GET "$install_path"
+    [ "$STATUS" = 404 ] || return 0
+    install_path=/users/$owner/installation
+  fi
+  api_call GET "$install_path"
 }
 
 # try_enterprise <role> -- set entry to the first enterprise: entry on the
 # host, in file order, that defines <role> and whose App is installed on the
-# repository, leaving its installation in BODY; return 1 when none is. A
+# target, leaving its installation in BODY; return 1 when none is. A
 # cached token for an entry is served before its App is asked.
 try_enterprise() {
   local i=0
@@ -374,7 +236,7 @@ try_enterprise() {
           return 0
           ;;
         404) ;;
-        *) die 1 "$(api_failure "GET /repos/$owner/$repo/installation as identities.${E_KEY[i]}.$1")" ;;
+        *) die 1 "$(api_failure "GET $install_path as identities.${E_KEY[i]}.$1")" ;;
       esac
     fi
     i=$((i + 1))
@@ -386,14 +248,15 @@ if [ -n "$entry" ]; then
   role=$default_role
   [ -n "$m_role" ] && has_role "$entry" "$m_role" && role=$m_role
   has_role "$entry" "$role" || die 1 "identities.${E_KEY[entry]} defines no App for the role $role"
+  [ -z "$dry_run" ] || exit 0
   set_cache "$entry" "$role"
   serve_cache
   load_app "$entry" "$role"
   get_installation
   case "$STATUS" in
     200) ;;
-    404) die 1 "the App $app_id is not installed on $host/$owner/$repo" ;;
-    *) die 1 "$(api_failure "GET /repos/$owner/$repo/installation")" ;;
+    404) die 1 "the App $app_id is not installed on $target" ;;
+    *) die 1 "$(api_failure "GET $install_path")" ;;
   esac
 elif [ -n "$m_role" ] && [ "$m_role" != "$default_role" ] && try_enterprise "$m_role"; then
   role=$m_role
@@ -402,10 +265,11 @@ elif try_enterprise "$default_role"; then
 else
   exit 3
 fi
+[ -z "$dry_run" ] || exit 0
 
 installation=$(printf '%s' "$BODY" | json '.id')
 case "$installation" in
-  '' | *[!0123456789]*) die 1 "GET /repos/$owner/$repo/installation answered no installation id" ;;
+  '' | *[!0123456789]*) die 1 "GET $install_path answered no installation id" ;;
 esac
 
 api_call POST "/app/installations/$installation/access_tokens"

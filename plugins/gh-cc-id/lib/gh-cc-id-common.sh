@@ -26,10 +26,17 @@ flag_value() {
   esac
 }
 
-# lower <text> -- print <text> in lower case. tr is given the letters
-# spelled out, since what a range matches follows the locale.
+# lower <text> -- print <text> with its ASCII letters in lower case and every
+# other byte as it stands. tr runs in the C locale, since in a UTF-8 one it
+# stops at the first byte that is not UTF-8 and drops the rest.
 lower() {
-  printf '%s' "$1" | tr "$UPPER" "$LOWER"
+  printf '%s' "$1" | LC_ALL=C tr "$UPPER" "$LOWER"
+}
+
+# normal_host <host> -- print <host> as gh's repositories carry one: a
+# leading www. dropped, then in lower case, so a WWW. stays.
+normal_host() {
+  lower "${1#www.}"
 }
 
 # valid_label <label> -- whether <label> is ASCII letters, digits and
@@ -64,6 +71,158 @@ need() {
   for tool in "$@"; do
     command -v "$tool" >/dev/null 2>&1 || die 1 "$tool is not on PATH"
   done
+}
+
+# path_without_shim <shim-dir> -- print PATH without each directory holding
+# a gh-cc-id shim: one with an executable gh in it and a gh-cc-id-session-env
+# in the bin/ beside it, whichever installed version it belongs to, and one
+# whose gh or git is the same file as <shim-dir>'s, such as a link to it.
+path_without_shim() {
+  local rest=$PATH: dir out=
+  while [ -n "$rest" ]; do
+    dir=${rest%%:*}
+    rest=${rest#*:}
+    [ -x "$dir/gh" ] && [ -x "$dir/../bin/gh-cc-id-session-env" ] && continue
+    [ "$dir/gh" -ef "$1/gh" ] || [ "$dir/git" -ef "$1/git" ] && continue
+    out=$out:$dir
+  done
+  printf '%s\n' "${out#:}"
+}
+
+# find_github_ref <plugin-root> -- when github-ref is not on PATH, append to
+# PATH the bin/ of the github-tools plugin installed beside this plugin.
+# Claude Code puts a plugin's bin/ on the Bash tool's PATH alone, so a hook
+# and a command run before the session exists find it this way. The two
+# layouts are a marketplace checkout's, <plugins>/<plugin>, and the plugin
+# cache's, <plugins>/cache/<marketplace>/<plugin>/<version>. The cache can
+# hold several versions, so there the version is the one
+# <plugins>/installed_plugins.json records for github-tools@<marketplace>:
+# that of the entry whose projectPath is the working directory or holds it,
+# the longest such path first, else that of the user-scope entry. Needs yq
+# for the cache layout only.
+find_github_ref() {
+  local mkt file line scope path version best='' best_len=-1 len
+  command -v github-ref >/dev/null 2>&1 && return 0
+  if [ -x "$1/../github-tools/bin/github-ref" ]; then
+    PATH=$PATH:$1/../github-tools/bin
+    return 0
+  fi
+  file=$1/../../../../installed_plugins.json
+  mkt=$(cd "$1/../.." 2>/dev/null && pwd) || return 1
+  mkt=${mkt##*/}
+  [ -f "$file" ] && command -v yq >/dev/null 2>&1 || return 1
+  while IFS= read -r line; do
+    scope=${line%%|*}
+    line=${line#*|}
+    path=${line%|*}
+    version=${line##*|}
+    if [ "$scope" = user ]; then
+      len=0
+    else
+      case "$path" in
+        '') continue ;;
+      esac
+      case "$PWD/" in
+        "${path%/}/"*) len=$((${#path} + 1)) ;;
+        *) continue ;;
+      esac
+    fi
+    [ "$len" -gt "$best_len" ] || continue
+    best=$version
+    best_len=$len
+  done <<<"$(K="github-tools@$mkt" yq eval -p=json \
+    '.plugins[strenv(K)] // [] | .[] | (.scope // "") + "|" + (.projectPath // "") + "|" + (.version // "")' \
+    "$file" 2>/dev/null)"
+  case "$best" in
+    '' | . | .. | */*) return 1 ;;
+  esac
+  [ -x "$1/../../github-tools/$best/bin/github-ref" ] || return 1
+  PATH=$PATH:$1/../../github-tools/$best/bin
+}
+
+# retry_wait <n> -- sleep before the <n>th retry, from 1, of a call that
+# failed for a transient cause: 2, 4 and 8 seconds. Return 1 with no wait
+# when <n> is past the last retry.
+retry_wait() {
+  [ "$1" -le 3 ] || return 1
+  sleep $((1 << $1))
+}
+
+# transient <file> -- whether the stderr in <file> names a transient cause:
+# a connection error, a timeout, an HTTP 5xx or 429 status, or a rate limit.
+# Each pattern is a phrase git, ssh, curl or gh prints for one, never a word
+# alone, so a failure whose stderr merely quotes such a word, as a pathspec
+# or a count can, is not one. An HTTP status counts only after HTTP, as gh
+# and git's `RPC failed; HTTP 502` print it, or after curl's `The requested
+# URL returned error:`.
+transient() {
+  grep -Eiq \
+    -e 'connection (refused|reset|timed out|was reset|closed by)|could not resolve host|couldn.t connect to server' \
+    -e 'failed to connect to|error connecting to|network is unreachable|unexpected disconnect while reading sideband' \
+    -e 'remote end hung up unexpectedly|(^|[^a-z])early eof|tls handshake timeout' \
+    -e '(operation|request) timed out|i/o timeout|context deadline exceeded|client\.timeout exceeded|gateway time-?out' \
+    -e '(^|[^a-z0-9_])http(/[0-9.]+)? (5[0-9][0-9]|429)([^0-9]|$)|requested url returned error: (5[0-9][0-9]|429)([^0-9]|$)' \
+    -e '(api|secondary) rate limit|rate limit exceeded' \
+    "$1"
+}
+
+# attempt <stderr-file> <command>... -- run <command> with the caller's stdin
+# and stdout and its stderr in <stderr-file>, then print that file on stderr,
+# and return the command's exit status. The stderr reaches the caller once the
+# command exits rather than as it is written: a pipe to the caller would keep
+# this waiting for every process the command leaves holding its stderr, such
+# as an ssh ControlPersist master. ATTEMPT_ERR names <stderr-file> while the
+# command runs, for relay_on_signal.
+attempt() {
+  local rc
+  ATTEMPT_ERR=$1
+  shift
+  "$@" 2>"$ATTEMPT_ERR"
+  rc=$?
+  cat "$ATTEMPT_ERR" >&2
+  ATTEMPT_ERR=
+  return "$rc"
+}
+
+# relay_on_signal -- on SIGHUP, SIGINT or SIGTERM, print the stderr of the
+# command an attempt is running, then die by that signal. Bash runs the trap
+# once that command exits, so the caller gets what it wrote and a status of
+# 128 plus the signal's number.
+relay_on_signal() {
+  trap 'relay_signal HUP' HUP
+  trap 'relay_signal INT' INT
+  trap 'relay_signal TERM' TERM
+}
+
+# relay_signal <signal> -- relay_on_signal's trap for <signal>.
+relay_signal() {
+  [ -z "${ATTEMPT_ERR-}" ] || cat "$ATTEMPT_ERR" >&2
+  ATTEMPT_ERR=
+  trap - "$1"
+  kill -"$1" "$$"
+}
+
+# session_cache <kind> <text> -- print the path of the file of mode 600 that
+# holds this session's <kind> lookup of <text>, named by the text's SHA-256
+# under
+# ${XDG_STATE_HOME:-$HOME/.local/state}/gh-cc-id/<kind>/<GH_CC_ID_SESSION>/,
+# and return 1 when openssl cannot hash it.
+session_cache() {
+  local key
+  key=$(printf '%s' "$2" | openssl dgst -sha256 -r) || return 1
+  printf '%s\n' "${XDG_STATE_HOME:-$HOME/.local/state}/gh-cc-id/$1/$GH_CC_ID_SESSION/${key%% *}"
+}
+
+# cache_write <file> <line> -- write <line> to <file>, mode 600, through a
+# temporary file renamed over it, so a reader never sees a partial one.
+cache_write() {
+  (
+    umask 077
+    mkdir -p "${1%/*}" &&
+      tmp=$(mktemp "${1%/*}/.cache.XXXXXX") &&
+      printf '%s\n' "$2" >"$tmp" &&
+      mv -f "$tmp" "$1"
+  ) 2>/dev/null
 }
 
 # need_yq -- exit 1 unless the yq on PATH is mikefarah yq v4 or higher.

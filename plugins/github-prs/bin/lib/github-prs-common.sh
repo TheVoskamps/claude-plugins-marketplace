@@ -360,7 +360,9 @@ gp_repo_path() {
 # body, followed by a newline. Every gh read path rewrites a JSON \u00XX
 # control escape into caret notation, a literal `\u0001` in the text
 # included, so the read goes through curl to GP_HOST's REST API with the
-# token `gh auth token` prints for that host. The token reaches curl on
+# token `gh auth token` prints for that host, run with the repository in
+# GH_REPO, which gh itself ignores there and a gh wrapper that picks a
+# credential per repository reads. The token reaches curl on
 # stdin, never as an argument. A failed token read exits 1 with gp_gh's
 # catalogue line, a failed curl exits 1 with gp_err_curl's, after
 # curl's own error, and a response that is not a JSON object exits 1
@@ -379,7 +381,7 @@ gp_read_body() {
     *) api="https://$GP_HOST/api/v3" ;;
   esac
   url="$api/$url"
-  token=$(gp_gh auth token --hostname "$GP_HOST") || exit $?
+  token=$(GH_REPO="$GP_HOST/$GP_OWNER/$GP_REPO" gp_gh auth token --hostname "$GP_HOST") || exit $?
   json=$(curl --silent --show-error --fail -H @- \
     -H 'Accept: application/vnd.github+json' "$url" \
     <<<"Authorization: Bearer $token" || exit) || gp_err_curl "$url" "$?"

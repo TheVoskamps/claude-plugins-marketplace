@@ -1,17 +1,22 @@
 #!/usr/bin/env bash
 #
-# gh-cc-id-test.sh -- drive every executable under plugins/gh-cc-id/bin/
-# under the bash 3.2 macOS ships, against stubs of curl, gh and op that play
-# the GitHub API, the GitHub CLI and the 1Password CLI. The mint is covered
-# for every exit status, entry precedence across repo:, org: and
-# enterprise: entries, `user` entries, markers live and expired, the
-# ghe.com API base and the cache; the credential helper for its answers;
-# the registration flow for its listener, its state check and what it
-# saves; and the 1Password push and pull for what they write.
+# gh-cc-id-test.sh -- drive every executable under plugins/gh-cc-id/bin/,
+# the gh and git shims and the marker hooks under the bash 3.2 macOS ships,
+# against stubs of curl, gh and op that play the GitHub API, the GitHub CLI
+# and the 1Password CLI. The mint is covered for every exit status,
+# --dry-run, entry precedence across repo:, org: and enterprise: entries,
+# `user` entries, markers live and expired, the ghe.com API base and the
+# cache; the credential helper for its answers; the registration flow for
+# its listener, its state check and what it saves; the 1Password push and
+# pull for what they write; the gh shim for the target, the role and the
+# token of each call, its origin lookups, its retries and what it refuses;
+# the session environment and the git shim for what git does under them, the
+# git shim's retries included; the hooks for the markers they write and
+# remove; and where github-ref is found beside the plugin.
 #
-# Needs mikefarah yq v4 or higher, openssl, python3, curl and lsof on PATH,
-# and plugins/github-tools/bin/github-ref in the same checkout. Reaches no
-# network beyond 127.0.0.1.
+# Needs mikefarah yq v4 or higher, git, openssl, python3, curl and lsof on
+# PATH, and plugins/github-tools/bin/github-ref in the same checkout. Reaches
+# no network beyond 127.0.0.1.
 #
 # Usage: gh-cc-id-test.sh    (exit 0 when every case passes)
 
@@ -199,6 +204,10 @@ installed 7777777 "$GH" alpha app 71
 installed 7777777 "$GH" epsilon app 72
 installed 7777777 "$GH" beta app 73
 api 6666666 GET "$GH/repos/delta/app/installation" 500 '{"message":"Server Error"}'
+# The installations on an org itself, for a target that is the owner alone.
+api 1111111 GET "$GH/orgs/acme/installation" 200 '{"id":51}'
+api 3333333 GET "https://api.tenant.ghe.com/orgs/mobilize/installation" 200 '{"id":53}'
+api 6666666 GET "$GH/orgs/beta/installation" 200 '{"id":61}'
 
 GOOD_CONFIG='schema-version: 2
 default-role: contributor
@@ -694,7 +703,7 @@ helper get 'protocol=https
 host=github.com
 path=acme/notinstalled.git
 '
-check "$RC|$OUT" "1|" "get on a failed mint answers nothing and exits 1"
+check "$RC|$OUT" "1|quit=1" "get on a failed mint answers quit=1 and no credential, and exits 1"
 check "$ERR" "gh-cc-id-app-token-mint: the App 1111111 is not installed on github.com/acme/notinstalled" \
   "get passes the mint's stderr through"
 helper get 'protocol=https
@@ -715,6 +724,1072 @@ password=ghs_1111111_51
 '
   check "$RC|$OUT|$ERR" "0||" "$op is ignored"
 done
+
+# --- --dry-run --------------------------------------------------------------
+fresh
+mint --dry-run github.com acme widgets
+check "$RC|$OUT|$ERR|$CALLS" "0|||" "--dry-run with an org entry exits 0, prints nothing and makes no API call"
+mint --dry-run github.com acme private
+check "$RC|$OUT|$ERR|$CALLS" "3|||" "--dry-run with a user entry exits 3"
+mint --dry-run tenant.ghe.com other app
+check "$RC|$OUT|$ERR|$CALLS" "3|||" "--dry-run with no entry exits 3"
+mint --dry-run github.com alpha app
+check "$RC|$OUT|$ERR|$CALLS" "0|||6666666 GET $GH/repos/alpha/app/installation
+7777777 GET $GH/repos/alpha/app/installation" "--dry-run checks each enterprise: App's installation and mints nothing"
+mint --dry-run github.com gamma app
+check "$RC|$OUT|$ERR" "3||" "--dry-run with no enterprise: App installed exits 3"
+mint --dry-run github.com delta app
+check "$RC|$OUT" "1|" "--dry-run with an API error exits 1"
+mint --dry-run github.com acme
+check "$RC|$OUT" "2|" "--dry-run with a missing repository exits 2"
+mint github.com alpha app
+mint --dry-run github.com alpha app
+check "$RC|$OUT" "0|" "--dry-run prints no cached token"
+config 'schema-version: 1'
+mint --dry-run github.com acme widgets
+check "$RC|$OUT" "4|" "--dry-run on an invalid config exits 4"
+rm -f "$CONFIG"
+mint --dry-run github.com acme widgets
+check "$RC|$OUT" "4|" "--dry-run on an absent config exits 4"
+config "$GOOD_CONFIG"
+
+# --- the owner alone ----------------------------------------------------------
+fresh
+mint github.com acme ''
+check "$RC|$OUT|$CALLS" "0|ghs_1111111_51|1111111 GET $GH/orgs/acme/installation
+1111111 POST $GH/app/installations/51/access_tokens" \
+  "an empty repository mints for the owner alone, from the org's installation"
+check "$(ls "$STATE/cache/org/github.com/acme")" "@contributor" "the owner's token is cached apart from every repository's"
+mint github.com acme ''
+check "$RC|$OUT|$CALLS" "0|ghs_1111111_51|" "the owner's cached token is reused with no API call"
+mint github.com acme widgets
+check "$(printf '%s\n' "$CALLS" | grep -c 'repos/acme/widgets/installation')" 1 \
+  "the owner's token is not served for one of its repositories"
+mint --dry-run tenant.ghe.com mobilize ''
+check "$RC|$OUT|$CALLS" "0||" "--dry-run for the owner alone exits 0 with an org: entry"
+mint tenant.ghe.com mobilize ''
+check "$RC|$OUT" "0|ghs_3333333_53" "the owner alone on a ghe.com host mints from its org: entry"
+mint github.com beta ''
+check "$RC|$OUT|$(printf '%s\n' "$CALLS" | head -n 1)" "0|ghs_6666666_61|6666666 GET $GH/orgs/beta/installation" \
+  "the owner alone is minted from an enterprise: App installed on the org"
+mint --dry-run github.com nobody ''
+check "$RC|$OUT" "3|" "the owner alone with no entry exits 3"
+mint github.com acme '' 7
+check "$RC|$OUT|$CALLS" "2||" "a pull-request number with no repository is a usage error"
+mint github.com -acme ''
+check "$RC|$OUT|$ERR" "2||gh-cc-id-app-token-mint: github-ref refuses the owner github.com/-acme" \
+  "an owner github-ref refuses exits 2 naming the owner"
+# rui and ana are user accounts an org: entry covers; the App is installed
+# on rui's.
+config "$GOOD_CONFIG
+  org:github.com/rui:
+    contributor:
+      app-id: 1111111
+      private-key: acme-contributor.pem
+  org:github.com/ana:
+    contributor:
+      app-id: 1111111
+      private-key: acme-contributor.pem"
+api 1111111 GET "$GH/users/rui/installation" 200 '{"id":57}'
+api 1111111 POST "$GH/app/installations/57/access_tokens" 201 \
+  '{"token":"ghs_1111111_57","expires_at":"2099-01-01T00:00:00Z"}'
+mint github.com rui ''
+check "$RC|$OUT|$CALLS" "0|ghs_1111111_57|1111111 GET $GH/orgs/rui/installation
+1111111 GET $GH/users/rui/installation
+1111111 POST $GH/app/installations/57/access_tokens" \
+  "the owner alone that is a user account mints from the user's installation once the org's answers 404"
+mint github.com ana ''
+check "$RC|$OUT|$ERR|$CALLS" "1||gh-cc-id-app-token-mint: the App 1111111 is not installed on github.com/ana|1111111 GET $GH/orgs/ana/installation
+1111111 GET $GH/users/ana/installation" \
+  "the owner alone installed on neither an org nor a user exits 1"
+config "$GOOD_CONFIG"
+
+# --- git runs under a config of its own ---------------------------------------
+# Every git below reads only $SANDBOX/gitconfig, its repository's config and
+# the environment, and every gh and ssh it can reach is a stub. The real gh
+# of these cases logs `<GH_TOKEN>|<GH_HOST>|<arguments>` to $STUB_DIR/gh.calls
+# and answers `repo view` with the URL it is given, `auth token` with
+# GH_TOKEN, a `view` asking for a number with 7, a read of a create's items,
+# which a --jq ending in @base64 marks, from $STUB_DIR/gh/items, and `auth
+# git-credential get` with a user's login, followed by GH_TOKEN and
+# GH_ENTERPRISE_TOKEN.
+# When the first line of $STUB_DIR/gh/fail is `<glob>|<stderr>|<status>` and
+# the glob matches its arguments, it takes that line off, prints <stderr> and
+# exits <status>. While $STUB_DIR/gh/hold exists, it prints `held stderr` on
+# stderr and waits 2 seconds first. The stub sleep logs its argument to
+# $STUB_DIR/sleeps and returns at once.
+export GIT_CONFIG_GLOBAL="$SANDBOX/gitconfig" GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0
+# No git finds a repository above the sandbox, wherever TMPDIR puts it.
+export GIT_CEILING_DIRECTORIES="${SANDBOX%/*}"
+unset GIT_CONFIG_COUNT GIT_CONFIG_PARAMETERS GIT_CONFIG_SYSTEM GIT_ASKPASS SSH_ASKPASS GH_TOKEN GH_ENTERPRISE_TOKEN GH_HOST GH_REPO GH_CONFIG_DIR
+unset GH_CC_ID_REAL_GH GH_CC_ID_SESSION
+git config --file "$GIT_CONFIG_GLOBAL" credential.helper "!touch '$SANDBOX/other-helper';:"
+mkdir -p "$SANDBOX/real"
+cat >"$SANDBOX/real/gh" <<'EOF'
+#!/bin/bash
+printf '%s|%s|%s\n' "${GH_TOKEN-}" "${GH_HOST-}" "$*" >>"$STUB_DIR/gh.calls"
+if [ -s "$STUB_DIR/gh/fail" ]; then
+  IFS= read -r first <"$STUB_DIR/gh/fail"
+  pattern=${first%%|*}
+  rest=${first#*|}
+  case "$*" in
+    $pattern)
+      tail -n +2 "$STUB_DIR/gh/fail" >"$STUB_DIR/gh/fail.next"
+      mv "$STUB_DIR/gh/fail.next" "$STUB_DIR/gh/fail"
+      printf '%s\n' "${rest%|*}" >&2
+      exit "${rest##*|}"
+      ;;
+  esac
+fi
+if [ -e "$STUB_DIR/gh/hold" ]; then
+  printf 'held stderr\n' >&2
+  /bin/sleep 2
+fi
+case "$*" in
+  "repo view "*)
+    [ ! -e "$STUB_DIR/gh/noview" ] || exit 1
+    printf '%s\n' "${3%.git}"
+    ;;
+  "auth token"*) printf '%s\n' "$GH_TOKEN" ;;
+  "auth git-credential get") printf 'username=rui\npassword=login%s%s\n' "${GH_TOKEN-}" "${GH_ENTERPRISE_TOKEN-}" ;;
+  *"view "*"--json number --jq .number") echo 7 ;;
+  *@base64) cat "$STUB_DIR/gh/items" ;;
+  *) cat ;;
+esac
+EOF
+printf '#!/bin/sh\nexit 1\n' >"$SANDBOX/real/ssh"
+cat >"$SANDBOX/real/sleep" <<'EOF'
+#!/bin/sh
+printf '%s\n' "$1" >>"$STUB_DIR/sleeps"
+EOF
+chmod +x "$SANDBOX/real/gh" "$SANDBOX/real/ssh" "$SANDBOX/real/sleep"
+: >"$SANDBOX/gh/items"
+SHIM="$(cd "$TEST_DIR/../shim" && pwd)"
+REAL_PATH="$SANDBOX/real:$STUB_PATH"
+
+# checkout <url> -- make $SANDBOX/repo a repository whose origin is <url>.
+checkout() {
+  rm -rf "$SANDBOX/repo"
+  git init -q "$SANDBOX/repo"
+  git config --file "$SANDBOX/repo/.git/config" remote.origin.url "$1"
+}
+
+# shim <arg>... -- run the gh shim first on PATH, in $SANDBOX/repo, with `in`
+# on stdin; leaves OUT, ERR, RC, CALLS, GHCALLS (the real gh's calls) and
+# SLEEPS (the waits, on one line).
+GH_CC_ID_REAL_GIT=$(type -P git)
+export GH_CC_ID_REAL_GH="$SANDBOX/real/gh" GH_CC_ID_SESSION=s1 GH_CC_ID_REAL_GIT
+shim() {
+  rm -f "$SANDBOX/curl.calls" "$SANDBOX/gh.calls" "$SANDBOX/sleeps"
+  OUT=$(cd "${SHIM_CWD:-$SANDBOX/repo}" && printf in | PATH="$SHIM:$REAL_PATH" /bin/bash "$SHIM/gh" "$@" 2>"$SANDBOX/stderr")
+  RC=$?
+  ERR=$(cat "$SANDBOX/stderr")
+  printf '%s\n' "$ERR" >>"$SANDBOX/all.stderr"
+  CALLS=$(cat "$SANDBOX/curl.calls" 2>/dev/null)
+  GHCALLS=$(cat "$SANDBOX/gh.calls" 2>/dev/null)
+  SLEEPS=$(tr '\n' ' ' 2>/dev/null <"$SANDBOX/sleeps")
+}
+
+# --- the shim -----------------------------------------------------------------
+checkout https://github.com/acme/widgets.git
+fresh
+shim issue list
+check "$RC|$OUT|$ERR|$GHCALLS" "0|in||||repo view https://github.com/acme/widgets.git --json url --jq .url
+ghs_1111111_51|github.com|issue list" "the checkout's repository is looked up and its App's token used, stdin reaching gh"
+GH_TOKEN=inherited shim issue list
+check "$GHCALLS" "ghs_1111111_51|github.com|issue list" "the lookup is cached for the session"
+check "$(find "$STATE/origin/s1" -type f -perm 600 | wc -l | tr -d ' ')|$(ls "$STATE/origin/s1")" \
+  "1|$(printf 'https://github.com/acme/widgets.git' | openssl dgst -sha256 -r | cut -d' ' -f1)" \
+  "the origin cache is one file of mode 600 named by the URL's SHA-256"
+GH_CC_ID_SESSION=s2 shim issue list
+check "$(printf '%s\n' "$GHCALLS" | grep -c 'repo view')" 1 "another session looks the origin up again"
+shim auth token --hostname github.com
+check "$RC|$OUT" "0|ghs_1111111_51" "gh auth token prints the App's token for the checkout's org"
+GH_REPO=github.com/acme/special shim auth token --hostname github.com
+check "$RC|$OUT" "0|ghs_4444444_54" "gh auth token with GH_REPO prints the token for that repository"
+
+# github_ref <session> -- run `github-ref origin` with the shim first on
+# PATH, in $SANDBOX/repo; leaves OUT and RC, and appends the real gh's calls
+# to $SANDBOX/gh.calls.
+github_ref() {
+  OUT=$(cd "$SANDBOX/repo" && GH_CC_ID_SESSION=$1 PATH="$SHIM:$REAL_PATH" github-ref origin 2>>"$SANDBOX/all.stderr")
+  RC=$?
+}
+n=0
+for origin in https://github.com/acme/widgets.git git@github.com:acme/widgets.git ssh://git@github.com/acme/widgets; do
+  n=$((n + 1))
+  checkout "$origin"
+  rm -f "$SANDBOX/gh.calls"
+  github_ref "g$n"
+  FIRST="$RC|$OUT"
+  github_ref "g$n"
+  VIEWS=$(grep -c 'repo view' "$SANDBOX/gh.calls")
+  GH_CC_ID_SESSION=g$n shim issue list
+  check "$FIRST|$RC|$OUT|$VIEWS|$(printf '%s\n' "$GHCALLS" | grep -c 'repo view')" \
+    "0|github.com|acme|widgets|0|in|1|0" \
+    "github-ref run twice through the shim, then a call needing the origin, run one real gh repo view for $origin"
+done
+checkout https://github.com/acme/widgets.git
+rm -f "$SANDBOX/gh.calls"
+github_ref g9
+OUT=$(cd "$SANDBOX/repo" && GH_CC_ID_SESSION=g9 PATH="$SHIM:$REAL_PATH" gh repo view https://github.com/acme/other --json url --jq .url)
+check "$OUT|$(grep -c 'repo view' "$SANDBOX/gh.calls")" "https://github.com/acme/other|2" \
+  "gh repo view of a URL other than the origin's goes to the real gh"
+checkout https://github.com/acme/widgets.git
+
+# target <token|host> <label> <arg>... -- the shim runs gh with that GH_TOKEN
+# and GH_HOST, looking nothing up.
+target() {
+  local want=$1 label=$2
+  shift 2
+  shim "$@"
+  check "$RC|$ERR|$GHCALLS" "0||$want|$*" "$label"
+}
+target "ghs_4444444_54|github.com" "--repo <host/owner/repo>" pr view 7 --repo github.com/acme/special
+target "ghs_4444444_54|github.com" "-R against its value" pr view -Rgithub.com/acme/special 7
+target "ghs_4444444_54|github.com" "--repo=<url>" issue view --repo=https://github.com/acme/special.git 7
+target "ghs_4444444_54|github.com" "an issue URL names its repository" issue comment https://github.com/acme/special/issues/3 -b x
+# gh api runs with no GH_HOST of the shim's, so with GH_HOST unset the host
+# column below is empty for it.
+target "ghs_3333333_53|" "gh api --hostname <host> repos/<owner>/<repo>" \
+  api --hostname tenant.ghe.com repos/mobilize/app/issues
+target "ghs_4444444_54|" "gh api with method and field flags ahead of the endpoint" \
+  api -X POST -f "body=--hostname x" --hostname github.com /repos/acme/special/issues?x=1
+target "ghs_4444444_54|" "gh api graphql with owner= and repo=" \
+  api --hostname github.com graphql -f query=q -F n=1 -f owner=acme -f repo=special
+target "ghs_1111111_51|" "gh api graphql with only owner= takes the checkout's repository" api graphql -f owner=ACME
+target "ghs_1111111_51|" "gh api orgs/<org> takes the checkout's repository" api orgs/acme/teams
+target "ghs_3333333_53|" "gh api graphql with only the owner= of another org mints for that owner alone" \
+  api --hostname tenant.ghe.com graphql -f query=q -f owner=mobilize
+target "ghs_3333333_53|" "gh api orgs/<org> of another org mints for that owner alone" \
+  api --hostname tenant.ghe.com orgs/mobilize/teams
+target "|" "gh api orgs/<org> of an org with no entry runs as the user" api orgs/nobody/teams
+SHIM_CWD=$SANDBOX target "ghs_3333333_53|" "an owner and a host need no checkout" \
+  api --hostname tenant.ghe.com orgs/mobilize/teams
+target "ghs_1111111_51|" "{owner} and {repo} are the checkout's" api "repos/{owner}/{repo}/issues"
+target "ghs_3333333_53|" "--hostname is read as gh reads a request's host for its token" \
+  api --hostname API.Tenant.GHE.com orgs/mobilize/teams
+target "ghs_4444444_54|" "a full-URL endpoint names its host, owner and repository" \
+  api https://api.github.com/repos/acme/special/issues
+target "ghs_3333333_53|" "a full-URL endpoint on a ghe.com tenant names that tenant" \
+  api --hostname github.com "https://api.tenant.ghe.com/repos/mobilize/app/issues?x=1"
+target "ghs_1111111_51|" "a full-URL endpoint's placeholders are filled before it is read" \
+  api "https://api.github.com/repos/acme/{repo}/pulls/3" -X PATCH -f title=x
+target "ghs_3333333_53|" "a GHES-shaped full-URL endpoint loses its api/v3/" \
+  api https://Mobilize.Tenant.ghe.com/api/v3/repos/mobilize/app/issues
+shim api 'repos/acme/widgets/contents?ref=https://x'
+check "$RC|$ERR|$GHCALLS" "1|gh-cc-id gh shim: the endpoint repos/acme/widgets/contents?ref=https://x is a URL gh sends no request to; gh was not run|" \
+  "an endpoint holding :// that is no http or https URL with a host is refused"
+shim api https:///repos/acme/widgets
+check "$RC|$ERR|$GHCALLS" "1|gh-cc-id gh shim: the endpoint https:///repos/acme/widgets is a URL gh sends no request to; gh was not run|" \
+  "a URL endpoint with an empty host part is refused as one gh sends no request to"
+for url in https://:8080/repos/acme/widgets https://@:8080/repos/acme/widgets; do
+  shim api "$url"
+  check "$RC|$ERR|$GHCALLS" "1|gh-cc-id gh shim: the endpoint $url has no hostname, so the shim cannot tell whose token gh takes for it; gh was not run|" \
+    "a URL endpoint whose host part is a port alone is refused as one with no hostname: $url"
+done
+target "ghs_1111111_51|github.com" "a --body holding a flag names no target" pr comment 7 --body --repo=x/y
+target "ghs_1111111_51|github.com" "a -b holding a flag names no target" pr comment 7 -b -Rx/y
+GH_HOST=tenant.ghe.com target "ghs_3333333_53|tenant.ghe.com" "--repo takes a missing host from GH_HOST" \
+  pr view 7 --repo mobilize/app
+GH_REPO=github.com/acme/special target "ghs_4444444_54|github.com" "GH_REPO" pr list
+GH_REPO=github.com/acme/special target "ghs_1111111_51|github.com" "--repo beats GH_REPO" pr list -R github.com/acme/widgets
+GH_HOST=tenant.ghe.com target "ghs_3333333_53|tenant.ghe.com" "GH_HOST gives the host" api repos/mobilize/app
+target "ghs_1111111_51|" ":owner and :repo are the checkout's" api repos/:owner/:repo/issues
+GH_REPO=github.com/nobody/widgets target "ghs_1111111_51|" \
+  "an endpoint's owner beats GH_REPO's, and {repo} is GH_REPO's name" api "repos/acme/{repo}/issues"
+GH_REPO=github.com/nobody/x target "ghs_1111111_51|" "an endpoint's owner and repository beat GH_REPO's" \
+  api repos/acme/widgets/issues
+GH_REPO=github.com/nobody/x target "ghs_4444444_54|" "GraphQL's owner= and repo= beat GH_REPO's" \
+  api graphql -f owner=acme -f repo=special
+GH_REPO=github.com/mobilize/app GH_HOST=tenant.ghe.com target "ghs_3333333_53|tenant.ghe.com" \
+  "gh api takes GH_HOST over GH_REPO's host" api "repos/{owner}/{repo}/issues"
+SHIM_CWD=$SANDBOX GH_REPO=github.com/acme/special target "ghs_4444444_54|" \
+  "gh api fills {owner} and {repo} from GH_REPO with no checkout" api "repos/{owner}/{repo}/issues"
+target "ghs_4444444_54|github.com" "a pull-request URL names its repository for a gh issue verb" \
+  issue comment https://github.com/acme/special/pull/3 -b x
+target "ghs_4444444_54|github.com" "an issue URL with a fragment names its repository" \
+  issue view "https://github.com/acme/special/issues/3#issuecomment-5"
+target "ghs_4444444_54|github.com" "an upper-case scheme and a www. host are read as gh reads them" \
+  pr view HTTPS://www.GitHub.com/acme/special/pull/3
+target "|" "gh drops a www. before it lowers the host's case, so a WWW. stays" \
+  pr view https://WWW.github.com/acme/special/pull/3
+shim pr view https://GHÉ.com/acme/special/pull/3
+check "$RC|$ERR|$GHCALLS" "1|gh-cc-id gh shim: the target's host ghÉ.com is not ASCII, and the shim cannot put it in lower case as gh does; gh was not run|" \
+  "a URL's host that is not ASCII is refused, since gh lowers it by Unicode's rules"
+LC_ALL=en_US.UTF-8 shim pr view 'https://a%ffb.com/acme/special/pull/3'
+check "$RC|$ERR|$GHCALLS" "1|gh-cc-id gh shim: the target's host a"$'\377'"b.com is not ASCII, and the shim cannot put it in lower case as gh does; gh was not run|" \
+  "a URL's host holding a byte that is not UTF-8 is refused whole under a UTF-8 locale"
+target "ghs_1111111_51|github.com" "a URL that is no pull request's is a branch, of the checkout's repository" \
+  pr view https://github.com/acme/special/issues/3
+GH_TOKEN=inherited shim pr view 7 --repo tenant.ghe.com/other/app
+check "$RC|$ERR|$GHCALLS|$CALLS" "0||||pr view 7 --repo tenant.ghe.com/other/app|" "with no entry gh runs with GH_TOKEN cleared"
+GH_TOKEN=inherited shim pr view 7 --repo github.com/acme/private
+check "$RC|$ERR|$GHCALLS" "0||||pr view 7 --repo github.com/acme/private" "with a user entry gh runs with GH_TOKEN cleared"
+
+# gh api, for an endpoint that is no URL, and gh auth take the host
+# --hostname names, else gh's default host: GH_HOST, else the one host gh's
+# config lists, else github.com.
+GH_REPO=tenant.ghe.com/acme/special target "ghs_4444444_54|" \
+  "gh api sends to gh's default host, never GH_REPO's" api "repos/{owner}/{repo}/issues"
+GH_REPO=tenant.ghe.com/mobilize/app target "|" "gh auth takes gh's default host, never GH_REPO's" auth token
+mkdir -p "$XDG_CONFIG_HOME/gh"
+printf 'tenant.ghe.com:\n  user: rui\n' >"$XDG_CONFIG_HOME/gh/hosts.yml"
+target "ghs_3333333_53|" "the one host gh's config lists is gh api's default host" api orgs/mobilize/teams
+target "ghs_3333333_53|tenant.ghe.com" "and --repo's, where it leaves the host out" pr view 7 --repo mobilize/app
+target "ghs_1111111_51|github.com" "a checkout on no remote of that host is still the base repository" pr view 7
+printf 'git_protocol: https\n' >"$XDG_CONFIG_HOME/gh/config.yml"
+target "ghs_3333333_53|" "a config.yml with no hosts key leaves the hosts to hosts.yml" api orgs/mobilize/teams
+printf 'hosts:\n' >"$XDG_CONFIG_HOME/gh/config.yml"
+target "|" "a config.yml whose hosts is null lists no host, hiding hosts.yml" api orgs/mobilize/teams
+rm -f "$XDG_CONFIG_HOME/gh/config.yml"
+checkout https://github.com/mobilize/app.git
+shim api "repos/{owner}/{repo}/issues"
+check "$RC|$ERR|$GHCALLS" "0||||repo view https://github.com/mobilize/app.git --json url --jq .url
+ghs_3333333_53||api repos/{owner}/{repo}/issues" \
+  "gh api fills {owner} and {repo} from a remote off the config's host, exporting no GH_HOST"
+checkout https://github.com/acme/widgets.git
+rm -f "$XDG_CONFIG_HOME/gh/hosts.yml"
+
+# The checkout's repository is the remote gh takes as its base: the first
+# gh-resolved one, else the first of upstream, github and origin, on a host
+# gh knows.
+
+# remote <git config argument>... -- run git config on $SANDBOX/repo's own
+# config file.
+remote() {
+  git config --file "$SANDBOX/repo/.git/config" "$@"
+}
+remote remote.upstream.url https://github.com/acme/special.git
+target "ghs_4444444_54|" "{repo} is the upstream remote's, the first in gh's order" api "repos/acme/{repo}/issues"
+target "ghs_4444444_54|github.com" "a gh pr verb with no --repo acts on the upstream remote's repository" pr view 7
+check "$(printf '%s\n' "$GHCALLS" | grep -c 'repo view')" 0 "  and looks no repository up through gh"
+remote remote.origin.gh-resolved base
+target "ghs_1111111_51|" "a remote whose gh-resolved is base comes before the order" api "repos/{owner}/{repo}/issues"
+remote remote.origin.gh-resolved acme/special
+target "ghs_4444444_54|github.com" "a gh-resolved <owner>/<repo> names the repository" pr view 7
+remote --unset remote.origin.gh-resolved
+remote remote.upstream.url https://tenant.ghe.com/acme/special.git
+target "ghs_1111111_51|" "a remote on a host gh does not know is passed over" api "repos/{owner}/{repo}/issues"
+GH_HOST=github.com target "ghs_1111111_51|github.com" "with GH_HOST set, only a remote on that host counts" pr view 7
+remote remote.upstream.url https://tenant.ghé.com/acme/special.git
+target "ghs_1111111_51|github.com" "a remote on a host that is not ASCII and no host gh knows is passed over" pr view 7
+remote remote.upstream.url https://gİthub.com/acme/special.git
+shim pr view 7
+check "$RC|$ERR|$GHCALLS" "1|gh-cc-id gh shim: the remote upstream's host gİthub.com is not ASCII, so the shim cannot match it to the hosts gh knows as gh does; gh was not run|" \
+  "a remote whose host gh lowers to a host it knows is refused"
+remote remote.upstream.url git@ssh.github.com:acme/special.git
+target "ghs_4444444_54|github.com" "an ssh remote on ssh.github.com is github.com's" pr view 7
+remote --remove-section remote.upstream
+remote remote.github.url https://github.com/acme/gadgets.git
+remote remote.Upstream.url https://github.com/acme/special.git
+target "ghs_4444444_54|github.com" "gh orders remote names ignoring case" pr view 7
+# Past 12 remotes gh's sort can put either of two equal scores first.
+checkout https://github.com/acme/widgets.git
+remote remote.Origin.url https://github.com/acme/special.git
+for n in 1 2 3 4 5 6 7 8 9 10; do
+  remote "remote.r$n.url" "https://github.com/acme/r$n.git"
+done
+target "ghs_4444444_54|github.com" "with 12 remotes, Origin, which git remote -v lists before origin, is taken" pr view 7
+remote remote.r11.url https://github.com/acme/r11.git
+shim pr view 7
+check "$RC|$GHCALLS|$(printf '%s\n' "$ERR" | grep -c 'name different repositories, and gh, with more than 12 remotes, may take either; gh was not run$')" \
+  "1||1" "with 13 remotes, origin and Origin naming different repositories are refused"
+remote remote.Origin.url https://github.com/acme/widgets.git
+target "ghs_1111111_51|github.com" "with 13 remotes, origin and Origin naming one repository are not" pr view 7
+checkout /srv/mirror/widgets.git
+remote remote.origin.pushurl https://github.com/acme/special.git
+target "ghs_4444444_54|github.com" "an origin only its push URL names is that URL's repository" pr view 7
+check "$(printf '%s\n' "$GHCALLS" | grep -c 'repo view')" 0 "  and looks no repository up through gh"
+checkout https://github.com/acme/widgets.git
+
+# What gh reads as no pull-request URL is a branch of the checkout's
+# repository, and what it reads as one names its repository.
+for url in 'http://github.com:abc/acme/special/pull/1' 'http://exa mple/acme/special/pull/1' \
+  'http://[1.2.3.4]/acme/special/pull/1' 'http://[::1/acme/special/pull/1' 'http://x[::1]/acme/special/pull/1' \
+  'https://github.com/acme/special/pull/1#%zz' 'https://github.com/acme/special/pull/1%0Afiles' \
+  'https://git{hub.com/acme/special/pull/1' 'https://github.com:1:2/acme/special/pull/1' \
+  'https://u%zz@github.com/acme/special/pull/1' 'https://u^@github.com/acme/special/pull/1' \
+  'https://gith%41ub.com/acme/special/pull/1' 'https:/acme/special/pull/1'; do
+  target "ghs_1111111_51|github.com" "'$url' is no URL to gh" pr view "$url"
+done
+for url in 'https://u:p@github.com/acme/special/pull/1' 'https://github.com:/acme/special/pull/1' \
+  'https://github.com/acme/special/pull/1?a=b#c' 'https://github.com/acme/special/issues/1%0Afiles'; do
+  target "ghs_4444444_54|github.com" "'$url' names its repository" issue view "$url"
+done
+shim pr view 'http://[::1]:8080/acme/special/pull/1'
+check "$RC|$ERR|$GHCALLS" "2|gh-cc-id-app-token-mint: github-ref refuses the repository ::1/acme/special|" \
+  "an IPv6 host is read without its brackets and port, and handed to the mint command"
+
+# gh fills placeholders in a --field, never in a --raw-field.
+GH_REPO=github.com/acme/special target "ghs_4444444_54|" "a --field's :owner and {repo} are GH_REPO's" \
+  api graphql -f query=q -F owner=:owner -F 'repo={repo}'
+printf 'acme' >"$SANDBOX/owner"
+target "ghs_4444444_54|" "a --field's @<file> owner is the file's content" \
+  api graphql -f query=q -F "owner=@$SANDBOX/owner" -f repo=special
+target "ghs_1111111_51|" "a --field gh sends as a number names no owner" api graphql -f query=q -F owner=12
+
+# The mint command takes its role from the marker for the number it is given.
+marker acme widgets 7 approver $((NOW + 3600))
+for args in "pr review 7 --approve" "pr review --approve #7" "pr review -ab 9 7" "pr review --body 9 --approve 7" \
+  "pr view https://github.com/acme/widgets/pull/7" "pr merge -d -m 7" "pr close -c 9 7" \
+  "api repos/acme/widgets/pulls/7/reviews" "api repos/{owner}/{repo}/pulls/7" "pr comment --attach ./x.png 7" \
+  "pr view https://github.com/acme/widgets/pull/7/files" "pr view https://github.com/acme/widgets/pull/7?w=1" \
+  "pr view https://github.com/acme/widgets/pull/7#issuecomment-1" "pr view https://github.com:443/acme/widgets/pull/007" \
+  "pr view 007" "pr review +7 --approve" "pr view #07" "api https://api.github.com/repos/acme/widgets/pulls/7"; do
+  read -ra argv <<<"$args"
+  host=github.com
+  [ "${argv[0]}" != api ] || host=
+  target "ghs_2222222_52|$host" "'$args' is made in the marker's role" "${argv[@]}"
+done
+for args in "pr review 8 --approve" "pr list --limit 7" "issue view 7" "api repos/acme/widgets/issues/7" "pr create --title 7" \
+  "pr view --json 7" "api repos/acme/widgets/contents/pulls/7"; do
+  read -ra argv <<<"$args"
+  host=github.com
+  [ "${argv[0]}" != api ] || host=
+  target "ghs_1111111_51|$host" "'$args' is made in the default role" "${argv[@]}"
+done
+GH_REPO=github.com/acme/widgets target "ghs_1111111_51|" \
+  "a pull request of another repository than GH_REPO's is not GH_REPO's" api repos/acme/gadgets/pulls/7
+fresh
+
+# --- the gh shim's retries ----------------------------------------------------
+# fails <line>... -- the real gh's failures to come, in order.
+fails() {
+  printf '%s\n' "$@" >"$SANDBOX/gh/fail"
+}
+# runs <glob> -- how many of the real gh's calls match <glob>.
+runs() {
+  printf '%s\n' "$GHCALLS" | cut -d'|' -f3- | grep -c -- "$1"
+}
+PROBE='api --hostname github.com repos/acme/widgets$'
+
+fails '*issue list*|HTTP 502: Bad Gateway (https://api.github.com/graphql)|1' \
+  '*issue list*|error connecting to api.github.com|1'
+shim issue list
+check "$RC|$OUT|$SLEEPS|$(runs '^issue list')|$(runs "$PROBE")" "0|in|2 4 |3|2" \
+  "a read that fails transiently twice is retried after 2 and 4 seconds, each after a read of the repository"
+check "$(printf '%s\n' "$ERR" | grep -c .)" 2 "the stderr of each failed run reaches the caller"
+fails '*issue list*|HTTP 503|1' '*issue list*|HTTP 503|1' '*issue list*|HTTP 503|1' '*issue list*|HTTP 503|4'
+shim issue list
+check "$RC|$SLEEPS|$(runs '^issue list')" "4|2 4 8 |4" "a read is retried at most 3 times, and the last run's status is the shim's"
+fails '*issue list*|HTTP 404: Not Found|1'
+shim issue list
+check "$RC|$SLEEPS|$(runs '^issue list')" "1||1" "a call that fails otherwise is not retried"
+for stderr in "error: 500 files changed" "error: pathspec 'timeout.c' did not match any file(s) known to git" \
+  "could not resolve 'HEAD~9'" "rate limited.md: no such file"; do
+  fails "*issue list*|$stderr|1"
+  shim issue list
+  check "$RC|$SLEEPS|$(runs '^issue list')" "1||1" "a failure whose stderr reads '$stderr' is not retried"
+done
+fails '*orgs/mobilize*|HTTP 502: Bad Gateway|1'
+shim api --hostname tenant.ghe.com orgs/mobilize/teams
+check "$RC|$SLEEPS|$(runs 'orgs/mobilize')|$(runs 'api --hostname tenant.ghe.com users/mobilize$')" "0|2 |2|1" \
+  "a call about the owner alone is retried after a read of the owner"
+fails '*auth status*|HTTP 502|1'
+shim auth status
+check "$RC|$SLEEPS|$(runs '^auth status')|$ERR" "1||1|HTTP 502" \
+  "a gh auth verb is not retried, its stderr reaching the caller"
+fails '*issue list*|API rate limit exceeded|1' 'api --hostname github.com repos/acme/widgets|HTTP 500|1' \
+  'api --hostname github.com repos/acme/widgets|HTTP 500|1'
+shim issue list
+check "$RC|$SLEEPS|$(runs '^issue list')|$(runs "$PROBE")" "0|2 4 8 |2|3" \
+  "the call runs again only after a read of the repository succeeds"
+fails '*pr comment*|HTTP 502|1'
+printf '%s\n' "$(printf 'other' | openssl base64 -A)" "$(printf 'stored' | openssl base64 -A)" >"$SANDBOX/gh/items"
+shim pr comment 7 --body stored
+check "$RC|$SLEEPS|$(runs '^pr comment')|$(runs 'api --hostname github.com --paginate repos/acme/widgets/issues/7/comments')" \
+  "1|2 |1|1" "a comment GitHub stored before the call failed is not sent again"
+check "$(runs 'issues/7/comments --jq .\[\] | select(((.created_at // "") != "") and ((.created_at | fromdateiso8601) >= ')" 1 \
+  "  and only a comment created since a minute before the call is read back"
+fails '*pr review*|HTTP 502|1'
+shim pr review 7 --approve --body-file -
+check "$RC|$OUT|$(runs '^pr review')|$(runs 'repos/acme/widgets/pulls/7/reviews')" "0|in|2|1" \
+  "a review GitHub did not store is sent again, with the same stdin"
+check "$(runs 'pulls/7/reviews --jq .\[\] | select(((.submitted_at // "") != "") and ((.submitted_at | fromdateiso8601) >= ')" 1 \
+  "  and only a review submitted since a minute before the call is read back"
+fails '*pr comment*|HTTP 502|1'
+shim pr comment --body fresh
+check "$RC|$(runs '^pr comment')|$(runs '^pr view --json number --jq .number$')|$(runs 'repos/acme/widgets/issues/7/comments')" \
+  "0|2|1|1" "a comment on the current branch's pull request GitHub did not store is sent again"
+fails '*pr comment*|HTTP 502|1'
+shim pr comment feature -R github.com/acme/widgets --body stored
+check "$RC|$(runs '^pr comment')|$(runs '^pr view feature --repo github.com/acme/widgets --json number')" \
+  "1|1|1" "a comment on a branch's pull request GitHub stored is not sent again"
+fails '*pr comment*|HTTP 502|1'
+shim pr comment https://github.com/acme/widgets/pull/7 --body fresh
+check "$RC|$(runs '^pr comment')|$(runs 'pr view')|$(runs 'repos/acme/widgets/issues/7/comments')" "0|2|0|1" \
+  "a comment on a pull request named by URL GitHub did not store is sent again"
+fails '*pr review*|HTTP 502|1'
+shim pr review 7 --approve
+check "$RC|$(runs '^pr review')|$(runs 'repos/acme/widgets/pulls/7/reviews')|$(runs 'select((.state == "APPROVED")')" "0|2|1|1" \
+  "an approval given no body GitHub did not store is sent again, read back by its state"
+printf '\n' >"$SANDBOX/gh/items"
+fails '*pr review*|HTTP 502|1'
+shim pr review -a
+check "$RC|$(runs '^pr review')|$(runs '^pr view --json number')" "1|1|1" \
+  "an approval given no body GitHub stored is not sent again"
+: >"$SANDBOX/gh/items"
+fails '*/reviews*|HTTP 502|1'
+shim api repos/acme/widgets/pulls/7/reviews -f event=REQUEST_CHANGES
+check "$RC|$(runs '/reviews -f')|$(runs 'select((.state == "CHANGES_REQUESTED")')" "0|2|1" \
+  "a gh api review given no body GitHub did not store is sent again, read back by its state"
+# A --field body is read back as gh sends it, placeholders filled; a
+# --raw-field body as written.
+git -C "$SANDBOX/repo" symbolic-ref HEAD refs/heads/feature
+printf '%s\n' "$(printf 'acme/widgets on feature' | openssl base64 -A)" >"$SANDBOX/gh/items"
+fails '*/comments -F*|HTTP 502|1'
+shim api repos/acme/widgets/issues/7/comments -F 'body={owner}/:repo on {branch}'
+check "$RC|$(runs '/comments -F')" "1|1" "a gh api comment GitHub stored with its --field body's placeholders filled is not sent again"
+printf '%s\n' "$(printf '{owner}/:repo on {branch}' | openssl base64 -A)" >"$SANDBOX/gh/items"
+fails '*/comments -F*|HTTP 502|1'
+shim api repos/acme/widgets/issues/7/comments -F 'body={owner}/:repo on {branch}'
+check "$RC|$(runs '/comments -F')" "0|2" "  and one GitHub did not store is sent again"
+fails '*/comments -f*|HTTP 502|1'
+shim api repos/acme/widgets/issues/7/comments -f 'body={owner}/:repo on {branch}'
+check "$RC|$(runs '/comments -f')" "1|1" "a gh api comment GitHub stored with its --raw-field body as written is not sent again"
+checkout https://github.com/acme/widgets.git
+: >"$SANDBOX/gh/items"
+printf '%s\n' "$(printf 'stored' | openssl base64 -A)" >"$SANDBOX/gh/items"
+fails '*issue create*|HTTP 502|1'
+shim issue create --title t -b fresh
+check "$RC|$(runs '^issue create')|$(runs 'repos/acme/widgets/issues?state=all')" "0|2|1" \
+  "an issue GitHub did not store is created again"
+check "$(runs 'per_page=30 --jq .\[\] | select(((.created_at // "") != "") and ((.created_at | fromdateiso8601) >= ')" 1 \
+  "  and only an issue created since a minute before the call is read back"
+: >"$SANDBOX/gh/items"
+fails '*PATCH*|HTTP 502|1'
+shim api -X PATCH repos/acme/widgets/issues/1 -f title=x
+check "$RC|$SLEEPS|$(runs 'PATCH')|$(runs "$PROBE")" "0|2 |2|1" "a gh api PATCH is sent again after a read of the repository"
+fails '*graphql*|HTTP 502|1'
+shim api graphql -f 'query=mutation { addComment }' -f owner=acme -f repo=widgets
+check "$RC|$SLEEPS|$(runs 'graphql')" "1||1" "a GraphQL mutation is not sent again"
+fails '*graphql*|HTTP 502|1'
+shim api graphql -f 'query=query { viewer { login } }' -f owner=acme -f repo=widgets
+check "$RC|$(runs 'graphql')" "0|2" "a GraphQL query is sent again"
+fails '*api*repos/acme/widgets/issues*|HTTP 502|1'
+shim api repos/acme/widgets/issues -f title=x
+check "$RC|$SLEEPS|$(runs 'issues -f')" "1||1" "a create given no body is not sent again"
+fails '*pr merge*|HTTP 502|1'
+shim pr merge 7 --squash
+check "$RC|$SLEEPS|$(runs '^pr merge')" "1||1" "a call that neither reads nor creates is not sent again"
+fails '*issue list*|HTTP 502|1'
+GH_TOKEN=inherited shim issue list --repo tenant.ghe.com/other/app
+check "$RC|$(runs '^issue list')|$(printf '%s\n' "$GHCALLS" | grep -c '^|')" "0|2|3" \
+  "a call no App covers is retried as the user, the read of the repository too"
+rm -f "$SANDBOX/gh/fail"
+
+# terminate <pid> <calls> -- send SIGTERM to the background job <pid> alone
+# once $SANDBOX/<calls> names a call, and leave its status in RC. The caller
+# removes <calls> before it starts the job.
+terminate() {
+  local pid=$1 n=0
+  until [ -s "$SANDBOX/$2" ] || [ "$n" -ge 50 ]; do
+    /bin/sleep 0.1
+    n=$((n + 1))
+  done
+  /bin/sleep 0.2
+  kill -TERM "$pid"
+  # The redirection keeps bash's report of the ended job out of the output.
+  { wait "$pid"; } 2>/dev/null
+  RC=$?
+}
+# shim_alone <arg>... -- the gh shim as the process itself, in $SANDBOX/repo.
+shim_alone() {
+  cd "$SANDBOX/repo" && exec env PATH="$SHIM:$REAL_PATH" /bin/bash "$SHIM/gh" "$@" </dev/null >/dev/null
+}
+touch "$SANDBOX/gh/hold"
+rm -f "$SANDBOX/gh.calls"
+shim_alone issue list 2>"$SANDBOX/signal.err" &
+terminate "$!" gh.calls
+rm -f "$SANDBOX/gh/hold"
+check "$RC|$(cat "$SANDBOX/signal.err")" "143|held stderr" \
+  "a gh shim ended by SIGTERM while gh runs relays gh's stderr and exits 143"
+
+# refused <status> <stderr> <label> <arg>... -- the shim runs no gh, and
+# exits with that status and that on stderr.
+refused() {
+  local rc=$1 err=$2 label=$3
+  shift 3
+  shim "$@"
+  check "$RC|$OUT|$ERR|$(printf '%s' "$GHCALLS" | grep -vc 'repo view')" "$rc||$err|0" "$label"
+}
+refused 1 "gh-cc-id-app-token-mint: the App 1111111 is not installed on github.com/acme/notinstalled" \
+  "a mint that fails after --dry-run stops the call" pr list -R github.com/acme/notinstalled
+refused 1 "gh-cc-id-app-token-mint: GET /repos/delta/app/installation as identities.enterprise:github.com/bigcorp.contributor answered 500: Server Error" \
+  "a --dry-run that exits 1 stops the call" pr list -R github.com/delta/app
+refused 2 "gh-cc-id-app-token-mint: github-ref refuses the repository github.com/-acme/x" \
+  "a --dry-run that exits 2 stops the call" pr list -R github.com/-acme/x
+rm -f "$CONFIG"
+refused 4 "gh-cc-id-app-token-mint: $CONFIG: no config file" "a --dry-run that exits 4 stops the call" pr list
+config "$GOOD_CONFIG"
+GH_CC_ID_REAL_GH='' refused 1 "gh-cc-id gh shim: GH_CC_ID_REAL_GH is unset; gh was not run" "no GH_CC_ID_REAL_GH" pr list
+GH_CC_ID_SESSION='' refused 1 "gh-cc-id gh shim: GH_CC_ID_SESSION is unset; gh was not run" "no GH_CC_ID_SESSION" pr list
+GH_CC_ID_SESSION=../x refused 1 "gh-cc-id gh shim: GH_CC_ID_SESSION is not letters, digits and hyphens; gh was not run" \
+  "a GH_CC_ID_SESSION that is a path" pr list
+GH_CC_ID_REAL_GH="$SHIM/gh" refused 1 "gh-cc-id gh shim: GH_CC_ID_REAL_GH names this shim; gh was not run" \
+  "a GH_CC_ID_REAL_GH that is the shim" pr list
+refused 1 "gh-cc-id gh shim: --repo names no repository: widgets; gh was not run" "a --repo with no owner" pr list -R widgets
+GH_REPO=github.com/acme/special refused 2 "gh-cc-id-app-token-mint: github-ref refuses the repository github.com/:owner/:repo" \
+  "a --raw-field's :owner and :repo are sent as they stand, which names no repository" \
+  api graphql -f query=q -f owner=:owner -f repo=:repo
+SHIM_CWD=$SANDBOX refused 1 \
+  "gh-cc-id gh shim: the call leaves out part of its target, and there is no checkout here with a remote gh can take it from; gh was not run" \
+  "a target with no checkout to complete it" api user
+touch "$SANDBOX/gh/noview"
+GH_CC_ID_SESSION=s3 refused 1 \
+  "gh-cc-id gh shim: github-ref could not resolve the checkout's origin https://github.com/acme/widgets.git; gh was not run" \
+  "an origin gh cannot resolve" pr list
+rm -f "$SANDBOX/gh/noview"
+# A mint command that finds an App under --dry-run and none at the mint.
+mkdir -p "$SANDBOX/turn/shim" "$SANDBOX/turn/bin"
+cp "$SHIM/gh" "$SANDBOX/turn/shim/gh"
+cp -R "$BIN/../lib" "$SANDBOX/turn/lib"
+cat >"$SANDBOX/turn/bin/gh-cc-id-app-token-mint" <<'EOF'
+#!/bin/sh
+[ "$1" = --dry-run ] || exit 3
+EOF
+cp "$BIN/gh-cc-id-session-env" "$SANDBOX/turn/bin/gh-cc-id-session-env"
+chmod +x "$SANDBOX/turn/bin/gh-cc-id-app-token-mint"
+SHIM="$SANDBOX/turn/shim" refused 3 \
+  "gh-cc-id gh shim: an App applied to github.com/acme/widgets, and none did at the mint; gh was not run" \
+  "a mint that exits 3 after --dry-run exited 0" pr list
+# A mint command that mints for any host, and finds no App while
+# $STUB_DIR/ent-none exists, and a real gh that logs
+# `<GH_ENTERPRISE_TOKEN>|<GH_TOKEN>|<GH_HOST>|<arguments>`.
+mkdir -p "$SANDBOX/ent/shim" "$SANDBOX/ent/bin" "$SANDBOX/ent/real"
+cp "$SHIM/gh" "$SANDBOX/ent/shim/gh"
+cp -R "$BIN/../lib" "$SANDBOX/ent/lib"
+cat >"$SANDBOX/ent/bin/gh-cc-id-app-token-mint" <<'EOF'
+#!/bin/sh
+[ ! -e "$STUB_DIR/ent-none" ] || exit 3
+[ "$1" = --dry-run ] || echo ghs_ent
+EOF
+cat >"$SANDBOX/ent/real/gh" <<'EOF'
+#!/bin/sh
+printf '%s|%s|%s|%s\n' "${GH_ENTERPRISE_TOKEN-}" "${GH_TOKEN-}" "${GH_HOST-}" "$*" >>"$STUB_DIR/gh.calls"
+EOF
+chmod +x "$SANDBOX/ent/bin/gh-cc-id-app-token-mint" "$SANDBOX/ent/real/gh"
+# ent <enterprise|token|host> <label> <arg>... -- the shim runs gh with those
+# GH_ENTERPRISE_TOKEN, GH_TOKEN and GH_HOST.
+ent() {
+  local want=$1 label=$2
+  shift 2
+  SHIM="$SANDBOX/ent/shim" GH_CC_ID_REAL_GH="$SANDBOX/ent/real/gh" shim "$@"
+  check "$RC|$ERR|$GHCALLS" "0||$want|$*" "$label"
+}
+ent "ghs_ent|ghs_ent|ghes.example.com" "a GitHub Enterprise Server target gets the token in GH_ENTERPRISE_TOKEN too" \
+  pr view 7 --repo ghes.example.com/acme/widgets
+ent "ghs_ent|ghs_ent|" "a gh api call to a GitHub Enterprise Server host gets it in GH_ENTERPRISE_TOKEN too" \
+  api --hostname GHES.Example.com repos/acme/widgets
+GH_ENTERPRISE_TOKEN=inherited ent "|ghs_ent|github.com" "a github.com target clears an inherited GH_ENTERPRISE_TOKEN" \
+  pr view 7 --repo github.com/acme/widgets
+touch "$STUB_DIR/ent-none"
+GH_ENTERPRISE_TOKEN=inherited GH_TOKEN=inherited ent "||" \
+  "a GitHub Enterprise Server target no App covers clears an inherited GH_ENTERPRISE_TOKEN and GH_TOKEN" \
+  pr view 7 --repo ghes.example.com/acme/widgets
+rm -f "$STUB_DIR/ent-none"
+ent "|ghs_ent|tenant.ghe.com" "a ghe.com tenant's target gets the token in GH_TOKEN alone" \
+  pr view 7 --repo tenant.ghe.com/acme/widgets
+ent "|ghs_ent|" "a host under github.localhost gets the token in GH_TOKEN alone" \
+  api --hostname api.github.localhost repos/acme/widgets
+
+# --- gh-cc-id-session-env -----------------------------------------------------
+unset GH_CC_ID_REAL_GH GH_CC_ID_SESSION GH_CC_ID_REAL_GIT
+SESSION_CONFIG="$(printf '%s\n' "$GOOD_CONFIG" | yq eval 'del(.identities["repo:github.com/acme/nokey"])' -)
+  repo:github.com/solo/tool:
+    contributor:
+      app-id: 1111111
+      private-key: acme-contributor.pem
+  org:github.com/usercorp: user
+  enterprise:github.com/apponly:
+    approver:
+      app-id: 6666668
+      private-key: ent-approver.pem
+  org:ghes.example.com/corp:
+    contributor:
+      app-id: 1111111
+      private-key: acme-contributor.pem"
+installed 6666668 "$GH" omega app 68
+
+# session -- run the script with a shim already on PATH; leaves OUT, ERR, RC
+# and CALLS.
+session() {
+  rm -f "$SANDBOX/gh.calls" "$SANDBOX/curl.calls"
+  OUT=$(GH_TOKEN=inherited PATH="$SHIM:$REAL_PATH" /bin/bash "$BIN/gh-cc-id-session-env" 2>"$SANDBOX/stderr")
+  RC=$?
+  ERR=$(cat "$SANDBOX/stderr")
+  CALLS=$(cat "$SANDBOX/curl.calls" 2>/dev/null)
+  printf '%s\n%s\n' "$OUT" "$ERR" >>"$SANDBOX/all.stderr"
+}
+config "$SESSION_CONFIG"
+session
+check "$RC|$ERR" "0|" "the session environment is printed"
+ENV_LINES=$OUT
+REAL_GIT=$(PATH="$REAL_PATH" type -P git)
+check "$(printf '%s\n' "$OUT" | grep '^PATH=')" "PATH=$SHIM:$REAL_PATH" "PATH has the shim first, and once"
+check "$(printf '%s\n' "$OUT" | grep '^GH_CC_ID_REAL_GH=')" "GH_CC_ID_REAL_GH=$SANDBOX/real/gh" "the real gh is the one behind the shim"
+check "$(printf '%s\n' "$OUT" | grep '^GH_CC_ID_REAL_GIT=')" "GH_CC_ID_REAL_GIT=$REAL_GIT" "the real git is the one behind the shim"
+check "$(printf '%s\n' "$OUT" | grep -cE '^GH_CC_ID_SESSION=[0-9a-f]{32}$')" 1 "the session identifier is 32 hex digits"
+check "$(printf '%s\n' "$OUT" | grep -vcE '^(PATH|GH_CC_ID_(REAL_GH|REAL_GIT|SESSION)|GIT_CONFIG_(COUNT|KEY_[0-9]+|VALUE_[0-9]+))=')" 0 \
+  "every line is one of the documented variables"
+mkdir -p "$SANDBOX/gitonly"
+ln -sf "$SHIM/git" "$SANDBOX/gitonly/git"
+GITONLY=$(PATH="$SANDBOX/gitonly:$SHIM:$REAL_PATH" /bin/bash "$BIN/gh-cc-id-session-env" 2>>"$SANDBOX/all.stderr")
+check "$(printf '%s\n' "$GITONLY" | grep -E '^(PATH|GH_CC_ID_REAL_GIT)=')" "PATH=$SHIM:$REAL_PATH
+GH_CC_ID_REAL_GIT=$REAL_GIT" "a directory holding only a link to the git shim is dropped, and its git is not the real one"
+check "$(printf '%s\n' "$OUT" | grep -ci 'insteadOf')|$(test -e "$SANDBOX/gh.calls" && echo called)|$CALLS" "0||" \
+  "the session environment sets no insteadOf key, and calls neither gh nor the API"
+check "$(printf '%s\n' "$OUT" | grep -A1 'credential.https://github.com.helper' | grep VALUE | cut -d= -f2-)" "
+$BIN/gh-cc-id-app-git-credential-helper
+!unset GH_TOKEN GH_ENTERPRISE_TOKEN; $SANDBOX/real/gh auth git-credential" "a host's helpers are cleared, then ours, then the real gh"
+
+# in_session <command>... -- run a command in the printed environment, in
+# $SANDBOX/repo.
+in_session() {
+  local line vars=()
+  while IFS= read -r line; do
+    vars+=("$line")
+  done <<<"$ENV_LINES"
+  (cd "$SANDBOX/repo" && env "${vars[@]}" "$@")
+}
+
+# pushes <origin> <url git pushes to> <label> -- through the git shim, in a
+# checkout whose only remote is origin.
+pushes() {
+  local before
+  checkout "$1"
+  before=$(git -C "$SANDBOX/repo" config --local --list)
+  check "$(in_session git remote get-url --push origin)" "$2" "$3"
+  check "$(git -C "$SANDBOX/repo" config --local --list)" "$before" "  and the checkout's config, the remote's URL included, is as it was"
+}
+for o in acme Acme AcMe; do
+  pushes "git@github.com:$o/widgets.git" "https://github.com/$o/widgets.git" "an org: entry's owner spelled $o goes over HTTPS"
+done
+pushes git@github.com:acme/widgets https://github.com/acme/widgets.git "an org: entry's repository without .git goes over HTTPS"
+pushes ssh://git@github.com/acme/widgets https://github.com/acme/widgets.git "the ssh:// form goes over HTTPS"
+pushes ssh://git@ssh.github.com:443/acme/widgets.git https://github.com/acme/widgets.git "ssh.github.com goes over HTTPS to github.com"
+pushes tenant@tenant.ghe.com:mobilize/app.git https://tenant.ghe.com/mobilize/app.git "the tenant's slug as the SSH user goes over HTTPS"
+pushes git@github.com:beta/app.git https://github.com/beta/app.git "an org an enterprise: App is installed on goes over HTTPS"
+pushes git@github.com:zeta/app.git git@github.com:zeta/app.git "an org no enterprise: App is installed on stays on SSH"
+pushes git@github.com:omega/app.git git@github.com:omega/app.git \
+  "an org only an enterprise: entry's non-default role is installed on stays on SSH"
+pushes git@github.com:usercorp/app.git git@github.com:usercorp/app.git "an org with a user entry stays on SSH"
+pushes git@github.com:nobody/app.git git@github.com:nobody/app.git "an org with no entry stays on SSH"
+pushes git@github.com:solo/tool.git https://github.com/solo/tool.git "a repository entry under an owner with no entry goes over HTTPS"
+pushes git@github.com:solo/tool https://github.com/solo/tool.git "  and so does its remote written without .git"
+pushes git@github.com:solo/other.git git@github.com:solo/other.git "another repository of that owner stays on SSH"
+pushes git@github.com:AcMe/private.git git@github.com:AcMe/private.git "a user repository under an App's owner stays on SSH"
+pushes git@github.com:acme/private git@github.com:acme/private "  and so does its remote written without .git"
+pushes git@github.com:acme/private-2.git https://github.com/acme/private-2.git "a repository whose name begins with its name does not"
+checkout git@github.com:solo/tool
+git -C "$SANDBOX/repo" remote add tools git@github.com:solo/tool-tools
+check "$(in_session git remote get-url --push origin)|$(in_session git remote get-url --push tools)" \
+  "https://github.com/solo/tool.git|git@github.com:solo/tool-tools" \
+  "of two remotes written without .git, one with an App and one whose name begins with its name, the second stays on SSH"
+# An ssh that folds the alias github_work to github.com, and knows no other.
+cat >"$SANDBOX/real/ssh" <<'EOF'
+#!/bin/sh
+[ "$*" = '-G -- github_work' ] || exit 1
+printf 'user git\nhostname github.com\nport 22\n'
+EOF
+pushes git@github_work:acme/widgets.git https://github.com/acme/widgets.git \
+  "an ssh alias holding _ that folds to github.com goes over HTTPS"
+pushes git@other_work:acme/widgets.git git@other_work:acme/widgets.git \
+  "an ssh alias holding _ that folds to nothing else stays on SSH"
+printf '#!/bin/sh\nexit 1\n' >"$SANDBOX/real/ssh"
+
+# A real git stand-in: it hands `config --get-regexp` to the real git, logs
+# every other call's arguments to $STUB_DIR/git.calls, and fails as the first
+# line of $STUB_DIR/git.fail, `<stderr>|<status>`, says, taking it off. While
+# $STUB_DIR/git.background exists, it leaves a process holding its stderr
+# for 6 seconds, and while $STUB_DIR/git.hold exists, it prints `held
+# stderr` on stderr and waits 2 seconds.
+mkdir -p "$SANDBOX/fakegit"
+cat >"$SANDBOX/fakegit/git" <<'EOF'
+#!/bin/bash
+case " $* " in
+  *" config --get-regexp "*) exec "$STUB_REAL_GIT" "$@" ;;
+esac
+printf '%s\n' "$*" >>"$STUB_DIR/git.calls"
+[ ! -e "$STUB_DIR/git.background" ] || /bin/sleep 6 &
+if [ -e "$STUB_DIR/git.hold" ]; then
+  printf 'held stderr\n' >&2
+  /bin/sleep 2
+fi
+if [ -s "$STUB_DIR/git.fail" ]; then
+  IFS= read -r first <"$STUB_DIR/git.fail"
+  tail -n +2 "$STUB_DIR/git.fail" >"$STUB_DIR/git.fail.next"
+  mv "$STUB_DIR/git.fail.next" "$STUB_DIR/git.fail"
+  printf '%s\n' "${first%|*}" >&2
+  exit "${first##*|}"
+fi
+EOF
+chmod +x "$SANDBOX/fakegit/git"
+export STUB_REAL_GIT=$REAL_GIT
+
+# gitshim <arg>... -- run git in the session, the shim handing its call to
+# the stand-in; leaves RC, ERR, GITCALLS and SLEEPS.
+gitshim() {
+  rm -f "$SANDBOX/git.calls" "$SANDBOX/sleeps"
+  in_session GH_CC_ID_REAL_GIT="$SANDBOX/fakegit/git" ${GIT_SESSION:+GH_CC_ID_SESSION=$GIT_SESSION} git "$@" \
+    >/dev/null 2>"$SANDBOX/stderr"
+  RC=$?
+  ERR=$(cat "$SANDBOX/stderr")
+  GITCALLS=$(cat "$SANDBOX/git.calls" 2>/dev/null)
+  SLEEPS=$(tr '\n' ' ' 2>/dev/null <"$SANDBOX/sleeps")
+}
+checkout https://github.com/acme/widgets.git
+gitshim ls-remote git@github.com:acme/widgets.git
+check "$RC|$GITCALLS" \
+  "0|-c url.https://github.com/acme/widgets.git.insteadOf=git@github.com:acme/widgets.git ls-remote git@github.com:acme/widgets.git" \
+  "git ls-remote given an App's SSH URL goes over HTTPS"
+gitshim clone ssh://git@github.com/acme/widgets x
+check "$RC|$GITCALLS" \
+  "0|-c url.https://github.com/acme/widgets.git.insteadOf=ssh://git@github.com/acme/widgets clone ssh://git@github.com/acme/widgets x" \
+  "git clone given an App's SSH URL goes over HTTPS"
+gitshim -C "$SANDBOX/repo" status
+check "$RC|$GITCALLS" "0|-C $SANDBOX/repo status" "a git call that reaches no SSH URL runs with its own arguments alone"
+in_session GH_CC_ID_REAL_GIT= git status >/dev/null 2>"$SANDBOX/stderr"
+check "$?|$(cat "$SANDBOX/stderr")" "1|gh-cc-id git shim: GH_CC_ID_REAL_GIT is unset; git was not run" "no GH_CC_ID_REAL_GIT"
+in_session GH_CC_ID_SESSION= git status >/dev/null 2>"$SANDBOX/stderr"
+check "$?|$(cat "$SANDBOX/stderr")" "1|gh-cc-id git shim: GH_CC_ID_SESSION is unset; git was not run" "no GH_CC_ID_SESSION"
+rm -f "$CONFIG"
+GIT_SESSION=gitnoconfig gitshim ls-remote git@github.com:acme/widgets.git
+check "$RC|$ERR|$GITCALLS" "4|gh-cc-id-app-token-mint: $CONFIG: no config file|" \
+  "a --dry-run that exits 4 for a URL the call reaches stops it, and no git runs"
+config "$SESSION_CONFIG"
+printf '%s\n' "fatal: unable to access 'x': The requested URL returned error: 503|128" \
+  "ssh: connect to host github.com port 22: Connection timed out|128" >"$SANDBOX/git.fail"
+gitshim fetch
+check "$RC|$SLEEPS|$(printf '%s\n' "$GITCALLS" | grep -c fetch)" "0|2 4 |3" "a git call that fails transiently is run again after 2 and 4 seconds"
+E429="fatal: unable to access 'x': The requested URL returned error: 429"
+printf '%s\n' "$E429|1" "$E429|1" "$E429|1" "$E429|7" >"$SANDBOX/git.fail"
+gitshim fetch
+check "$RC|$SLEEPS|$(printf '%s\n' "$GITCALLS" | grep -c fetch)|$(printf '%s\n' "$ERR" | grep -c 429)" "7|2 4 8 |4|4" \
+  "a git call is run again at most 3 times, every failed run's stderr reaching the caller"
+printf '%s\n' "fatal: repository not found|128" >"$SANDBOX/git.fail"
+gitshim fetch
+check "$RC|$SLEEPS|$(printf '%s\n' "$GITCALLS" | grep -c fetch)" "128||1" "a git call that fails otherwise is not run again"
+printf '%s\n' "error: pathspec 'timeout.c' did not match any file(s) known to git|1" >"$SANDBOX/git.fail"
+gitshim add timeout.c
+check "$RC|$SLEEPS|$(printf '%s\n' "$GITCALLS" | grep -c add)" "1||1" "a pathspec naming a timeout is no transient failure"
+rm -f "$SANDBOX/git.fail"
+touch "$SANDBOX/git.background"
+started=$(date +%s)
+gitshim fetch
+check "$RC|$(($(date +%s) - started < 4))" "0|1" "the git shim returns when git exits, though a process it left holds its stderr"
+rm -f "$SANDBOX/git.background"
+# gitshim_alone <arg>... -- the git shim as the process itself, in the session.
+gitshim_alone() {
+  local line vars=()
+  while IFS= read -r line; do
+    vars+=("$line")
+  done <<<"$ENV_LINES"
+  cd "$SANDBOX/repo" && exec env "${vars[@]}" GH_CC_ID_REAL_GIT="$SANDBOX/fakegit/git" /bin/bash "$SHIM/git" "$@" \
+    </dev/null >/dev/null
+}
+touch "$SANDBOX/git.hold"
+rm -f "$SANDBOX/git.calls"
+gitshim_alone fetch 2>"$SANDBOX/signal.err" &
+terminate "$!" git.calls
+rm -f "$SANDBOX/git.hold"
+check "$RC|$(cat "$SANDBOX/signal.err")" "143|held stderr" \
+  "a git shim ended by SIGTERM while git runs relays git's stderr and exits 143"
+
+# Revisions and refspecs shaped like an scp-like URL with no user are no
+# URL, and need neither openssl nor github-ref.
+mkdir -p "$SANDBOX/noopenssl"
+for tool in bash sh env cat mktemp rm tr date; do
+  ln -sf "$(PATH=$REAL_PATH type -P "$tool")" "$SANDBOX/noopenssl/$tool"
+done
+checkout https://github.com/acme/widgets.git
+for args in "show HEAD:docs/file" "show v1.2:docs/file" "push origin HEAD:release/x" "ls-remote github.com:acme/widgets"; do
+  read -ra argv <<<"$args"
+  rm -f "$SANDBOX/git.calls"
+  (cd "$SANDBOX/repo" && PATH="$SANDBOX/noopenssl" GH_CC_ID_REAL_GIT="$SANDBOX/fakegit/git" \
+    GH_CC_ID_SESSION=revs /bin/bash "$SHIM/git" "${argv[@]}" >/dev/null 2>"$SANDBOX/stderr")
+  check "$?|$(cat "$SANDBOX/stderr")|$(cat "$SANDBOX/git.calls" 2>/dev/null)" "0||$args" \
+    "'git $args' runs as it is, with no openssl on PATH"
+done
+
+# credential <path> [<host>] -- ask git for a credential for <host>, by
+# default github.com, in the session, with GH_TOKEN and GH_ENTERPRISE_TOKEN
+# inherited; leaves OUT as username|password, ERR and RC.
+credential() {
+  rm -f "$SANDBOX/other-helper" "$SANDBOX/gh.calls"
+  OUT=$(printf 'protocol=https\nhost=%s\npath=%s\n\n' "${2:-github.com}" "$1" |
+    GH_TOKEN=inherited GH_ENTERPRISE_TOKEN=inherited in_session git credential fill 2>"$SANDBOX/stderr")
+  RC=$?
+  ERR=$(cat "$SANDBOX/stderr")
+  OUT=$(printf '%s\n' "$OUT" | grep -E '^(username|password)=' | cut -d= -f2- | tr '\n' '|')
+  OTHER=$(test -e "$SANDBOX/other-helper" && echo asked || echo not asked)
+}
+checkout git@github.com:acme/widgets.git
+fresh
+installed 1111111 "$GH" AcMe widgets 51
+credential AcMe/widgets.git
+check "$RC|$OUT|$OTHER" "0|x-access-token|ghs_1111111_51||not asked" "git gets the App's token, and no helper of the user's is asked"
+credential nobody/app.git
+check "$RC|$OUT|$OTHER" "0|rui|login||not asked" "with no App git gets the user's gh login, GH_TOKEN and GH_ENTERPRISE_TOKEN cleared"
+credential nobody/app.git ghes.example.com
+check "$RC|$OUT|$OTHER" "0|rui|login||not asked" \
+  "on a GitHub Enterprise Server host, a repository no App covers gets the user's gh login, both tokens cleared"
+credential acme/notinstalled.git
+check "$OUT|$OTHER|$(cat "$SANDBOX/gh.calls" 2>/dev/null)|$([ "$RC" -ne 0 ] && echo failed)" "|not asked||failed" \
+  "after a failed mint git stops and asks no later helper"
+
+GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=user.name GIT_CONFIG_VALUE_0=Rui session
+check "$(printf '%s\n' "$OUT" | grep -c 'GIT_CONFIG_KEY_0=')|$(printf '%s\n' "$OUT" | grep -c 'GIT_CONFIG_KEY_1=')|$(printf '%s\n' "$OUT" | grep '^GIT_CONFIG_COUNT=')" \
+  "0|1|GIT_CONFIG_COUNT=$((1 + $(printf '%s\n' "$OUT" | grep -c '^GIT_CONFIG_KEY_')))" \
+  "the pairs go on from those already in the environment, and the count is the total"
+
+# session_fails <status> <stderr> <label> -- the script exits <status>,
+# prints nothing on stdout, and prints <stderr> on stderr after its name.
+session_fails() {
+  session
+  check "$RC|$OUT|$ERR" "$1||gh-cc-id-session-env: $2" "$3"
+}
+rm -f "$CONFIG"
+session_fails 4 "$CONFIG: no config file" "an absent config exits 4"
+config 'schema-version: [1'
+session_fails 4 "$CONFIG: malformed YAML, or not one document" "a malformed config exits 4"
+config 'schema-version: 1'
+session_fails 4 "$CONFIG: schema-version 1 is lower than 2, the lowest this reader understands" "a schema-version 1 config exits 4"
+config 'schema-version: 2
+default-role: contributor'
+session_fails 4 "$CONFIG: default-role contributor is defined by no identity" "an invalid config exits 4"
+config "$GOOD_CONFIG"
+
+# --- the marker hooks ---------------------------------------------------------
+HOOKS="$(cd "$TEST_DIR/../hooks" && pwd)"
+# The hooks' PATH carries no plugin's bin/, as a hook's does not.
+HOOK_PATH="$SANDBOX/real:$SANDBOX/bin:$PATH"
+MARKERS="$STATE/markers/github.com/acme/widgets"
+
+# hook <script> <agent type> <command> [<event>] -- run a hook on a Bash
+# event; an empty agent type leaves the field out.
+hook() {
+  local json
+  json=$(E=${4:-PreToolUse} A=$2 C=$3 yq eval -n -o=json -I=0 \
+    '{"hook_event_name": strenv(E), "tool_name": "Bash", "tool_input": {"command": strenv(C)}, "agent_type": strenv(A)}
+      | with(select(.agent_type == ""); del(.agent_type))')
+  OUT=$(printf '%s' "$json" | PATH="$HOOK_PATH" "$HOOKS/$1" 2>"$SANDBOX/stderr")
+  RC=$?
+  ERR=$(cat "$SANDBOX/stderr")
+}
+# markers -- the markers there are, on one line.
+markers() {
+  (cd "$STATE/markers" 2>/dev/null && find . -type f | sort | tr '\n' ' ')
+}
+
+fresh
+hook pr-marker-write.sh sdlc:pr-approver "pr-review 'github.com/acme/widgets#7' --approve"
+LEFT=$(($(yq eval '.["expires-at"]' "$MARKERS/pr7") - $(date +%s)))
+check "$RC|$OUT|$ERR|$(yq eval '.role' "$MARKERS/pr7")|$([ "$LEFT" -gt 590 ] && [ "$LEFT" -le 600 ] && echo ten)" "0|||approver|ten" \
+  "a listed agent's command writes a marker with its role and 10 minutes"
+mint github.com acme widgets 7
+check "$OUT" "ghs_2222222_52" "the mint command reads that marker"
+for event in PostToolUse PostToolUseFailure PermissionDenied; do
+  hook pr-marker-write.sh sdlc:pr-approver "x https://github.com/acme/widgets/pull/7"
+  BEFORE=$(markers)
+  hook pr-marker-remove.sh sdlc:pr-approver "x https://github.com/acme/widgets/pull/7" "$event"
+  check "$RC|$OUT|$BEFORE|$(markers)" "0||./github.com/acme/widgets/pr7 |" "$event removes the marker"
+  check "$(E=$event yq eval '.hooks[strenv(E)] | .[0] | .matcher + " " + (.hooks[0].command | sub(".*/hooks/", ""))' \
+    -p=json -o=yaml -r "$HOOKS/hooks.json")" 'Bash pr-marker-remove.sh"' "the remove hook is registered on $event"
+done
+check "$(yq eval -p=json -o=yaml '.hooks.PostToolBatch[0].hooks[0].command | test("pr-marker-remove")' "$HOOKS/hooks.json")" true \
+  "the remove hook is registered on PostToolBatch"
+hook pr-marker-write.sh sdlc:pr-approver "x github.com/acme/widgets#7"
+OUT=$(printf '%s' '{"agent_type":"sdlc:pr-approver","tool_calls":[{"tool_name":"Read","tool_input":{"file_path":"x"}},{"tool_name":"Bash","tool_input":{"command":"x github.com/acme/widgets#7"}}]}' |
+  PATH="$HOOK_PATH" "$HOOKS/pr-marker-remove.sh")
+check "$?|$OUT|$(markers)" "0||" "PostToolBatch removes the marker of a call in the batch"
+
+for agent in '' sdlc:pr-fixer; do
+  hook pr-marker-write.sh "$agent" "x github.com/acme/widgets#7"
+  check "$RC|$OUT|$ERR|$(markers)" "0|||" "agent '$agent' writes no marker"
+done
+for command in "x #7" "x 7" "x acme/widgets#7" "x acme/widgets/#7" "x 'see github.com/acme/widgets#7 here'" \
+  "x # github.com/acme/widgets#7" "x https://github.com/acme/widgets/issues/7" "x github.com/acme/widgets#07"; do
+  hook pr-marker-write.sh sdlc:pr-approver "$command"
+  check "$RC|$OUT|$ERR|$(markers)" "0|||" "'$command' names no pull request by host, owner, repository and number"
+done
+hook pr-marker-write.sh sdlc:pr-approver 'a=(x "github.com/acme/widgets#7"); y github.com/acme/gadgets\#8&&z'
+check "$(markers)" "./github.com/acme/gadgets/pr8 ./github.com/acme/widgets/pr7 " "each word that is a reference writes its marker"
+hook pr-marker-remove.sh sdlc:pr-fixer "x github.com/acme/widgets#7" PostToolUse
+check "$(markers)" "./github.com/acme/gadgets/pr8 ./github.com/acme/widgets/pr7 " "an agent not listed removes no marker"
+fresh
+for text in '' 'schema-version: [1' 'schema-version: 1'; do
+  config "$text"
+  [ -n "$text" ] || rm -f "$CONFIG"
+  hook pr-marker-write.sh sdlc:pr-approver "x github.com/acme/widgets#7"
+  check "$RC|$OUT|$(markers)" "0||" "with the config '$text' no marker is written"
+  hook pr-marker-remove.sh sdlc:pr-approver "x github.com/acme/widgets#7" PostToolUse
+  check "$RC|$OUT" "0|" "with the config '$text' the remove hook exits 0"
+done
+config "$GOOD_CONFIG"
+for script in pr-marker-write.sh pr-marker-remove.sh; do
+  OUT=$(printf 'not json "agent_type"' | PATH="$HOOK_PATH" "$HOOKS/$script" 2>/dev/null)
+  check "$?|$OUT" "0|" "$script exits 0 on an event that is not JSON"
+  OUT=$(printf '{"agent_type":"sdlc:pr-approver","tool_input":{"command":"x github.com/acme/widgets#7"}}' |
+    env -u HOME -u XDG_CONFIG_HOME -u XDG_STATE_HOME PATH="$HOOK_PATH" "$HOOKS/$script" 2>/dev/null)
+  check "$?|$OUT" "0|" "$script exits 0 with HOME and XDG_CONFIG_HOME unset"
+done
+
+fresh
+hook pr-marker-write.sh sdlc:pr-approver "x GitHub.com/ACME/Widgets#7"
+check "$(markers)" "./github.com/acme/widgets/pr7 " "a marker's path is in lower case"
+fresh
+hook pr-marker-write.sh sdlc:pr-approver "x https://www.github.com/acme/widgets/pull/7 https://WWW.github.com/acme/gadgets/pull/8"
+check "$(markers)" "./github.com/acme/widgets/pr7 ./www.github.com/acme/gadgets/pr8 " \
+  "a marker's host drops a leading www. before its case is lowered, as the gh shim reads a URL's host"
+mint github.com acme widgets 7
+check "$OUT" "ghs_2222222_52" "the mint command reads the marker of a www. URL for the host the gh shim passes"
+mint github.com acme widgets 7
+check "$OUT" "ghs_2222222_52" "the mint command reads it for the pull request spelled in lower case"
+fresh
+hook pr-marker-write.sh sdlc:pr-approver "x github.com/acme/widgets#7"
+installed 2222222 "$GH" AcMe Widgets 52
+mint GitHub.com AcMe Widgets 7
+check "$OUT" "ghs_2222222_52" "the mint command reads a marker for the pull request spelled in another case"
+fresh
+
+# --- github-ref beside the plugin ---------------------------------------------
+# find_ref <plugin-root> -- run find_github_ref from $SANDBOX/proj with no
+# github-ref on PATH; print the directory it appended, or `none`.
+find_ref() {
+  (
+    cd "$SANDBOX/proj" || exit 1
+    PROG='gh-cc-id test'
+    # shellcheck source=../lib/gh-cc-id-common.sh
+    . "$TEST_DIR/../lib/gh-cc-id-common.sh"
+    PATH=$YQ_DIR:$SANDBOX/real:$SANDBOX/bin:/usr/bin:/bin
+    before=$PATH
+    if find_github_ref "$1"; then printf '%s\n' "${PATH#"$before":}"; else echo none; fi
+  )
+}
+YQ_DIR=$(dirname "$(command -v yq)")
+PCACHE="$SANDBOX/claude/plugins/cache/mkt"
+mkdir -p "$SANDBOX/proj/sub" "$PCACHE/gh-cc-id/0.4.0"
+for v in 0.1.0 0.2.0 0.10.0; do
+  mkdir -p "$PCACHE/github-tools/$v/bin"
+  printf '#!/bin/sh\n' >"$PCACHE/github-tools/$v/bin/github-ref"
+  chmod +x "$PCACHE/github-tools/$v/bin/github-ref"
+done
+P="$SANDBOX/proj" yq eval -n -o=json '{"plugins": {"github-tools@mkt": [
+    {"scope": "user", "version": "0.2.0"},
+    {"scope": "project", "projectPath": strenv(P) + "/other", "version": "0.10.0"}]}}' \
+  >"$SANDBOX/claude/plugins/installed_plugins.json"
+check "$(find_ref "$PCACHE/gh-cc-id/0.4.0")" "$PCACHE/gh-cc-id/0.4.0/../../github-tools/0.2.0/bin" \
+  "with several versions cached, the user-scope one installed_plugins.json records is taken"
+P="$SANDBOX/proj" yq eval -n -o=json '{"plugins": {"github-tools@mkt": [
+    {"scope": "user", "version": "0.2.0"},
+    {"scope": "project", "projectPath": strenv(P), "version": "0.10.0"}]}}' \
+  >"$SANDBOX/claude/plugins/installed_plugins.json"
+check "$(find_ref "$PCACHE/gh-cc-id/0.4.0")" "$PCACHE/gh-cc-id/0.4.0/../../github-tools/0.10.0/bin" \
+  "a project-scope entry for the working directory beats the user-scope one"
+rm -f "$SANDBOX/claude/plugins/installed_plugins.json"
+check "$(find_ref "$PCACHE/gh-cc-id/0.4.0")" none "with no record of the installed version, no cached version is taken"
 
 # --- gh-cc-id-app-name ------------------------------------------------------
 run gh-cc-id-app-name --role=contributor --prefix=acme --label=rui

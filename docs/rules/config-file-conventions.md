@@ -53,19 +53,21 @@ unset or empty, and with the fallback spelled out once for the same
 reason the config one is. `~/.local/state/auto-mode-tools/` and
 `~/.local/state/sdlc/` are this shape.
 
-Below that directory the plugin keys on whatever identifies the thing
-the state is about, and on nothing that identifies the run that wrote
-it. `sdlc/<host>/<owner>/<repo>/pr<n>/round<n>/` is keyed on a PR and a round,
-which is what lets a later session pick a round up where an interrupted
-one left it; a session id in the path would have made the same records
-unreachable. The harness's per-session scratchpad is the opposite
-choice deliberately — it is for what should die with the session.
+State is keyed on whatever identifies the thing it is about, and on
+nothing that identifies the run that wrote it, unless a later launch
+that read it would act on a wrong value. State of that second kind is
+keyed on the launch. That a later launch has no use for the state is
+not enough.
 
-Named exception: state written before the session knows which issue or
-PR it serves may be keyed on the launch, since there is nothing else
-yet to key it on. `cc-tools`' `cr` writes its merged settings file as
-`cc-tools/<host>/<owner>/<repo>/cr-settings-<stamp>-<pid>.json` for
-this reason, and removes it when the launch ends.
+`sdlc/<host>/<owner>/<repo>/pr<n>/round<n>/` is the first kind: it is
+keyed on a PR and a round, which is what lets a later session pick a
+round up where an interrupted one left it; a session id in the path
+would have made the same records unreachable. The second kind is
+`cc-tools`' `cr` settings file,
+`cc-tools/<host>/<owner>/<repo>/cr-settings-<stamp>-<pid>.json`, which
+`cr` removes when the launch ends, and `gh-cc-id`'s origin cache,
+`gh-cc-id/origin/<GH_CC_ID_SESSION>/<sha256>`, since a repository can be
+renamed or transferred after the launch that looked it up.
 
 A state file is reachable from a tool call on the same terms as a
 config file — see "The permission gate decides what a tool call

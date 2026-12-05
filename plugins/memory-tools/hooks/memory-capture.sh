@@ -19,9 +19,10 @@
 #
 # <host>/<owner>/<repo> comes from the origin remote of the directory
 # holding the file for the agent-project and agent-local kinds, and of the
-# hook's cwd for the other two; with no parseable origin nothing is
-# recorded. A failed call, whose tool_response is a string, is not
-# recorded either.
+# hook's cwd for the other two, an ssh origin's host being the one `ssh -G`
+# reports, with ssh.github.com as github.com; with no parseable origin
+# nothing is recorded. A failed call, whose tool_response is a string, is
+# not recorded either.
 #
 # The hook only observes: it prints nothing, emits no hookSpecificOutput,
 # and exits 0 on every input, malformed JSON included, so a failure to
@@ -99,9 +100,34 @@ case $kind in
 esac
 url=$(git -C "$repo_dir" remote get-url origin 2>/dev/null) || exit 0
 
+# ssh_hostname <host> -- the hostname ssh connects to for <host>, as `ssh -G`
+# reports it, with ssh.github.com, in any case, as github.com; <host> itself
+# when ssh is not on PATH, fails, or reports no hostname. This is the host
+# github-ref gives an ssh remote, so an alias a `Host` block renames keys the
+# same directory as the host it reaches, as does a remote a session's git
+# shim has rewritten to https.
+ssh_hostname() {
+  local out key value real=
+  if command -v ssh >/dev/null 2>&1 && out=$(ssh -G -- "$1" </dev/null 2>/dev/null); then
+    while read -r key value; do
+      if [ "$key" = hostname ]; then real=$value; fi
+    done <<<"$out"
+  fi
+  case "$real" in
+    '') real=$1 ;;
+    [Ss][Ss][Hh].[Gg][Ii][Tt][Hh][Uu][Bb].[Cc][Oo][Mm]) real=github.com ;;
+  esac
+  printf '%s\n' "$real"
+}
+
 # Reduce the URL to a host and a path for the https://, ssh:// and
 # scp-like user@host:path forms, dropping a user, a port and a trailing
-# .git.
+# .git. An ssh URL -- an scp-like one, or one whose scheme is ssh, git+ssh
+# or ssh+git -- has its host folded by ssh_hostname.
+ssh=
+case $url in
+  ssh://* | git+ssh://* | ssh+git://*) ssh=1 ;;
+esac
 case $url in
   *://*)
     rest=${url#*://}
@@ -112,11 +138,13 @@ case $url in
   *:*)
     host=${url%%:*}
     path=${url#*:}
+    ssh=1
     ;;
   *) exit 0 ;;
 esac
 host=${host##*@}
 host=${host%%:*}
+[ -z "$ssh" ] || host=$(ssh_hostname "$host")
 path=${path%/}
 path=${path%.git}
 case $path in */*) ;; *) exit 0 ;; esac
