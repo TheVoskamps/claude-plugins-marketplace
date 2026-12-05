@@ -820,7 +820,7 @@ config "$GOOD_CONFIG"
 export GIT_CONFIG_GLOBAL="$SANDBOX/gitconfig" GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0
 # No git finds a repository above the sandbox, wherever TMPDIR puts it.
 export GIT_CEILING_DIRECTORIES="${SANDBOX%/*}"
-unset GIT_CONFIG_COUNT GIT_CONFIG_PARAMETERS GIT_CONFIG_SYSTEM GIT_ASKPASS SSH_ASKPASS GH_TOKEN GH_HOST GH_REPO GH_CONFIG_DIR
+unset GIT_CONFIG_COUNT GIT_CONFIG_PARAMETERS GIT_CONFIG_SYSTEM GIT_ASKPASS SSH_ASKPASS GH_TOKEN GH_ENTERPRISE_TOKEN GH_HOST GH_REPO GH_CONFIG_DIR
 unset GH_CC_ID_REAL_GH GH_CC_ID_SESSION
 git config --file "$GIT_CONFIG_GLOBAL" credential.helper "!touch '$SANDBOX/other-helper';:"
 mkdir -p "$SANDBOX/real"
@@ -1328,6 +1328,38 @@ chmod +x "$SANDBOX/turn/bin/gh-cc-id-app-token-mint"
 SHIM="$SANDBOX/turn/shim" refused 3 \
   "gh-cc-id gh shim: an App applied to github.com/acme/widgets, and none did at the mint; gh was not run" \
   "a mint that exits 3 after --dry-run exited 0" pr list
+# A mint command that mints for any host, and a real gh that logs
+# `<GH_ENTERPRISE_TOKEN>|<GH_TOKEN>|<GH_HOST>|<arguments>`.
+mkdir -p "$SANDBOX/ent/shim" "$SANDBOX/ent/bin" "$SANDBOX/ent/real"
+cp "$SHIM/gh" "$SANDBOX/ent/shim/gh"
+cp -R "$BIN/../lib" "$SANDBOX/ent/lib"
+cat >"$SANDBOX/ent/bin/gh-cc-id-app-token-mint" <<'EOF'
+#!/bin/sh
+[ "$1" = --dry-run ] || echo ghs_ent
+EOF
+cat >"$SANDBOX/ent/real/gh" <<'EOF'
+#!/bin/sh
+printf '%s|%s|%s|%s\n' "${GH_ENTERPRISE_TOKEN-}" "${GH_TOKEN-}" "${GH_HOST-}" "$*" >>"$STUB_DIR/gh.calls"
+EOF
+chmod +x "$SANDBOX/ent/bin/gh-cc-id-app-token-mint" "$SANDBOX/ent/real/gh"
+# ent <enterprise|token|host> <label> <arg>... -- the shim runs gh with those
+# GH_ENTERPRISE_TOKEN, GH_TOKEN and GH_HOST.
+ent() {
+  local want=$1 label=$2
+  shift 2
+  SHIM="$SANDBOX/ent/shim" GH_CC_ID_REAL_GH="$SANDBOX/ent/real/gh" shim "$@"
+  check "$RC|$ERR|$GHCALLS" "0||$want|$*" "$label"
+}
+ent "ghs_ent|ghs_ent|ghes.example.com" "a GitHub Enterprise Server target gets the token in GH_ENTERPRISE_TOKEN too" \
+  pr view 7 --repo ghes.example.com/acme/widgets
+ent "ghs_ent|ghs_ent|" "a gh api call to a GitHub Enterprise Server host gets it in GH_ENTERPRISE_TOKEN too" \
+  api --hostname GHES.Example.com repos/acme/widgets
+GH_ENTERPRISE_TOKEN=inherited ent "inherited|ghs_ent|github.com" "a github.com target leaves GH_ENTERPRISE_TOKEN alone" \
+  pr view 7 --repo github.com/acme/widgets
+ent "|ghs_ent|tenant.ghe.com" "a ghe.com tenant's target gets the token in GH_TOKEN alone" \
+  pr view 7 --repo tenant.ghe.com/acme/widgets
+ent "|ghs_ent|" "a host under github.localhost gets the token in GH_TOKEN alone" \
+  api --hostname api.github.localhost repos/acme/widgets
 
 # --- gh-cc-id-session-env -----------------------------------------------------
 unset GH_CC_ID_REAL_GH GH_CC_ID_SESSION GH_CC_ID_REAL_GIT
