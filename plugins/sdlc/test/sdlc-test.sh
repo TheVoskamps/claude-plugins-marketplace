@@ -37,9 +37,9 @@
 # evidence or cost, a malformed recommendation, a class outside the
 # class list, a design gap with no existing pattern, and a file:
 # evidence that does not check out; ask's plain and detailed views, their
-# reprint by question --detail, plain's refusal of a code term in a
-# printed slot other than a problem holding two or more double quote
-# marks of one kind, and the ids, log lines, answer, print and pending the view
+# reprint by question --detail, plain's refusal of a code term, heading
+# marker or placeholder in any printed slot whatever quote marks it
+# holds, and the ids, log lines, answer, print and pending the view
 # leaves unchanged. It checks
 # that a command a script does not handle exits through that script's
 # own failure exit, and drives sdlc-pr-round,
@@ -2089,46 +2089,51 @@ plain_slot why 'It is small: 3 of 4 rounds end by 10:30.'
 decision ask --detail plain --pr 'h.example/o/r#7' "$CASE/record.yml"
 check "$RC:$ERR" "0:" "decision ask --detail plain: a number pair such as 10:30 is no <path>:<line>"
 
-# A plain problem holding two or more double quote marks of one kind
-# quotes something, and the plain check leaves it alone as a whole; a
-# problem with fewer than two of every double kind, whatever single marks
-# or apostrophes it holds, and any other slot, is checked whole.
-# plain_quoted <name> <problem> <printed>: a problem, escaped for the
-# record's YAML, that ask --detail plain takes and prints as <printed>.
-plain_quoted() {
-  decision_case "decision-plain-quoted-$1"
-  record design-gap "$2"
-  decision ask --detail plain --pr 'h.example/o/r#7' "$CASE/record.yml"
-  check "$RC:$ERR" "0:" "decision ask --detail plain: takes a problem quoting with $1"
-  check_contains "$OUT" "Problem: $3" "decision ask --detail plain: prints a problem quoting with $1 as written"
-}
-plain_quoted "straight double quotes" "Run \\\"pnpm install\\\" with \`--frozen-lockfile\` in \\\"apps/web\\\"." \
-  "Run \"pnpm install\" with \`--frozen-lockfile\` in \"apps/web\"."
-plain_quoted "straight double quotes around a path and line" "Run \\\"pnpm install\\\" at apps/web/run.sh:3." \
-  "Run \"pnpm install\" at apps/web/run.sh:3."
-plain_quoted "curly double quotes" 'Run “make” at apps/web/run.sh:3.' 'Run “make” at apps/web/run.sh:3.'
-plain_refused "a problem holding a backticked literal and one double quote" "P1 problem: holds a backticked literal" \
-  design-gap "Run \\\"pnpm install with \`--frozen-lockfile\`."
-plain_refused "a problem holding a path and line and one quote mark of each kind" "P1 problem: holds a <path>:<line>" \
-  design-gap "Run \\\"it ' ‘ "'“'" at apps/web/run.sh:3."
-plain_refused "a problem holding a backticked literal and two apostrophes" "P1 problem: holds a backticked literal" \
-  design-gap "The fixer's change to \`render\` isn't covered."
-plain_refused "a problem holding a path and line and two curly apostrophes" "P1 problem: holds a <path>:<line>" \
-  design-gap "The fixer’s change at bin/sdlc-decision:42 isn’t covered."
-plain_refused "a problem holding a backticked literal and straight single quotes" "P1 problem: holds a backticked literal" \
-  design-gap "Run 'make' with \`--frozen-lockfile\`."
-plain_refused "a problem holding a backticked literal and curly single quotes" "P1 problem: holds a backticked literal" \
-  design-gap "Run ‘make’ with \`--frozen-lockfile\`."
-plain_refused "a cost holding a backticked literal and straight double quotes" "P1.1 cost: holds a backticked literal" \
-  design-gap - - "Run \\\"\`make\`\\\"."
+# Quote marks exempt no slot: a problem holding a refused form is refused
+# whatever quote marks it holds.
+plain_refused "a problem holding a backticked literal and straight double quotes" \
+  "P1 problem: holds a backticked literal" \
+  design-gap "Run \\\"pnpm install\\\" with \`--frozen-lockfile\` in \\\"apps/web\\\"."
+plain_refused "a problem holding a path and line and curly double quotes" "P1 problem: holds a <path>:<line>" \
+  design-gap 'Run “make” at apps/web/run.sh:3.'
+
+# A heading marker and a placeholder are refused in every slot, under a
+# message naming the form; a single # before a number and a placeholder
+# holding an uppercase letter or a space are not.
+plain_refused "a problem holding a heading marker" "P1 problem: holds a heading marker" \
+  design-gap 'The body puts ## Design mid-sentence.'
+plain_refused "a problem holding a placeholder" "P1 problem: holds a placeholder" \
+  design-gap 'Open <url> in a browser.'
+plain_refused "a cost holding a heading marker" "P1.1 cost: holds a heading marker" \
+  design-gap - - 'Write ## Design here.'
+plain_refused "a cost holding a placeholder" "P1.1 cost: holds a placeholder" design-gap - - 'Open <url> later.'
 for slot in does why; do
   [ "$slot" = does ] && at=P1.1 || at=P1
-  decision_case "decision-plain-quoted-$slot"
-  plain_slot "$slot" "Run \\\"\`make\`\\\"."
-  decision ask --detail plain --pr 'h.example/o/r#7' "$CASE/record.yml"
-  check_contains "$RC:$ERR" "3:sdlc-decision: $at $slot: holds a backticked literal" \
-    "decision ask --detail plain: quote marks exempt only the problem, not $slot"
+  for form in 'heading marker:Add ## Design to it.' 'placeholder:Open <url> now.'; do
+    decision_case "decision-plain-refuse-form-$slot"
+    plain_slot "$slot" "${form#*:}"
+    decision ask --detail plain --pr 'h.example/o/r#7' "$CASE/record.yml"
+    check_contains "$RC:$ERR" "3:sdlc-decision: $at $slot: holds a ${form%%:*}" \
+      "decision ask --detail plain: refuses a $slot holding a ${form%%:*}, naming the slot and the form"
+  done
 done
+# plain_taken <name> <problem>: a problem, escaped for the record's YAML,
+# that ask --detail plain takes.
+plain_taken() {
+  decision_case "decision-plain-taken-$1"
+  record design-gap "$2"
+  decision ask --detail plain --pr 'h.example/o/r#7' "$CASE/record.yml"
+  check "$RC:$ERR" "0:" "decision ask --detail plain: takes a problem holding $1"
+}
+plain_taken "an issue reference" 'Issue #878 asks for it.'
+plain_taken "a placeholder with an uppercase letter" 'Pass <N> as the issue.'
+plain_taken "a placeholder with a space" 'Pass <the issue> as the issue.'
+plain_taken "a quoted sentence" 'The issue says \"the check refuses a placeholder\" and nothing more.'
+decision_case decision-detailed-forms
+record design-gap "Run \`make\` at apps/web/run.sh:3, under ## Design, with <url>."
+decision ask --detail detailed --pr 'h.example/o/r#7' "$CASE/record.yml"
+check "$RC:$ERR" "0:" \
+  "decision ask --detail detailed: takes a problem holding a backticked literal, a path and line, a heading marker and a placeholder"
 
 decision_case decision-print-newline
 record design-gap

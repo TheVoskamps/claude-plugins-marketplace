@@ -30,16 +30,25 @@ it printed that the option rests on as its `output:`.
 Under `decision-detail: plain`, write each problem's `problem` and
 `why`, and each option's `does` and `cost`, as what happens and what it
 means for the human: no file paths, line numbers, flag names, script
-names or quoted code. Say what an option changes in the run the human
-sees, such as "the agent waits up to ten minutes before it gives up",
-rather than the mechanism behind it. A problem that must show text
-exactly quotes it verbatim inside double quotes. `ask` exempts from its
-plain check, as a whole, a `problem` holding two or more double quote
-marks of one kind — straight double, or curly double in either
-direction — and no other slot. Single quote marks and apostrophes never
-exempt it. The evidence and the existing
-pattern are written as under `detailed`, and `ask` checks them the
-same way; it only leaves them out of what it prints.
+names or quoted code. Describe behavior in words, such as "the agent
+waits up to ten minutes before it gives up", rather than the mechanism
+behind it. Quote text inside double quotes only when its exact words are
+what the human decides on, such as an issue's sentence or a command to
+approve, and leave every literal and location to the evidence: a
+sentence written with backticks is quoted with them removed.
+
+`ask`'s plain check exempts no slot for quote marks. It refuses any of
+these, anywhere in those four slots:
+
+- a backticked literal;
+- a `<path>:<line>`;
+- a Markdown heading marker, two to six `#` and a space;
+- a placeholder, `<` and lowercase letters, digits, hyphens or
+  underscores, then `>`.
+
+The evidence and the existing pattern are written as under `detailed`,
+and `ask` checks them the same way; it only leaves them out of what it
+prints.
 
 ## Look for the existing pattern before writing a design gap
 

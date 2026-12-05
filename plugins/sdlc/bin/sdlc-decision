@@ -44,11 +44,10 @@
 # prints neither, though ask still checks both, repeats the recommended
 # option's text after its id on the Recommendation line, and closes on a
 # line offering the evidence; ask refuses a plain record whose problem,
-# does, cost or why holds a <path>:<line> or a backticked literal. A
-# problem holding two or more double quote marks of one kind (straight
-# double, or curly double in either direction) quotes something, and is
-# exempt from that check as a whole; single marks and apostrophes never
-# count.
+# does, cost or why holds a <path>:<line>, a backticked literal, a heading
+# marker (two to six # and a space) or a placeholder (<, lowercase
+# letters, digits, hyphens or underscores, >), whatever quote marks it
+# holds.
 # `question --detail` prints any record in the view it names, whatever
 # view ask printed it in. The view changes nothing else: option ids, the
 # log, answer, print and pending are the same for either.
@@ -546,25 +545,22 @@ read -r -d '' CHECK_JQ <<'EOF' || true
 def text: if type == "string" then sub("\n+$"; "") elif type == "number" or type == "boolean" then tostring else null end;
 def blank: (text // "") | test("^\\s*$");
 def items: if type == "array" then . elif . == null then [] else [.] end;
-# quotes: the text holds two or more double quote marks of one kind, a kind
-# being straight double or curly double (either direction). Single marks
-# never count, so apostrophes quote nothing.
-def quotes:
-  (text // "") as $t
-  | any("\"", "[“”]"; . as $k | [$t | scan($k)] | length >= 2);
-# plain($slot; $quoted): under --detail plain, one error naming the first
-# <path>:<line> the slot's text holds, and one naming the first backticked
-# literal; nothing under detailed. With $quoted, a slot whose text quotes
-# something is exempt as a whole.
-def plain($slot; $quoted):
-  if $detail != "plain" or ($quoted and quotes) then empty
+# plain($slot): under --detail plain, one error per refused form the slot's
+# text holds, naming the form and its first instance; nothing under
+# detailed. A heading marker is two to six `#` and a space, so a single `#`
+# before a number is none; a placeholder is lowercase letters, digits,
+# hyphens or underscores between `<` and `>`.
+def plain($slot):
+  if $detail != "plain" then empty
   else (text // "") as $t
-    | ([$t | match("[\\w.~/-]*[A-Za-z][\\w.~/-]*:[0-9]+"; "g") | .string] | first // empty
-       | "\($slot): holds a <path>:<line>, which a plain record leaves out: \(.)"),
-      ([$t | match("`[^`\\n]+`"; "g") | .string] | first // empty
-       | "\($slot): holds a backticked literal, which a plain record leaves out: \(.)")
+    | (["a <path>:<line>", "[\\w.~/-]*[A-Za-z][\\w.~/-]*:[0-9]+"],
+       ["a backticked literal", "`[^`\\n]+`"],
+       ["a heading marker", "(?<![#])#{2,6} "],
+       ["a placeholder", "<[a-z0-9_-]+>"])
+    | .[0] as $form | .[1] as $re
+    | [$t | match($re; "g") | .string] | first // empty
+    | "\($slot): holds \($form), which a plain record leaves out: \(.)"
   end;
-def plain($slot): plain($slot; false);
 if length != 1 then "record: holds \(length) YAML documents, not one"
 elif (.[0] | type) != "object" or ((.[0].problems | type) != "array") or (.[0].problems | length) == 0
 then "problems: is missing or holds no problem"
@@ -575,7 +571,7 @@ else .[0].problems | to_entries[] | ("P\(.key + 1)") as $p | .value as $q
          elif ($classes | index($q.class | text)) == null then "\($p) class: is outside the class list: \($q.class | text)"
          else empty end),
         (if ($q.problem | blank) then "\($p) problem: is empty" else empty end),
-        ($q.problem | plain("\($p) problem"; true)),
+        ($q.problem | plain("\($p) problem")),
         (if ($q.why | blank) then "\($p) why: is empty" else empty end),
         ($q.why | plain("\($p) why")),
         (if ($q.class | text) == "design-gap" and ($q["existing-pattern"] | blank)

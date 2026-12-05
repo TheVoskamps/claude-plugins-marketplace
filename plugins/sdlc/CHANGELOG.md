@@ -1,5 +1,32 @@
 # sdlc changelog
 
+## 0.119.0 — 2026-12-04
+
+Quote marks no longer exempt a plain `problem`. Under
+`decision-detail: plain`, `sdlc-decision ask` left alone a `problem`
+holding two or more double quote marks of one kind. That keyed on
+punctuation, not on whether code reached you: two scare-quoted words, or
+a pair of inch marks, let every backticked literal and `<path>:<line>`
+in the `problem` through.
+
+- **A `problem` is checked exactly as `does`, `cost` and `why` are**,
+  whatever quote marks it holds. A record that relied on the exemption
+  is now refused with exit 3.
+- **Heading markers and placeholders are now refused**, in each of those
+  slots, alongside a backticked literal and a `<path>:<line>`. A heading
+  marker is two to six `#` and a space, so a single `#` before a number,
+  as in an issue reference, is none. A placeholder is lowercase letters,
+  digits, hyphens or underscores between `<` and `>`, such as `<url>`;
+  one holding an uppercase letter or a space, such as `<N>`, is not
+  refused. Each refusal names the slot and the form it holds.
+- **A plain question still quotes text inside double quotes** when the
+  exact words are what you decide on, such as an issue's sentence or a
+  command to approve. The quote holds none of the refused forms: a
+  sentence written with backticks is quoted with them removed, and its
+  exact form is in the option's evidence.
+
+`decision-detail: detailed` accepts what it did before.
+
 ## 0.118.1 — 2026-12-04
 
 Single quote marks and apostrophes no longer exempt a plain `problem`.
