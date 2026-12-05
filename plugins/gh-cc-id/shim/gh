@@ -38,8 +38,9 @@
 #
 # The mint command runs with --dry-run first. On exit 3 no App applies, and
 # the real gh runs with GH_TOKEN unset. On exit 0 the token is minted, and
-# the real gh runs with it in GH_TOKEN and, but for `gh api`, the target's
-# host in GH_HOST.
+# the real gh runs with it in GH_TOKEN, and in GH_ENTERPRISE_TOKEN as well
+# when the target's host is a GitHub Enterprise Server host, and, but for
+# `gh api`, the target's host in GH_HOST.
 #
 # Each origin URL's lookup is cached for the session in
 # ${XDG_STATE_HOME:-$HOME/.local/state}/gh-cc-id/origin/<GH_CC_ID_SESSION>/,
@@ -665,6 +666,16 @@ auth_host() {
       ;;
   esac
   printf '%s\n' "$h"
+}
+
+# enterprise <host> -- whether gh takes <host> for a GitHub Enterprise Server
+# host, as go-gh's IsEnterprise does: one auth_host prints as neither
+# github.com, github.localhost nor a host under ghe.com. gh reads such a
+# host's token from GH_ENTERPRISE_TOKEN, never from GH_TOKEN.
+enterprise() {
+  case "$(auth_host "$1")" in
+    github.com | github.localhost | *.ghe.com) return 1 ;;
+  esac
 }
 
 # git_url <url> -- set U_SCHEME, U_HOST and U_PATH as url_parse does, for a
@@ -1308,6 +1319,7 @@ case "$rc" in
       exit "$rc"
     fi
     export GH_TOKEN=$token
+    ! enterprise "$host" || export GH_ENTERPRISE_TOKEN=$token
     # gh api already sends to a host it takes the target's token for, and a
     # GH_HOST would narrow the remotes it fills placeholders from to one host.
     [ "$cmd" = api ] || export GH_HOST=$host
