@@ -76,6 +76,7 @@ merge-poll-interval-seconds: 300
 | `follow-up-issue-status` | `repo-default` \| `ask` \| an option name | `repo-default` |
 | `follow-up-issue-assignee` | `repo-default` \| `ask` \| `@me` \| `none` \| a login | `repo-default` |
 | `decision-detail` | `plain` \| `detailed` | `plain` |
+| `decision-format` | `markdown` \| `text` | `markdown` |
 | `outside-criteria-finding` | `ask` \| `fix-in-pr` | `fix-in-pr` |
 | `recurring-finding-class` | `ask` \| `fix-class` | `fix-class` |
 
@@ -221,6 +222,8 @@ merge-poll-interval-seconds: 300
   issue's body.
 - **`decision-detail`** — the view a decision record is written for and
   printed in.
+- **`decision-format`** — the layout a decision question is printed
+  in, under either `decision-detail` value.
 
 ### Standing rulings
 
