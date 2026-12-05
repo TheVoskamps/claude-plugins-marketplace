@@ -69,7 +69,8 @@ repository, and by its canonical reference otherwise.
 
 ## Exit statuses
 
-A status means the same thing whichever verb returned it:
+A status means what this table says, except where a verb's section
+gives it a meaning of its own:
 
 | Exit | Meaning |
 | --- | --- |
