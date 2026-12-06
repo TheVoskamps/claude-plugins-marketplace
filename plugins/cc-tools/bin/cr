@@ -9,10 +9,13 @@
 # empty and ~/.gitconfig-claude is readable, cr exports GIT_CONFIG_GLOBAL
 # pointing at that file for itself and the session. Runs under the bash
 # 3.2 macOS ships. Needs claude, git, gh and jq on PATH, security too
-# under --as for an account with a gh keychain, and the github-tools
-# plugin installed and enabled.
+# under --as for an account with a gh keychain, yq under --design, and the
+# github-tools plugin installed and enabled; an issue flag needs the sdlc
+# plugin enabled.
 #
-# Usage: cr [--cr-strict] [--as <name>] [<name-word>…] [<claude-argument>…]
+# Usage: cr [--cr-strict] [--as <name>] [--design] [--name-prefix <text>]
+#           [--issues | --orchestrate | --orchestrate-ready]
+#           [<issue>… | <name-word>…] [<claude-argument>…]
 #
 #   --cr-strict  refuse to run outside a git repo, or in one with no
 #                `origin` remote
@@ -35,15 +38,55 @@
 #                security command. cr never writes to the keychain and
 #                never changes gh's stored logins;
 #                `cr-account-links gh-login <name>` stores the token.
-#   <name-word>  the arguments up to the next `-`-prefixed one, joined
-#                with spaces into the session name's prefix; with none,
-#                the prefix is a `%b%d-%H:%M` date stamp
+#   --design     add the claude arguments the cr-design-args key of
+#                ${XDG_CONFIG_HOME:-~/.config}/cc-tools/config.yml holds,
+#                read with mikefarah yq v4+; see "Design mode" below
+#   --name-prefix <text>
+#                with an issue flag only: name the session
+#                `<text>: <slug-line> <repo>`
+#   --issues, --orchestrate, --orchestrate-ready
+#                the arguments after it up to the next `-`-prefixed one
+#                are issues, each N or #N, at least one; the session is
+#                named `<slug-line> <repo>`, see "Issue-named sessions"
+#                below. --orchestrate starts the session with the prompt
+#                `/sdlc:orchestrate <issue>…`, --orchestrate-ready with
+#                `/sdlc:orchestrate-ready <issue>…`, --issues with none.
+#   <name-word>  without an issue flag, the arguments up to the next
+#                `-`-prefixed one, joined with spaces into the session
+#                name's prefix; with none, the prefix is a `%b%d-%H:%M`
+#                date stamp
 #   the next `-`-prefixed argument and everything after it pass to
-#   claude unchanged, after cr's own `--settings`
+#   claude unchanged, after cr's own arguments and the design arguments
 #
-# --cr-strict and --as come before the name words, in either order; after
-# the first name word or other argument each passes to claude. Before it,
-# cr refuses a second --as, and `--as=<name>`.
+# --cr-strict, --as, --design and --name-prefix come first, in any order,
+# then at most one issue flag; after the first name word or other argument
+# each passes to claude. Before it, cr refuses a second --as, --design or
+# --name-prefix, `--as=<name>`, `--name-prefix=<text>`, an empty
+# --name-prefix, --name-prefix without an issue flag, an issue flag with
+# no issue, an issue not N or #N, and a second issue flag.
+#
+# Design mode: cr-design-args is a string of claude arguments written as
+# they would be typed in a shell; with no config file or no such key it is
+#
+#   --effort medium --settings '{"autoCompactEnabled": false, "idleCompaction": false}'
+#
+# cr splits it by shell quoting rules -- single quotes, double quotes and
+# backslash escapes -- expanding and running nothing, and refuses an
+# unbalanced quote. Each `--settings <value>` in it becomes the last
+# settings layer, the value a JSON object given inline or else the path of
+# a file holding one; every other argument passes to claude. cr refuses a
+# missing or non-mikefarah-v4 yq, an unreadable or malformed config, a
+# schema-version absent or below 1, a cr-design-args that is not a string,
+# and a design --settings with no value or one that is neither form. cr
+# never writes the config, and reads it under --design only.
+#
+# Issue-named sessions: at the repo root, under the account --as names,
+# cr runs `claude -p '/sdlc:orchestrate-slug <issue>…'` as a saved session
+# named `cr naming #<N>… <repo>`, allowing exactly the tool calls that
+# skill makes, and takes its result, trailing whitespace removed, as
+# <slug-line>. It refuses when the run exits non-zero, when its output
+# cannot be read, and when the result is empty, quoting the run's stderr.
+# A missing or disabled sdlc plugin fails the run; cr checks for none.
 #
 # Outside a git repo, cr runs `git init` in the current directory so the
 # session has a repo, and removes that .git again on exit, interrupt or
@@ -57,6 +100,7 @@
 #   <config>/<host>/<owner>.json
 #   <config>/<host>/<owner>/<repo>.json
 #   <repo-root>/.cc-tools/cr-settings.json
+#   each --settings value in cr-design-args   with --design only
 #
 # <host>, <owner> and <repo> are the repository `github-ref origin`
 # resolves the `origin` remote to. github-ref is the github-tools
@@ -88,9 +132,66 @@ set -uo pipefail
 # spelled out because a bracket range can follow the locale's collation.
 strict=0
 account=
+design=0
+prefix=
+prefix_set=0
+issue_flag=
+issues=()
+issue_refs=()
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --cr-strict) strict=1 ;;
+    --design)
+      if [ "$design" -eq 1 ]; then
+        echo "cr: --design is given twice" >&2
+        exit 1
+      fi
+      design=1
+      ;;
+    --name-prefix=*)
+      echo "cr: spell the prefix as '--name-prefix <text>', not '$1'" >&2
+      exit 1
+      ;;
+    --name-prefix)
+      if [ "$prefix_set" -eq 1 ]; then
+        echo "cr: --name-prefix is given twice" >&2
+        exit 1
+      fi
+      if [ "$#" -lt 2 ] || [ -z "$2" ]; then
+        echo "cr: --name-prefix needs non-empty text" >&2
+        exit 1
+      fi
+      prefix=$2
+      prefix_set=1
+      shift
+      ;;
+    --issues | --orchestrate | --orchestrate-ready)
+      issue_flag=$1
+      shift
+      while [ "$#" -gt 0 ]; do
+        case "$1" in -*) break ;; esac
+        case "${1#\#}" in
+          '' | *[!0123456789]*)
+            echo "cr: $issue_flag: '$1' is not an issue; give each as N or #N" >&2
+            exit 1
+            ;;
+        esac
+        issues+=("$1")
+        issue_refs+=("#${1#\#}")
+        shift
+      done
+      if [ "${#issues[@]}" -eq 0 ]; then
+        echo "cr: $issue_flag needs at least one issue, as N or #N" >&2
+        exit 1
+      fi
+      case "${1-}" in
+        --issues | --orchestrate | --orchestrate-ready)
+          echo "cr: give at most one of --issues, --orchestrate and --orchestrate-ready" >&2
+          exit 1
+          ;;
+      esac
+      break
+      ;;
     --as=*)
       echo "cr: spell the account as '--as <name>', not '$1'" >&2
       exit 1
@@ -126,6 +227,10 @@ while [ "$#" -gt 0 ]; do
   esac
   shift
 done
+if [ "$prefix_set" -eq 1 ] && [ -z "$issue_flag" ]; then
+  echo "cr: --name-prefix needs one of --issues, --orchestrate and --orchestrate-ready" >&2
+  exit 1
+fi
 
 for tool in git gh jq; do
   if ! command -v "$tool" >/dev/null 2>&1; then
@@ -133,6 +238,165 @@ for tool in git gh jq; do
     exit 1
   fi
 done
+
+# split_words <string> -- set words to <string> split by shell quoting
+# rules: single quotes, double quotes and backslash escapes, with nothing
+# expanded or run. Returns 1 on an unbalanced quote.
+split_words() {
+  local s=$1 n=${#1} i=0 c nc word='' inword=0 quote=''
+  words=()
+  while [ "$i" -lt "$n" ]; do
+    c=${s:i:1}
+    i=$((i + 1))
+    if [ "$quote" = "'" ]; then
+      if [ "$c" = "'" ]; then quote=; else word+=$c; fi
+      continue
+    fi
+    if [ "$quote" = '"' ]; then
+      case "$c" in
+        '"') quote= ;;
+        \\)
+          # Inside double quotes a backslash escapes only these, and joins
+          # a line it ends to the next.
+          nc=${s:i:1}
+          case "$nc" in
+            '"' | \\ | '$' | '`')
+              word+=$nc
+              i=$((i + 1))
+              ;;
+            $'\n') i=$((i + 1)) ;;
+            *) word+=$c ;;
+          esac
+          ;;
+        *) word+=$c ;;
+      esac
+      continue
+    fi
+    case "$c" in
+      ' ' | $'\t' | $'\n')
+        if [ "$inword" -eq 1 ]; then
+          words+=("$word")
+          word=
+          inword=0
+        fi
+        ;;
+      "'" | '"')
+        quote=$c
+        inword=1
+        ;;
+      \\)
+        if [ "$i" -lt "$n" ]; then
+          nc=${s:i:1}
+          i=$((i + 1))
+          if [ "$nc" != $'\n' ]; then
+            word+=$nc
+            inword=1
+          fi
+        else
+          word+=$c
+          inword=1
+        fi
+        ;;
+      *)
+        word+=$c
+        inword=1
+        ;;
+    esac
+  done
+  [ -z "$quote" ] || return 1
+  if [ "$inword" -eq 1 ]; then words+=("$word"); fi
+}
+
+# Under --design, the arguments cr-design-args adds: design_args pass to
+# claude, design_settings are settings layer values.
+design_args=()
+design_settings=()
+design_source=
+if [ "$design" -eq 1 ]; then
+  cc_config="${XDG_CONFIG_HOME:-$HOME/.config}/cc-tools/config.yml"
+  if ! command -v yq >/dev/null 2>&1; then
+    echo "cr: --design: yq is not on PATH; it needs mikefarah yq v4 or higher" >&2
+    exit 1
+  fi
+  yq_version=$(yq --version 2>&1)
+  yq_re='mikefarah.* version v?([0-9]+)'
+  if ! [[ $yq_version =~ $yq_re ]] || [ "${BASH_REMATCH[1]}" -lt 4 ]; then
+    echo "cr: --design: yq is not mikefarah yq v4 or higher: $yq_version" >&2
+    exit 1
+  fi
+  design_source="the default cr-design-args"
+  design_string='--effort medium --settings '\''{"autoCompactEnabled": false, "idleCompaction": false}'\'''
+  if [ -e "$cc_config" ]; then
+    if [ ! -r "$cc_config" ]; then
+      echo "cr: --design: cannot read $cc_config" >&2
+      exit 1
+    fi
+    if ! config_json=$(yq -o=json -I=0 . "$cc_config" 2>/dev/null); then
+      echo "cr: --design: $cc_config is malformed: $(yq -o=json . "$cc_config" 2>&1 >/dev/null)" >&2
+      exit 1
+    fi
+    # One line: `malformed`, `no-schema`, `low-schema <v>`, `not-string`,
+    # `default`, or `string` followed by the key's value.
+    verdict=$(printf '%s' "$config_json" | jq -rs '
+      if length > 1 or (length == 1 and (.[0] | type) != "object") then "malformed"
+      else (.[0] // {}) as $c
+        | ($c["schema-version"]) as $v
+        | if ($v | type) != "number" or $v != ($v | floor) then "no-schema"
+          elif $v < 1 then "low-schema \($v)"
+          elif ($c | has("cr-design-args") | not) then "default"
+          elif ($c["cr-design-args"] | type) != "string" then "not-string"
+          else "string \($c["cr-design-args"])" end
+      end' 2>/dev/null) || verdict=malformed
+    case "$verdict" in
+      malformed)
+        echo "cr: --design: $cc_config is malformed: it is not a single YAML mapping" >&2
+        exit 1
+        ;;
+      no-schema)
+        echo "cr: --design: $cc_config has no integer schema-version" >&2
+        exit 1
+        ;;
+      low-schema*)
+        echo "cr: --design: $cc_config has schema-version ${verdict#low-schema }, lower than 1" >&2
+        exit 1
+        ;;
+      not-string)
+        echo "cr: --design: cr-design-args in $cc_config is not a string" >&2
+        exit 1
+        ;;
+      string*)
+        design_source="cr-design-args in $cc_config"
+        design_string=${verdict#string }
+        ;;
+    esac
+  fi
+  if ! split_words "$design_string"; then
+    echo "cr: --design: $design_source has an unbalanced quote" >&2
+    exit 1
+  fi
+  i=0
+  while [ "$i" -lt "${#words[@]}" ]; do
+    case "${words[i]}" in
+      --settings)
+        if [ $((i + 1)) -ge "${#words[@]}" ] || [ -z "${words[i + 1]}" ]; then
+          echo "cr: --design: --settings in $design_source has no value" >&2
+          exit 1
+        fi
+        design_settings+=("${words[i + 1]}")
+        i=$((i + 1))
+        ;;
+      --settings=*)
+        if [ -z "${words[i]#--settings=}" ]; then
+          echo "cr: --design: --settings in $design_source has no value" >&2
+          exit 1
+        fi
+        design_settings+=("${words[i]#--settings=}")
+        ;;
+      *) design_args+=("${words[i]}") ;;
+    esac
+    i=$((i + 1))
+  done
+fi
 
 # Read before anything resolves the origin, so github-ref's gh call runs
 # as the account's GitHub user too.
@@ -183,13 +447,26 @@ done
 
 initdir=
 merged=
+scratch=()
 # cleanup forgets what it removed, so the EXIT trap that follows an INT or
 # TERM trap's exit finds nothing left to do.
 cleanup() {
   if [ -n "$merged" ]; then rm -f -- "$merged"; fi
   if [ -n "$initdir" ]; then rm -rf -- "$initdir/.git"; fi
+  if [ "${#scratch[@]}" -gt 0 ]; then rm -f -- "${scratch[@]}"; fi
   merged=
   initdir=
+  scratch=()
+}
+
+# make_scratch -- create an empty temporary file cleanup removes, and set
+# scratch_file to its path.
+make_scratch() {
+  scratch_file=$(mktemp "${TMPDIR:-/tmp}/cr.XXXXXX") || {
+    echo "cr: cannot create a temporary file" >&2
+    exit 1
+  }
+  scratch+=("$scratch_file")
 }
 # Until claude launches, an INT or TERM trap exits after cleaning up, so cr
 # stops where the signal reached it rather than carrying on without the
@@ -276,6 +553,27 @@ for f in "${candidates[@]}"; do
   fi
 done
 
+# Each design --settings value is the last layer: an inline JSON object
+# is written to a scratch file, and the conflict message below names it by
+# where it came from rather than by that file.
+inline_layers=()
+for v in ${design_settings[@]+"${design_settings[@]}"}; do
+  if printf '%s' "$v" | jq -se 'length == 1 and (.[0] | type) == "object"' >/dev/null 2>&1; then
+    make_scratch
+    printf '%s\n' "$v" >"$scratch_file" || {
+      echo "cr: cannot write $scratch_file" >&2
+      exit 1
+    }
+    layers+=("$scratch_file")
+    inline_layers+=("$scratch_file")
+  elif [ -f "$v" ] && [ -r "$v" ] && jq -se 'length == 1 and (.[0] | type) == "object"' "$v" >/dev/null 2>&1; then
+    layers+=("$v")
+  else
+    echo "cr: --design: the --settings value '$v' in $design_source is neither a JSON object nor a readable file holding one" >&2
+    exit 1
+  fi
+done
+
 settings=()
 if [ "${#layers[@]}" -gt 0 ]; then
   # The first key path whose kind -- list, object or scalar -- differs
@@ -294,6 +592,10 @@ if [ "${#layers[@]}" -gt 0 ]; then
         | "\(if .[0].p == [] then "the top level" else .[0].p | join(".") end) differs in type between layers: \(map("\(.k) in \(.f)") | join(", "))"
       end' "${layers[@]}")
   if [ -n "$conflict" ]; then
+    inline_label="the inline --settings value in $design_source"
+    for f in ${inline_layers[@]+"${inline_layers[@]}"}; do
+      conflict=${conflict//"$f"/$inline_label}
+    done
     echo "cr: $conflict" >&2
     exit 1
   fi
@@ -319,11 +621,45 @@ if [ "${#layers[@]}" -gt 0 ]; then
   settings=(--settings "$merged")
 fi
 
-suffix="${name_words[*]-}"
-if [ -z "$suffix" ]; then
-  suffix=$(date '+%b%d-%H:%M')
+prompt=()
+if [ -n "$issue_flag" ]; then
+  # The naming run gets no argument but these: the tool calls
+  # /sdlc:orchestrate-slug makes, and the name it is saved under.
+  make_scratch
+  naming_err=$scratch_file
+  naming_rc=0
+  naming_out=$(claude -p "/sdlc:orchestrate-slug ${issues[*]}" --name "cr naming ${issue_refs[*]} $repo" \
+    --output-format json --allowedTools 'Skill(sdlc:reference-resolution)' 'Skill(issues:issue-view)' \
+    'Bash(github-ref item *)' 'Bash(issue-view *)' </dev/null 2>"$naming_err") || naming_rc=$?
+  naming_stderr=$(cat -- "$naming_err")
+  if [ "$naming_rc" -ne 0 ]; then
+    echo "cr: the naming run /sdlc:orchestrate-slug ${issues[*]} failed (exit $naming_rc): $naming_stderr" >&2
+    exit 1
+  fi
+  if ! slug=$(printf '%s' "$naming_out" | jq -er '.result | strings' 2>/dev/null); then
+    echo "cr: the naming run /sdlc:orchestrate-slug ${issues[*]} printed output cr cannot read: $naming_stderr" >&2
+    exit 1
+  fi
+  slug=${slug%"${slug##*[![:space:]]}"}
+  if [ -z "$slug" ]; then
+    echo "cr: the naming run /sdlc:orchestrate-slug ${issues[*]} returned an empty name: $naming_stderr" >&2
+    exit 1
+  fi
+  name="${slug} ${repo}"
+  if [ "$prefix_set" -eq 1 ]; then
+    name="${prefix}: ${name}"
+  fi
+  case "$issue_flag" in
+    --orchestrate) prompt=("/sdlc:orchestrate ${issues[*]}") ;;
+    --orchestrate-ready) prompt=("/sdlc:orchestrate-ready ${issues[*]}") ;;
+  esac
+else
+  suffix="${name_words[*]-}"
+  if [ -z "$suffix" ]; then
+    suffix=$(date '+%b%d-%H:%M')
+  fi
+  name="${suffix} ${repo}"
 fi
-name="${suffix} ${repo}"
 
 logs="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/logs"
 mkdir -p -- "$logs" || {
@@ -335,6 +671,10 @@ mkdir -p -- "$logs" || {
 # is still in place when it returns. bash runs an INT or TERM trap only
 # once claude has returned, and from here on that trap cleans up without
 # exiting, so a signal claude survives leaves claude's status as cr's.
+# The prompt follows the single-valued --debug-file, ahead of every
+# argument that may be an option taking several values, so claude reads
+# it as the prompt.
 trap cleanup INT TERM
-claude --name "$name" --remote-control --debug-file "$logs/$name" \
-  ${settings[@]+"${settings[@]}"} --allowedTools Grep Glob ${claude_args[@]+"${claude_args[@]}"}
+claude --name "$name" --remote-control --debug-file "$logs/$name" ${prompt[@]+"${prompt[@]}"} \
+  ${settings[@]+"${settings[@]}"} --allowedTools Grep Glob ${design_args[@]+"${design_args[@]}"} \
+  ${claude_args[@]+"${claude_args[@]}"}

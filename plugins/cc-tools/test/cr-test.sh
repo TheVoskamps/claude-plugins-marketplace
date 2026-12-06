@@ -8,13 +8,15 @@
 # argument handling, repo detection, repository identity, ssh host aliases
 # included, settings layers and their merge, its refusals, a missing or
 # disabled github-tools among them, GIT_CONFIG_GLOBAL, --as and the config
-# directory, --as and the account's gh token, and exit status; the
-# resolver's exec of the enabled cc-tools, its --as, its refusals and its
-# failed execs; and the deploy hook's missing, differing, current and
-# unwritable targets and its unset or empty HOME.
+# directory, --as and the account's gh token, --design and its config,
+# the issue flags, their naming run and their prompts, and exit status; the
+# resolver's exec of the enabled cc-tools, its --as, behind the new flags
+# too, its refusals and its failed execs; and the deploy hook's missing,
+# differing, current and unwritable targets and its unset or empty HOME.
 #
-# Needs git and jq on PATH, and plugins/github-tools/bin/github-ref in
-# the same checkout. Reaches no network.
+# Needs git, jq and mikefarah yq v4+ on PATH, and
+# plugins/github-tools/bin/github-ref in the same checkout. Reaches no
+# network.
 #
 # Usage: cr-test.sh    (exit 0 when every case passes)
 
@@ -86,7 +88,13 @@ JQ="$(command -v jq)"
 
 # The stub claude answers `plugin list --json` with $SANDBOX/plugins.json
 # and the status in $SANDBOX/list.rc, 0 when absent, writing
-# CLAUDE_CONFIG_DIR to $SANDBOX/list.ccd. Any other call is a launch: it
+# CLAUDE_CONFIG_DIR to $SANDBOX/list.ccd. A call whose first argument is
+# -p is the naming run: it writes its arguments one per line to
+# $SANDBOX/naming.args, its directory, CLAUDE_CONFIG_DIR and GH_TOKEN to
+# $SANDBOX/naming.env, prints $SANDBOX/naming.out, or when absent a result
+# of `Fix the thing #7` followed by whitespace, prints $SANDBOX/naming.err
+# on stderr, and exits with the status in $SANDBOX/naming.rc, 0 when
+# absent. Any other call is a launch: it
 # writes its arguments one per line to $SANDBOX/claude.args, the file each
 # --settings names to $SANDBOX/claude.settings, its directory,
 # GIT_CONFIG_GLOBAL, CLAUDE_CONFIG_DIR, `unset` when it is, whether
@@ -105,6 +113,22 @@ if [ "\$*" = "plugin list --json" ]; then
   echo "\${CLAUDE_CONFIG_DIR-unset}" >"$SANDBOX/list.ccd"
   [ ! -f "$SANDBOX/plugins.json" ] || /bin/cat "$SANDBOX/plugins.json"
   exit "\$(/bin/cat "$SANDBOX/list.rc" 2>/dev/null || echo 0)"
+fi
+if [ "\$1" = -p ]; then
+  : >"$SANDBOX/naming.args"
+  for a in "\$@"; do printf '%s\n' "\$a" >>"$SANDBOX/naming.args"; done
+  {
+    echo "pwd=\$(/bin/pwd -P)"
+    echo "ccd=\${CLAUDE_CONFIG_DIR-unset}"
+    echo "ght=\${GH_TOKEN-unset}"
+  } >"$SANDBOX/naming.env"
+  if [ -f "$SANDBOX/naming.out" ]; then
+    /bin/cat "$SANDBOX/naming.out"
+  else
+    printf '%s\n' '{"type": "result", "result": "Fix the thing #7 \\t\\n"}'
+  fi
+  [ ! -f "$SANDBOX/naming.err" ] || /bin/cat "$SANDBOX/naming.err" >&2
+  exit "\$(/bin/cat "$SANDBOX/naming.rc" 2>/dev/null || echo 0)"
 fi
 : >"$SANDBOX/claude.args"
 prev=
@@ -196,7 +220,8 @@ chmod +x "$SANDBOX/bin/security"
 reset() {
   rm -f "$SANDBOX/claude.args" "$SANDBOX/claude.env" "$SANDBOX/claude.rc" "$SANDBOX/claude.signal" \
     "$SANDBOX/claude.survive" "$SANDBOX/claude.settings" "$SANDBOX/gh.calls" "$SANDBOX/gh.token" \
-    "$SANDBOX/ssh.calls" "$SANDBOX/security.calls" "$SANDBOX/list.ccd"
+    "$SANDBOX/ssh.calls" "$SANDBOX/security.calls" "$SANDBOX/list.ccd" "$SANDBOX/naming.args" \
+    "$SANDBOX/naming.env" "$SANDBOX/yq.calls"
 }
 
 # entry <id> <enabled> <path> -- one `claude plugin list --json` element.
@@ -688,6 +713,286 @@ echo 7 >"$SANDBOX/claude.rc"
 (cd "$REPO" && PATH="$SANDBOX/bin:$PATH" /bin/bash "$CR" x) >/dev/null 2>&1
 check "$?" "7" "claude's exit status is cr's"
 
+# --- bin/cr: --design -------------------------------------------------------
+CC_CONFIG="$XDG_CONFIG_HOME/cc-tools/config.yml"
+DESIGN_DEFAULT='{"autoCompactEnabled":false,"idleCompaction":false}'
+mkdir -p "$XDG_CONFIG_HOME/cc-tools"
+
+# A yq that records each call in $SANDBOX/yq.calls and runs the real one,
+# and two that are not mikefarah yq v4+.
+YQ="$(command -v yq)"
+mkdir -p "$SANDBOX/yq-spy" "$SANDBOX/yq-python" "$SANDBOX/yq-v3"
+cat >"$SANDBOX/yq-spy/yq" <<EOF
+#!/bin/sh
+printf '%s\n' "\$*" >>"$SANDBOX/yq.calls"
+exec "$YQ" "\$@"
+EOF
+printf '#!/bin/sh\necho "yq 3.2.3"\n' >"$SANDBOX/yq-python/yq"
+printf '#!/bin/sh\necho "yq (https://github.com/mikefarah/yq/) version 3.4.1"\n' >"$SANDBOX/yq-v3/yq"
+chmod +x "$SANDBOX/yq-spy/yq" "$SANDBOX/yq-python/yq" "$SANDBOX/yq-v3/yq"
+
+# design_config <yaml-line>… -- write the cc-tools config: schema-version 1
+# and the lines given.
+design_config() {
+  { echo "schema-version: 1"; printf '%s\n' "$@"; } >"$CC_CONFIG"
+}
+
+run_cr "$REPO" --design x --model opus
+DMERGED=$(settings_arg)
+check "$RC:$ARGS" "0:$(lines --name "x my-repo" --remote-control --debug-file "$HOME/.claude/logs/x my-repo" \
+  --settings "$DMERGED" --allowedTools Grep Glob --effort medium --model opus)" \
+  "--design, no config: --effort medium after cr's own arguments and before the passed-through ones"
+check "$(merged .)" "$DESIGN_DEFAULT" "--design, no config: the default settings are merged"
+check "$([ -e "$CC_CONFIG" ] && echo created)" "" "--design, no config: cr does not create the config"
+
+mkdir -p "$REPO/.cc-tools"
+echo '{"autoCompactEnabled": true, "model": "committed"}' >"$COMMITTED_L"
+run_cr "$REPO" --design x
+check "$(merged .)" '{"autoCompactEnabled":false,"model":"committed","idleCompaction":false}' \
+  "--design: the design settings are the last layer, after the committed one"
+check "$(grep -c '^--settings$' "$SANDBOX/claude.args")" "1" "--design with another layer: claude receives exactly one --settings"
+echo '{"autoCompactEnabled": {"a": 1}}' >"$COMMITTED_L"
+run_cr "$REPO" --design x
+check "$RC:$(no_claude)" "1:" "--design, a key differs in type from another layer: exit 1, claude does not run"
+check_contains "$ERR" "cr: autoCompactEnabled differs in type between layers: object in $COMMITTED_L, scalar in the inline --settings value in the default cr-design-args" \
+  "--design, a key differs in type: stderr names the key and the layers"
+rm -r "$REPO/.cc-tools"
+
+cat >"$CC_CONFIG" <<'EOF'
+schema-version: 1
+topics:
+  - name: kept
+cr-design-args: "--effort high --add-dir 'a b' --settings '{\"x\": [1]}' --verbose"
+EOF
+cp "$CC_CONFIG" "$SANDBOX/config.before"
+run_cr "$REPO" --design x --model opus
+DMERGED=$(settings_arg)
+check "$RC:$ARGS" "0:$(lines --name "x my-repo" --remote-control --debug-file "$HOME/.claude/logs/x my-repo" \
+  --settings "$DMERGED" --allowedTools Grep Glob --effort high --add-dir "a b" --verbose --model opus)" \
+  "--design, cr-design-args set: every argument but --settings passes to claude, before the passed-through ones"
+check "$(merged .)" '{"x":[1]}' "--design, cr-design-args set: its inline --settings object is the merged file"
+check "$(cmp -s "$CC_CONFIG" "$SANDBOX/config.before" && echo same)" "same" "--design: cr does not write the config"
+
+echo '{"fromFile": true}' >"$SANDBOX/design-settings.json"
+design_config "cr-design-args: \"--settings $SANDBOX/design-settings.json\""
+run_cr "$REPO" --design x
+check "$RC:$(merged .):$(sed -n '11,$p' "$SANDBOX/claude.args")" '0:{"fromFile":true}:' \
+  "--design, a --settings path: the file's object is merged, and the path is not passed to claude"
+design_config "cr-design-args: \"--settings=$SANDBOX/design-settings.json\""
+run_cr "$REPO" --design x
+check "$RC:$(merged .)" '0:{"fromFile":true}' "--design, --settings=<path>: the file's object is merged"
+
+design_config 'cr-design-args: ""'
+run_cr "$REPO" --design x --model opus
+check "$RC:$ARGS" "0:$(lines --name "x my-repo" --remote-control --debug-file "$HOME/.claude/logs/x my-repo" \
+  --allowedTools Grep Glob --model opus)" "--design, an empty cr-design-args: no argument added, no --settings"
+
+# Nothing in the string is expanded or run: a variable, a tilde, a glob, a
+# command substitution and backquotes all reach claude as written.
+cat >"$CC_CONFIG" <<'EOF'
+schema-version: 1
+cr-design-args: '--x $HOME ~ * $(touch PWNED) `touch PWNED2` "a\"b $HOME" c\ d '''''
+EOF
+run_cr "$REPO" --design x
+check "$RC:$(sed -n '9,$p' "$SANDBOX/claude.args")" "0:$(lines --x "\$HOME" '~' '*' "\$(touch" 'PWNED)' "\`touch" "PWNED2\`" \
+  "a\"b \$HOME" 'c d' '')" "--design: the string is split by shell quoting rules with nothing expanded"
+check "$([ -e "$REPO/PWNED" ] || [ -e "$REPO/PWNED2" ] && echo ran)" "" "--design: nothing in the string is run"
+
+# design_refusal <label> <message> [<arg>…] -- cr --design refuses with
+# exit 1 and the message, after whatever $AFTER_ROOT holds on stderr, and
+# claude does not run.
+design_refusal() {
+  local label=$1 message=$2
+  shift 2
+  run_cr "$REPO" --design "$@" x
+  check "$RC:$ERR:$(no_claude)" "1:${AFTER_ROOT-}cr: --design: $message:" \
+    "--design, $label: exit 1 with a message, claude does not run"
+}
+# A design --settings value is read at the repo root, after cr has said it
+# moved there.
+ROOT_LINE="$DETECTED
+"
+
+design_config "cr-design-args: \"--effort 'high\""
+design_refusal "an unbalanced quote" "cr-design-args in $CC_CONFIG has an unbalanced quote"
+design_config 'cr-design-args: "--effort \"high"'
+design_refusal "an unbalanced double quote" "cr-design-args in $CC_CONFIG has an unbalanced quote"
+design_config 'cr-design-args: [a]'
+design_refusal "cr-design-args a list" "cr-design-args in $CC_CONFIG is not a string"
+design_config 'cr-design-args: 5'
+design_refusal "cr-design-args a number" "cr-design-args in $CC_CONFIG is not a string"
+design_config 'cr-design-args:'
+design_refusal "cr-design-args null" "cr-design-args in $CC_CONFIG is not a string"
+design_config 'cr-design-args: "--effort high --settings"'
+design_refusal "--settings with no value" "--settings in cr-design-args in $CC_CONFIG has no value"
+design_config 'cr-design-args: "--settings="'
+design_refusal "--settings= with no value" "--settings in cr-design-args in $CC_CONFIG has no value"
+AFTER_ROOT=$ROOT_LINE
+design_config "cr-design-args: \"--settings $SANDBOX/nothere.json\""
+design_refusal "--settings naming no file" \
+  "the --settings value '$SANDBOX/nothere.json' in cr-design-args in $CC_CONFIG is neither a JSON object nor a readable file holding one"
+design_config "cr-design-args: \"--settings '[1]'\""
+design_refusal "--settings an inline list" \
+  "the --settings value '[1]' in cr-design-args in $CC_CONFIG is neither a JSON object nor a readable file holding one"
+echo '[1]' >"$SANDBOX/list-settings.json"
+design_config "cr-design-args: \"--settings $SANDBOX/list-settings.json\""
+design_refusal "--settings a file holding a list" \
+  "the --settings value '$SANDBOX/list-settings.json' in cr-design-args in $CC_CONFIG is neither a JSON object nor a readable file holding one"
+AFTER_ROOT=
+check "$(state_files)" "" "--design refusals write no merged file"
+
+printf 'topics: []\ncr-design-args: ""\n' >"$CC_CONFIG"
+design_refusal "no schema-version" "$CC_CONFIG has no integer schema-version"
+printf 'schema-version: 0\ncr-design-args: ""\n' >"$CC_CONFIG"
+design_refusal "schema-version 0" "$CC_CONFIG has schema-version 0, lower than 1"
+printf 'schema-version: 1\n---\nschema-version: 1\n' >"$CC_CONFIG"
+design_refusal "two YAML documents" "$CC_CONFIG is malformed: it is not a single YAML mapping"
+printf 'schema-version: 1\ntopics: [a\n' >"$CC_CONFIG"
+run_cr "$REPO" --design x
+check "$RC:$(no_claude)" "1:" "--design, malformed YAML: exit 1, claude does not run"
+check_contains "$ERR" "cr: --design: $CC_CONFIG is malformed: " "--design, malformed YAML: stderr names the file"
+
+design_config 'cr-design-args: ""'
+chmod 000 "$CC_CONFIG"
+design_refusal "an unreadable config" "cannot read $CC_CONFIG"
+chmod 644 "$CC_CONFIG"
+
+# yq missing, or not mikefarah v4+: the no-jq PATH holds every tool cr runs
+# but yq.
+reset
+(cd "$REPO" && PATH="$SANDBOX/no-jq" /bin/bash "$CR" --design x) >/dev/null 2>"$SANDBOX/stderr"
+check "$?:$(cat "$SANDBOX/stderr"):$(no_claude)" "1:cr: --design: yq is not on PATH; it needs mikefarah yq v4 or higher:" \
+  "--design, no yq: exit 1 naming yq, claude does not run"
+(cd "$REPO" && PATH="$SANDBOX/no-jq" /bin/bash "$CR" x) >/dev/null 2>&1
+check "$?:$(no_claude)" "0:ran" "no --design, no yq: claude runs"
+PATH="$SANDBOX/yq-python:$PATH" design_refusal "a yq that is not mikefarah's" "yq is not mikefarah yq v4 or higher: yq 3.2.3"
+PATH="$SANDBOX/yq-v3:$PATH" design_refusal "mikefarah yq v3" \
+  "yq is not mikefarah yq v4 or higher: yq (https://github.com/mikefarah/yq/) version 3.4.1"
+
+# Without --design, cr runs no yq and reads no config, even a malformed one.
+printf 'schema-version: 1\ntopics: [a\n' >"$CC_CONFIG"
+PATH="$SANDBOX/yq-spy:$PATH" run_cr "$REPO" x --model opus
+check "$RC:$(cat "$SANDBOX/yq.calls" 2>/dev/null)" "0:" "no --design: no yq call, a malformed config is not read"
+check "$(sed -n '9,$p' "$SANDBOX/claude.args")" "$(lines --model opus)" "no --design: no design argument"
+rm "$CC_CONFIG"
+PATH="$SANDBOX/yq-spy:$PATH" run_cr "$REPO" --design x
+check "$RC:$([ -s "$SANDBOX/yq.calls" ] && echo called)" "0:called" "--design: cr runs yq"
+
+# --- bin/cr: the issue flags ------------------------------------------------
+NAMING_TOOLS="$(lines --allowedTools 'Skill(sdlc:reference-resolution)' 'Skill(issues:issue-view)' \
+  'Bash(github-ref item *)' 'Bash(issue-view *)')"
+
+# naming_args <prompt> <name> -- the naming run's expected arguments.
+naming_args() {
+  lines -p "$1" --name "$2" --output-format json
+  printf '%s\n' "$NAMING_TOOLS"
+}
+
+# no_naming -- empty when the naming run did not run.
+no_naming() {
+  [ ! -f "$SANDBOX/naming.args" ] || echo named
+}
+
+run_cr "$REPO/sub" --issues 7 '#8' --model opus
+check "$RC" "0" "--issues: exit 0"
+check "$(cat "$SANDBOX/naming.args")" "$(naming_args "/sdlc:orchestrate-slug 7 #8" "cr naming #7 #8 my-repo")" \
+  "--issues: the naming run is named after the issues and the repo, and gets only the allowed tools"
+check_contains "$(cat "$SANDBOX/naming.env")" "pwd=$REPO
+" "--issues: the naming run runs at the repo root"
+check "$ARGS" "$(lines --name "Fix the thing #7 my-repo" --remote-control \
+  --debug-file "$HOME/.claude/logs/Fix the thing #7 my-repo" --allowedTools Grep Glob --model opus)" \
+  "--issues: the session and its debug log take the slug line, trailing whitespace removed, then the repo; no prompt"
+
+run_cr "$REPO" --orchestrate 7 '#8' --allowedTools Bash
+check "$RC:$ARGS" "0:$(lines --name "Fix the thing #7 my-repo" --remote-control \
+  --debug-file "$HOME/.claude/logs/Fix the thing #7 my-repo" "/sdlc:orchestrate 7 #8" --allowedTools Grep Glob \
+  --allowedTools Bash)" "--orchestrate: the prompt follows --debug-file's value, ahead of every option taking several values"
+run_cr "$REPO" --orchestrate-ready '#7'
+check "$RC:$(sed -n 6p "$SANDBOX/claude.args"):$(grep -c orchestrate "$SANDBOX/claude.args")" "0:/sdlc:orchestrate-ready #7:1" \
+  "--orchestrate-ready: the prompt is /sdlc:orchestrate-ready with the issues as given"
+check "$(sed -n 2p "$SANDBOX/naming.args")" "/sdlc:orchestrate-slug #7" "--orchestrate-ready: the naming run gets the issues as given"
+
+run_cr "$REPO" --name-prefix "WIP x" --issues 7
+check "$RC:$(sed -n 2p "$SANDBOX/claude.args")" "0:WIP x: Fix the thing #7 my-repo" "--name-prefix: the session is <text>: <slug-line> <repo>"
+check "$(sed -n 5p "$SANDBOX/claude.args")" "$HOME/.claude/logs/WIP x: Fix the thing #7 my-repo" "--name-prefix: the debug log takes the name"
+
+echo '{"result": "anything at all"}' >"$SANDBOX/naming.out"
+run_cr "$REPO" --issues 7
+check "$RC:$(sed -n 2p "$SANDBOX/claude.args")" "0:anything at all my-repo" "--issues: any non-empty result is the slug line"
+rm "$SANDBOX/naming.out"
+
+# --design with every issue flag, and every leading option in any order.
+for flag in --issues --orchestrate --orchestrate-ready; do
+  run_cr "$REPO" --name-prefix p --design --cr-strict "$flag" 7 --model opus
+  check "$RC:$(sed -n 2p "$SANDBOX/claude.args")" "0:p: Fix the thing #7 my-repo" "--design $flag: the slug-derived name"
+  check "$(sed -n '/^Glob$/,$p' "$SANDBOX/claude.args")" "$(lines Glob --effort medium --model opus)" \
+    "--design $flag: the design arguments reach the session"
+  check "$(cat "$SANDBOX/naming.args")" "$(naming_args "/sdlc:orchestrate-slug 7" "cr naming #7 my-repo")" \
+    "--design $flag: the naming run gets no design argument and no --settings"
+done
+
+# The scratch files for the naming run's stderr and the inline design
+# settings are made under TMPDIR, and removed on exit.
+mkdir -p "$SANDBOX/tmp"
+TMPDIR="$SANDBOX/tmp" run_cr "$REPO" --design --orchestrate 7
+check "$RC:$(merged .):$(ls -A "$SANDBOX/tmp")" "0:$DESIGN_DEFAULT:" \
+  "--design --orchestrate: the scratch files under TMPDIR are removed on exit"
+
+# The naming run runs as the --as account and its GitHub user.
+mkdir -p "$ACCOUNT/gh"
+: >"$KEYCHAIN"
+echo stored-token >"$SANDBOX/security.token"
+run_cr "$REPO" --design --as work_1-a --name-prefix p --orchestrate 7
+check "$RC:$(cat "$SANDBOX/naming.env")" "0:$(lines "pwd=$REPO" "ccd=$ACCOUNT" ght=stored-token)" \
+  "--as before the issue flag: the naming run has the account's CLAUDE_CONFIG_DIR and GH_TOKEN"
+check "$(sed -n 5p "$SANDBOX/claude.args")" "$ACCOUNT/logs/p: Fix the thing #7 my-repo" "--as with an issue flag: the debug log is the account's"
+rm -r "$ACCOUNT/gh" "$SANDBOX/security.token"
+
+# The naming run fails, prints what cr cannot read, or returns nothing.
+echo "boom" >"$SANDBOX/naming.err"
+echo 3 >"$SANDBOX/naming.rc"
+run_cr "$REPO" --orchestrate 7
+check "$RC:$(no_claude)" "1:" "the naming run exits non-zero: exit 1, the session does not launch"
+check_contains "$ERR" "cr: the naming run /sdlc:orchestrate-slug 7 failed (exit 3): boom" \
+  "the naming run exits non-zero: stderr names the step and quotes the run's stderr"
+rm "$SANDBOX/naming.rc"
+for out in "not json" '{"result": 5}' '{"other": "x"}'; do
+  echo "$out" >"$SANDBOX/naming.out"
+  run_cr "$REPO" --issues 7
+  check "$RC:$ERR:$(no_claude)" "1:${ROOT_LINE}cr: the naming run /sdlc:orchestrate-slug 7 printed output cr cannot read: boom:" \
+    "the naming run prints '$out': exit 1 quoting its stderr, the session does not launch"
+done
+printf '%s\n' '{"result": " \n\t"}' >"$SANDBOX/naming.out"
+run_cr "$REPO" --issues 7
+check "$RC:$ERR:$(no_claude)" "1:${ROOT_LINE}cr: the naming run /sdlc:orchestrate-slug 7 returned an empty name: boom:" \
+  "the naming run returns only whitespace: exit 1 quoting its stderr, the session does not launch"
+rm "$SANDBOX/naming.out" "$SANDBOX/naming.err"
+
+# bad_flags <label> <message> <arg>… -- cr refuses the arguments with exit 1
+# and the message, running neither the naming run nor the session.
+bad_flags() {
+  local label=$1 message=$2
+  shift 2
+  run_cr "$REPO" "$@"
+  check "$RC:$ERR:$(no_claude)$(no_naming)" "1:cr: $message:" "$label: exit 1 with a message, nothing runs"
+}
+bad_flags "--design twice" "--design is given twice" --design --cr-strict --design x
+bad_flags "--name-prefix twice" "--name-prefix is given twice" --name-prefix a --name-prefix b --issues 7
+bad_flags "two issue flags" "give at most one of --issues, --orchestrate and --orchestrate-ready" --issues 7 --orchestrate 8
+bad_flags "two issue flags, no issue between" "--issues needs at least one issue, as N or #N" --issues --orchestrate 8
+bad_flags "--name-prefix=<text>" "spell the prefix as '--name-prefix <text>', not '--name-prefix=x'" --name-prefix=x --issues 7
+bad_flags "--name-prefix empty" "--name-prefix needs non-empty text" --name-prefix "" --issues 7
+bad_flags "--name-prefix with no text" "--name-prefix needs non-empty text" --name-prefix
+bad_flags "--name-prefix without an issue flag" \
+  "--name-prefix needs one of --issues, --orchestrate and --orchestrate-ready" --name-prefix x foo
+for flag in --issues --orchestrate --orchestrate-ready; do
+  bad_flags "$flag with no issue" "$flag needs at least one issue, as N or #N" "$flag"
+  bad_flags "$flag then a flag" "$flag needs at least one issue, as N or #N" "$flag" --model opus
+  for bad in 7x '#' '' '##7' owner/repo#7; do
+    bad_flags "$flag '$bad'" "$flag: '$bad' is not an issue; give each as N or #N" "$flag" 7 "$bad"
+  done
+done
+
 # --- bin/cr: a repo with no origin ------------------------------------------
 run_cr "$LOCAL" x
 check "$(sed -n 2p "$SANDBOX/claude.args")" "x (local)" "no origin: the repo is named (local)"
@@ -832,6 +1137,23 @@ check "$(cat "$SANDBOX/list.ccd"):$(lines "$(cat "$SANDBOX/enabled.args")")" \
 run_resolver "$SANDBOX/withjq" foo --as x
 check "$(cat "$SANDBOX/list.ccd"):$(cat "$SANDBOX/enabled.args")" "unset:$(lines foo --as x)" \
   "resolver, --as after a name word: passed on, CLAUDE_CONFIG_DIR stays unset"
+
+# --as behind --design and --name-prefix <text>, in any order.
+for flags in "--design --as work_1-a" "--name-prefix x --as work_1-a" \
+  "--cr-strict --name-prefix --design --design --as work_1-a"; do
+  read -ra words <<<"$flags"
+  run_resolver "$SANDBOX/withjq" "${words[@]}" --orchestrate 7 --model opus
+  check "$RC:$(cat "$SANDBOX/list.ccd"):$(cat "$SANDBOX/enabled.ccd")" "5:$ACCOUNT:$ACCOUNT" \
+    "resolver $flags: the plugin list and bin/cr run as the account"
+  check "$(cat "$SANDBOX/enabled.args")" "$(lines "${words[@]}" --orchestrate 7 --model opus)" \
+    "resolver $flags: the arguments reach bin/cr unchanged"
+done
+run_resolver "$SANDBOX/withjq" --issues 7 --as work_1-a
+check "$(cat "$SANDBOX/list.ccd"):$(cat "$SANDBOX/enabled.args")" "unset:$(lines --issues 7 --as work_1-a)" \
+  "resolver, --as after an issue flag: passed on, CLAUDE_CONFIG_DIR stays unset"
+run_resolver "$SANDBOX/withjq" --design --name-prefix
+check "$RC:$(cat "$SANDBOX/enabled.args")" "5:$(lines --design --name-prefix)" \
+  "resolver, --name-prefix with no text: passed on for bin/cr to refuse"
 
 CLAUDE_CONFIG_DIR="$HOME/inherited" run_resolver "$SANDBOX/withjq" x
 check "$(cat "$SANDBOX/list.ccd")" "$HOME/inherited" "resolver, no --as, inherited CLAUDE_CONFIG_DIR: left as it is"
