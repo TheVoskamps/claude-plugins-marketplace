@@ -691,10 +691,6 @@ mkdir -p -- "$logs" || {
   exit 1
 }
 
-# claude runs as a child rather than through exec, so the EXIT trap above
-# is still in place when it returns. bash runs an INT or TERM trap only
-# once claude has returned, and from here on that trap cleans up without
-# exiting, so a signal claude survives leaves claude's status as cr's.
 # --allowedTools takes several values, so a bare word straight after its
 # list joins it. The prompt follows the single-valued --debug-file, so
 # claude reads it as the prompt. With design arguments, --allowedTools
@@ -707,6 +703,11 @@ if [ "${#design_args[@]}" -gt 0 ]; then
   early_tools=("${own_tools[@]}")
   late_tools=()
 fi
+
+# claude runs as a child rather than through exec, so the EXIT trap above
+# is still in place when it returns. bash runs an INT or TERM trap only
+# once claude has returned, and from here on that trap cleans up without
+# exiting, so a signal claude survives leaves claude's status as cr's.
 trap cleanup INT TERM
 claude --name "$name" --remote-control ${early_tools[@]+"${early_tools[@]}"} --debug-file "$logs/$name" \
   ${prompt[@]+"${prompt[@]}"} ${settings[@]+"${settings[@]}"} ${late_tools[@]+"${late_tools[@]}"} \
