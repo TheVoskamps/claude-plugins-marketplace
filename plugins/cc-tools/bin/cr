@@ -86,12 +86,11 @@
 # cr runs `claude -p '/sdlc:orchestrate-slug <issue>…'` as a saved session
 # named `cr naming #<N>… <repo>`, allowing exactly the tool calls that
 # skill makes, and takes its result, trailing whitespace removed, as
-# <slug-line>. It refuses when the run exits non-zero, when its output
-# cannot be read, when the result is empty, and when the result does not
-# end with the issues as `#<N>`, in the order given, separated by single
-# spaces, saying the session-naming skill failed and quoting the run's
-# stderr and any result text. A missing or disabled sdlc plugin fails the
-# run; cr checks for none.
+# <slug-line>, checking nothing about its content. It refuses when the
+# run exits non-zero, when it reports an error, when its output cannot be
+# read, and when the result is empty, saying the session-naming skill
+# failed and quoting the run's stderr and any result text. cr runs no
+# check of its own for the sdlc plugin.
 #
 # Outside a git repo, cr runs `git init` in the current directory so the
 # session has a repo, and removes that .git again on exit, interrupt or
@@ -657,8 +656,12 @@ if [ -n "$issue_flag" ]; then
   # Strip the trailing whitespace: the longest suffix holding no
   # non-space character.
   slug=${slug%"${slug##*[![:space:]]}"}
+  naming_error=$(printf '%s' "$naming_out" | jq -r 'objects | .is_error == true' 2>/dev/null) || naming_error=
   if [ "$naming_rc" -ne 0 ]; then
     naming_failed "the naming run exited $naming_rc"
+  fi
+  if [ "$naming_error" = true ]; then
+    naming_failed "the naming run reported an error"
   fi
   if [ "$slug_read" -eq 0 ]; then
     naming_failed "cr cannot read the naming run's output"
@@ -666,13 +669,6 @@ if [ -n "$issue_flag" ]; then
   if [ -z "$slug" ]; then
     naming_failed "the naming run returned an empty result"
   fi
-  # The one check of the content: a reply that does not end with the
-  # issues, as /sdlc:orchestrate-slug's always does, is an error or a
-  # refusal in prose, not a name.
-  case "$slug" in
-    *"${issue_refs[*]}") ;;
-    *) naming_failed "the naming run's result does not end with ${issue_refs[*]}" ;;
-  esac
   name="${slug} ${repo}"
   if [ "$prefix_set" -eq 1 ]; then
     name="${prefix}: ${name}"

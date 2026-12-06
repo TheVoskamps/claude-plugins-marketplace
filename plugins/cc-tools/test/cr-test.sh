@@ -934,10 +934,10 @@ run_cr "$REPO" --name-prefix "WIP x" --issues 7
 check "$RC:$(sed -n 2p "$SANDBOX/claude.args")" "0:WIP x: Fix the thing #7 my-repo" "--name-prefix: the session is <text>: <slug-line> <repo>"
 check "$(sed -n 5p "$SANDBOX/claude.args")" "$HOME/.claude/logs/WIP x: Fix the thing #7 my-repo" "--name-prefix: the debug log takes the name"
 
-echo '{"result": "anything at all #7 #8"}' >"$SANDBOX/naming.out"
+echo '{"is_error": false, "result": "anything at all #8."}' >"$SANDBOX/naming.out"
 run_cr "$REPO" --issues 7 8
-check "$RC:$(sed -n 2p "$SANDBOX/claude.args")" "0:anything at all #7 #8 my-repo" \
-  "--issues: any result ending with the issues as #N, in order, is the slug line"
+check "$RC:$(sed -n 2p "$SANDBOX/claude.args")" "0:anything at all #8. my-repo" \
+  "--issues: any non-empty result is the slug line, whatever its content"
 rm "$SANDBOX/naming.out"
 
 # --design with every issue flag, and every leading option in any order.
@@ -969,7 +969,7 @@ check "$(sed -n '/^--debug-file$/{n;p;}' "$SANDBOX/claude.args")" "$ACCOUNT/logs
 rm -r "$ACCOUNT/gh" "$SANDBOX/security.token"
 
 # The naming run fails, prints what cr cannot read, returns nothing, or
-# returns a result that does not end with the issues.
+# reports an error.
 NAMING_FAILED="cr: the session-naming skill failed: /sdlc:orchestrate-slug"
 echo "boom" >"$SANDBOX/naming.err"
 echo 3 >"$SANDBOX/naming.rc"
@@ -991,20 +991,18 @@ run_cr "$REPO" --issues 7
 check "$RC:$ERR:$(no_claude)" "1:${ROOT_LINE}$NAMING_FAILED 7: the naming run returned an empty result; launching nothing
 cr: the naming run's stderr: boom:" \
   "the naming run returns only whitespace: exit 1 quoting its stderr, the session does not launch"
-rm "$SANDBOX/naming.err"
-# A reply in prose, as from a missing or disabled sdlc, a result that ends
-# with the issues out of order, and one that ends with only some of them.
-for case in "Unknown skill: sdlc:orchestrate-slug|7 8" "Fix it #8 #7|7 8" "Fix it #8|7 8" "Fix it #7 #8.|7 8"; do
-  result=${case%|*}
-  printf '{"result": "%s\\n"}\n' "$result" >"$SANDBOX/naming.out"
-  # shellcheck disable=SC2086 # the issues split into words
-  run_cr "$REPO" --orchestrate ${case#*|}
-  check "$RC:$ERR:$(no_claude)" "1:${ROOT_LINE}$NAMING_FAILED 7 8: the naming run's result does not end with #7 #8; launching nothing
-cr: the naming run's stderr: (empty)
-cr: the naming run's result: $result:" \
-    "the naming run returns '$result' for 7 8: exit 1 quoting the result, the session does not launch"
-done
-rm "$SANDBOX/naming.out"
+printf '%s\n' '{"is_error": true, "result": "API Error: 500\n"}' >"$SANDBOX/naming.out"
+run_cr "$REPO" --orchestrate 7 8
+check "$RC:$ERR:$(no_claude)" "1:${ROOT_LINE}$NAMING_FAILED 7 8: the naming run reported an error; launching nothing
+cr: the naming run's stderr: boom
+cr: the naming run's result: API Error: 500:" \
+  "the naming run reports an error: exit 1 naming the step and quoting the run's stderr and result, the session does not launch"
+printf '%s\n' '{"is_error": true}' >"$SANDBOX/naming.out"
+run_cr "$REPO" --issues 7
+check "$RC:$ERR:$(no_claude)" "1:${ROOT_LINE}$NAMING_FAILED 7: the naming run reported an error; launching nothing
+cr: the naming run's stderr: boom:" \
+  "the naming run reports an error with no result: exit 1 quoting its stderr, the session does not launch"
+rm "$SANDBOX/naming.err" "$SANDBOX/naming.out"
 
 # bad_flags <label> <message> <arg>… -- cr refuses the arguments with exit 1
 # and the message, running neither the naming run nor the session.
