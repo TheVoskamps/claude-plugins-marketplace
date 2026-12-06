@@ -393,11 +393,12 @@ laid out are set apart, so changing one never changes the other:
   bold id, with its evidence and its cost as bullets nested under it.
   The recommendation is the recommended option's id alone, in bold,
   with the reason as a paragraph under it.
-- `text` is labelled lines with no markup: `Problem:`, `Options:`,
-  `Recommendation:` and `Why:` follow one another, each option's
-  evidence and cost are indented under it, and in a plain question the
-  recommendation repeats the recommended option's text beside its id.
-  It is the layout to choose where Markdown is not rendered.
+- `text` is labelled lines: `Problem:`, `Options:`, `Recommendation:`
+  and `Why:` follow one another, each option's evidence and cost are
+  indented under it, and in a plain question the recommendation repeats
+  the recommended option's text beside its id. Its only markup is the
+  pair of backticks around a command given as evidence. It is the
+  layout to choose where Markdown is not rendered.
 
 In the Markdown layout the words of a record read as they were
 written. Markup characters in a problem, an option, a cost or a reason
@@ -858,7 +859,7 @@ A key set at no tier takes its default.
 | `follow-up-issue-status` | `repo-default`, `ask`, an option name | `repo-default` | Its status. |
 | `follow-up-issue-assignee` | `repo-default`, `ask`, `@me`, `none`, a login | `repo-default` | Its assignee. `none` files it unassigned. |
 | `decision-detail` | `plain`, `detailed` | `plain` | How a decision question is written and shown. `plain` is in plain words, with the evidence shown only when you reply `details`. `detailed` shows the evidence under each option. |
-| `decision-format` | `markdown`, `text` | `markdown` | The layout a decision question is printed in, under either `decision-detail` value. `markdown` uses headings, bold labels and nested bullets, to be rendered. `text` is labelled lines with no markup. |
+| `decision-format` | `markdown`, `text` | `markdown` | The layout a decision question is printed in, under either `decision-detail` value. `markdown` uses headings, bold labels and nested bullets, to be rendered. `text` is indented, labelled lines, for where Markdown is not rendered. |
 | `outside-criteria-finding` | `ask`, `fix-in-pr` | `fix-in-pr` | The standing ruling on a finding whose fix lies outside the issue's acceptance criteria. |
 | `recurring-finding-class` | `ask`, `fix-class` | `fix-class` | The standing ruling on a class of finding filed on two consecutive rounds. |
 | `reload-after-compact-token-budget` | integer, at least `64000` | `100000` | How much text the `reload-after-compact` hook appends after a compaction. |
