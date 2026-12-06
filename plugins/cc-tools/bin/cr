@@ -86,8 +86,11 @@
 # named `cr naming #<N>… <repo>`, allowing exactly the tool calls that
 # skill makes, and takes its result, trailing whitespace removed, as
 # <slug-line>. It refuses when the run exits non-zero, when its output
-# cannot be read, and when the result is empty, quoting the run's stderr.
-# A missing or disabled sdlc plugin fails the run; cr checks for none.
+# cannot be read, when the result is empty, and when the result does not
+# end with the issues as `#<N>`, in the order given, separated by single
+# spaces, saying the session-naming skill failed and quoting the run's
+# stderr and any result text. A missing or disabled sdlc plugin fails the
+# run; cr checks for none.
 #
 # Outside a git repo, cr runs `git init` in the current directory so the
 # session has a repo, and removes that .git again on exit, interrupt or
@@ -622,6 +625,20 @@ if [ "${#layers[@]}" -gt 0 ]; then
   settings=(--settings "$merged")
 fi
 
+# naming_failed <step> -- refuse the launch: say the session-naming skill
+# failed at <step>, quote the naming run's stderr and any result text, and
+# exit 1.
+naming_failed() {
+  {
+    echo "cr: the session-naming skill failed: /sdlc:orchestrate-slug ${issues[*]}: $1; launching nothing"
+    echo "cr: the naming run's stderr: ${naming_stderr:-(empty)}"
+    if [ -n "$slug" ]; then
+      echo "cr: the naming run's result: $slug"
+    fi
+  } >&2
+  exit 1
+}
+
 prompt=()
 if [ -n "$issue_flag" ]; then
   # The naming run gets none of the session's settings, design or
@@ -634,21 +651,27 @@ if [ -n "$issue_flag" ]; then
     --output-format json --allowedTools 'Skill(sdlc:reference-resolution)' 'Skill(issues:issue-view)' \
     'Bash(github-ref item *)' 'Bash(issue-view *)' </dev/null 2>"$naming_err") || naming_rc=$?
   naming_stderr=$(cat -- "$naming_err")
-  if [ "$naming_rc" -ne 0 ]; then
-    echo "cr: the naming run /sdlc:orchestrate-slug ${issues[*]} failed (exit $naming_rc): $naming_stderr" >&2
-    exit 1
-  fi
-  if ! slug=$(printf '%s' "$naming_out" | jq -er '.result | strings' 2>/dev/null); then
-    echo "cr: the naming run /sdlc:orchestrate-slug ${issues[*]} printed output cr cannot read: $naming_stderr" >&2
-    exit 1
-  fi
+  slug_read=1
+  slug=$(printf '%s' "$naming_out" | jq -er '.result | strings' 2>/dev/null) || slug_read=0
   # Strip the trailing whitespace: the longest suffix holding no
   # non-space character.
   slug=${slug%"${slug##*[![:space:]]}"}
-  if [ -z "$slug" ]; then
-    echo "cr: the naming run /sdlc:orchestrate-slug ${issues[*]} returned an empty name: $naming_stderr" >&2
-    exit 1
+  if [ "$naming_rc" -ne 0 ]; then
+    naming_failed "the naming run exited $naming_rc"
   fi
+  if [ "$slug_read" -eq 0 ]; then
+    naming_failed "cr cannot read the naming run's output"
+  fi
+  if [ -z "$slug" ]; then
+    naming_failed "the naming run returned an empty result"
+  fi
+  # The one check of the content: a reply that does not end with the
+  # issues, as /sdlc:orchestrate-slug's always does, is an error or a
+  # refusal in prose, not a name.
+  case "$slug" in
+    *"${issue_refs[*]}") ;;
+    *) naming_failed "the naming run's result does not end with ${issue_refs[*]}" ;;
+  esac
   name="${slug} ${repo}"
   if [ "$prefix_set" -eq 1 ]; then
     name="${prefix}: ${name}"
@@ -675,10 +698,19 @@ mkdir -p -- "$logs" || {
 # is still in place when it returns. bash runs an INT or TERM trap only
 # once claude has returned, and from here on that trap cleans up without
 # exiting, so a signal claude survives leaves claude's status as cr's.
-# The prompt follows the single-valued --debug-file, ahead of every
-# argument that may be an option taking several values, so claude reads
-# it as the prompt.
+# --allowedTools takes several values, so a bare word straight after its
+# list joins it. The prompt follows the single-valued --debug-file, so
+# claude reads it as the prompt. With design arguments, --allowedTools
+# moves ahead of --debug-file, so a bare first design argument reaches
+# claude as written rather than as an allowed tool.
+own_tools=(--allowedTools Grep Glob)
+early_tools=()
+late_tools=("${own_tools[@]}")
+if [ "${#design_args[@]}" -gt 0 ]; then
+  early_tools=("${own_tools[@]}")
+  late_tools=()
+fi
 trap cleanup INT TERM
-claude --name "$name" --remote-control --debug-file "$logs/$name" ${prompt[@]+"${prompt[@]}"} \
-  ${settings[@]+"${settings[@]}"} --allowedTools Grep Glob ${design_args[@]+"${design_args[@]}"} \
-  ${claude_args[@]+"${claude_args[@]}"}
+claude --name "$name" --remote-control ${early_tools[@]+"${early_tools[@]}"} --debug-file "$logs/$name" \
+  ${prompt[@]+"${prompt[@]}"} ${settings[@]+"${settings[@]}"} ${late_tools[@]+"${late_tools[@]}"} \
+  ${design_args[@]+"${design_args[@]}"} ${claude_args[@]+"${claude_args[@]}"}

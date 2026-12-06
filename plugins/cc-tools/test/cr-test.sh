@@ -3,9 +3,11 @@
 # cr-test.sh -- drive plugins/cc-tools/bin/cr, hooks/cr-resolver and
 # hooks/cr-deploy.sh under the bash 3.2 macOS ships, with HOME,
 # XDG_CONFIG_HOME and XDG_STATE_HOME pointed at scratch directories and a
-# stub claude, a stub gh, a stub ssh and a stub security first on PATH, and
-# the stub claude's plugin list naming this checkout's github-tools: cr's
-# argument handling, repo detection, repository identity, ssh host aliases
+# stub claude, a stub gh, a stub ssh and a stub security first on PATH --
+# and, for the --design cases, a yq spy that records its calls and runs the
+# real yq, or one of two fake yqs that are not mikefarah v4+, ahead of
+# them -- and the stub claude's plugin list naming this checkout's
+# github-tools: cr's argument handling, repo detection, repository identity, ssh host aliases
 # included, settings layers and their merge, its refusals, a missing or
 # disabled github-tools among them, GIT_CONFIG_GLOBAL, --as and the config
 # directory, --as and the account's gh token, --design and its config,
@@ -92,7 +94,8 @@ JQ="$(command -v jq)"
 # -p is the naming run: it writes its arguments one per line to
 # $SANDBOX/naming.args, its directory, CLAUDE_CONFIG_DIR and GH_TOKEN to
 # $SANDBOX/naming.env, prints $SANDBOX/naming.out, or when absent a result
-# of `Fix the thing #7` followed by whitespace, prints $SANDBOX/naming.err
+# of `Fix the thing` and each issue its prompt names as #N, followed by
+# whitespace, as /sdlc:orchestrate-slug ends its line, prints $SANDBOX/naming.err
 # on stderr, and exits with the status in $SANDBOX/naming.rc, 0 when
 # absent. Any other call is a launch: it
 # writes its arguments one per line to $SANDBOX/claude.args, the file each
@@ -125,7 +128,10 @@ if [ "\$1" = -p ]; then
   if [ -f "$SANDBOX/naming.out" ]; then
     /bin/cat "$SANDBOX/naming.out"
   else
-    printf '%s\n' '{"type": "result", "result": "Fix the thing #7 \\t\\n"}'
+    refs=
+    for w in \${2#/sdlc:orchestrate-slug }; do refs="\$refs #\${w#\#}"; done
+    printf '{"type": "result", "result": "Fix the thing%s' "\$refs"
+    printf '%s\n' ' \\t\\n"}'
   fi
   [ ! -f "$SANDBOX/naming.err" ] || /bin/cat "$SANDBOX/naming.err" >&2
   exit "\$(/bin/cat "$SANDBOX/naming.rc" 2>/dev/null || echo 0)"
@@ -742,8 +748,8 @@ design_config() {
 
 run_cr "$REPO" --design x --model opus
 DMERGED=$(settings_arg)
-check "$RC:$ARGS" "0:$(lines --name "x my-repo" --remote-control --debug-file "$HOME/.claude/logs/x my-repo" \
-  --settings "$DMERGED" --allowedTools Grep Glob --effort medium --model opus)" \
+check "$RC:$ARGS" "0:$(lines --name "x my-repo" --remote-control --allowedTools Grep Glob \
+  --debug-file "$HOME/.claude/logs/x my-repo" --settings "$DMERGED" --effort medium --model opus)" \
   "--design, no config: --effort medium after cr's own arguments and before the passed-through ones"
 check "$(merged .)" "$DESIGN_DEFAULT" "--design, no config: the default settings are merged"
 check "$([ -e "$CC_CONFIG" ] && echo created)" "" "--design, no config: cr does not create the config"
@@ -770,11 +776,19 @@ EOF
 cp "$CC_CONFIG" "$SANDBOX/config.before"
 run_cr "$REPO" --design x --model opus
 DMERGED=$(settings_arg)
-check "$RC:$ARGS" "0:$(lines --name "x my-repo" --remote-control --debug-file "$HOME/.claude/logs/x my-repo" \
-  --settings "$DMERGED" --allowedTools Grep Glob --effort high --add-dir "a b" --verbose --model opus)" \
+check "$RC:$ARGS" "0:$(lines --name "x my-repo" --remote-control --allowedTools Grep Glob \
+  --debug-file "$HOME/.claude/logs/x my-repo" --settings "$DMERGED" --effort high --add-dir "a b" --verbose --model opus)" \
   "--design, cr-design-args set: every argument but --settings passes to claude, before the passed-through ones"
 check "$(merged .)" '{"x":[1]}' "--design, cr-design-args set: its inline --settings object is the merged file"
 check "$(cmp -s "$CC_CONFIG" "$SANDBOX/config.before" && echo same)" "same" "--design: cr does not write the config"
+
+# A bare first design argument is not taken into --allowedTools's list.
+design_config "cr-design-args: \"--settings '{}' Bash\""
+run_cr "$REPO" --design x --model opus
+DMERGED=$(settings_arg)
+check "$RC:$ARGS" "0:$(lines --name "x my-repo" --remote-control --allowedTools Grep Glob \
+  --debug-file "$HOME/.claude/logs/x my-repo" --settings "$DMERGED" Bash --model opus)" \
+  "--design, a bare first design argument: it reaches claude as written, after an option rather than --allowedTools's list"
 
 echo '{"fromFile": true}' >"$SANDBOX/design-settings.json"
 design_config "cr-design-args: \"--settings $SANDBOX/design-settings.json\""
@@ -902,13 +916,13 @@ check "$(cat "$SANDBOX/naming.args")" "$(naming_args "/sdlc:orchestrate-slug 7 #
   "--issues: the naming run is named after the issues and the repo, and gets only the allowed tools"
 check_contains "$(cat "$SANDBOX/naming.env")" "pwd=$REPO
 " "--issues: the naming run runs at the repo root"
-check "$ARGS" "$(lines --name "Fix the thing #7 my-repo" --remote-control \
-  --debug-file "$HOME/.claude/logs/Fix the thing #7 my-repo" --allowedTools Grep Glob --model opus)" \
+check "$ARGS" "$(lines --name "Fix the thing #7 #8 my-repo" --remote-control \
+  --debug-file "$HOME/.claude/logs/Fix the thing #7 #8 my-repo" --allowedTools Grep Glob --model opus)" \
   "--issues: the session and its debug log take the slug line, trailing whitespace removed, then the repo; no prompt"
 
 run_cr "$REPO" --orchestrate 7 '#8' --allowedTools Bash
-check "$RC:$ARGS" "0:$(lines --name "Fix the thing #7 my-repo" --remote-control \
-  --debug-file "$HOME/.claude/logs/Fix the thing #7 my-repo" "/sdlc:orchestrate 7 #8" --allowedTools Grep Glob \
+check "$RC:$ARGS" "0:$(lines --name "Fix the thing #7 #8 my-repo" --remote-control \
+  --debug-file "$HOME/.claude/logs/Fix the thing #7 #8 my-repo" "/sdlc:orchestrate 7 #8" --allowedTools Grep Glob \
   --allowedTools Bash)" "--orchestrate: the prompt follows --debug-file's value, ahead of every option taking several values"
 run_cr "$REPO" --orchestrate-ready '#7'
 check "$RC:$(sed -n 6p "$SANDBOX/claude.args"):$(grep -c orchestrate "$SANDBOX/claude.args")" "0:/sdlc:orchestrate-ready #7:1" \
@@ -919,16 +933,17 @@ run_cr "$REPO" --name-prefix "WIP x" --issues 7
 check "$RC:$(sed -n 2p "$SANDBOX/claude.args")" "0:WIP x: Fix the thing #7 my-repo" "--name-prefix: the session is <text>: <slug-line> <repo>"
 check "$(sed -n 5p "$SANDBOX/claude.args")" "$HOME/.claude/logs/WIP x: Fix the thing #7 my-repo" "--name-prefix: the debug log takes the name"
 
-echo '{"result": "anything at all"}' >"$SANDBOX/naming.out"
-run_cr "$REPO" --issues 7
-check "$RC:$(sed -n 2p "$SANDBOX/claude.args")" "0:anything at all my-repo" "--issues: any non-empty result is the slug line"
+echo '{"result": "anything at all #7 #8"}' >"$SANDBOX/naming.out"
+run_cr "$REPO" --issues 7 8
+check "$RC:$(sed -n 2p "$SANDBOX/claude.args")" "0:anything at all #7 #8 my-repo" \
+  "--issues: any result ending with the issues as #N, in order, is the slug line"
 rm "$SANDBOX/naming.out"
 
 # --design with every issue flag, and every leading option in any order.
 for flag in --issues --orchestrate --orchestrate-ready; do
   run_cr "$REPO" --name-prefix p --design --cr-strict "$flag" 7 --model opus
   check "$RC:$(sed -n 2p "$SANDBOX/claude.args")" "0:p: Fix the thing #7 my-repo" "--design $flag: the slug-derived name"
-  check "$(sed -n '/^Glob$/,$p' "$SANDBOX/claude.args")" "$(lines Glob --effort medium --model opus)" \
+  check "$(sed -n '/^--effort$/,$p' "$SANDBOX/claude.args")" "$(lines --effort medium --model opus)" \
     "--design $flag: the design arguments reach the session"
   check "$(cat "$SANDBOX/naming.args")" "$(naming_args "/sdlc:orchestrate-slug 7" "cr naming #7 my-repo")" \
     "--design $flag: the naming run gets no design argument and no --settings"
@@ -948,28 +963,47 @@ echo stored-token >"$SANDBOX/security.token"
 run_cr "$REPO" --design --as work_1-a --name-prefix p --orchestrate 7
 check "$RC:$(cat "$SANDBOX/naming.env")" "0:$(lines "pwd=$REPO" "ccd=$ACCOUNT" ght=stored-token)" \
   "--as before the issue flag: the naming run has the account's CLAUDE_CONFIG_DIR and GH_TOKEN"
-check "$(sed -n 5p "$SANDBOX/claude.args")" "$ACCOUNT/logs/p: Fix the thing #7 my-repo" "--as with an issue flag: the debug log is the account's"
+check "$(sed -n '/^--debug-file$/{n;p;}' "$SANDBOX/claude.args")" "$ACCOUNT/logs/p: Fix the thing #7 my-repo" \
+  "--as with an issue flag: the debug log is the account's"
 rm -r "$ACCOUNT/gh" "$SANDBOX/security.token"
 
-# The naming run fails, prints what cr cannot read, or returns nothing.
+# The naming run fails, prints what cr cannot read, returns nothing, or
+# returns a result that does not end with the issues.
+NAMING_FAILED="cr: the session-naming skill failed: /sdlc:orchestrate-slug"
 echo "boom" >"$SANDBOX/naming.err"
 echo 3 >"$SANDBOX/naming.rc"
 run_cr "$REPO" --orchestrate 7
-check "$RC:$(no_claude)" "1:" "the naming run exits non-zero: exit 1, the session does not launch"
-check_contains "$ERR" "cr: the naming run /sdlc:orchestrate-slug 7 failed (exit 3): boom" \
-  "the naming run exits non-zero: stderr names the step and quotes the run's stderr"
+check "$RC:$ERR:$(no_claude)" "1:${ROOT_LINE}$NAMING_FAILED 7: the naming run exited 3; launching nothing
+cr: the naming run's stderr: boom
+cr: the naming run's result: Fix the thing #7:" \
+  "the naming run exits non-zero: exit 1 naming the step and quoting the run's stderr and result, the session does not launch"
 rm "$SANDBOX/naming.rc"
 for out in "not json" '{"result": 5}' '{"other": "x"}'; do
   echo "$out" >"$SANDBOX/naming.out"
   run_cr "$REPO" --issues 7
-  check "$RC:$ERR:$(no_claude)" "1:${ROOT_LINE}cr: the naming run /sdlc:orchestrate-slug 7 printed output cr cannot read: boom:" \
+  check "$RC:$ERR:$(no_claude)" "1:${ROOT_LINE}$NAMING_FAILED 7: cr cannot read the naming run's output; launching nothing
+cr: the naming run's stderr: boom:" \
     "the naming run prints '$out': exit 1 quoting its stderr, the session does not launch"
 done
 printf '%s\n' '{"result": " \n\t"}' >"$SANDBOX/naming.out"
 run_cr "$REPO" --issues 7
-check "$RC:$ERR:$(no_claude)" "1:${ROOT_LINE}cr: the naming run /sdlc:orchestrate-slug 7 returned an empty name: boom:" \
+check "$RC:$ERR:$(no_claude)" "1:${ROOT_LINE}$NAMING_FAILED 7: the naming run returned an empty result; launching nothing
+cr: the naming run's stderr: boom:" \
   "the naming run returns only whitespace: exit 1 quoting its stderr, the session does not launch"
-rm "$SANDBOX/naming.out" "$SANDBOX/naming.err"
+rm "$SANDBOX/naming.err"
+# A reply in prose, as from a missing or disabled sdlc, a result that ends
+# with the issues out of order, and one that ends with only some of them.
+for case in "Unknown skill: sdlc:orchestrate-slug|7 8" "Fix it #8 #7|7 8" "Fix it #8|7 8" "Fix it #7 #8.|7 8"; do
+  result=${case%|*}
+  printf '{"result": "%s\\n"}\n' "$result" >"$SANDBOX/naming.out"
+  # shellcheck disable=SC2086 # the issues split into words
+  run_cr "$REPO" --orchestrate ${case#*|}
+  check "$RC:$ERR:$(no_claude)" "1:${ROOT_LINE}$NAMING_FAILED 7 8: the naming run's result does not end with #7 #8; launching nothing
+cr: the naming run's stderr: (empty)
+cr: the naming run's result: $result:" \
+    "the naming run returns '$result' for 7 8: exit 1 quoting the result, the session does not launch"
+done
+rm "$SANDBOX/naming.out"
 
 # bad_flags <label> <message> <arg>… -- cr refuses the arguments with exit 1
 # and the message, running neither the naming run nor the session.
