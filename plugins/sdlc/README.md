@@ -871,7 +871,7 @@ The verbs you run:
 | `/sdlc:orchestrate-cleanup <PR> [--stale-locks] [--review-state] [--dry-run]` | Remove what one merged or closed PR left behind, keeping what a running agent may still use, then bring the default branch up to date. |
 | `/sdlc:orchestrate-cleanup --all [--stale-locks] [--review-state] [--dry-run]` | Remove what every run left in the repository, keeping what a running agent may still use, after one go-ahead. |
 | `/sdlc:orchestrate-analysis <PR>` | Report where one run's wall-clock time went, and how your picks compare with the recommendations per class of decision. |
-| `/sdlc:orchestrate-slug <issue>…` | Print a name for the Claude Code session that works on the issues: a kebab-case slug of at most five words from their titles, then each issue as `#N` in the order given. Writes nothing. |
+| `/sdlc:orchestrate-slug <issue>…` | Print a name for the Claude Code session that works on the issues: a complete plain-English phrase from their titles, in sentence case, then each issue as `#N` in the order given, the whole line at most 80 characters. Writes nothing. |
 | `/sdlc:sdlc-config-global` | Create or update the global user config. Interactive. |
 | `/sdlc:sdlc-config-repo` | Create or update the shared repo config. Interactive. |
 | `/sdlc:sdlc-config-user` | Create or update your repo user config, and keep it gitignored. Interactive. |
