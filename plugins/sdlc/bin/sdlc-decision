@@ -334,13 +334,24 @@ render() {
   def items: if type == "array" then . else [.] end;
   def hang($pad): split("\n") | .[0] + (.[1:] | map("\n" + $pad + .) | join(""));
   def block($pad): split("\n") | map($pad + .) | join("\n");
-  # The Markdown layout: a code span or fenced block is delimited by one
-  # backtick more than the longest run its text holds, and a span whose
-  # text starts or ends on a backtick is padded with a space each side.
+  # The Markdown layout: a code span is delimited by one backtick more than
+  # the longest run its text holds, and a fenced block by as many, but at
+  # least three; a span whose text starts or ends on a backtick is padded
+  # with a space each side. The problem, the existing pattern, the text and
+  # cost of an option, and the why have each `<` outside their own code spans
+  # escaped, so a placeholder such as `<name>` is not taken for an HTML tag.
   def ticks: [scan("`+") | length] | max // 0;
   def span: ("`" * (ticks + 1)) as $d | $d + (if test("^`|`$") then " \(.) " else . end) + $d;
   def fence($pad): ("`" * ([ticks + 1, 3] | max)) as $f
     | $pad + $f + "\n" + (split("\n") | map(if . == "" then . else $pad + . end) | join("\n")) + "\n" + $pad + $f;
+  def esc: gsub("(?<c>(?<t>`+)[\\s\\S]*?(?<!`)\\k<t>(?!`))|<"; if .c then .c else "\\<" end);
+  # A command evidence: a one-line command as a code span on the bullet,
+  # one spanning several lines as a fenced block of its own under it, so
+  # no line of it can open a block.
+  def command($tail):
+    (.command | text) as $cmd
+    | if ($cmd | test("\n")) then "  - Evidence:", ($cmd | fence("    ")), "    " + $tail
+      else "  - Evidence: \($cmd | span)\($tail)" end;
   if $format == "markdown" then
   [.[0].problems | to_entries[] | "P\(.key + 1)" as $p | .value as $q | ($q.class | text) as $c
    | if $resolved[$p] != null then
@@ -351,24 +362,24 @@ render() {
          "",
          "**Problem**",
          "",
-         ($q.problem | text),
-         (if $view == "detailed" and $c == "design-gap" and ($q["existing-pattern"] // "" | text | test("\\S")) then "", "**Existing pattern:** " + ($q["existing-pattern"] | text) else empty end),
+         ($q.problem | text | esc),
+         (if $view == "detailed" and $c == "design-gap" and ($q["existing-pattern"] // "" | text | test("\\S")) then "", "**Existing pattern:** " + ($q["existing-pattern"] | text | esc) else empty end),
          "",
          "**Options**",
          "",
          ($q.options | items | to_entries[] | "\($p).\(.key + 1)" as $o | .value
-          | "- **\($o)** — " + (.does | text | hang("  ")),
+          | "- **\($o)** — " + (.does | text | esc | hang("  ")),
             (if $view == "plain" then empty else
              .evidence | items[]
              | if .file != null then "  - Evidence: \(.file | text | span): \(.quote | text | span | hang("    "))"
-               elif (.output | text) == "" then "  - Evidence: \(.command | text | span | hang("    ")), which printed nothing."
-               else "  - Evidence: \(.command | text | span | hang("    ")), which printed:", (.output | text | fence("    "))
+               elif (.output | text) == "" then command(", which printed nothing.")
+               else command(", which printed:"), (.output | text | fence("    "))
                end end),
-            "  - Cost to you: " + (.cost | text | hang("    "))),
+            "  - Cost to you: " + (.cost | text | esc | hang("    "))),
          "",
          "**Recommended: \($q.recommendation | text)**",
          "",
-         ($q.why | text)
+         ($q.why | text | esc)
        ] | join("\n"))}
      end] as $parts
   | "## Decision \($n)",

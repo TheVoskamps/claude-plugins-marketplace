@@ -2204,6 +2204,68 @@ P2 resolved by merge-state: rebase
 Reply with one option id per problem, such as P1.1, or answer in your own words." \
   "decision ask --format markdown: delimits backticked text with a longer run and prints a resolved problem as its line"
 
+# In the Markdown layout a command spanning several lines prints as a
+# fenced block of its own, so neither its blank line nor its `- ` line
+# opens a block, and a `<` in free text outside a code span is escaped.
+decision_case decision-format-blocks
+cat >"$CASE/record.yml" <<'EOF'
+problems:
+  - class: unclassified
+    problem: The flag takes <name> and nothing else, not `<other>`.
+    options:
+      - does: Take <name> as given.
+        evidence:
+          - command: "printf a\n\n- b"
+            output: ""
+          - command: "printf c\n# d"
+            output: "c"
+        cost: Rename <name> later.
+      - does: Refuse it.
+        evidence: [{command: "true", output: ""}]
+        cost: none
+    recommendation: P1.1
+    why: Use <name> everywhere.
+EOF
+decision ask --detail detailed --format markdown --pr 'h.example/o/r#7' "$CASE/record.yml"
+check "$RC:$OUT" "0:## Decision 1
+
+### P1 (unclassified)
+
+**Problem**
+
+The flag takes \\<name> and nothing else, not \`<other>\`.
+
+**Options**
+
+- **P1.1** — Take \\<name> as given.
+  - Evidence:
+    \`\`\`
+    printf a
+
+    - b
+    \`\`\`
+    , which printed nothing.
+  - Evidence:
+    \`\`\`
+    printf c
+    # d
+    \`\`\`
+    , which printed:
+    \`\`\`
+    c
+    \`\`\`
+  - Cost to you: Rename \\<name> later.
+- **P1.2** — Refuse it.
+  - Evidence: \`true\`, which printed nothing.
+  - Cost to you: none
+
+**Recommended: P1.1**
+
+Use \\<name> everywhere.
+
+Reply with one option id per problem, such as P1.1, or answer in your own words." \
+  "decision ask --format markdown: fences a multi-line command and escapes < in free text"
+
 # plain_refused <name> <slot message> <record args...>: a record ask
 # --detail plain refuses, naming the slot, with nothing stored.
 plain_refused() {
