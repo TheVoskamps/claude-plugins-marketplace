@@ -734,7 +734,10 @@ chmod +x "$SANDBOX/yq-spy/yq" "$SANDBOX/yq-python/yq" "$SANDBOX/yq-v3/yq"
 # design_config <yaml-line>… -- write the cc-tools config: schema-version 1
 # and the lines given.
 design_config() {
-  { echo "schema-version: 1"; printf '%s\n' "$@"; } >"$CC_CONFIG"
+  {
+    echo "schema-version: 1"
+    printf '%s\n' "$@"
+  } >"$CC_CONFIG"
 }
 
 run_cr "$REPO" --design x --model opus
