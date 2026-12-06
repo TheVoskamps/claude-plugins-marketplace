@@ -39,6 +39,32 @@ normal_host() {
   lower "${1#www.}"
 }
 
+# marker_host <host> -- print the host a pull request's marker is kept under:
+# <host> in lower case, then, until neither changes it, a leading www.
+# dropped and a host under github.com taken as github.com, one under
+# github.localhost as github.localhost, and one under ghe.com as its last
+# label before ghe.com followed by .ghe.com. Every host normal_host or the
+# gh shim's auth_host prints for a host prints here as that host does, so the
+# hooks that write a marker and the mint command that reads it agree on it
+# whichever of the two the gh shim passed.
+marker_host() {
+  local h before=''
+  h=$(lower "$1")
+  while [ "$h" != "$before" ]; do
+    before=$h
+    h=${h#www.}
+    case "$h" in
+      *.github.com) h=github.com ;;
+      *.github.localhost) h=github.localhost ;;
+      *.*.ghe.com)
+        h=${h%.ghe.com}
+        h=${h##*.}.ghe.com
+        ;;
+    esac
+  done
+  printf '%s\n' "$h"
+}
+
 # valid_label <label> -- whether <label> is ASCII letters, digits and
 # hyphens, neither beginning nor ending with a hyphen.
 valid_label() {

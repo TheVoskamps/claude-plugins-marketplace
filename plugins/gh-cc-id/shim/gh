@@ -858,10 +858,72 @@ remote_repo() {
   repo_of_url
 }
 
+# The white space Go's strings.TrimSpace removes, as UTF-8: the ASCII tab,
+# newline, vertical tab, form feed, carriage return and space, then U+0085,
+# U+00A0, U+1680, U+2000 to U+200A, U+2028, U+2029, U+202F, U+205F and
+# U+3000.
+readonly GO_SPACES=($'\t' $'\n' $'\v' $'\f' $'\r' ' ' $'\302\205' $'\302\240' $'\341\232\200'
+  $'\342\200\200' $'\342\200\201' $'\342\200\202' $'\342\200\203' $'\342\200\204' $'\342\200\205'
+  $'\342\200\206' $'\342\200\207' $'\342\200\210' $'\342\200\211' $'\342\200\212'
+  $'\342\200\250' $'\342\200\251' $'\342\200\257' $'\342\201\237' $'\343\200\200')
+# The bytes \s matches in a Go regular expression but a newline, which no
+# line holds.
+readonly RE_SPACE=$' \t\f\r'
+
+# go_trim <text> -- set TRIMMED to <text> less the white space at either end
+# that Go's strings.TrimSpace removes. Bytes that are not UTF-8 are no white
+# space, so each character is matched as bytes.
+go_trim() {
+  local LC_ALL=C t=$1 w before=''
+  while [ "$t" != "$before" ]; do
+    before=$t
+    for w in "${GO_SPACES[@]}"; do
+      t=${t#"$w"}
+      t=${t%"$w"}
+    done
+  done
+  TRIMMED=$t
+}
+
+# remote_line <line> -- set RL_NAME, RL_URL and RL_TYPE from a line of `git
+# remote -v` as gh's remoteRE, (.+)\s+(.+)\s+\((push|fetch)\), matches it, the
+# first two as go_trim leaves them; return 1 for a line it does not match.
+# The match takes the first part as long as it can, so the second part ends
+# at the last (fetch) or (push) the line holds after white space, and the
+# first part at the last white space before the second part's last byte,
+# where at least one byte precedes it.
+remote_line() {
+  local LC_ALL=C f p before head
+  f=${1%["$RE_SPACE"]'(fetch)'*}
+  p=${1%["$RE_SPACE"]'(push)'*}
+  if [ "$f" != "$1" ] && { [ "$p" = "$1" ] || [ "${#f}" -gt "${#p}" ]; }; then
+    RL_TYPE=fetch
+    before=$f
+  elif [ "$p" != "$1" ]; then
+    RL_TYPE=push
+    before=$p
+  else
+    return 1
+  fi
+  head=${before%?}
+  f=${head%["$RE_SPACE"]*}
+  [ -n "$f" ] && [ "$f" != "$head" ] || return 1
+  go_trim "$f"
+  RL_NAME=$TRIMMED
+  go_trim "${before:${#f}+1}"
+  RL_URL=$TRIMMED
+}
+
 # score <remote> -- print the rank gh sorts a remote by: 3 for upstream, 2
-# for github, 1 for origin, 0 for any other, ignoring case.
+# for github, 1 for origin, 0 for any other, once Go's strings.ToLower has
+# put the name in lower case. Outside ASCII it lowers only the dotted capital
+# I, U+0130, to i and the Kelvin sign, U+212A, to k into ASCII, so those two
+# are mapped to their ASCII letters here before lower, byte for byte.
 score() {
-  case "$(lower "$1")" in
+  local LC_ALL=C name=$1
+  name=${name//$'\304\260'/i}
+  name=${name//$'\342\204\252'/k}
+  case "$(lower "$name")" in
     upstream) echo 3 ;;
     github) echo 2 ;;
     origin) echo 1 ;;
@@ -886,14 +948,15 @@ repo_key() {
 
 # base_repo -- set b_host, b_owner and b_repo to the checkout's repository,
 # the one gh takes as its base repository when it cannot prompt. gh reads the
-# remotes `git remote -v` lists, each naming the repository its fetch URL
-# names, else its push URL's, by remote_repo; keeps those on a host it knows;
-# of those, when its default host is GH_HOST, keeps only the ones on it, and
-# when it is the config's one host, the ones on it when there are any; sorts
-# them upstream, github, origin, then the rest in the order listed; and takes
-# the first one a gh-resolved config value is set for, at its own repository
-# for `base` and at the <owner>/<repo> the value names, on its host, for any
-# other, and else the first one. An origin taken at its own repository, its
+# remotes `git remote -v` lists, each line as remote_line reads it, a line
+# whose URL git_url refuses left out; takes each remote to name the
+# repository its fetch URL names, else its push URL's, by remote_repo; keeps
+# those on a host it knows; of those, when its default host is GH_HOST, keeps
+# only the ones on it, and when it is the config's one host, the ones on it
+# when there are any; sorts them by score, equal scores in the order listed;
+# and takes the first one a gh-resolved config value is set for, at its own
+# repository for `base` and at the <owner>/<repo> the value names, on its
+# host, for any other, and else the first one. An origin taken at its own repository, its
 # fetch URL naming one, is the one `github-ref origin` resolves from that
 # URL; one only its push URL names is that URL's repository. Return 1 when
 # there is no such remote or the gh-resolved value taken names no
@@ -905,34 +968,24 @@ repo_key() {
 # pick names another repository.
 base_rc=''
 base_repo() {
-  local out line rest type name url last='' i n key value s pick='' at_own=1 want
+  local out line url last='' i n key value s pick='' at_own=1 want
   local names=() fetch=() push=() resolved=() r_host=() r_owner=() r_repo=() by_fetch=() kept=() on_default=() sorted=()
   [ -z "$base_rc" ] || return "$base_rc"
   base_rc=1
   out=$(PATH=$clean_path git remote -v 2>/dev/null) || return 1
   while IFS= read -r line; do
-    case "$line" in
-      *[$' \t']'(fetch)') type=fetch ;;
-      *[$' \t']'(push)') type=push ;;
-      *) continue ;;
-    esac
-    rest=${line%'('*}
-    while case "$rest" in *[$' \t']) true ;; *) false ;; esac; do rest=${rest%?}; done
-    url=${rest##*[$' \t']}
-    name=${rest%"$url"}
-    while case "$name" in *[$' \t']) true ;; *) false ;; esac; do name=${name%?}; done
-    if [ -z "$name" ] || [ -z "$url" ] || ! git_url "$url"; then
+    if ! remote_line "$line" || ! git_url "$RL_URL"; then
       continue
     fi
-    if [ "$name" != "$last" ]; then
-      names+=("$name")
+    if [ "${#names[@]}" -eq 0 ] || [ "$RL_NAME" != "$last" ]; then
+      names+=("$RL_NAME")
       fetch+=('')
       push+=('')
       resolved+=('')
-      last=$name
+      last=$RL_NAME
     fi
     i=$((${#names[@]} - 1))
-    if [ "$type" = fetch ]; then fetch[i]=$url; else push[i]=$url; fi
+    if [ "$RL_TYPE" = fetch ]; then fetch[i]=$RL_URL; else push[i]=$RL_URL; fi
   done <<<"$out"
   n=${#names[@]}
   [ "$n" -gt 0 ] || return 1

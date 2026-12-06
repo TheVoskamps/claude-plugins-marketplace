@@ -1084,6 +1084,16 @@ remote --remove-section remote.upstream
 remote remote.github.url https://github.com/acme/gadgets.git
 remote remote.Upstream.url https://github.com/acme/special.git
 target "ghs_4444444_54|github.com" "gh orders remote names ignoring case" pr view 7
+checkout https://github.com/acme/widgets.git
+remote remote.gİthub.url https://github.com/acme/special.git
+target "ghs_4444444_54|github.com" "gh lowers a dotted capital I in a remote's name to i, so gİthub ranks as github" pr view 7
+remote --remove-section remote.gİthub
+remote remote.Orİgin.url https://github.com/acme/special.git
+target "ghs_4444444_54|github.com" "  and Orİgin, listed before origin, ties with it and is taken" pr view 7
+checkout https://github.com/acme/widgets.git
+remote remote.r1.url "$(printf 'https://github.com/acme/special.git\f')"
+remote remote.r1.gh-resolved base
+target "ghs_4444444_54|github.com" "a remote URL loses a form feed at its end, as gh trims it" pr view 7
 # Past 12 remotes gh's sort can put either of two equal scores first.
 checkout https://github.com/acme/widgets.git
 remote remote.Origin.url https://github.com/acme/special.git
@@ -1091,6 +1101,12 @@ for n in 1 2 3 4 5 6 7 8 9 10; do
   remote "remote.r$n.url" "https://github.com/acme/r$n.git"
 done
 target "ghs_4444444_54|github.com" "with 12 remotes, Origin, which git remote -v lists before origin, is taken" pr view 7
+for url in "$(printf 'a\fb')" "$(printf 'x\rhttps://github.com/acme/r11.git')"; do
+  remote remote.r11.url "$url"
+  shim pr view 7
+  check "$RC|$GHCALLS|$(printf '%s\n' "$ERR" | grep -c 'name different repositories, and gh, with more than 12 remotes, may take either; gh was not run$')" \
+    "1||1" "a 13th remote whose URL gh splits at white space counts toward the 12: $(printf '%q' "$url")"
+done
 remote remote.r11.url https://github.com/acme/r11.git
 shim pr view 7
 check "$RC|$GHCALLS|$(printf '%s\n' "$ERR" | grep -c 'name different repositories, and gh, with more than 12 remotes, may take either; gh was not run$')" \
@@ -1741,12 +1757,35 @@ hook pr-marker-write.sh sdlc:pr-approver "x GitHub.com/ACME/Widgets#7"
 check "$(markers)" "./github.com/acme/widgets/pr7 " "a marker's path is in lower case"
 fresh
 hook pr-marker-write.sh sdlc:pr-approver "x https://www.github.com/acme/widgets/pull/7 https://WWW.github.com/acme/gadgets/pull/8"
-check "$(markers)" "./github.com/acme/widgets/pr7 ./www.github.com/acme/gadgets/pr8 " \
-  "a marker's host drops a leading www. before its case is lowered, as the gh shim reads a URL's host"
+check "$(markers)" "./github.com/acme/gadgets/pr8 ./github.com/acme/widgets/pr7 " \
+  "a marker's host is in lower case, with a leading www. dropped, whatever its case"
 mint github.com acme widgets 7
 check "$OUT" "ghs_2222222_52" "the mint command reads the marker of a www. URL for the host the gh shim passes"
 mint github.com acme widgets 7
 check "$OUT" "ghs_2222222_52" "the mint command reads it for the pull request spelled in lower case"
+# The gh shim, as its own section runs it, reads the markers the hooks write.
+export GH_CC_ID_REAL_GH="$SANDBOX/real/gh" GH_CC_ID_SESSION=s1
+fresh
+hook pr-marker-write.sh sdlc:pr-approver "x https://WWW.github.com/acme/widgets/pull/7"
+target "ghs_2222222_52|" "gh api --hostname WWW.github.com reads the marker a WWW.github.com URL wrote" \
+  api --hostname WWW.github.com repos/acme/widgets/pulls/7
+fresh
+config "$GOOD_CONFIG
+  org:www.ghe.example.com/acme:
+    approver:
+      app-id: 2222222
+      private-key: acme-approver.pem"
+hook pr-marker-write.sh sdlc:pr-approver "x https://www.ghe.example.com/acme/widgets/pull/5"
+check "$(markers)" "./ghe.example.com/acme/widgets/pr5 " "a GHES host's marker drops its www. too"
+shim api --hostname www.ghe.example.com repos/acme/widgets/pulls/5
+check "$RC|$ERR|$GHCALLS" "1|gh-cc-id-app-token-mint: no API base is known for the host www.ghe.example.com|" \
+  "gh api --hostname www.<GHES host> reads the marker a www. URL on that host wrote, minting in its role"
+fresh
+shim api --hostname www.ghe.example.com repos/acme/widgets/pulls/5
+check "$RC|$ERR|$GHCALLS" "1|gh-cc-id-app-token-mint: identities.org:www.ghe.example.com/acme defines no App for the role contributor|" \
+  "  and with no marker asks for the default role"
+unset GH_CC_ID_REAL_GH GH_CC_ID_SESSION
+config "$GOOD_CONFIG"
 fresh
 hook pr-marker-write.sh sdlc:pr-approver "x github.com/acme/widgets#7"
 installed 2222222 "$GH" AcMe Widgets 52

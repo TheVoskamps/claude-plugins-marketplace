@@ -96,11 +96,10 @@ command_prs() {
 }
 
 # marker_path <host|owner|repo|number> -- print the pull request's marker,
-# its host as normal_host prints it, as the gh shim reads a pull-request
-# URL's host, and its owner and repository in lower case, as the mint command
-# reads them.
+# its host as marker_host prints it and its owner and repository in lower
+# case, as the mint command reads them.
 marker_path() {
   local host owner repo number
   IFS='|' read -r host owner repo number <<<"$1"
-  printf '%s\n' "${XDG_STATE_HOME:-$HOME/.local/state}/gh-cc-id/markers/$(normal_host "$host")/$(lower "$owner/$repo")/pr$number"
+  printf '%s\n' "${XDG_STATE_HOME:-$HOME/.local/state}/gh-cc-id/markers/$(marker_host "$host")/$(lower "$owner/$repo")/pr$number"
 }
