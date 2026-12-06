@@ -1942,14 +1942,14 @@ P1 resolved by merge-state: rebase" \
 decision question --issue 'h.example/o/r#9'
 check "$RC" "2" "decision question: --decision is required"
 
-# --detail plain prints a record with every cost, the recommended
-# option's text beside its id, and the closing line offering the
-# evidence, but no evidence or existing pattern; --detail detailed prints
-# each evidence and a design gap's existing pattern. Either view of a
-# record is reprinted by question --detail, and the view changes no id,
-# log line, answer, print or pending.
-# plain_question <n>: the plain question of record <n> holding record's
-# default design gap.
+# In the text layout, --detail plain prints a record with every cost, the
+# recommended option's text beside its id, and the closing line offering
+# the evidence, but no evidence or existing pattern; --detail detailed
+# prints each evidence and a design gap's existing pattern. Either view
+# of a record is reprinted by question --detail --format, and the view
+# changes no id, log line, answer, print or pending.
+# plain_question <n>: the plain text question of record <n> holding
+# record's default design gap.
 plain_question() {
   printf '%s\n' "Decision $1
 
