@@ -1,6 +1,6 @@
 ---
 name: orchestrate-slug
-description: "Print a Claude Code session name for one or more issues — a kebab-case slug of at most five words drawn from their titles, followed by each issue as #N in the order given. Read-only."
+description: "Print a Claude Code session name for one or more issues — a complete plain-English phrase drawn from their titles, followed by each issue as #N in the order given, the whole line at most 80 characters. Read-only."
 ---
 
 # Orchestrate Slug
@@ -43,16 +43,33 @@ in, so it refuses every longer form — `repo#N`, `owner/repo#N`,
    `(<state>)`. On a non-zero exit, relay its stderr verbatim, print no
    session name, and stop.
 
-3. Compose the slug, kebab-case and at most five words:
-   - **One issue:** the title lowercased and made kebab-case — for
-     example `Orchestrator manages PR draft/ready state` becomes
-     `orchestrator-manages-pr-draft-ready`.
-   - **Several issues:** a compound slug you compose from the titles,
-     naming the change surface the issues share. Choose it yourself;
-     ask nothing.
+3. Compose the name, a phrase that reads as normal English:
+   - Sentence case: only the first word is capitalized.
+   - Words separated by single spaces, with no punctuation.
+   - An identifier keeps its own spelling, such as `sdlc` or
+     `sdlc-config`; a hyphen inside one is part of the word, not
+     punctuation. Drop the slash and colon around a command name, so
+     `/sdlc:orchestrate-config` becomes `orchestrate-config`.
+   - A complete phrase: it never ends on a word that needs another
+     after it — a preposition, an article or a conjunction — and is
+     never a title cut off at a word count.
 
-4. Print one line, the issues in the order given:
+   Which phrase:
+   - **One issue:** the title, kept whole when the line in step 4 fits
+     in 80 characters, so `Move sdlc config resolution into
+     sdlc-config and add /sdlc:orchestrate-config` becomes
+     `Move sdlc config resolution into sdlc-config and add
+     orchestrate-config`. When it does not fit, reword it into a
+     shorter complete phrase.
+   - **Several issues:** a phrase you compose from the titles, naming
+     the change surface the issues share. Choose it yourself; ask
+     nothing.
+
+4. Print one line, the issues in the order given, at most 80
+   characters in total with the issue references counted:
 
    ```text
-   <slug> #<N1> #<N2> …
+   <name> #<N1> #<N2> …
    ```
+
+   The more issues there are, the shorter the phrase has to be.
