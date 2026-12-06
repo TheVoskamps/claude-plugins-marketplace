@@ -111,8 +111,13 @@ list, which it creates on its first run. Outside
 its own tree the plugin also writes the resolver at `~/.local/bin/cr`; the
 merged settings file `cr` builds for each
 launch under `${XDG_STATE_HOME:-~/.local/state}/cc-tools/`, which
-lives only as long as that launch; the config directory's `logs/`,
-which `cr` creates when absent; and the account directories
+lives only as long as that launch; temporary files under
+`${TMPDIR:-/tmp}`, named `cr.` and a random suffix, which `cr` creates
+for an inline design `--settings` object and for the naming run's
+stderr, and removes when it exits; the saved session the naming run of
+each issue-flag launch leaves among the config directory's sessions,
+which nothing here removes; the config directory's `logs/`,
+which `cr` creates when absent; the account directories
 `~/.claude.<name>` and the symlinks in them, which only
 `cr-account-add` creates and only `cr-account-remove` removes; and an
 account's `gh/` directory and the keychain in it, which only
@@ -321,8 +326,7 @@ merged file and passes it all the same.
 
 `cr` reads the config under `--design` only, with mikefarah `yq`, and
 never creates or writes it. It refuses each of these with exit 1,
-launching nothing, and a message naming what is at fault — `yq`, the
-config file, or the default string:
+launching nothing, and a message naming what is at fault:
 
 - a second `--design`;
 - a `yq` that is missing, another tool, or older than v4, config file
