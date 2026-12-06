@@ -83,14 +83,14 @@ its one entry is taken as the pick, and no record is written for it.
 ## Ask through `sdlc-decision ask`
 
 ```bash
-sdlc-decision ask (--pr <ref> | --issue <ref>) --detail <decision-detail> [--ruling <class>=<value>]… \
-  [--supersedes <n>] <record-file>
+sdlc-decision ask (--pr <ref> | --issue <ref>) --detail <decision-detail> \
+  --format <decision-format> [--ruling <class>=<value>]… [--supersedes <n>] <record-file>
 ```
 
-Pass `--detail` with the resolved `decision-detail` value, and the
-`--ruling` arguments `skills/lib/sdlc-config.md` → "Standing rulings"
-calls for. A refusal names each slot it failed on; fix the record and
-ask again.
+Pass `--detail` with the resolved `decision-detail` value, `--format`
+with the resolved `decision-format` value, and the `--ruling` arguments
+`skills/lib/sdlc-config.md` → "Standing rulings" calls for. A refusal
+names each slot it failed on; fix the record and ask again.
 
 ## End the turn on what `ask` printed
 
@@ -99,7 +99,9 @@ asked: apply its ruling, and carry it to wherever your skill says a
 decision a standing ruling resolved is carried. When every problem
 reads so, nothing was asked: carry on, with no turn ended and no reply
 to record. Otherwise what it printed goes last in the reply, and the
-turn ends there. A relayed report and your own analysis go above it.
+turn ends there. A relayed report and your own analysis go above it. A
+Markdown question goes in the reply as printed, outside any code fence,
+so it renders.
 
 ## Record the reply to a record that asked
 
@@ -118,10 +120,16 @@ A reply of `details` asks for the evidence, and answers nothing: record
 no answer for it, and write no new record. Print the same record with
 
 ```bash
-sdlc-decision question (--pr <ref> | --issue <ref>) --decision <n> --detail detailed
+sdlc-decision question (--pr <ref> | --issue <ref>) --decision <n> --detail detailed \
+  --format <decision-format>
 ```
 
 and end the turn on what it printed, as on a problem put again below.
+
+A request to see an open question in the other layout is met the same
+way, and answers nothing either: record no answer, and write no new
+record. Print the same record with `--detail <decision-detail>` and that
+layout, `markdown` or `text`, as `--format`.
 
 ## Put a problem still open again on its own record
 

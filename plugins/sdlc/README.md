@@ -372,9 +372,7 @@ with the reason.
   sentence of the issue. A quote holds no code literal, location,
   heading marker or placeholder: a sentence the issue writes with
   backticks is quoted without them, and its exact form is in the
-  evidence. The evidence is still gathered and checked, but not shown,
-  and the recommendation repeats the recommended option's text beside
-  its id.
+  evidence. The evidence is still gathered and checked, but not shown.
 - `detailed` is written for auditing. The wording may use the code's
   own terms, each option is followed by its evidence, and a question
   about a gap in an issue's design names the existing code that already
@@ -384,6 +382,40 @@ Reply `details` to a plain question to see its evidence: the same
 record is shown again in the detailed view, in the same words. That
 reply answers nothing, so the record stays open, unchanged, and waits
 on your choice as before.
+
+`decision-format` sets the layout a question is printed in, under
+either `decision-detail` value. How much a question shows and how it is
+laid out are set apart, so changing one never changes the other:
+
+- `markdown`, the default, is laid out to be rendered. The record and
+  each problem get a heading, `Problem` and `Options` are bold labels
+  on lines of their own, and each option is a bullet opening on its
+  bold id, with its evidence and its cost as bullets nested under it.
+  The recommendation is the recommended option's id alone, in bold,
+  with the reason as a paragraph under it.
+- `text` is labelled lines: `Problem:`, `Options:`, `Recommendation:`
+  and `Why:` follow one another, each option's evidence and cost are
+  indented under it, and in a plain question the recommendation repeats
+  the recommended option's text beside its id. Its only markup is the
+  pair of backticks around a command given as evidence. It is the
+  layout to choose where Markdown is not rendered.
+
+In the Markdown layout the words of a record read as they were
+written. Markup characters in a problem, an option, a cost or a reason
+are escaped rather than rendered, a line that opens like a heading, a
+list item or a quotation stays a plain line, and leading whitespace and
+line breaks are kept. Only a code span the text itself carries renders
+as code. Evidence is shown as code: a file's path and its quoted line
+as code spans, a one-line command as a code span, and a command's
+output as a fenced block under its bullet. A command, a path or a quote
+spanning several lines is a fenced block of its own, so none of its
+lines can be read as a list item or a heading. Every span and block is
+delimited by more backticks than its text holds, so evidence holding
+backticks stays inside it.
+
+Ask to see an open question in the other layout and the same record is
+printed again in it, in the view `decision-detail` names. Like
+`details`, that request answers nothing and writes no new record.
 
 Reply with option ids, or in your own words. A problem your reply does
 not address stays open and is put to you again as first worded. Your
@@ -827,6 +859,7 @@ A key set at no tier takes its default.
 | `follow-up-issue-status` | `repo-default`, `ask`, an option name | `repo-default` | Its status. |
 | `follow-up-issue-assignee` | `repo-default`, `ask`, `@me`, `none`, a login | `repo-default` | Its assignee. `none` files it unassigned. |
 | `decision-detail` | `plain`, `detailed` | `plain` | How a decision question is written and shown. `plain` is in plain words, with the evidence shown only when you reply `details`. `detailed` shows the evidence under each option. |
+| `decision-format` | `markdown`, `text` | `markdown` | The layout a decision question is printed in, under either `decision-detail` value. `markdown` uses headings, bold labels and nested bullets, to be rendered. `text` is indented, labelled lines, for where Markdown is not rendered. |
 | `outside-criteria-finding` | `ask`, `fix-in-pr` | `fix-in-pr` | The standing ruling on a finding whose fix lies outside the issue's acceptance criteria. |
 | `recurring-finding-class` | `ask`, `fix-class` | `fix-class` | The standing ruling on a class of finding filed on two consecutive rounds. |
 | `reload-after-compact-token-budget` | integer, at least `64000` | `100000` | How much text the `reload-after-compact` hook appends after a compaction. |
@@ -973,7 +1006,7 @@ issue's state, and an issue whose state is unread counts as open.
 | --- | --- |
 | `sdlc-agent-result-persist` | Writes and reads the review pipeline's state, and derives from it where a round stands, each theorem's disposition and severity, the verdicts and the posted review. |
 | `sdlc-final-review-persist` | Stores a PR's independent passes: `begin` starts a pass on a head with the reviewers it expects, `result` stores one reviewer's verdict and detail, `print-pass` prints the latest pass, or the latest on a given head, with its verdict and each reviewer's, and `print-detail` prints one reviewer's detail. |
-| `sdlc-decision` | Checks and stores a decision record and prints its question, stores your answer, prints a record or its question again, and reports whether a design question still waits on you. `ask` requires `--detail <plain\|detailed>`, the view it prints the question in; under either view it refuses a record with an option lacking evidence. Under `plain` it also refuses, with exit 3 and a message naming the slot and the form, a record whose problem, option text, cost or reason holds any of these, whatever quote marks surround it: a backticked literal; a `<path>:<line>`; a Markdown heading marker, two to six `#` and a space; or a placeholder, lowercase letters, digits, hyphens or underscores between `<` and `>`, such as `<url>`. A single `#` before a number, as in an issue reference, is no heading marker, and a placeholder holding an uppercase letter or a space, such as `<N>`, is not refused. The check keys on forms that are code wherever they appear, never on punctuation: whether a quote is worth showing is the writer's to judge. `question --detail <plain\|detailed>` prints any record in the view named, and without `--detail` prints the question as `ask` printed it. The view changes nothing else about a record: its option ids, its log, and what `answer`, `print` and `pending` do with it are the same under either. `ask --supersedes <n>` stores a record that stands in for record `<n>` and closes each problem still open on it as superseded, or does neither; it refuses when record `<n>` does not exist or has no open problem. A superseded problem is closed: `pending` does not report it, `answer` refuses it, and `print` shows it as `superseded by <m>`, `<m>` the record that replaced it. |
+| `sdlc-decision` | Checks and stores a decision record and prints its question, stores your answer, prints a record or its question again, and reports whether a design question still waits on you. `ask` requires `--detail <plain\|detailed>`, the view it prints the question in, and `--format <markdown\|text>`, the layout; without either, or with any other value, it exits 2 and stores nothing. Under either view it refuses a record with an option lacking evidence. Under `plain` it also refuses, with exit 3 and a message naming the slot and the form, a record whose problem, option text, cost or reason holds any of these, whatever quote marks surround it: a backticked literal; a `<path>:<line>`; a Markdown heading marker, two to six `#` and a space; or a placeholder, lowercase letters, digits, hyphens or underscores between `<` and `>`, such as `<url>`. A single `#` before a number, as in an issue reference, is no heading marker, and a placeholder holding an uppercase letter or a space, such as `<N>`, is not refused. The check keys on forms that are code wherever they appear, never on punctuation: whether a quote is worth showing is the writer's to judge. `question --detail <plain\|detailed> --format <markdown\|text>` prints any record in the view and layout named, whatever `ask` was given, and with neither flag prints the question as `ask` printed it. `question` takes the two flags together: either one without the other is a usage error, as is `--format` on `answer`, `print` or `pending`. The view and the layout change nothing else about a record: its option ids, its log, the files it stores, and what `answer`, `print` and `pending` do with it are the same under either. `ask --supersedes <n>` stores a record that stands in for record `<n>` and closes each problem still open on it as superseded, or does neither; it refuses when record `<n>` does not exist or has no open problem. A superseded problem is closed: `pending` does not report it, `answer` refuses it, and `print` shows it as `superseded by <m>`, `<m>` the record that replaced it. |
 | `sdlc-readiness-check` | Refuses an issue that is closed, closed by an open PR, named by a local branch or at a status not allowed; otherwise grades the mechanical acceptance bullets of its body against the tree and prints one line per gap. |
 | `sdlc-readiness-stamp` | `check` reads an issue's readiness stamp and prints whether a re-check can be skipped, narrowed to a diff, or has to run in full; `write` records a `ready` verdict as the stamp, refusing unless the working tree is clean and at the tip of the default branch; `write --fast-forward` brings the checkout to the tip of the default branch before stamping, and refuses when a file the stamp lists changed on the way there. |
 | `sdlc-orchestrate-cleanup` | Removes worktrees, local branches and scratch for one merged or closed PR, or for the whole repository, keeping what a running agent may still use, then brings the default branch up to date. |

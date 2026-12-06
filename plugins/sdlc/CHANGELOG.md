@@ -1,5 +1,48 @@
 # sdlc changelog
 
+## 0.121.0 — 2026-12-05
+
+A decision question is now laid out as Markdown. The old layout ran
+Problem, Options, Recommendation and Why together with no blank line,
+told two options apart only by an indent that a wrapped line broke, and
+repeated the recommended option's whole sentence on the Recommendation
+line.
+
+- **`decision-format` sets the layout**, `markdown` or `text`, and
+  defaults to `markdown`. It can be set at every config tier and
+  applies under both `decision-detail` values, which still set how much
+  a question shows. `text` is the layout printed before this version,
+  unchanged.
+- **The Markdown layout** gives the record and each problem a heading,
+  puts `Problem` and `Options` in bold on lines of their own, makes
+  each option a bullet opening on its bold id with its evidence and
+  cost nested under it, and names the recommended option by its id
+  alone, with the reason under it.
+- **A Markdown question shows free text as the record holds it.**
+  Markup characters, an `&` that would open an entity, and a line
+  opening on a heading, list or quotation marker are escaped rather
+  than rendered, and leading whitespace and line breaks are kept, a
+  carriage return or a carriage return and line feed included. A code
+  span the text carries still renders as code.
+- **Evidence is shown as code**: a path, a quoted line and a one-line
+  command as code spans, a command's output as a fenced block. A
+  command, a path or a quote spanning several lines is a fenced block
+  of its own. Each is delimited by more backticks than its text holds.
+- **You can ask to see an open question in the other layout.** The same
+  record is printed again in it, which answers nothing and writes no
+  new record.
+- **`sdlc-decision ask` now requires `--format <markdown|text>`.**
+  Without it, or with any other value, `ask` is refused with exit 2 and
+  stores nothing, so a caller that passes only `--detail` must add it.
+- **`sdlc-decision question` takes `--format` together with
+  `--detail`**, to print a record in any view and layout. Either flag
+  without the other is a usage error, as is `--format` on `answer`,
+  `print` or `pending`. With neither, `question` prints the question as
+  `ask` printed it.
+
+A record's option ids, its log and the files it stores are the same
+under either layout.
+
 ## 0.120.1 — 2026-12-05
 
 `/sdlc:orchestrate-slug` now prints the session name as a plain-English
