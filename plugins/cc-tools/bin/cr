@@ -72,9 +72,10 @@
 #
 # cr splits it by shell quoting rules -- single quotes, double quotes and
 # backslash escapes -- expanding and running nothing, and refuses an
-# unbalanced quote. Each `--settings <value>` in it becomes the last
-# settings layer, the value a JSON object given inline or else the path of
-# a file holding one; every other argument passes to claude. cr refuses a
+# unbalanced quote. The values of its `--settings <value>` and
+# `--settings=<value>` arguments become the last settings layers, in
+# order, each a JSON object given inline or else the path of a file
+# holding one; every other argument passes to claude. cr refuses a
 # missing or non-mikefarah-v4 yq, an unreadable or malformed config, a
 # schema-version absent or below 1, a cr-design-args that is not a string,
 # and a design --settings with no value or one that is neither form. cr
@@ -553,9 +554,9 @@ for f in "${candidates[@]}"; do
   fi
 done
 
-# Each design --settings value is the last layer: an inline JSON object
-# is written to a scratch file, and the conflict message below names it by
-# where it came from rather than by that file.
+# The design --settings values are the last layers, in order: an inline
+# JSON object is written to a scratch file, and the conflict message below
+# names it by where it came from rather than by that file.
 inline_layers=()
 for v in ${design_settings[@]+"${design_settings[@]}"}; do
   if printf '%s' "$v" | jq -se 'length == 1 and (.[0] | type) == "object"' >/dev/null 2>&1; then
@@ -641,6 +642,8 @@ if [ -n "$issue_flag" ]; then
     echo "cr: the naming run /sdlc:orchestrate-slug ${issues[*]} printed output cr cannot read: $naming_stderr" >&2
     exit 1
   fi
+  # Strip the trailing whitespace: the longest suffix holding no
+  # non-space character.
   slug=${slug%"${slug##*[![:space:]]}"}
   if [ -z "$slug" ]; then
     echo "cr: the naming run /sdlc:orchestrate-slug ${issues[*]} returned an empty name: $naming_stderr" >&2
