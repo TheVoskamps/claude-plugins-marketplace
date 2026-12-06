@@ -2266,6 +2266,48 @@ Use \\<name> everywhere.
 Reply with one option id per problem, such as P1.1, or answer in your own words." \
   "decision ask --format markdown: fences a multi-line command and escapes < in free text"
 
+# In the Markdown layout an `&` that opens an entity reference in free text
+# outside a code span is escaped, and any other `&` is left as it is.
+decision_case decision-format-entities
+cat >"$CASE/record.yml" <<'EOF'
+problems:
+  - class: unclassified
+    problem: It prints &lt;name&gt; for a & b, not `&amp;`.
+    options:
+      - does: Keep &#60; and &#x3C; as typed.
+        evidence: [{command: "true", output: ""}]
+        cost: R&D &copy; later.
+      - does: Refuse it.
+        evidence: [{command: "true", output: ""}]
+        cost: none
+    recommendation: P1.1
+    why: Write &amp;; once.
+EOF
+decision ask --detail detailed --format markdown --pr 'h.example/o/r#7' "$CASE/record.yml"
+check "$RC:$OUT" "0:## Decision 1
+
+### P1 (unclassified)
+
+**Problem**
+
+It prints \\&lt;name\\&gt; for a & b, not \`&amp;\`.
+
+**Options**
+
+- **P1.1** — Keep \\&#60; and \\&#x3C; as typed.
+  - Evidence: \`true\`, which printed nothing.
+  - Cost to you: R&D \\&copy; later.
+- **P1.2** — Refuse it.
+  - Evidence: \`true\`, which printed nothing.
+  - Cost to you: none
+
+**Recommended: P1.1**
+
+Write \\&amp;; once.
+
+Reply with one option id per problem, such as P1.1, or answer in your own words." \
+  "decision ask --format markdown: escapes an & that opens an entity reference in free text"
+
 # plain_refused <name> <slot message> <record args...>: a record ask
 # --detail plain refuses, naming the slot, with nothing stored.
 plain_refused() {

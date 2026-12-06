@@ -338,13 +338,16 @@ render() {
   # the longest run its text holds, and a fenced block by as many, but at
   # least three; a span whose text starts or ends on a backtick is padded
   # with a space each side. The problem, the existing pattern, the text and
-  # cost of an option, and the why have each `<` outside their own code spans
-  # escaped, so a placeholder such as `<name>` is not taken for an HTML tag.
+  # cost of an option, and the why have each `<`, and each `&` that opens an
+  # entity reference, outside their own code spans escaped, so a placeholder
+  # such as `<name>` is not taken for an HTML tag nor `&lt;` for the
+  # character it names.
   def ticks: [scan("`+") | length] | max // 0;
   def span: ("`" * (ticks + 1)) as $d | $d + (if test("^`|`$") then " \(.) " else . end) + $d;
   def fence($pad): ("`" * ([ticks + 1, 3] | max)) as $f
     | $pad + $f + "\n" + (split("\n") | map(if . == "" then . else $pad + . end) | join("\n")) + "\n" + $pad + $f;
-  def esc: gsub("(?<c>(?<t>`+)[\\s\\S]*?(?<!`)\\k<t>(?!`))|<"; if .c then .c else "\\<" end);
+  def esc: gsub("(?<c>(?<t>`+)[\\s\\S]*?(?<!`)\\k<t>(?!`))|(?<e><|&(?=#[0-9]{1,7};|#[xX][0-9a-fA-F]{1,6};|[A-Za-z][A-Za-z0-9]*;))";
+    if .c then .c else "\\" + .e end);
   # A command evidence: a one-line command as a code span on the bullet,
   # one spanning several lines as a fenced block of its own under it, so
   # no line of it can open a block.
