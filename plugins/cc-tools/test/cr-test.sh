@@ -10,8 +10,8 @@
 # disabled github-tools among them, GIT_CONFIG_GLOBAL, --as and the config
 # directory, --as and the account's gh token, --design and its config,
 # the issue flags, their naming run and their prompts, and exit status; the
-# resolver's exec of the enabled cc-tools, its --as, behind the new flags
-# too, its refusals and its failed execs; and the deploy hook's missing,
+# resolver's exec of the enabled cc-tools, its --as, behind --design and
+# --name-prefix too, its refusals and its failed execs; and the deploy hook's missing,
 # differing, current and unwritable targets and its unset or empty HOME.
 #
 # Needs git, jq and mikefarah yq v4+ on PATH, and

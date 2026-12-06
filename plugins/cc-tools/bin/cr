@@ -623,8 +623,9 @@ fi
 
 prompt=()
 if [ -n "$issue_flag" ]; then
-  # The naming run gets no argument but these: the tool calls
-  # /sdlc:orchestrate-slug makes, and the name it is saved under.
+  # The naming run gets none of the session's settings, design or
+  # passed-through arguments: only its prompt, JSON output, the name it is
+  # saved under and the tool calls /sdlc:orchestrate-slug makes.
   make_scratch
   naming_err=$scratch_file
   naming_rc=0
