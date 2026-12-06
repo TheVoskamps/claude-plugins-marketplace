@@ -2061,7 +2061,9 @@ The fix is small.
 
 Reply with one option id per problem, such as P1.1, answer in your own words, or reply \`details\` to see the evidence."
 }
-# md_detailed_question <n>: the detailed Markdown question of the same record.
+# md_detailed_question <n>: the detailed Markdown question of the same
+# record, whose existing pattern, free text, has the sandbox path's
+# Markdown characters escaped.
 md_detailed_question() {
   printf '%s\n' "## Decision $1
 
@@ -2071,7 +2073,7 @@ md_detailed_question() {
 
 The finding lies outside the criteria.
 
-**Existing pattern:** $CASE/evidence.txt:2
+**Existing pattern:** $(printf '%s' "$CASE/evidence.txt:2" | sed 's/[\\`*_[<]/\\&/g')
 
 **Options**
 
@@ -2307,6 +2309,154 @@ Write \\&amp;; once.
 
 Reply with one option id per problem, such as P1.1, or answer in your own words." \
   "decision ask --format markdown: escapes an & that opens an entity reference in free text"
+
+# In the Markdown layout free text renders as the record holds it but for
+# its own code spans: each character Markdown would read as markup is
+# escaped, a line that could open a block opens none, and each line break,
+# from LF, CR or CRLF, is a hard break.
+decision_case decision-format-literal
+cat >"$CASE/record.yml" <<'EOF'
+problems:
+  - class: unclassified
+    problem: "Type \\<name> and \\&lt; as typed, \\`x\\` as typed, `\\` as code, and \\\\`y` as code.\n# h\n> q\n+ i\n1. o\n2) t\n===\n~~~\n```\n    c\n\n*e* _e_ [l](u) `a\nb` a\r- b\r\n---\nend"
+    options:
+      - does: "Take it.\n- not a list\n  indented"
+        evidence: [{command: "true", output: ""}]
+        cost: " Read it."
+      - does: Refuse it.
+        evidence: [{command: "true", output: ""}]
+        cost: none
+    recommendation: P1.1
+    why: "1. It is safe."
+EOF
+decision ask --detail detailed --format markdown --pr 'h.example/o/r#7' "$CASE/record.yml"
+check "$RC" "0" "decision ask --format markdown: takes free text holding Markdown characters"
+# md_literal <what>: checks that the output holds the text on stdin.
+md_literal() {
+  check_contains "$OUT" "$(cat)" "decision ask --format markdown: $1"
+}
+md_literal "escapes a backslash before a < as well as the <" <<'EOF'
+Type \\\<name> and
+EOF
+md_literal "escapes a backslash before an entity reference as well as its &" <<'EOF'
+and \\\&lt; as typed
+EOF
+md_literal "opens no code span at a backtick after a backslash" <<'EOF'
+, \\\`x\\\` as typed,
+EOF
+md_literal "leaves a backslash inside a code span as it is" <<'EOF'
+, `\` as code,
+EOF
+md_literal "opens a code span after an escaped backslash" <<'EOF'
+and \\\\`y` as code.\
+EOF
+md_literal "escapes a #, > or + opening a line, and ends each line on a hard break" <<'EOF'
+as code.\
+\# h\
+\> q\
+\+ i\
+EOF
+md_literal "escapes the . or ) after digits opening a line" <<'EOF'
+\
+1\. o\
+2\) t\
+EOF
+md_literal "escapes a setext underline, a tilde fence and an unclosed backtick fence opening a line" <<'EOF'
+\
+\===\
+\~~~\
+\`\`\`\
+EOF
+md_literal "writes a line's leading spaces as references, so it opens no indented code block, and keeps a blank line as a hard break" <<'EOF'
+\
+&#32;&#32;&#32;&#32;c\
+\
+\*e\*
+EOF
+md_literal "escapes emphasis, a link and a backtick run closed only on a later line" <<'EOF'
+\
+\*e\* \_e\_ \[l](u) \`a\
+b\` a\
+EOF
+md_literal "takes a CR and a CRLF for a line break, and escapes a - opening a line" <<'EOF'
+ a\
+\- b\
+\---\
+end
+EOF
+md_literal "keeps an option's text lines inside its bullet, none opening a list or losing its indent" <<'EOF'
+- **P1.1** — Take it.\
+  \- not a list\
+  &#32;&#32;indented
+EOF
+md_literal "keeps a cost's leading space" <<'EOF'
+  - Cost to you: &#32;Read it.
+EOF
+md_literal "escapes a why opening on digits and a ." <<'EOF'
+
+
+1\. It is safe.
+EOF
+
+# In the Markdown layout a CR or CRLF in a command, an output or a quote
+# breaks the line, so the command and the quote print as fenced blocks; a
+# code span whose text starts and ends on a space, or starts on a
+# backtick, is padded so CommonMark strips nothing of it.
+decision_case decision-format-cr
+printf 'first\na\rb\nsay  x  now\n' >"$CASE/cr.txt"
+cat >"$CASE/record.yml" <<EOF
+problems:
+  - class: unclassified
+    problem: Pick one.
+    options:
+      - does: Quote it.
+        evidence:
+          - {file: "$CASE/cr.txt:2", quote: "a\rb"}
+          - {file: "$CASE/cr.txt:3", quote: " x "}
+        cost: none
+      - does: Run it.
+        evidence:
+          - {command: "printf a\r- b", output: "x\ry"}
+          - {command: "printf c\r\n# d", output: ""}
+          - {command: "\`echo\` x", output: ""}
+        cost: none
+    recommendation: P1.1
+    why: Quoting is enough.
+EOF
+decision ask --detail detailed --format markdown --pr 'h.example/o/r#7' "$CASE/record.yml"
+check "$RC" "0" "decision ask --format markdown: takes evidence holding a CR"
+check_contains "$OUT" "  - Evidence:
+    \`\`\`
+    $CASE/cr.txt:2
+    \`\`\`
+    :
+    \`\`\`
+    a
+    b
+    \`\`\`
+" "decision ask --format markdown: fences a quote holding a CR, with its file"
+check_contains "$OUT" "  - Evidence: \`$CASE/cr.txt:3\`: \`  x  \`
+" "decision ask --format markdown: pads a code span whose text starts and ends on a space"
+check_contains "$OUT" "  - Evidence:
+    \`\`\`
+    printf a
+    - b
+    \`\`\`
+    , which printed:
+    \`\`\`
+    x
+    y
+    \`\`\`
+" "decision ask --format markdown: fences a command and an output holding a CR"
+check_contains "$OUT" "  - Evidence:
+    \`\`\`
+    printf c
+    # d
+    \`\`\`
+    , which printed nothing.
+" "decision ask --format markdown: fences a command holding a CRLF"
+check_contains "$OUT" "  - Evidence: \`\` \`echo\` x \`\`, which printed nothing." \
+  "decision ask --format markdown: pads a code span whose text starts on a backtick"
 
 # plain_refused <name> <slot message> <record args...>: a record ask
 # --detail plain refuses, naming the slot, with nothing stored.

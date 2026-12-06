@@ -55,8 +55,10 @@
 # same question out as Markdown: a heading per record and per asked
 # problem, bold labels, one bullet per option with its evidence and cost
 # nested under it, the recommended option's id alone with no repeat of
-# its text, and every code span and fenced block delimited by more
-# backticks than the longest run its text holds.
+# its text, every code span and fenced block delimited by more backticks
+# than the longest run its text holds, and free text escaped so that it
+# renders as the record holds it, line breaks included, but for its own
+# code spans.
 #
 # `question --detail --format` prints any record in the view and layout
 # they name, whatever ask printed it in; the two flags go together. The
@@ -333,27 +335,51 @@ render() {
   def items: if type == "array" then . else [.] end;
   def hang($pad): split("\n") | .[0] + (.[1:] | map("\n" + $pad + .) | join(""));
   def block($pad): split("\n") | map($pad + .) | join("\n");
-  # The Markdown layout: a code span is delimited by one backtick more than
-  # the longest run its text holds, and a fenced block by as many, but at
-  # least three; a span whose text starts or ends on a backtick is padded
-  # with a space each side. The problem, the existing pattern, the text and
-  # cost of an option, and the why have each `<`, and each `&` that opens an
-  # entity reference, outside their own code spans escaped, so a placeholder
-  # such as `<name>` is not taken for an HTML tag nor `&lt;` for the
-  # character it names.
+  # The Markdown layout reads every slot through mtext, which first turns
+  # a CR or CRLF into LF, since CommonMark ends a line at each of them.
+  # A code span is delimited by one backtick more than the longest run its
+  # text holds, and a fenced block by as many, but at least three; a span
+  # whose text starts or ends on a backtick, or starts and ends on a space
+  # and holds something else, is padded with a space each side, which
+  # CommonMark strips again. A span never holds a line break: text that
+  # spans lines is printed as a fenced block instead, so no line of it can
+  # open a block.
+  def mtext: if type == "string" then gsub("\r\n?"; "\n") | sub("\n+$"; "") else tostring end;
   def ticks: [scan("`+") | length] | max // 0;
-  def span: ("`" * (ticks + 1)) as $d | $d + (if test("^`|`$") then " \(.) " else . end) + $d;
+  def span: ("`" * (ticks + 1)) as $d
+    | $d + (if test("^`|`$") or (test("^ ") and test(" $") and test("[^ ]")) then " \(.) " else . end) + $d;
   def fence($pad): ("`" * ([ticks + 1, 3] | max)) as $f
     | $pad + $f + "\n" + (split("\n") | map(if . == "" then . else $pad + . end) | join("\n")) + "\n" + $pad + $f;
-  def esc: gsub("(?<c>(?<t>`+)[\\s\\S]*?(?<!`)\\k<t>(?!`))|(?<e><|&(?=#[0-9]{1,7};|#[xX][0-9a-fA-F]{1,6};|[A-Za-z][A-Za-z0-9]*;))";
-    if .c then .c else "\\" + .e end);
+  # Free text -- the problem, the existing pattern, the text and cost of an
+  # option, and the why -- renders as the record holds it, but for a code
+  # span, a backtick run closed by a run of the same length on its line
+  # and not opened by a backslash, which renders as code. Outside those
+  # spans each backslash, each other backtick, each `*`, `_`, `[` and `<`,
+  # and each `&` that opens an entity reference is escaped. A line opening
+  # on a character that can open a block -- `#`, `>`, `+`, `-`, `=`, `~`, or
+  # digits then `.` or `)` -- has that character escaped, its leading
+  # spaces and tabs are written as character references so none is
+  # stripped and none opens an indented code block, and each line break
+  # is a hard break, a blank line included.
+  def inline: gsub("(?<c>(?<!`)(?<t>`+)(?!`)[^\n]*?(?<!`)\\k<t>(?!`))|(?<e>\\\\\\\\|\\\\`*|`+|[*_\\[<]|&(?=#[0-9]{1,7};|#[xX][0-9a-fA-F]{1,6};|[A-Za-z][A-Za-z0-9]*;))";
+    if .c then .c else .e | gsub("(?<x>[\\s\\S])"; "\\" + .x) end);
+  def mdline: (match("^[ \t]*").string) as $w
+    | .[($w | length):] | inline
+    | sub("^(?<m>[#>+=~-])"; "\\\(.m)") | sub("^(?<d>[0-9]+)(?<m>[.)])"; "\(.d)\\\(.m)")
+    | ($w | gsub(" "; "&#32;") | gsub("\t"; "&#9;")) + .;
+  def esc: mtext | split("\n") | map(mdline) | join("\\\n");
   # A command evidence: a one-line command as a code span on the bullet,
-  # one spanning several lines as a fenced block of its own under it, so
-  # no line of it can open a block.
+  # one spanning several lines as a fenced block of its own under it.
   def command($tail):
-    (.command | text) as $cmd
+    (.command | mtext) as $cmd
     | if ($cmd | test("\n")) then "  - Evidence:", ($cmd | fence("    ")), "    " + $tail
       else "  - Evidence: \($cmd | span)\($tail)" end;
+  # A file evidence: its path and quote as code spans on the bullet, or,
+  # when either spans several lines, each as a fenced block under it.
+  def quoted:
+    (.file | mtext) as $f | (.quote | mtext) as $q
+    | if ($f + $q | test("\n")) then "  - Evidence:", ($f | fence("    ")), "    :", ($q | fence("    "))
+      else "  - Evidence: \($f | span): \($q | span)" end;
   if $format == "markdown" then
   [.[0].problems | to_entries[] | "P\(.key + 1)" as $p | .value as $q | ($q.class | text) as $c
    | if $resolved[$p] != null then
@@ -364,24 +390,24 @@ render() {
          "",
          "**Problem**",
          "",
-         ($q.problem | text | esc),
-         (if $view == "detailed" and $c == "design-gap" and ($q["existing-pattern"] // "" | text | test("\\S")) then "", "**Existing pattern:** " + ($q["existing-pattern"] | text | esc) else empty end),
+         ($q.problem | esc),
+         (if $view == "detailed" and $c == "design-gap" and ($q["existing-pattern"] // "" | text | test("\\S")) then "", "**Existing pattern:** " + ($q["existing-pattern"] | esc) else empty end),
          "",
          "**Options**",
          "",
          ($q.options | items | to_entries[] | "\($p).\(.key + 1)" as $o | .value
-          | "- **\($o)** — " + (.does | text | esc | hang("  ")),
+          | "- **\($o)** — " + (.does | esc | hang("  ")),
             (if $view == "plain" then empty else
              .evidence | items[]
-             | if .file != null then "  - Evidence: \(.file | text | span): \(.quote | text | span | hang("    "))"
-               elif (.output | text) == "" then command(", which printed nothing.")
-               else command(", which printed:"), (.output | text | fence("    "))
+             | if .file != null then quoted
+               elif (.output | mtext) == "" then command(", which printed nothing.")
+               else command(", which printed:"), (.output | mtext | fence("    "))
                end end),
-            "  - Cost to you: " + (.cost | text | esc | hang("    "))),
+            "  - Cost to you: " + (.cost | esc | hang("    "))),
          "",
          "**Recommended: \($q.recommendation | text)**",
          "",
-         ($q.why | text | esc)
+         ($q.why | esc)
        ] | join("\n"))}
      end] as $parts
   | "## Decision \($n)",
