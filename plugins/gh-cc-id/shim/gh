@@ -578,8 +578,9 @@ url_host() {
 
 # url_parse <text> -- set U_SCHEME, in lower case, U_HOST and U_AUTHORITY, as
 # url_host sets them, and U_PATH, %-escapes decoded, from <text> as Go's
-# url.Parse reads it; return 1 for text it refuses. A URL with a scheme and no / after it, or
-# no //, leaves the host empty, and the first of these also the path.
+# url.Parse reads it; return 1 for text it refuses. A URL with a scheme and
+# no / after it, or no //, leaves the host empty, and the first of these also
+# the path.
 url_parse() {
   local raw=${1%%#*} rest authority='' path user
   U_SCHEME='' U_HOST='' U_AUTHORITY='' U_PATH=''

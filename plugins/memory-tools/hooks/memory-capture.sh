@@ -104,8 +104,8 @@ url=$(git -C "$repo_dir" remote get-url origin 2>/dev/null) || exit 0
 # reports it, with ssh.github.com, in any case, as github.com; <host> itself
 # when ssh is not on PATH, fails, or reports no hostname. This is the host
 # github-ref gives an ssh remote, so an alias a `Host` block renames keys the
-# same directory as the host it reaches, as does a remote a session's git
-# shim has rewritten to https.
+# same directory as the host it reaches, as does an ssh remote a session's
+# git shim makes git report as https.
 ssh_hostname() {
   local out key value real=
   if command -v ssh >/dev/null 2>&1 && out=$(ssh -G -- "$1" </dev/null 2>/dev/null); then
