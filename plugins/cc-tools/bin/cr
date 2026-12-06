@@ -76,10 +76,11 @@
 # `--settings=<value>` arguments become the last settings layers, in
 # order, each a JSON object given inline or else the path of a file
 # holding one; every other argument passes to claude. cr refuses a
-# missing or non-mikefarah-v4 yq, an unreadable or malformed config, a
-# schema-version absent or below 1, a cr-design-args that is not a string,
-# and a design --settings with no value or one that is neither form. cr
-# never writes the config, and reads it under --design only.
+# missing yq or one that is not mikefarah yq v4 or higher, an unreadable
+# or malformed config, a schema-version that is not an integer of at
+# least 1, a cr-design-args that is not a string, and a design --settings
+# with no value or one that is neither form. cr never writes the config,
+# and reads it under --design only.
 #
 # Issue-named sessions: at the repo root, under the account --as names,
 # cr runs `claude -p '/sdlc:orchestrate-slug <issue>…'` as a saved session
@@ -339,8 +340,8 @@ if [ "$design" -eq 1 ]; then
       echo "cr: --design: $cc_config is malformed: $(yq -o=json . "$cc_config" 2>&1 >/dev/null)" >&2
       exit 1
     fi
-    # One line: `malformed`, `no-schema`, `low-schema <v>`, `not-string`,
-    # `default`, or `string` followed by the key's value.
+    # `malformed`, `no-schema`, `low-schema <v>`, `not-string`, `default`,
+    # or `string` followed by the key's value, which can span lines.
     verdict=$(printf '%s' "$config_json" | jq -rs '
       if length > 1 or (length == 1 and (.[0] | type) != "object") then "malformed"
       else (.[0] // {}) as $c

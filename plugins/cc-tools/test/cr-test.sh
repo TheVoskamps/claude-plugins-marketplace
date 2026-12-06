@@ -7,13 +7,14 @@
 # and, for the --design cases, a yq spy that records its calls and runs the
 # real yq, or one of two fake yqs that are not mikefarah v4+, ahead of
 # them -- and the stub claude's plugin list naming this checkout's
-# github-tools: cr's argument handling, repo detection, repository identity, ssh host aliases
-# included, settings layers and their merge, its refusals, a missing or
-# disabled github-tools among them, GIT_CONFIG_GLOBAL, --as and the config
-# directory, --as and the account's gh token, --design and its config,
-# the issue flags, their naming run and their prompts, and exit status; the
-# resolver's exec of the enabled cc-tools, its --as, behind --design and
-# --name-prefix too, its refusals and its failed execs; and the deploy hook's missing,
+# github-tools: cr's argument handling, repo detection, repository
+# identity, ssh host aliases included, settings layers and their merge,
+# its refusals, a missing or disabled github-tools among them,
+# GIT_CONFIG_GLOBAL, --as and the config directory, --as and the
+# account's gh token, --design and its config, the issue flags, their
+# naming run and their prompts, and exit status; the resolver's exec of
+# the enabled cc-tools, its --as, behind --design and --name-prefix too,
+# its refusals and its failed execs; and the deploy hook's missing,
 # differing, current and unwritable targets and its unset or empty HOME.
 #
 # Needs git, jq and mikefarah yq v4+ on PATH, and
@@ -95,9 +96,9 @@ JQ="$(command -v jq)"
 # $SANDBOX/naming.args, its directory, CLAUDE_CONFIG_DIR and GH_TOKEN to
 # $SANDBOX/naming.env, prints $SANDBOX/naming.out, or when absent a result
 # of `Fix the thing` and each issue its prompt names as #N, followed by
-# whitespace, as /sdlc:orchestrate-slug ends its line, prints $SANDBOX/naming.err
-# on stderr, and exits with the status in $SANDBOX/naming.rc, 0 when
-# absent. Any other call is a launch: it
+# whitespace, as /sdlc:orchestrate-slug ends its line, prints
+# $SANDBOX/naming.err on stderr, and exits with the status in
+# $SANDBOX/naming.rc, 0 when absent. Any other call is a launch: it
 # writes its arguments one per line to $SANDBOX/claude.args, the file each
 # --settings names to $SANDBOX/claude.settings, its directory,
 # GIT_CONFIG_GLOBAL, CLAUDE_CONFIG_DIR, `unset` when it is, whether
