@@ -2366,7 +2366,7 @@ EOF
 md_literal "escapes a setext underline, a tilde fence and an unclosed backtick fence opening a line" <<'EOF'
 \
 \===\
-\~~~\
+\~\~\~\
 \`\`\`\
 EOF
 md_literal "writes a line's leading spaces as references, so it opens no indented code block, and keeps a blank line as a hard break" <<'EOF'
@@ -2398,6 +2398,45 @@ md_literal "escapes a why opening on digits and a ." <<'EOF'
 
 
 1\. It is safe.
+EOF
+
+# In the Markdown layout free text escapes GitHub's additions to Markdown
+# too: no line is a table row, nothing strikes through, and a bare link
+# or address has its `.` after www, its `:` before // or its @ escaped.
+decision_case decision-format-gfm
+cat >"$CASE/record.yml" <<'EOF'
+problems:
+  - class: unclassified
+    problem: "a|b\n:-|-:\nc\n:-\nx ~~y~~ z ~w~ and `~~v~~ a|b` as code\nsee www.example.com, WWW.example.com, https://example.com/x, ftp://example.com and a@b.com"
+    options:
+      - does: "Take it.\n|-|"
+        evidence: [{command: "true", output: ""}]
+        cost: none
+      - does: Refuse it.
+        evidence: [{command: "true", output: ""}]
+        cost: none
+    recommendation: P1.1
+    why: Quoting is enough.
+EOF
+decision ask --detail detailed --format markdown --pr 'h.example/o/r#7' "$CASE/record.yml"
+check "$RC" "0" "decision ask --format markdown: takes free text holding GitHub's Markdown additions"
+md_literal "escapes each | of a table's header and delimiter rows" <<'EOF'
+a\|b\
+\:-\|-:\
+EOF
+md_literal "escapes the : opening a delimiter row with no |" <<'EOF'
+c\
+\:-\
+EOF
+md_literal "escapes each ~ outside a code span, and leaves a code span as it is" <<'EOF'
+x \~\~y\~\~ z \~w\~ and `~~v~~ a|b` as code\
+EOF
+md_literal "escapes the . after www in either letter case, the : before //, and the @ of an address" <<'EOF'
+see www\.example.com, WWW\.example.com, https\://example.com/x, ftp\://example.com and a\@b.com
+EOF
+md_literal "escapes a | opening a line of an option's text" <<'EOF'
+- **P1.1** — Take it.\
+  \|-\|
 EOF
 
 # In the Markdown layout a CR or CRLF in a command, an output or a quote
