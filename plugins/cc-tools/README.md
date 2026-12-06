@@ -107,21 +107,35 @@ Each of these gets worse the longer you leave it:
   follow under it.
 
 `cc-whats-new` keeps a watermark file, `whats-new.yml`, beside that
-list, which it creates on its first run. Outside
-its own tree the plugin also writes the resolver at `~/.local/bin/cr`; the
-merged settings file `cr` builds for each
-launch under `${XDG_STATE_HOME:-~/.local/state}/cc-tools/`, which
-lives only as long as that launch; temporary files under
-`${TMPDIR:-/tmp}`, named `cr.` and a random suffix, which `cr` creates
-for an inline design `--settings` object and for the naming run's
-stderr, and removes when it exits; the saved session the naming run of
-each issue-flag launch leaves among the config directory's sessions,
-which nothing here removes; the config directory's `logs/`,
-which `cr` creates when absent; the account directories
-`~/.claude.<name>` and the symlinks in them, which only
-`cr-account-add` creates and only `cr-account-remove` removes; and an
-account's `gh/` directory and the keychain in it, which only
-`cr-account-links gh-login` creates and nothing here removes.
+list, which it creates on its first run. Outside its own tree the
+plugin also writes:
+
+- **The resolver at `~/.local/bin/cr`**, which the deploy hook writes
+  through a temporary file beside it, named `.cr.` and a random suffix,
+  creating `~/.local/bin` when absent. The hook renames the temporary
+  file into place, or removes it when the write fails.
+- **The merged settings file** `cr` builds for each launch under
+  `${XDG_STATE_HOME:-~/.local/state}/cc-tools/`. The file lives only as
+  long as that launch; the directories `cr` creates to hold it stay.
+- **Temporary files under `${TMPDIR:-/tmp}`**, named `cr.` and a random
+  suffix, which `cr` creates for an inline design `--settings` object
+  and for the naming run's stderr, and removes when it exits.
+- **A `.git` directory in the directory `cr` is started in**, when that
+  directory is outside any repo and `--cr-strict` is not given. `cr`
+  removes it when it exits.
+- **The config directory's `logs/`**, which `cr` creates when absent,
+  and in it the debug log `cr` has each session write, named after the
+  session, which nothing here removes. The context status entry adds a
+  line to a session's debug log when its own work fails.
+- **The saved session** the naming run of each issue-flag launch leaves
+  among the config directory's sessions, which nothing here removes.
+- **The account directories `~/.claude.<name>`**, which only
+  `cr-account-add` creates and nothing here removes, and the symlinks
+  in them, which only `cr-account-add` creates and only
+  `cr-account-remove` removes.
+- **An account's `gh/` directory and the keychain in it**, which only
+  `cr-account-links gh-login` creates and nothing here removes, and the
+  token in that keychain, which only `gh-login` stores and replaces.
 
 ## The entry points
 
