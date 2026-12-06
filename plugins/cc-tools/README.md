@@ -67,9 +67,18 @@ Each of these gets worse the longer you leave it:
   with it; each refuses with a message on stderr without it, rather
   than guessing a path or launching with the layers dropped.
 - **mikefarah `yq`, v4 or higher**, if you want the account link
-  skills. They parse the whitelist with it and exit 1 naming `yq` when
-  it is missing, or when the `yq` on `PATH` is another tool or an older
-  version. `cr` does not need it, `--as` included.
+  skills or `cr --design`. The skills parse the whitelist with it, and
+  `cr --design` reads the cc-tools config with it; each exits 1 naming
+  `yq` when it is missing, or when the `yq` on `PATH` is another tool
+  or an older version. Without `--design`, `cr` runs no `yq`, `--as`
+  included.
+- **The `sdlc` plugin, enabled**, if you want `cr --issues`,
+  `cr --orchestrate` or `cr --orchestrate-ready`. They name the session
+  with its `/sdlc:orchestrate-slug`, and the last two start its
+  `/sdlc:orchestrate` and `/sdlc:orchestrate-ready`. cc-tools does not
+  install it for you, because an install would reach every cc-tools
+  user for flags most never pass, and `cr` does not check for it. Under
+  `--as <name>` it has to be enabled for that account.
 - **A whitelist at `~/.claude/.cc-tools/account-symlinks.yml`**, if you
   want the account link skills. The plugin ships none and never writes
   it; its shape is under "Managing an account's links" below.
@@ -98,16 +107,35 @@ Each of these gets worse the longer you leave it:
   follow under it.
 
 `cc-whats-new` keeps a watermark file, `whats-new.yml`, beside that
-list, which it creates on its first run. Outside
-its own tree the plugin also writes the resolver at `~/.local/bin/cr`; the
-merged settings file `cr` builds for each
-launch under `${XDG_STATE_HOME:-~/.local/state}/cc-tools/`, which
-lives only as long as that launch; the config directory's `logs/`,
-which `cr` creates when absent; and the account directories
-`~/.claude.<name>` and the symlinks in them, which only
-`cr-account-add` creates and only `cr-account-remove` removes; and an
-account's `gh/` directory and the keychain in it, which only
-`cr-account-links gh-login` creates and nothing here removes.
+list, which it creates on its first run. Outside its own tree the
+plugin also writes:
+
+- **The resolver at `~/.local/bin/cr`**, which the deploy hook writes
+  through a temporary file beside it, named `.cr.` and a random suffix,
+  creating `~/.local/bin` when absent. The hook renames the temporary
+  file into place, or removes it when the write fails.
+- **The merged settings file** `cr` builds for each launch under
+  `${XDG_STATE_HOME:-~/.local/state}/cc-tools/`. The file lives only as
+  long as that launch; the directories `cr` creates to hold it stay.
+- **Temporary files under `${TMPDIR:-/tmp}`**, named `cr.` and a random
+  suffix, which `cr` creates for an inline design `--settings` object
+  and for the naming run's stderr, and removes when it exits.
+- **A `.git` directory in the directory `cr` is started in**, when that
+  directory is outside any repo and `--cr-strict` is not given. `cr`
+  removes it when it exits.
+- **The config directory's `logs/`**, which `cr` creates when absent,
+  and in it the debug log `cr` has each session write, named after the
+  session, which nothing here removes. The context status entry adds a
+  line to a session's debug log when its own work fails.
+- **The saved session** the naming run of each issue-flag launch leaves
+  among the config directory's sessions, which nothing here removes.
+- **The account directories `~/.claude.<name>`**, which only
+  `cr-account-add` creates and nothing here removes, and the symlinks
+  in them, which only `cr-account-add` creates and only
+  `cr-account-remove` removes.
+- **An account's `gh/` directory and the keychain in it**, which only
+  `cr-account-links gh-login` creates and nothing here removes, and the
+  token in that keychain, which only `gh-login` stores and replaces.
 
 ## The entry points
 
@@ -117,18 +145,24 @@ account's `gh/` directory and the keychain in it, which only
 repo you are in, named after that repo. Its shape:
 
 ```text
-cr [--cr-strict] [--as <name>] [<name-word>…] [<claude-argument>…]
+cr [--cr-strict] [--as <name>] [--design] [--name-prefix <text>]
+   [--issues | --orchestrate | --orchestrate-ready]
+   [<issue>… | <name-word>…] [<claude-argument>…]
 ```
 
-`--cr-strict` and `--as <name>` are `cr`'s own flags, and come first,
-in either order. After them, the arguments before the first
+`--cr-strict`, `--as <name>`, `--design` and `--name-prefix <text>`
+are `cr`'s own flags, and come first, in any order. At most one of
+`--issues`, `--orchestrate` and `--orchestrate-ready` follows them, and
+names the session after the issues given, per "Naming a session after
+issues" below. Without one, the arguments before the first
 `-`-prefixed one become the session
 name's prefix, joined with spaces — `cr fix the bug` in a clone of
 `my-repo` names the session `fix the bug my-repo`; with no name words
 the prefix is a `%b%d-%H:%M` date stamp. That first `-`-prefixed
 argument and everything after it go to `claude` unchanged, after the
-`--settings` `cr` adds itself, so a `--cr-strict` or `--as` after the
-first name word is `claude`'s and not `cr`'s. The repo name is the last
+arguments `cr` adds itself, so a flag of `cr`'s own after the first
+name word, or after an issue flag's issues, is `claude`'s and not
+`cr`'s. The repo name is the last
 path component
 of the `origin` URL without `.git`, or `(local)` when there is no
 `origin`. Outside any repo, `cr` runs `git init` in the current
@@ -145,7 +179,8 @@ launch when it cannot. When
 `GIT_CONFIG_GLOBAL` is unset and `~/.gitconfig-claude` is readable,
 `cr` exports it pointing there, so git inside the session reads that
 file as its global config. `cr` needs `git`, `gh` and `jq` on `PATH`,
-and refuses before launching, naming the tool, when one is missing.
+and refuses before launching, naming the tool, when one is missing;
+under `--design` it needs mikefarah `yq` too, on the same terms.
 Under `--as <name>` for an account with a GitHub keychain it needs
 macOS's `security` too, and does not name that one: a missing
 `security` gets the "no gh token" refusal below. It needs the
@@ -201,7 +236,9 @@ optional, in this order, where `<config>` is
 - `<config>/<host>/<owner>/<repo>.json` — one repo, this machine only.
 - `<repo-root>/.cc-tools/cr-settings.json` — one repo, committed.
 
-Each is a Claude Code settings file, with the format and keys of a
+Under `--design`, the design settings come after all of them, per
+"Design mode" below. Each file in the list is a Claude Code settings
+file, with the format and keys of a
 user `settings.json`, `permissions` and `autoMode` included, and
 nothing deploys the per-user ones. A setting shared by every repo of
 an org — an AWS estate, a package registry, the `autoMode` rules that
@@ -269,6 +306,130 @@ last `--settings` it is given, so one you pass replaces the layers for
 that launch. Against your global `settings.json` the merged file lands
 as any `--settings` does: list keys add to the global lists and scalar
 keys override them.
+
+**Design mode.** `cr --design` adds a set of `claude` arguments you
+keep for design sessions. They are the `cr-design-args` key of the cc-tools
+config, `${XDG_CONFIG_HOME:-~/.config}/cc-tools/config.yml`: one
+string, written as you would type the arguments in a shell.
+
+```yaml
+schema-version: 1
+cr-design-args: "--effort high"
+```
+
+With no config file, or none with that key, the string is:
+
+```text
+--effort medium --settings '{"autoCompactEnabled": false, "idleCompaction": false}'
+```
+
+`cr` splits the string by shell quoting rules — single quotes, double
+quotes and backslash escapes — and by nothing else: no variable, glob,
+tilde or command substitution is expanded, and nothing is run. An
+empty string adds no argument. The arguments reach `claude` after
+`cr`'s own and before the ones you pass through.
+
+A `--settings <value>` or `--settings=<value>` in the string is not
+passed on, because `claude` honours one `--settings` and `cr` already
+passes the merged file. Its value — a JSON object given inline, or
+otherwise the path of a file holding one — becomes the last settings
+layer instead, after the committed one, merged by the rules "The
+merged file" above gives; with more than one, they apply in the order
+written. With design settings and no other layer, `cr` writes the
+merged file and passes it all the same.
+
+`cr` reads the config under `--design` only, with mikefarah `yq`, and
+never creates or writes it. It refuses each of these with exit 1,
+launching nothing, and a message naming what is at fault:
+
+- a second `--design`;
+- a `yq` that is missing, another tool, or older than v4, config file
+  or no;
+- a config file that exists and cannot be read, or is malformed —
+  unparseable, or not a single YAML mapping;
+- a `schema-version` that is absent, not an integer, or below 1;
+- a `cr-design-args` that is not a string, or holds an unbalanced
+  quote;
+- a `--settings` in it with no value, or with one that is neither a
+  JSON object nor a readable file holding a single one;
+- a design settings key whose type differs from the same key's in
+  another layer, named as any other layer conflict is.
+
+**Naming a session after issues.** `--issues`, `--orchestrate` and
+`--orchestrate-ready` each take the arguments after them, up to the
+next `-`-prefixed one, as issues of the repo, each `N` or `#N`, at
+least one. The session is then named for what the issues are about
+rather than by name words:
+
+```text
+cr --issues 887                          Add cr design mode #887 my-repo
+cr --name-prefix wip --issues 887 '#12'  wip: Tidy the cr launcher #887 #12 my-repo
+```
+
+The name is `<slug-line> <repo>`, or `<text>: <slug-line> <repo>` with
+`--name-prefix <text>`, under every one of the issue flags, and the
+debug log takes the same name. `<slug-line>` is what the `sdlc`
+plugin's `/sdlc:orchestrate-slug <issue>…` prints for the issues in
+the order given: a short phrase drawn from their titles, then each
+issue as `#N`.
+
+The issue flags differ in how the session starts:
+
+- `--issues` starts it with no prompt.
+- `--orchestrate` starts it with `/sdlc:orchestrate <issue>…` as its
+  first prompt.
+- `--orchestrate-ready` starts it with
+  `/sdlc:orchestrate-ready <issue>…` as its first prompt.
+
+The issues reach the prompt as you typed them, in the order given.
+`--design` combines with each: the session gets the design arguments
+too.
+
+*The naming run.* To get `<slug-line>`, `cr` runs `claude -p` on that
+skill before it launches the session, so an issue flag costs one short
+headless run first. It runs from the repo root and, under `--as`, in
+the account's config directory with the `GH_TOKEN` `cr` exported, so
+it reads the issues as the same account and GitHub user the session
+runs as. It is a saved
+session named `cr naming <issues> <repo>`, with `<issues>` each issue
+as `#N` in the order given — `cr naming #887 #12 my-repo` — so it
+appears in `/resume` under that name. The run is allowed
+exactly the tool calls the skill makes, so it finishes without a
+permission prompt, and it gets nothing else of the session's: no
+settings layers, no design arguments and none of the arguments you
+pass through.
+
+`cr` takes the run's result, trailing whitespace removed, as
+`<slug-line>` and checks nothing about its content: any result that is
+not empty names the session. It refuses, with exit 1 and launching
+nothing, when the naming run:
+
+- exits non-zero;
+- reports an error;
+- prints output `cr` cannot read a result from;
+- returns an empty result.
+
+There is no fallback name. The message says which of these happened
+and quotes the run's stderr, and its result when it has one:
+
+```text
+cr: the session-naming skill failed: /sdlc:orchestrate-slug <issue>…: <what failed>; launching nothing
+cr: the naming run's stderr: <stderr, or (empty)>
+cr: the naming run's result: <result>
+```
+
+Before any naming run, `cr` refuses each of these too, with a message
+and exit 1:
+
+- an issue flag with no issue after it;
+- an argument after an issue flag, before the next `-`-prefixed one,
+  that is not `N` or `#N` — name words do not combine with an issue
+  flag;
+- a second issue flag directly after the issues;
+- a second `--name-prefix`, `--name-prefix=<text>` in place of
+  `--name-prefix <text>`, and `--name-prefix` with no text or empty
+  text;
+- `--name-prefix` without an issue flag.
 
 **How `cr` reaches the shell.** The launcher lives in the plugin as
 `bin/cr`, which puts it on `PATH` inside sessions — but the plugin

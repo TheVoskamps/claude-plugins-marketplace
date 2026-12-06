@@ -8,11 +8,14 @@
 # It never falls back to plain claude. Runs under the bash 3.2 macOS
 # ships.
 #
-# Usage: cr [--cr-strict] [--as <name>] [<name-word>…] [<claude-argument>…]
+# Usage: cr [--cr-strict] [--as <name>] [--design] [--name-prefix <text>]
+#           [--issues | --orchestrate | --orchestrate-ready]
+#           [<issue>… | <name-word>…] [<claude-argument>…]
 #
-# It accepts and refuses --as by the rules bin/cr applies, passes it on
-# with the other arguments, and reads nothing else in them but the
-# --cr-strict that may precede it.
+# It accepts and refuses --as by the rules bin/cr applies, wherever it
+# stands among --cr-strict, --design and --name-prefix <text>, passes it
+# on with the other arguments, and reads nothing else in them but those
+# it steps over to find it.
 #
 # The deploy hook copies this file byte for byte, so it must not depend
 # on where it lives. It sits under hooks/ rather than bin/ because bin/ is
@@ -27,15 +30,21 @@
 set -uo pipefail
 
 # apply_as <arg>… -- export CLAUDE_CONFIG_DIR for the --as among the
-# arguments before the name words, or exit 1 refusing it. A function, so
-# that its shifts leave the script's own arguments whole for the exec. The
-# letters are spelled out because a bracket range can follow the locale's
-# collation.
+# arguments before the issue flag or name words, or exit 1 refusing it. A
+# function, so that its shifts leave the script's own arguments whole for
+# the exec. The letters are spelled out because a bracket range can follow
+# the locale's collation.
 apply_as() {
   local account=
   while [ "$#" -gt 0 ]; do
     case "$1" in
-      --cr-strict) ;;
+      --cr-strict | --design) ;;
+      --name-prefix)
+        # bin/cr refuses a --name-prefix with no text; stop here and let
+        # it.
+        [ "$#" -ge 2 ] || break
+        shift
+        ;;
       --as=*)
         echo "cr: spell the account as '--as <name>', not '$1'" >&2
         exit 1

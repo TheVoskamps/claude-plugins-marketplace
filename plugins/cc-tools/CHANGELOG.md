@@ -1,5 +1,56 @@
 # cc-tools changelog
 
+## 0.17.0 — 2026-12-05
+
+`cr` gains a design mode, and can name a session after the issues it
+is for and start `/sdlc:orchestrate` on them. A launch with none of the
+new flags is exactly as before.
+
+- `cr --design` adds the `claude` arguments held by the new
+  `cr-design-args` key of
+  `${XDG_CONFIG_HOME:-~/.config}/cc-tools/config.yml`, a string written
+  as you would type the arguments in a shell. With no file or no key
+  it is
+  `--effort medium --settings '{"autoCompactEnabled": false, "idleCompaction": false}'`.
+  The string is split by shell quoting rules with nothing expanded or
+  run. A `--settings` value in it, a JSON object inline or the path of
+  a file holding one, is merged as the last settings layer rather than
+  passed on; every other argument reaches `claude` after `cr`'s own
+  and before yours.
+- `--design` needs mikefarah `yq` v4 or higher, and `cr` refuses
+  without it. It also refuses a config it cannot read or parse, a
+  `schema-version` that is absent, not an integer or below 1, a
+  `cr-design-args` that is not a string or has an unbalanced quote,
+  and a `--settings` in it with no value or one that is neither form.
+  Without `--design`, `cr` reads no config and runs no `yq`. `cr`
+  never writes the config.
+- `cr --issues <issue>…` names the session after the issues, each `N`
+  or `#N`: `<slug-line> <repo>`, where `<slug-line>` is what
+  `/sdlc:orchestrate-slug` prints for them. `--name-prefix <text>`
+  makes that `<text>: <slug-line> <repo>`.
+- `cr --orchestrate <issue>…` and `cr --orchestrate-ready <issue>…`
+  name the session the same way and start it with
+  `/sdlc:orchestrate <issue>…` or `/sdlc:orchestrate-ready <issue>…`
+  as its first prompt. `--design` combines with all of the issue flags.
+- The name comes from a headless `claude -p` run before the session
+  launches, at the repo root and under the `--as` account. It is saved
+  as `cr naming <issues> <repo>`, each issue as `#N`, so it appears in
+  `/resume`.
+- Any result of that run that is not empty names the session; `cr`
+  checks nothing about its content. `cr` refuses, launching nothing,
+  when the run exits non-zero, reports an error, prints output `cr`
+  cannot read, or returns an empty result, quoting the run's stderr.
+  There is no fallback name.
+- The issue flags need the `sdlc` plugin enabled, for the account
+  under `--as`. cc-tools does not install it, and `cr` does not check
+  for it.
+- `cr` refuses a second `--design` or `--name-prefix`,
+  `--name-prefix=<text>`, an empty `--name-prefix`, `--name-prefix`
+  without an issue flag, an issue flag with no issue, an issue that is
+  not `N` or `#N`, and a second issue flag.
+- `--as` is found wherever it stands among `--cr-strict`, `--design`
+  and `--name-prefix <text>`.
+
 ## 0.16.0 — 2026-12-01
 
 An account can now hold a GitHub token of its own, so a session

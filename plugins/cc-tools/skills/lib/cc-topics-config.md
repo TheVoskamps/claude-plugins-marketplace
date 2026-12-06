@@ -63,6 +63,13 @@ topics:
   numbers. A topic without one is search-only, which is how a user
   tracks a subject that has no issue numbers yet; it contributes no
   rows to a `cc-watchlist` report.
+- **`cr-design-args`** — optional, a string of `claude` arguments
+  written as they would be typed in a shell. Its only reader is `cr`,
+  which reads it under `--design` only; absent, it is
+  `--effort medium --settings '{"autoCompactEnabled": false, "idleCompaction": false}'`.
+
+The topics skills ignore every key prefixed `cr-`, and
+`/cc-tools:cc-seed-config` writes none.
 
 ## Reading it
 

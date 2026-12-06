@@ -106,6 +106,11 @@ Only the mechanism moves. Each consumer keeps its own **policy** about
 what to do with the result, so the extraction doesn't flatten
 deliberate per-caller differences.
 
+One named exception to the `dependencies` edge: cc-tools' `cr` invokes
+`/sdlc:orchestrate-slug` and declares no edge on sdlc. It invokes it
+only under an issue flag the user opts into, so an edge would install
+sdlc for every cc-tools user to serve a flag most never pass.
+
 `git-tools:git-issues-from-branch` is the worked instance: the
 `git-tools` plugin owns the branch-name grammar, and
 `git-issues-from-branch` is the one skill that parses it —
