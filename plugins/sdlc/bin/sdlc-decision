@@ -44,10 +44,11 @@
 # each option's evidence and a design gap's existing pattern. `plain`
 # prints neither, though ask still checks both, closes on a line
 # offering the evidence, and in the text layout repeats the recommended
-# option's text after its id on the Recommendation line; ask refuses a plain record whose problem, does, cost or why holds a
-# <path>:<line>, a backticked literal, a heading marker (two to six # and
-# a space) or a placeholder (<, lowercase letters, digits, hyphens or
-# underscores, >), whatever quote marks it holds.
+# option's text after its id on the Recommendation line; ask refuses a
+# plain record whose problem, does, cost or why holds a <path>:<line>, a
+# backticked literal, a heading marker (two to six # and a space) or a
+# placeholder (<, lowercase letters, digits, hyphens or underscores, >),
+# whatever quote marks it holds.
 #
 # --format names the layout ask prints the question in. `text` lays it
 # out as labelled lines, Problem:, Options:, Recommendation: and Why:,

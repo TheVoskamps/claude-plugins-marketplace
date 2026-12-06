@@ -36,11 +36,13 @@
 # gap only, and ask's refusal of an empty problem, an option with no
 # evidence or cost, a malformed recommendation, a class outside the
 # class list, a design gap with no existing pattern, and a file:
-# evidence that does not check out; ask's plain and detailed views, their
-# reprint by question --detail, plain's refusal of a code term, heading
-# marker or placeholder in any printed slot whatever quote marks it
-# holds, and the ids, log lines, answer, print and pending the view
-# leaves unchanged. It checks
+# evidence that does not check out; ask's plain and detailed views and
+# its text and Markdown layouts, their reprint by question --detail
+# --format, the Markdown layout's code delimiting and escaping of free
+# text, plain's refusal of a code term, heading marker or placeholder in
+# any printed slot whatever quote marks it holds, and the ids, log lines,
+# answer, print and pending the view and the layout leave unchanged. It
+# checks
 # that a command a script does not handle exits through that script's
 # own failure exit, and drives sdlc-pr-round,
 # sdlc-pr-adjustments, sdlc-fixer-brief and sdlc-records-chain against a
