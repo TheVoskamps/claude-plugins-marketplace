@@ -1,0 +1,112 @@
+#!/usr/bin/env bash
+#
+# pr-abandon -- close a pull request without merging, re-read it and fail
+# unless it is closed, then delete its head branch on the remote and fail
+# unless the branch is gone. A merged PR is refused before anything is
+# sent. The head branch is kept when it is in a fork, deleted or not,
+# when it is the repository's default branch, or when another open PR
+# uses it. Every change goes through the GitHub API, so no local branch
+# is changed.
+#
+# The contract is plugins/github-prs/skills/pr-abandon/SKILL.md.
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=lib/github-prs-common.sh
+. "${BASH_SOURCE[0]%/*}/lib/github-prs-common.sh"
+
+usage() {
+  echo "usage: $GP_PROGRAM <PR>"
+}
+
+[ "$#" -eq 1 ] || gp_err_one_pr
+gp_parse_pr "$1"
+gp_resolve_repo
+
+# A head repository GitHub reports as null is a fork that was deleted,
+# read as an empty line; only its owner's login is still known.
+path=$(gp_repo_path "pulls/$GP_PR") || exit $?
+info=$(gp_gh api "$path" --jq '.state, .merged, .head.ref,
+  (.head.repo.full_name // ""), (.head.user.login // ""),
+  .base.repo.full_name, .base.repo.default_branch') || exit $?
+{
+  read -r state
+  read -r merged
+  read -r branch
+  read -r head_repo
+  read -r head_owner
+  read -r base_repo
+  read -r default_branch
+} <<<"$info"
+
+[ "$merged" != true ] || gp_err_merged
+
+if [ "$state" = closed ]; then
+  echo "PR $GP_PR_NAME is already closed"
+else
+  gp_pr close >/dev/null
+  state=$(gp_pr view --json state --jq .state) || exit $?
+  [ "$state" = CLOSED ] || gp_err_close_not_landed "$state"
+  echo "PR $GP_PR_NAME is now closed"
+fi
+
+if [ -z "$head_repo" ]; then
+  echo "Kept branch $branch: its fork by $head_owner was deleted"
+  exit 0
+fi
+head_lc=$(gp_lc "$head_repo") || exit $?
+base_lc=$(gp_lc "$base_repo") || exit $?
+if [ "$head_lc" != "$base_lc" ]; then
+  echo "Kept branch $branch: it is in the fork $head_repo"
+  exit 0
+fi
+if [ "$branch" = "$default_branch" ]; then
+  echo "Kept branch $branch: it is the default branch"
+  exit 0
+fi
+
+# This PR is closed by now, so an open PR with the same head is another.
+path=$(gp_repo_path pulls) || exit $?
+url=$(gp_gh api "$path" -X GET -f state=open \
+  -f "head=${base_repo%%/*}:$branch" -f per_page=1 --jq '.[0].html_url // ""') || exit $?
+if [ -n "$url" ]; then
+  rc=0
+  line=$(gp_github_ref item --type pr --in "$GP_REPO_ARG" -- "$url" || exit) || rc=$?
+  case "$rc" in
+    0) ;;
+    2 | 3) gp_err_github_ref item "$rc" ;;
+    *) exit "$rc" ;;
+  esac
+  IFS='|' read -r host owner repo n _ <<<"$line"
+  echo "Kept branch $branch: open PR $host/$owner/$repo#$n uses it"
+  exit 0
+fi
+
+# Each segment of the branch is percent-encoded on its own, so its
+# slashes stay path separators.
+enc=$(jq -rn --arg b "$branch" '$b | split("/") | map(@uri) | join("/")')
+match_path=$(gp_repo_path "git/matching-refs/heads/$enc") || exit $?
+ref_path=$(gp_repo_path "git/refs/heads/$enc") || exit $?
+
+# branch_on_remote -- print `yes` when refs/heads/<branch> exists on the
+# PR's repository, and nothing otherwise. matching-refs lists every ref
+# the name prefixes, so only an exact match counts.
+branch_on_remote() {
+  local refs ref
+  refs=$(gp_gh api "$match_path" --jq '.[].ref') || exit $?
+  while IFS= read -r ref; do
+    if [ "$ref" = "refs/heads/$branch" ]; then
+      echo yes
+      return 0
+    fi
+  done <<<"$refs"
+}
+
+present=$(branch_on_remote) || exit $?
+if [ -z "$present" ]; then
+  echo "Branch $branch on $base_repo is already gone"
+  exit 0
+fi
+
+gp_gh api "$ref_path" -X DELETE >/dev/null
+present=$(branch_on_remote) || exit $?
+[ -z "$present" ] || gp_err_branch_not_deleted "$branch" "$base_repo"
+echo "Deleted branch $branch on $base_repo"
