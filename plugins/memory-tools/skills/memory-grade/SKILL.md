@@ -1,6 +1,6 @@
 ---
 name: memory-grade
-description: "Grade the memories memory-tools captured for a checkout's repo, read-only. Reads every record under the repo's memory-tools state directory, takes each memory's latest record, and reports one grade per memory: delete with its evidence, durable, or no code home, each surviving one with the destination it would land in and the constraint as it would be written there. Writes, deletes and commits nothing. Takes an optional checkout path, the current directory by default."
+description: "Grade the memories memory-tools captured for a checkout's repo, read-only. Reads every record in each memory-tools state directory the checkout's origin URLs name, with an SSH host both folded as ssh resolves it and as written, takes each memory's latest record, and reports one grade per memory: delete with its evidence, durable, or no code home, each surviving one with the destination it would land in and the constraint as it would be written there. Writes, deletes and commits nothing. Takes an optional checkout path, the current directory by default."
 argument-hint: "[<checkout-path>]"
 ---
 
