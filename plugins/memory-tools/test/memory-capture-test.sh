@@ -24,6 +24,12 @@ NO_ORIGIN="$SANDBOX/no-origin"
 RECORDS="$STATE/memory-tools/github.com/o/r"
 mkdir -p "$HOME_DIR/.claude" "$CFG" "$REPO/.claude" "$NO_ORIGIN"
 
+# Git reads a scratch global config and no system or session one, so no
+# insteadOf of the caller's rewrites an origin.
+export GIT_CONFIG_GLOBAL="$SANDBOX/gitconfig" GIT_CONFIG_NOSYSTEM=1
+unset GIT_CONFIG_COUNT GIT_CONFIG_PARAMETERS GIT_CONFIG_SYSTEM
+: >"$GIT_CONFIG_GLOBAL"
+
 git -C "$REPO" init -q -b work
 git -C "$REPO" remote add origin git@github.com:o/r.git
 git -C "$NO_ORIGIN" init -q -b work
