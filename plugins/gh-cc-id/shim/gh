@@ -956,16 +956,16 @@ repo_key() {
 # when there are any; sorts them by score, equal scores in the order listed;
 # and takes the first one a gh-resolved config value is set for, at its own
 # repository for `base` and at the <owner>/<repo> the value names, on its
-# host, for any other, and else the first one. An origin taken at its own repository, its
-# fetch URL naming one, is the one `github-ref origin` resolves from that
-# URL; one only its push URL names is that URL's repository. Return 1 when
-# there is no such remote or the gh-resolved value taken names no
-# repository, and 2 with WHY set when that origin cannot be resolved, when
-# a host is not ASCII and gh could take it for a host it knows, since gh
-# compares hosts ignoring case by Unicode's rules, which this shim cannot,
-# or when gh parses more than 12 remotes, past which its sort leaves the
-# order of equal scores open, and a remote gh could take in place of the
-# pick names another repository.
+# host, for any other, and else the first one. An origin taken at its own
+# repository, its fetch URL naming one, is the one `github-ref origin`
+# resolves from that URL; one only its push URL names is that URL's
+# repository. Return 1 when there is no such remote or the gh-resolved value
+# taken names no repository, and 2 with WHY set when that origin cannot be
+# resolved, when a host is not ASCII and gh could take it for a host it
+# knows, since gh compares hosts ignoring case by Unicode's rules, which this
+# shim cannot, or when gh parses more than 12 remotes, past which its sort
+# leaves the order of equal scores open, and a remote gh could take in place
+# of the pick names another repository.
 base_rc=''
 base_repo() {
   local out line url last='' i n key value s pick='' at_own=1 want
