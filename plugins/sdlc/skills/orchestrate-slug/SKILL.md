@@ -1,6 +1,6 @@
 ---
 name: orchestrate-slug
-description: "Print a Claude Code session name for one or more issues — a complete plain-English phrase drawn from their titles, followed by each issue as #N in the order given, the whole line at most 80 characters. Read-only."
+description: "Print a Claude Code session name for one or more issues — a complete plain-English phrase drawn from their titles, followed by each issue as #N in the order given. Read-only."
 ---
 
 # Orchestrate Slug
@@ -56,7 +56,7 @@ in, so it refuses every longer form — `repo#N`, `owner/repo#N`,
 
    Which phrase:
    - **One issue:** the title, kept whole when the line in step 4 fits
-     in 80 characters, so `Move sdlc config resolution into
+     its limit, so `Move sdlc config resolution into
      sdlc-config and add /sdlc:orchestrate-config` becomes
      `Move sdlc config resolution into sdlc-config and add
      orchestrate-config`. When it does not fit, reword it into a
