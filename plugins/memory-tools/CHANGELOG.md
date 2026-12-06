@@ -11,11 +11,12 @@ to get its own. With `ssh` missing or failing, the host is kept as
 written. An HTTPS `origin` is read as before.
 
 `/memory-tools:memory-grade` folds the host the same way, so it finds
-the records the hook now writes.
-
+the records the hook now writes. It also reads the directory for the
+host as written, and reads `origin` both as git reports it and as the
+config holds it, which differ when an `insteadOf` rewrites the URL.
 Records already filed under an alias or under `ssh.github.com` stay
-where they are, and are no longer graded with the repository's others.
-Move them into the folded host's directory to keep them.
+where they are and are graded with the repository's others, so there
+is nothing to move.
 
 ## 0.1.0 — 2026-11-27
 

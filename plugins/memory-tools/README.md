@@ -127,6 +127,14 @@ finds the repository's records through the checkout's `origin`, reads
 them all, and judges each memory against the code and rules in that
 checkout.
 
+It reads `origin` both as git reports it and as the config holds it,
+since the two differ when an `insteadOf` rewrites the URL, and a
+capture may have been filed under either. For an SSH URL it reads the
+directory for the host as `ssh -G` resolves it and the one for the
+host as written, where a capture made before hosts were folded was
+filed. A memory's records are graded together whichever of those
+directories they sit in.
+
 A memory is one `source-path`. Only its latest record is graded, and
 the report says how many records it has. The record's `content` is what
 is graded, not the file at `source-path`, which may have changed since
@@ -151,7 +159,7 @@ on-demand `docs/rules/*.md`, else the root `CLAUDE.md`, and never a
 README — and the constraint worded as it would be written there.
 
 With no records for the repository, the skill says so and names the
-directory it looked in.
+directories it looked in.
 
 ## What it deliberately does not do
 

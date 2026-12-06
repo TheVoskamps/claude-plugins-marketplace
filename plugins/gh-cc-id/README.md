@@ -759,7 +759,8 @@ For each call it collects the SSH URLs the call can reach:
 
 - every `remote.<name>.url` and `remote.<name>.pushurl` of the
   repository the call runs in, read with the real `git` under the
-  call's own `-C`, `-c`, `--git-dir` and `--work-tree`;
+  call's own `-C`, `-c`, `--config-env`, `--git-dir`, `--work-tree`
+  and `--bare`;
 - every argument that is an SSH URL.
 
 An SSH URL is `[<user>@]<host>:<owner>/<repo>` or
