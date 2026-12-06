@@ -80,7 +80,11 @@ ${XDG_STATE_HOME:-$HOME/.local/state}/memory-tools/<host>/<owner>/<repo>/<captur
 
 `<host>/<owner>/<repo>` comes from the `origin` URL: of the directory
 holding the memory file for the `agent-project` and `agent-local`
-kinds, and of the session's working directory for the other two.
+kinds, and of the session's working directory for the other two. For
+an SSH `origin` the host is the hostname `ssh -G` reports for the
+remote's host, with `ssh.github.com` as `github.com`, so an alias from
+your SSH config files under the host it reaches. With `ssh` missing or
+failing, the host is kept as written.
 Records are therefore filed by repository and not by checkout, and a
 memory written in a worktree outlives it. `<captured-at>` is the UTC
 capture time as `YYYYMMDDTHHMMSSZ`, so a directory listing is in

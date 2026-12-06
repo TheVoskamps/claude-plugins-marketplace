@@ -5,6 +5,8 @@ installation tokens, so Claude's work on GitHub can run as a bot
 account instead of as you. A per-machine config says which App acts
 for which repository, org or enterprise, and in which role. Its skills
 register an App, hand it over through 1Password, and write that config.
+A session launched with the environment `gh-cc-id-session-env` prints
+then makes its `gh` and `git` calls as those Apps.
 
 ## Why you would want it
 
@@ -29,6 +31,13 @@ commenting and a separate `approver` App submits approving reviews.
   repository.
 - `gh-cc-id-app-git-credential-helper`, a git credential helper that
   answers with that token.
+- `gh-cc-id-session-env`, which prints the environment that applies
+  the config's Apps to a session.
+- A `gh` shim and a `git` shim, in `shim/`, which that environment puts
+  first on `PATH`. Each runs the real tool as the App the config names
+  for the repository a call is about, or as you where it names none.
+- Hooks that give an agent listed under `agent-roles` its role for the
+  pull request its command names, while that command runs.
 - Skills that get an App identity onto a machine:
   - `/gh-create-identity-app` registers an org-owned App for one role
     through GitHub's App manifest flow, and installs it on the org.
@@ -52,9 +61,10 @@ commenting and a separate `approver` App submits approving reviews.
   - `gh-cc-id-1password-push` writes an App into a vault.
   - `gh-cc-id-1password-pull` writes the config from a vault's Apps.
 
-Nothing here makes a session use the token. The plugin ships no hook,
-writes no git config and changes no remote; a caller runs the mint
-command, or you configure git to use the helper.
+A session uses the Apps only when it is launched with that
+environment. Any other session, and any shell outside one, runs `gh`
+and `git` as you. The plugin writes no git config file and changes no
+remote.
 
 ## What you need first
 
@@ -67,6 +77,9 @@ command, or you configure git to use the helper.
   before it reads anything. The registration and 1Password scripts
   read YAML and JSON with it too, `gh-cc-id-app-name` excepted.
 - `bash`, `openssl` and `curl`.
+- To apply the Apps to a session: `gh` and `git`. The shims read an
+  SSH remote's host through `ssh -G` when `ssh` is on `PATH`, and take
+  the host as written otherwise.
 - To register an App: `python3`, a browser, and `gh` logged in on the
   org's host. With `--enterprise` that login's token needs the
   `read:enterprise` scope, since GitHub shows an account's enterprises
@@ -324,7 +337,8 @@ identities:
   type, in the `<plugin>:<agent>` form a hook event's `agent_type`
   carries, to the role its pull-request calls get. Each value has to
   be a role some `identities` entry defines. The mint command checks
-  no agent type, and does not read the map to choose a role.
+  no agent type, and does not read the map to choose a role: the
+  marker hooks do.
 
 A key the list above does not name is ignored, at the top level and
 beside `app-id`.
@@ -413,17 +427,31 @@ low.
 ## The mint command
 
 ```text
-gh-cc-id-app-token-mint <host> <owner> <repo> [<pr-number>]
+gh-cc-id-app-token-mint [--dry-run] <host> <owner> <repo> [<pr-number>]
 ```
 
 On success it prints the installation token on stdout and nothing
 else. It parses no remote URL: the caller supplies the host, the owner
 and the repository.
 
+An empty `<repo>`, with no pull-request number, asks for the owner
+alone, as a call about an org and none of its repositories does. No
+`repo:` entry applies to it, and the installation read is the owner's
+own: the org's, and the user account's when GitHub answers 404 for the
+org.
+
+`--dry-run` answers whether an App applies, without minting. It
+resolves the entry and the role as a mint would, prints nothing on
+stdout, and exits with the statuses below. For a `repo:` or `org:`
+entry it makes no API call and reads neither `app-id` nor
+`private-key`, so exit 0 says an App is configured, not that a mint
+will succeed. For `enterprise:` entries it asks GitHub whether each
+candidate App is installed, as a mint does.
+
 | Exit | Meaning |
 | --- | --- |
-| 0 | The token is on stdout. |
-| 1 | An App entry applies and the mint failed, an API call failed while an `enterprise:` entry was tried, or a required tool is missing. stderr names the cause. |
+| 0 | The token is on stdout. Under `--dry-run`, an App applies and stdout is empty. |
+| 1 | An App entry applies and the mint failed or the entry defines no App for the role, an API call failed while an `enterprise:` entry was tried, or a required tool is missing. stderr names the cause. |
 | 2 | A usage error, or a host, owner or repository `github-ref` refuses. No network call is made. |
 | 3 | No App here: no entry applies to the repository, or the entry that applies is `user`. |
 | 4 | The config is invalid. stderr names its path, and the key where one is at fault. |
@@ -468,8 +496,15 @@ expires-at: 1767225600   # unix time, in seconds
 ```
 
 It says that until that time, calls for this pull request are made in
-this role. The mint command only reads markers; nothing in this plugin
-writes or removes one.
+this role. The mint command only reads markers; the marker hooks write
+and remove them.
+
+In the path, `<owner>` and `<repo>` are in lower case, and `<host>` is
+in the form `gh` picks a token by: lower case, a leading `www.`
+dropped, a subdomain of `github.com` or `github.localhost` taken as
+that host, and a subdomain of a `ghe.com` tenant as the tenant. A call
+that names `api.github.com` and one that names `github.com` therefore
+reach the same marker.
 
 A marker is ignored, and the default role used, when it is malformed,
 has expired, or names a role the entry that applies does not define.
@@ -494,7 +529,8 @@ with `POST /app/installations/{id}/access_tokens`.
 
 Tokens are cached under
 `${XDG_STATE_HOME:-$HOME/.local/state}/gh-cc-id/cache/`, in one file
-of mode 600 for each entry, role and repository. A cached token with
+of mode 600 for each entry, role and repository, or owner where the
+owner alone was asked for. A cached token with
 more than five minutes left is printed with no network call. A token
 is never served for a repository other than the one it was minted for.
 An installation can cover only some of its account's repositories, and
@@ -519,17 +555,287 @@ number, so git always pushes and fetches in the default role.
   the token as the password.
 - When there is no App here, it answers nothing and exits 0, so git
   goes on to its next helper and your own credential applies.
-- On any other failure it answers nothing and exits 1, with the mint
-  command's message on stderr.
+- On any other failure it answers `quit=1` and exits 1, with the mint
+  command's message on stderr. `quit=1` makes git stop and ask no
+  later helper, so a configured App that cannot mint never falls
+  through to your own login.
 
 It answers nothing for a protocol other than `https`, and for a
 request with no owner and repository path. Git sends that path only
 when `credential.useHttpPath` is true. `store` and `erase` are
 ignored.
 
-Nothing in the plugin configures git to use the helper. Git ignores a
-credential helper on an SSH remote, so it applies only to a
-repository whose remote is HTTPS.
+The session environment is what configures git to use the helper; no
+git config file names it. Git asks a credential helper only for an
+HTTPS URL, and the `git` shim is what sends an SSH remote over HTTPS.
+
+## Applying the identity to a session
+
+A session does its GitHub work as the Apps when it starts with the
+environment `gh-cc-id-session-env` prints. That environment puts a
+`gh` shim and a `git` shim ahead of the real tools and gives git its
+credential helpers. No other plugin takes part: a script that runs
+`gh` or `git` reaches the shim, and behaves the same with this plugin
+absent.
+
+The identity is carried by `PATH` and environment variables for two
+reasons. A plugin's `bin/` sits after your own `PATH` entries, so a
+`gh` placed there would not shadow the real one, while a directory put
+first at launch stays first for the session's Bash tool and its
+subagents'. And an environment ends with the session, where a git
+config file would change every shell on the machine.
+
+### The session environment
+
+```text
+gh-cc-id-session-env
+```
+
+Run it before the session starts, and add each line it prints, a
+`NAME=value`, to the session's environment:
+
+| Variable | Value |
+| --- | --- |
+| `PATH` | The plugin's `shim/` directory, then the `PATH` it was run with, less any `gh-cc-id` shim directory already on it. |
+| `GH_CC_ID_REAL_GH` | The absolute path of the `gh` behind the shim. |
+| `GH_CC_ID_REAL_GIT` | The absolute path of the `git` behind the shim. |
+| `GH_CC_ID_SESSION` | A random identifier for this launch, which keys the shims' caches. |
+| `GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_<n>`, `GIT_CONFIG_VALUE_<n>` | Git config, read by git 2.31 or higher above every config file. Pairs already in the environment stay in force: the new ones are numbered on from them, and the count is the total. |
+
+The git config is `credential.useHttpPath=true` and, for each host
+with an `identities` entry that names an App, that host's
+`credential.https://<host>.helper` list, in this order:
+
+1. an empty value, which clears every helper configured before it, so
+   git neither asks your own helper first nor hands it an App token to
+   store;
+2. `gh-cc-id-app-git-credential-helper`, by absolute path;
+3. the real `gh auth git-credential`, with `GH_TOKEN` and
+   `GH_ENTERPRISE_TOKEN` cleared, so an HTTPS repository no App covers
+   gets your `gh` login.
+
+It sets no `url.<base>.insteadOf` key. Sending an SSH remote over HTTPS
+is the `git` shim's work.
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | The variables are on stdout. |
+| 1 | A failure outside the config, such as a missing `gh`, `git`, `yq`, `openssl` or `github-ref`, or an inherited `GIT_CONFIG_COUNT` that is not a count. stderr names the cause. |
+| 2 | A usage error: it takes no argument. |
+| 4 | The config is invalid, as the mint command defines it, a `schema-version: 1` config included. |
+
+On any exit but 0 stdout is empty, so a session never starts with part
+of the environment, or on a config every `gh` call would fail against.
+
+### The `gh` shim
+
+`shim/gh` runs the real `gh`, the path in `GH_CC_ID_REAL_GH`, for
+every call. With that variable or `GH_CC_ID_SESSION` unset it refuses,
+with a message on stderr and exit 1, and runs no `gh`.
+
+**The target.** The shim works out the host, owner and repository a
+call is about as `gh` 2.106.1 itself derives them:
+
+- `gh pr <verb>` and `gh issue <verb>` act on the repository of the
+  pull-request or issue URL the verb names, whatever `--repo` says.
+  Otherwise the target is `--repo` or `-R`, then `GH_REPO`, then the
+  checkout's repository.
+- `gh api` takes its host from an endpoint written as a URL, then from
+  `--hostname`, then from `gh`'s default host, and never from `GH_REPO`
+  or the checkout. Its owner and repository are the ones an endpoint
+  beginning `repos/<owner>/<repo>` or `orgs/<org>` names, or
+  `gh api graphql`'s `owner=` and `repo=` fields, with each `{owner}`
+  and `{repo}` placeholder filled as `gh` fills it. An endpoint that
+  names neither takes them from `GH_REPO`, then from the checkout.
+- `gh auth` takes its host as `gh api` does, and its owner and
+  repository from `GH_REPO`, then from the checkout. So
+  `gh auth token --hostname <host>` prints the App's token for the
+  repository `GH_REPO` names.
+- Any other command is read as a `gh pr` verb that names no URL.
+
+`gh`'s default host is `GH_HOST`, else the one host `gh`'s config
+lists, else `github.com`. The checkout's repository is the one `gh`
+takes as its base when it cannot prompt: of the remotes on a host `gh`
+knows, `upstream` before `github` before `origin` before any other,
+with a `gh-resolved` setting honored. An SSH remote's host is the
+hostname `ssh -G` reports for it, with `ssh.github.com` as
+`github.com`, so an alias from your SSH config resolves to the host it
+reaches.
+
+A call that names an owner and no repository, such as `orgs/<org>` or a
+GraphQL `owner=` alone, gets the checkout's repository only when the
+checkout belongs to that owner on that host. Otherwise the target is
+the owner alone.
+
+The shim refuses a call, with exit 1 and no `gh` run, when it cannot
+resolve part of the target the way `gh` would: no checkout to fill a
+missing part from, a `--repo` or `GH_REPO` that names no repository, an
+endpoint URL `gh` sends no request to, or a host that is not ASCII.
+
+**The identity.** The shim chooses no role and reads no flag such as
+`--approve` to pick one. When the call names a pull request, as
+`gh pr <verb> <n>`, a pull-request URL, or a `gh api` endpoint under
+`repos/<owner>/<repo>/pulls/<n>`, it passes the number to the mint
+command, which picks the role from the markers.
+
+It runs the mint command with `--dry-run` first, then for real:
+
+| `--dry-run` | Mint | What runs |
+| --- | --- | --- |
+| Exit 3 | Not run. | The real `gh`, with `GH_TOKEN` and `GH_ENTERPRISE_TOKEN` unset, so the call runs as you. |
+| Exit 0 | Exit 0 | The real `gh`, with the token in `GH_TOKEN`. |
+| Exit 0 | Any other exit | No `gh`. The shim exits with the mint command's status, its stderr passed through. |
+| Any other exit | Not run. | No `gh`. The shim exits with that status, its stderr passed through. |
+
+The two steps keep "no App here" apart from "an App here that cannot
+mint": only the first runs a call under your name.
+
+Beside `GH_TOKEN`, a call made as an App gets `GH_HOST` set to the
+target's host, except for `gh api`, which already sends to the host it
+takes the token for. `GH_ENTERPRISE_TOKEN` is set to the token as well
+when the target's host is a GitHub Enterprise Server host, where `gh`
+reads no `GH_TOKEN`, and is unset otherwise, since an inherited one can
+be a token minted for another target.
+
+**The origin cache.** Resolving the checkout's repository costs a
+`gh repo view`, so the shim keeps each origin URL's answer for the life
+of the session, in a file of mode 600 under
+`${XDG_STATE_HOME:-$HOME/.local/state}/gh-cc-id/origin/<GH_CC_ID_SESSION>/`
+named by the SHA-256 of the URL. A session runs one real `gh repo view`
+for each origin URL. The cache is keyed on the launch because a
+repository can be renamed or transferred, and a later session that read
+an old answer would act for the wrong owner.
+
+**Retries.** When the real `gh` exits non-zero and its stderr names a
+transient cause, the shim retries, at most 3 times, after waits of 2, 4
+and 8 seconds. A transient cause is a connection error, a timeout, an
+HTTP 5xx or 429 status, or a rate limit, matched as a phrase `gh`
+prints for one and never as a word alone.
+
+Each retry first reads the target repository,
+`gh api --hostname <host> repos/<owner>/<repo>`, or `users/<owner>` for
+an owner alone, under the same token. A read that fails uses up that
+retry. Once it succeeds, the shim runs the call again only where a
+second run cannot repeat a write GitHub already stored:
+
+- The call only reads: a `gh api` call whose method is `GET`, as given
+  or as `gh` defaults it; a `gh api graphql` call whose query holds no
+  mutation; a `view`, `list`, `diff`, `checks` or `status` verb; or
+  `gh search`.
+- The call is a `gh api` call with the method `PATCH`, `PUT` or
+  `DELETE`, which leaves the same state when sent twice.
+- The call creates a comment, a review, an issue or a pull request, and
+  a read of the target's items of that kind finds none carrying the
+  body the call sent. Only items created, or reviews submitted, since a
+  minute before the call are read back, so an older item with the same
+  body, such as an earlier `/retest` comment, is not taken for this
+  call's. A review sent with no body is read back by its state instead.
+
+Any other call exits with the status of the run that failed. That
+covers a GraphQL mutation, a create sent with no body, a comment sent
+with `--edit-last` or `--delete-last`, and a create whose read-back
+fails for any cause that is not transient.
+
+The stderr of every failed run reaches the caller, once that run exits
+and not as it is written. When a `SIGHUP`, `SIGINT` or `SIGTERM` ends
+the shim, the stderr of the run under way is passed on first, and the
+shim exits with 128 plus the signal's number. A `gh auth` verb is the
+exception: it can print a credential on stderr, so its stderr goes
+straight to the caller and it is never retried.
+
+### The `git` shim
+
+`shim/git` runs the real `git`, the path in `GH_CC_ID_REAL_GIT`. With
+that variable or `GH_CC_ID_SESSION` unset it refuses, with a message on
+stderr and exit 1, and runs no `git`.
+
+An App has no SSH key: GitHub takes its installation token over HTTPS
+alone. Git's `url.<base>.insteadOf` matches a URL by prefix, so a rule
+written for one owner or repository name also catches every repository
+whose name begins with it. The shim therefore rewrites one exact URL at
+a time, and only where an App applies.
+
+For each call it collects the SSH URLs the call can reach:
+
+- every `remote.<name>.url` and `remote.<name>.pushurl` of the
+  repository the call runs in, read with the real `git` under the
+  call's own `-C`, `-c`, `--git-dir` and `--work-tree`;
+- every argument that is an SSH URL.
+
+An SSH URL is `[<user>@]<host>:<owner>/<repo>` or
+`ssh://[<user>@]<host>[:<port>]/<owner>/<repo>`, with or without a
+trailing `.git`. An argument in the first form counts only with its
+`<user>@`, because a revision or refspec such as `HEAD:docs/file` has
+the same shape; a remote's URL needs none. The host is read as the
+`gh` shim reads an SSH remote's, so an SSH alias resolves to the host
+it reaches. A URL that names no GitHub repository is left alone.
+
+For each URL the shim runs the mint command with `--dry-run`:
+
+| `--dry-run` | What the call gets |
+| --- | --- |
+| Exit 0 | `-c url.https://<host>/<owner>/<repo>.git.insteadOf=<the URL as written>`, so the URL goes over HTTPS and the credential helpers supply the App's token. |
+| Exit 3 | `-c url.<the URL as written>.insteadOf=<the URL as written>`, which leaves it on SSH under your key. Git applies the longest matching base, so this holds even where another URL's rule is a prefix of it. |
+| Any other exit | No `git` runs. The shim exits with that status, the mint command's stderr passed through. |
+
+No git command is singled out: a call that reaches no SSH URL gets no
+option. The shim writes no git config file and changes no remote's
+URL. Each URL's result is cached for the life of the session, in a file
+of mode 600 under
+`${XDG_STATE_HOME:-$HOME/.local/state}/gh-cc-id/git-url/<GH_CC_ID_SESSION>/`
+named by the SHA-256 of the URL.
+
+A URL the call reaches but the shim does not collect, such as a
+submodule's, can still match a collected URL's rule by prefix.
+
+When the real `git` exits non-zero and its stderr names a transient
+cause, as the `gh` shim reads one, the shim runs the same call again,
+at most 3 times, after waits of 2, 4 and 8 seconds. Stderr and signals
+are handled as in the `gh` shim.
+
+### The marker hooks
+
+The hooks give an agent listed under `agent-roles` its role, for one
+pull request, for as long as one of its commands runs. They are
+registered on the Bash tool.
+
+- `hooks/pr-marker-write.sh` runs before the command. When the event's
+  `agent_type` is a key of `agent-roles`, it writes a marker, with that
+  agent's role and an `expires-at` 10 minutes ahead, for each pull
+  request a word of the command names.
+- `hooks/pr-marker-remove.sh` runs once the command has ended, and
+  removes those markers.
+
+A word names a pull request only when it gives the host, owner,
+repository and number: the canonical `<host>/<owner>/<repo>#<n>` or a
+pull-request URL. A shorter reference such as `#12` writes no marker,
+since it says nothing about which repository it means.
+
+So the approver App is used only for calls about one pull request, and
+only while a listed agent's command naming that pull request is
+running. Any other agent that submits an approval, and the main
+session, whose events carry no `agent_type`, get the default role.
+Where the default role's App opened the pull request, GitHub refuses
+that approval.
+
+No single event covers every way a Bash command ends, so the remove
+hook is registered on `PostToolUse`, `PostToolUseFailure`,
+`PermissionDenied` and `PostToolBatch`. A command a person cancels can
+end in none of them, and its marker then stays until it expires, which
+is what the 10 minutes are for.
+
+Both hooks print nothing on stdout, return no permission decision and
+exit 0 for every event, so they take no part in whether a command
+runs. With the config absent or invalid the write hook writes no
+marker; the session-environment script and the shims are what fail on
+such a config. The remove hook does not validate the config, so a
+marker never outlives its command because the config became invalid
+meanwhile.
+
+The hooks run in every session with the plugin enabled. In one not
+launched with the session environment no shim is on `PATH`, so no call
+of the session's reaches the mint command, and it behaves as it would
+without them.
 
 ## What it deliberately does not do
 
@@ -539,8 +845,15 @@ repository whose remote is HTTPS.
 - **It does not click through GitHub.** Creating the App from the
   manifest, installing it and transferring it to an enterprise are
   done in your browser; the skill checks each one afterwards.
-- **It does not apply the identity to a session.** `gh` and `git` run
-  as you until something hands them the token.
+- **It does not apply the identity outside a session launched with
+  its environment.** Nothing is written to a git config file, so every
+  other shell runs `gh` and `git` as you.
+- **It does not change who authored a commit.** Commits keep the
+  identity git config gives them, and one an App pushes is unsigned.
+  Only the push and the GitHub writes are the App's.
+- **It does not defend a marker against forgery.** A marker is a file,
+  so an agent that wrote one by hand would get its role. Keeping agents
+  out of a plugin's state directory is the permission gate's job.
 - **It does not put a secret in a repository.** The private keys live
   in the config directory, in the App directory of an App registered
   on this machine, and in the 1Password vaults you push to. The tokens

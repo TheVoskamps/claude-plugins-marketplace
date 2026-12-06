@@ -1,5 +1,67 @@
 # gh-cc-id changelog
 
+## 0.4.0 — 2026-12-05
+
+A session can now do its GitHub work as the configured Apps. Launch it
+with the environment `gh-cc-id-session-env` prints, and its `gh` and
+`git` calls run as the App the config names for the repository each
+call is about, or as you where it names none. A session launched
+without that environment behaves as before.
+
+- `gh-cc-id-session-env` is new. It prints `PATH` with the plugin's
+  `shim/` directory first, `GH_CC_ID_REAL_GH` and `GH_CC_ID_REAL_GIT`
+  naming the real tools, a random `GH_CC_ID_SESSION`, and git config as
+  `GIT_CONFIG_COUNT` pairs. For each host with an App, that config
+  clears the host's credential helpers, then sets the plugin's helper,
+  then your `gh` login for a repository no App covers. It prints
+  nothing and exits non-zero on an invalid config. Nothing is written
+  to a git config file.
+- A `gh` shim is new. It works out each call's host, owner and
+  repository as `gh` 2.106.1 derives them: from a pull-request or issue
+  URL, `--repo`, `GH_REPO`, a `gh api` endpoint or `--hostname`, the
+  `owner=` and `repo=` fields of `gh api graphql`, and otherwise the
+  checkout. It runs the real `gh` with the App's token, or with no
+  token where no App applies. When an App applies and cannot mint, it
+  runs no `gh` and exits with the mint command's status.
+- A `git` shim is new. It sends each SSH URL a call can reach over
+  HTTPS when an App applies to that repository, one exact URL at a
+  time, and leaves every other URL on SSH under your key. It reads the
+  repository's remotes and the call's own arguments, where an argument
+  written `<host>:<owner>/<repo>` counts only with a `<user>@` ahead of
+  it. No remote and no git config file is changed.
+- Both shims read an SSH remote's host as `ssh -G` reports it, with
+  `ssh.github.com` as `github.com`, so an alias from your SSH config
+  resolves to the host it reaches.
+- Both shims retry a call that fails for a transient cause, a
+  connection error, a timeout, an HTTP 5xx or 429 status, or a rate
+  limit, at most 3 times, after waits of 2, 4 and 8 seconds. The `git`
+  shim runs the same call again. The `gh` shim first reads the target
+  repository, then runs the call again only when it reads, is a
+  `gh api` `PATCH`, `PUT` or `DELETE`, or creates a comment, a review,
+  an issue or a pull request that a read-back of items created since a
+  minute before the call does not find. A GraphQL mutation is never
+  sent twice. The stderr of every failed run reaches the caller, and a
+  shim ended by a signal passes on the stderr of the run under way.
+- Marker hooks are new. While a Bash command of an agent listed under
+  `agent-roles` runs, each pull request the command names by host,
+  owner, repository and number has a marker giving it that agent's
+  role, so the approver App is used for that pull request alone. A
+  marker expires 10 minutes after it is written. The hooks print
+  nothing and never decide whether a command runs.
+- `gh-cc-id-app-token-mint --dry-run` is new. It resolves the applying
+  entry and the role as a mint would, mints nothing, prints nothing on
+  stdout, and exits 0 when an App applies and 3 when none does.
+- The mint command takes an empty `<repo>` for a call about an owner
+  alone. It then reads the org's installation, and the user account's
+  when the owner is no org.
+- A marker's host is read in lower case, with a leading `www.` dropped
+  and a subdomain of `github.com`, `github.localhost` or a `ghe.com`
+  tenant folded to that host, so a call that names `api.github.com`
+  finds the marker written for `github.com`.
+- The credential helper answers `quit=1` when a configured App cannot
+  mint, so git stops there and never falls through to your own login.
+- Applying the Apps to a session needs `gh` and `git` on `PATH`.
+
 ## 0.3.0 — 2026-12-01
 
 An App identity now reaches a machine as create, then push, then pull,
