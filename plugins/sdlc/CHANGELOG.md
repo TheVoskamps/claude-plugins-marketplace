@@ -1,5 +1,27 @@
 # sdlc changelog
 
+## 0.120.1 — 2026-12-05
+
+`/sdlc:orchestrate-slug` now prints the session name as a plain-English
+phrase. It printed a kebab-case slug cut off after five words, which was
+hard to read and could end mid-phrase, as in
+`move-sdlc-config-resolution-into #879`. The same issue is now named
+`Move sdlc config resolution into sdlc-config and add orchestrate-config #879`.
+
+- **The name is sentence case**, its words separated by spaces, with no
+  punctuation. An identifier keeps its own spelling, a hyphen inside it
+  included, and a command name loses its slash and colon.
+- **The name is a complete phrase.** It never ends on a preposition, an
+  article or a conjunction, and is never a title cut off at a word
+  count.
+- **The whole line is at most 80 characters**, the issue references
+  included, so the more issues you give, the shorter the phrase.
+- **One issue** keeps its title whole when the line fits, and is
+  reworded into a shorter complete phrase when it does not.
+
+What you pass, what is refused, and the read-only guarantee are
+unchanged.
+
 ## 0.120.0 — 2026-12-04
 
 `/sdlc:orchestrate-slug <issue>…` prints a name for the Claude Code
