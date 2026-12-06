@@ -336,9 +336,9 @@ render() {
   def items: if type == "array" then . else [.] end;
   def hang($pad): split("\n") | .[0] + (.[1:] | map("\n" + $pad + .) | join(""));
   def block($pad): split("\n") | map($pad + .) | join("\n");
-  # The Markdown layout reads each free-text slot, command, quote and
-  # output through mtext, which first turns a CR or CRLF into LF, since
-  # CommonMark ends a line at each of them. The class and the
+  # The Markdown layout reads each free-text slot, file path, command,
+  # quote and output through mtext, which first turns a CR or CRLF into
+  # LF, since CommonMark ends a line at each of them. The class and the
   # recommendation go through text, and the value that resolved a problem
   # through neither: the checks ask runs hold the first two to the class
   # list and to an option id, and --ruling holds the value to kebab-case,
@@ -370,7 +370,7 @@ render() {
   # finds them after resolving escapes and character references, so it
   # links an address whatever is escaped. A line opening on a character
   # that can open a block -- `#`, `>`, `+`, `-`, `=`, or digits then `.`
-  # or `)` -- or on the `:` that opens a table delimiter row has that
+  # or `)` -- or on a `:`, which can open a table delimiter row, has that
   # character escaped, its leading spaces and tabs are written as
   # character references so none is stripped and none opens an indented
   # code block, and each line break is a hard break, a blank line
