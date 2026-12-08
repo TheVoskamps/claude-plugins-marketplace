@@ -132,10 +132,7 @@ merge-poll-interval-seconds: 300
 - **`code-review-max-rounds`** — the most review rounds the code loop
   runs per run of the loop. A run starts when the loop starts or is
   reopened, so a reopened loop's rounds count from one. `unlimited`
-  runs the loop until a review approves with no findings. While a
-  regression the PR's diff introduces is open, the loop runs past the
-  cap, as `skills/orchestrate/SKILL.md` → "Handling
-  review findings — the fix loop" rules.
+  runs the loop until a review approves with no findings.
   `unlimited` is the one string allowed beside a positive integer; any
   other string is outside the allowed values, as `0`, a negative and a
   float are.
@@ -143,10 +140,7 @@ merge-poll-interval-seconds: 300
   documentation loop runs per run of the loop, a run starting when the
   loop starts or is reopened; no code-loop round counts against it.
   Its values are `code-review-max-rounds`'s, applied to the
-  documentation loop. While a regression the PR's diff introduces in
-  documentation is open, the loop runs past the cap, as
-  `skills/orchestrate/SKILL.md` → "Handling review findings — the fix
-  loop" rules.
+  documentation loop.
 - **`loop-end`** — governs the code loop's end, before the
   documentation loop starts, and has no effect on the documentation
   loop's. `ask` waits for the human's confirmation, per PR, that the

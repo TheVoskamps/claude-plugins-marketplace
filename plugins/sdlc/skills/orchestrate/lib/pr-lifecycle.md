@@ -233,8 +233,8 @@ conflict entry as `<path> — a rebase conflict issue-fixer resolved` —
 and one entry per regression the PR's diff introduces in documentation
 that the code loop or a fixer's `Regressions:` line reported, as
 `<path> — a regression this PR introduces: <the working behavior it
-breaks>`, which `skills/orchestrate/SKILL.md` → "Handling
-review findings — the fix loop" puts here,
+breaks>`, which `skills/orchestrate/SKILL.md` → "How a finding
+gets its ruling" puts here,
 and the documentation criteria: every bullet of the
 `## Documentation acceptance` section, as `sdlc:orchestrate-readiness`
 defines it, of every issue the PR closes, read off `/issue-view <N>`
@@ -293,10 +293,7 @@ the fix loop", marker, finding-line rulings and owner rulings included
 when the style-fix loop posts one, and each criterion the round's
 `docs-writer` report graded `not met`, quoted, tagged to its member and
 ruled `— in scope`. A `not met` criterion is a finding even when the
-review approved, so it alone makes a fixer round. A regression the PR's
-diff introduces in code or instruction Markdown is never on this brief:
-`skills/orchestrate/SKILL.md` → "Handling review findings — the fix
-loop" returns the PR to the code loop for it. Sign the brief file as
+review approved, so it alone makes a fixer round. Sign the brief file as
 `orchestrate` with `sdlc-posted-by` immediately before you post it, as
 that section says, posting nothing when signing fails. Post the brief,
 post nothing else on the PR, then spawn `docs-writer` with this address
@@ -318,9 +315,7 @@ Its commit opens the next round.
 and whose `docs-writer` report graded no criterion `not met`, or when
 the loop has run `docs-review-max-rounds` rounds with a finding of any
 severity still open; under `unlimited` it ends only on the first.
-While a regression the PR's diff introduces is open,
-`skills/orchestrate/SKILL.md` → "Handling review findings — the fix
-loop" rules the loop's end. Either way, what moves the PR on from that end,
+Either way, what moves the PR on from that end,
 and how a cap end reaches the human, is in
 `skills/orchestrate/SKILL.md` → "Final Report".
 
@@ -362,9 +357,7 @@ with the CLI's message.
 
 Reached only when `pr-merge-readiness` returns with a terminal state
 and the independent pass, when `independent-review` is `on`, has run on
-the PR's head, and while no regression the PR's diff introduces is
-open, which `skills/orchestrate/SKILL.md` → "Handling review findings —
-the fix loop" rules; linear:
+the PR's head; linear:
 
 1. **Spawn `pr-finalizer` to post the run's detail and amend the PR
    body.** The PR carries none of a round's argued detail while the
@@ -419,9 +412,7 @@ the fix loop" rules; linear:
    ```
 
    This is the single point where the PR becomes mergeable; do **not**
-   call `/pr-ready` earlier in the loop; `skills/orchestrate/SKILL.md`
-   → "Handling review findings — the fix loop" rules the case of a
-   regression the PR's diff introduces.
+   call `/pr-ready` earlier in the loop.
 
 A close-out that fails partway is re-run from the merge-readiness loop
 once the cause is settled, after the return-to-draft procedure below,
