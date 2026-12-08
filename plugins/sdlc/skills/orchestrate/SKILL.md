@@ -474,9 +474,8 @@ text no file there holds, cited as the decision-record file says.
 
 ### Each issue's purpose
 
-Every issue the run works carries a `## Purpose` section, as
-`sdlc:orchestrate-readiness` defines it. No ruling of yours leaves a
-purpose unmet, in the code loop and the documentation loop alike:
+Every issue the run works carries a `## Purpose` section. No ruling of
+yours leaves a purpose unmet, in the code loop and the documentation loop alike:
 
 - **A finding whose fix a purpose needs is in scope**, whatever the
   loop's acceptance section covers; its line ends
@@ -1249,7 +1248,7 @@ standing ruling that resolves it lets the fix proceed with no question.
 
    Make each scope ruling of the code loop by reading the finding
    against the issue's `## Code and instruction Markdown acceptance`
-   section, as `sdlc:orchestrate-readiness` defines it, never against
+   section, never against
    the finding's severity: a fix those criteria cover is in scope, and
    one they do not is outside the issue however severe — except a
    regression the PR's diff introduces, which the regression paragraph

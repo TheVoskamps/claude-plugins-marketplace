@@ -79,7 +79,7 @@ and by nothing on an empty list:
   round's generator emitted, never one minted from an adjustment
   comment and never a `RETIREMENTS` line.
 - The **criteria brief** — `--issues` naming the one issue
-  `/sdlc:orchestrate-ready` grooms and `--branch` naming the default
+  whose criteria are assessed and `--branch` naming the default
   issue source branch, then a `Body:` line followed by the body as the
   groomed rewrite will write it, and a `Criteria:` line followed by the
   acceptance criteria to assess, in the criteria form below. The body's

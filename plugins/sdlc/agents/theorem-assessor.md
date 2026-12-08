@@ -204,10 +204,9 @@ On the criteria brief you judge each `C<k>` candidate by the rubric
 criterion:
 
 - Where the rubric says an acceptance criterion or stated behavior,
-  read a design commitment of the `Body:` block, as the "Coverage" bar
-  item of `sdlc:orchestrate-readiness` defines one.
+  read a design commitment of the `Body:` block.
 - **settle mode** is the sub-list: `Mechanical` fits a criterion one of
-  that skill's check keys settles, and `Semantic` every other. A
+  the issue-body grammar's check keys settles, and `Semantic` every other. A
   misfit is a `move` candidate.
 - **settleable before merge** asks whether a reviewer can attempt to
   disprove the criterion against the diff.

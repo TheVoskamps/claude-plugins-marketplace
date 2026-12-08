@@ -126,21 +126,29 @@ a side-effect issue — is an approval, not a decision.
 
 3. **Settle the gaps one topic at a time.**
 
-   **An earlier session's open design gaps come next after a "Purpose"
-   gap**, which comes first, as below. Before writing any record, run:
+   **Before writing any record, read what an earlier session left
+   open:**
 
    ```bash
    sdlc-decision pending --issue <ISSUE_REF>
    ```
 
    Exit 0 means no design gap from an earlier session waits on the
-   user. Exit 4 names each one on stderr, by record and problem: put
-   each such record to the user again on that record, one record per
+   user. Exit 4 names each one on stderr, by record and problem. On any
+   other exit, relay its stderr verbatim and stop.
+
+   **A "Purpose" gap is a design gap, put to the user before every other
+   design gap of the issue, an earlier session's pending ones
+   included.** For a missing purpose, the recommended
+   option is a purpose you propose from the body's prose. A purpose
+   goes into the body only as the user's answer to that decision says.
+
+   **An earlier session's pending design gaps come next.** Put each
+   record exit 4 named to the user again on that record, one record per
    turn, as `skills/lib/decision-record.md` says for a problem still
    open, and raise no new record for a gap it covers other than one
    that supersedes it. A record an earlier session wrote with several
-   problems is put again whole. On any other exit,
-   relay its stderr verbatim and stop.
+   problems is put again whole.
 
    **A gap the rewrite repairs is not raised.** Each such gap is
    repaired in step 4's rewrite, as that step says, and listed in step
@@ -170,12 +178,6 @@ a side-effect issue — is an approval, not a decision.
    the paragraphs on `Needs:` and `Untested:` below settle one, because
    an assumption nobody tested or confirmed is what the purpose can fail
    on.
-
-   **A "Purpose" gap is a design gap, put to the user before every other
-   design gap of the issue, an earlier session's pending ones
-   included.** For a missing purpose, the recommended
-   option is a purpose you propose from the body's prose. A purpose
-   goes into the body only as the user's answer to that decision says.
 
    **Each `Needs:` entry is an approval.** Ask the user for permission
    to run the command it names, or to install the tool it lacks, naming
@@ -305,8 +307,7 @@ a side-effect issue — is an approval, not a decision.
 
    **Have `theorem-assessor` assess the criteria** each time a rework
    writes them, before the closing approval and before step 4's
-   rewrite. Spawn `sdlc:theorem-assessor` on the criteria brief
-   `sdlc:theorem-agents-interface` → "The assessor briefs" defines, with
+   rewrite. Spawn `sdlc:theorem-assessor` on the criteria brief, with
    no `model` and no `effort` on the `Agent` call:
 
    ```text
@@ -325,10 +326,9 @@ a side-effect issue — is an approval, not a decision.
 
    `<default-issue-source-branch>` is that field of
    `.issues/repo-config.md`, read with an inline parse of its
-   front-matter line. An assessment malformed by
-   `agents/theorem-assessor.md` → "Output format" is one you ask the
-   assessor to re-emit. Write the assessment to a file beside the
-   criteria.
+   front-matter line. An assessment that departs from the output format
+   the brief asks for is one you ask the assessor to re-emit. Write the
+   assessment to a file beside the criteria.
 
    **A change to what a criterion commits to edits the design.** A
    criterion rejected, a merge that drops a claim, and a rewrite that
@@ -423,8 +423,7 @@ a side-effect issue — is an approval, not a decision.
    `/issue-set-blocked-by <blocked> <blocker>`. The purpose the user
    answered goes in as the `## Purpose` section. Each outside fact a
    test showed true, and each the user confirmed, goes into
-   `## Outside facts` in its form from `sdlc:orchestrate-readiness`'s
-   grammar, and a corrected statement replaces the original in the body.
+   `## Outside facts`, and a corrected statement replaces the original in the body.
    Each design edit step 3 wrote replaces the sentence it edits. The agreed acceptance
    criteria, and each list item moved out of an `## Acceptance` section,
    whatever its marker, into the section its subject's file class names
