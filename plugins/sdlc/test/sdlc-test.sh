@@ -39,10 +39,10 @@
 # outside-criteria-finding or loop-cap-reached option with no purpose, a
 # purpose outside its values, a recommendation naming an unmet option
 # beside one that holds, and a file: evidence that does not check out,
-# beside its acceptance of an unmet recommendation no option that holds
-# stands beside and of another class with no purpose, and the purpose
-# value it and question print beside each option's id; ask's plain and
-# detailed views and
+# beside its acceptance of an unmet recommendation when no option holds,
+# of an option of another class with no purpose, and of an unmet
+# recommendation of another class, and the purpose value it and question
+# print beside each option's id; ask's plain and detailed views and
 # its text and Markdown layouts, their reprint by question --detail
 # --format, the Markdown layout's code delimiting and escaping of free
 # text, plain's refusal of a code term, heading marker or placeholder in
@@ -1523,7 +1523,9 @@ refused "a purpose outside its values" 'P1.1 purpose: is not holds, unmet or not
 refused "a recommendation naming an unmet option beside one that holds" \
   "P1 recommendation: names P1.1, whose purpose is unmet, while P1.2 holds" design-gap - - - - - unmet holds
 
-# accepted <name> <record args...>: a record ask stores.
+# accepted <name> <record args...>: writes the record the arguments give,
+# as record does, and checks that ask stores it with no error, leaving
+# ask's stdout in OUT.
 accepted() {
   local name=$1
   shift

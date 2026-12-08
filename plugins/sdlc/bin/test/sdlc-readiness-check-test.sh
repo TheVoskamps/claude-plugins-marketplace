@@ -26,10 +26,9 @@
 # for `## Acceptance`, the unlabelled gap for a list of paths under a
 # heading the grammar does not name, whatever its text, a negated files
 # heading included, over any list item that lists a path and never read
-# as the files-affected list, and no gap for a section mixing path and
-# non-path items, a prose section, backticked tokens that are not paths,
-# or a section with no list item, a files heading
-# below level 2 inside the files-affected section and inside an
+# as the files-affected list, no gap for a section mixing path and
+# non-path items, a prose section, backticked tokens that are not paths
+# or a section with no list item, a files heading below level 2 inside the files-affected section and inside an
 # acceptance section, a body with neither acceptance section, beside an
 # `## Acceptance` holding bullets, `*`, numbered or indented items, and
 # one holding none outside a fence,
@@ -864,6 +863,8 @@ I want it.
 $ACCEPTANCE_AND_FILES"
 check "$RC:$OUT" "0:" "a purpose section whose only text is in a fenced block carries text"
 
+# run serves PURPOSE before a body with no `## Purpose` heading, so this
+# case writes the body and runs the check itself.
 printf '%s\n' "$ACCEPTANCE_AND_FILES" >"$SANDBOX/body.md"
 OUT=$(cd "$REPO" && PATH="$SANDBOX/bin:$PATH" "$CHECK" 7 "${ALLOW[@]}" 2>"$SANDBOX/err")
 check "$?:$OUT" '3:Purpose: the body carries no "## Purpose" section' \
