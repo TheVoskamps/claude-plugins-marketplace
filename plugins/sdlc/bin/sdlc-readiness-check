@@ -4,8 +4,9 @@
 # pull request closes, that a local branch names, or whose status is not
 # allowed; otherwise print one unlabelled "Purpose" gap line when the
 # body carries no `## Purpose` section or one with no text, and grade the
-# `### Mechanical` bullets of an issue's two acceptance sections, `## Code and instruction Markdown
-# acceptance` and `## Documentation acceptance`, against the tree, and
+# `### Mechanical` bullets of an issue's two acceptance sections,
+# `## Code and instruction Markdown acceptance` and
+# `## Documentation acceptance`, against the tree, and
 # print one gap line per failing bullet, per line under `### Mechanical`
 # that is neither a bullet nor its continuation, per acceptance section
 # with no bullet, and one when the body carries neither section. A
@@ -243,9 +244,9 @@ fi
 # no heading at another level ends one. A section under a heading the
 # grammar does not name is read only for its list items, an
 # `## Acceptance` section only for its list-item count, under any heading
-# inside it, and an `## Outside facts` section not at all. A list item is a line
-# opening, after any indent, with `-`, `*`, `+`, or a number and `.` or
-# `)`, then whitespace and text. A bullet is a line opening with `- `
+# inside it, and an `## Outside facts` section not at all. A list item
+# is a line opening, after any indent, with `-`, `*`, `+`, or a number
+# and `.` or `)`, then whitespace and text. A bullet is a line opening with `- `
 # followed by text, and continues onto the indented lines directly below
 # it, with no blank line between; a section's count is its bullets under
 # `### Mechanical` and `### Semantic`. A fenced block is never read as
