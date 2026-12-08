@@ -885,16 +885,16 @@ for w in $(printf '%s\n' "$waits" | awk -F'\t' '{print $1}') ""; do
     if [ "$kind" = adjust ]; then
       theorem_block "$r" "$id" "From the \"Review adjustments for round $r\" comment posted $t:" "$q"
     else
-      # A purpose ruling is "— in scope: " followed by the purpose in
-      # double quotation marks, and a repo ruling the same prefix followed
-      # by the bare settling sentence, so the purpose arm stays above the
-      # "— in scope: " arm, and that arm above the bare "— in scope" one,
+      # A purpose ruling is "— in scope (purpose): ", a form no brief
+      # written before it carries, and a repo ruling "— in scope: "
+      # followed by the settling sentence, which may itself open with a
+      # quotation mark. Both arms stay above the bare "— in scope" one,
       # which matches all three.
       # The orchestrate skill's fixer brief offers no "— outside the issue;
       # dropped" ruling, but a PR's timeline can still hold a brief that
       # carries one, which its arm reads.
       case "$q" in
-        *'— in scope: "'* | *'— in scope: “'*) lead="In scope because the issue's purpose needs the fix, per the fixer brief posted $t:" ;;
+        *"— in scope (purpose): "*) lead="In scope because the issue's purpose needs the fix, per the fixer brief posted $t:" ;;
         *"— in scope: "*) lead="Settled by the repo with a fix, per the fixer brief posted $t:" ;;
         *"— in scope"*) lead="Accepted into the fixer brief posted $t:" ;;
         *"— settled, no fix"*) lead="Settled by the repo with no fix, per the fixer brief posted $t:" ;;

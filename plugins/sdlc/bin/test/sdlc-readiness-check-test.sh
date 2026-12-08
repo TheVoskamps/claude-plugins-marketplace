@@ -9,7 +9,8 @@
 # status, and a repo with no status slot -- refusals together, the body
 # left ungraded on a refusal, a body with no purpose section, one with
 # an empty one, one holding only HTML comments, one whose text sits
-# beside an HTML comment, one whose only text is fenced, and one whose
+# beside an HTML comment, one whose only text is fenced, each way HTML
+# comments, fences and `### ` headings combine in it, and one whose
 # section carries text beside an outside-facts section that lists a
 # path, each check key passing and failing, an unkeyed bullet, an unknown key, malformed arguments, paths that leave
 # the repo root,
@@ -882,6 +883,84 @@ I want it.
 
 $ACCEPTANCE_AND_FILES"
 check "$RC:$OUT" "0:" "a purpose section whose only text is in a fenced block carries text"
+
+# purpose <label> <want> <section>: runs a body whose purpose section is
+# the given lines, and checks the status and output: `text` for exit 0
+# with no gap, `empty` for the unlabelled "carries no text" gap.
+purpose() {
+  run "## Purpose
+
+$3
+
+$ACCEPTANCE_AND_FILES"
+  case "$2" in
+    text) check "$RC:$OUT" "0:" "$1" ;;
+    empty) check "$RC:$OUT" '3:Purpose: the "## Purpose" section carries no text' "$1" ;;
+  esac
+}
+
+purpose "an empty fence holds no text" empty '```
+```'
+purpose "a fence around blank lines holds no text" empty "~~~
+
+$SP$SP
+~~~"
+purpose "a fence line's info string is not text" empty '```text
+```'
+purpose "a fence line inside a comment is comment, and text after the comment counts" text '<!--
+```
+-->
+
+I want the demo to work.'
+purpose "a fence line after a comment that held one opens a fence, whose content counts" text '<!--
+```
+-->
+```
+
+I want the demo to work.
+```'
+purpose "a fence line inside a comment holding only comment holds no text" empty '<!--
+```
+I want it.
+```
+-->'
+purpose "a --> on a fence-shaped line inside a comment closes it" text '<!-- note
+``` -->
+I want the demo to work.'
+purpose "a --> on a ### line inside a comment closes it" text '<!-- note
+### h -->
+Real text here'
+purpose "text after --> on a ### line inside a comment counts" text '<!-- note
+### h --> I want it.'
+purpose "a <!-- on a ### heading opens a comment, and the heading text is not text" empty '### Notes <!-- a
+placeholder -->'
+purpose "a ### heading's own text is not text" empty '### Notes'
+purpose "a comment opened on a ### heading closes on a later line, and text after it counts" text '### Notes <!-- a
+placeholder --> I want it.'
+purpose "a <!-- inside a fence is content, and the fence closes" text '```
+<!--
+```
+I want it.'
+purpose "a --> inside a fence is content text" text '```
+-->
+```'
+purpose "a comment marker inside a fence is content text" text '```
+<!-- -->
+```'
+purpose "a fence opened after a comment closes on its line holds its content" text '<!-- a -->
+```
+I want it.
+```'
+purpose "text before <!-- on a line counts" text 'I want it. <!-- a note'
+purpose "text after --> on a line counts" text '<!-- a
+note --> I want it.'
+purpose "text between two comments on one line counts" text '<!-- a --> I want it. <!-- b -->'
+purpose "only comments on one line hold no text" empty '<!-- a --><!-- b -->'
+purpose "a comment still open at the next ## heading ends with the section, which is still read" empty '<!-- never closed'
+purpose "a ## heading inside a purpose fence does not end the section" text '```
+## Not a heading
+```
+I want it.'
 
 # run serves PURPOSE before a body with no `## Purpose` heading, so this
 # case writes the body and runs the check itself.

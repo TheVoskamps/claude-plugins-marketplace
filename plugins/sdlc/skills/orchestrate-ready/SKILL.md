@@ -307,8 +307,12 @@ a side-effect issue — is an approval, not a decision.
 
    **Have `theorem-assessor` assess the criteria** each time a rework
    writes them, before the closing approval and before step 4's
-   rewrite. Spawn `sdlc:theorem-assessor` on the criteria brief, with
-   no `model` and no `effort` on the `Agent` call:
+   rewrite. Read `skills/theorem-agents-interface/SKILL.md` →
+   "The assessor briefs" for the criteria brief and the criteria form,
+   and `agents/theorem-assessor.md` → "Output format" for the
+   assessment the criteria brief gets back. Spawn
+   `sdlc:theorem-assessor` on the criteria brief, with no `model` and
+   no `effort` on the `Agent` call:
 
    ```text
    --issues #<N>

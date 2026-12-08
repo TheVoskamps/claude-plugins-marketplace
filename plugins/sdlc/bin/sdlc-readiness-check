@@ -239,10 +239,23 @@ fi
 # each `## ` heading the grammar does not name over a section holding a
 # list item, every one of which lists a path (`N<TAB><heading>`), and
 # whether a `## Purpose` heading is present with the count of its
-# section's lines outside a heading or a fenced block's content that
-# keep a non-blank character once every HTML comment, one spanning lines
-# included, is taken out (`P<TAB><0|1><TAB><count>`). A section runs to
-# the next `## ` heading; no heading at another level ends one. A section
+# section's text lines (`P<TAB><0|1><TAB><count>`). The `## Purpose`
+# section is read left to right, and whichever of an HTML comment's
+# `<!--` and a fence line comes first holds until it closes: a comment
+# at the next `-->`, on whatever line that falls, and a fence at its
+# closing line. A line starting inside a comment is never a fence line or
+# a `### ` heading: it is comment up to its first `-->`, and what follows
+# that is read for comments and text as on any other line. A `<!--` or
+# `-->` on a fenced content line is only content. A text line is a fenced
+# content line holding a non-blank character, or a line outside a fence,
+# not a fence line and not a `### ` heading, that keeps a non-blank
+# character once the comments on it are taken out, text before a `<!--`
+# and after a `-->` kept. A fence line never counts, so an empty or
+# blank-only fence holds no text, and a `### ` heading's own text never
+# counts, though its `<!--` and `-->` open and close a comment as on any
+# other line. A `## ` heading outside a fence ends the section and any
+# comment open in it. A section runs to the next `## ` heading; no
+# heading at another level ends one. A section
 # under a heading the grammar does not name is read only for its list
 # items, an `## Acceptance` section only for its list-item count, under
 # any heading inside it, and an `## Outside facts` section not at all. A
@@ -253,8 +266,7 @@ fi
 # its bullets under `### Mechanical` and `### Semantic`. A fenced block
 # is never read as grammar, and only a run of its opening character at
 # least as long as its opening run closes it; a fence opening under
-# `### Mechanical` is itself an `X` line, and one in the `## Purpose`
-# section outside an HTML comment counts as one of its lines.
+# `### Mechanical` is itself an `X` line.
 records=$(printf '%s\n' "$view" | awk '
   function flush() {
     if (open) print "M\t" bullet
@@ -277,14 +289,44 @@ records=$(printf '%s\n' "$view" | awk '
     t = b; sub(/^`/, "", t); sub(/`.*$/, "", t)
     return t !~ /[ \t]/ && (t ~ /\// || t ~ /[^.\/]\.[A-Za-z0-9_-]+$/)
   }
+  # The text of a purpose line outside every HTML comment, opening and
+  # closing the comment pcom tracks across lines at each marker.
+  function uncommented(l,   t, i) {
+    t = ""
+    while (l != "") {
+      if (pcom) {
+        i = index(l, "-->")
+        if (!i) break
+        l = substr(l, i + 3); pcom = 0
+      } else {
+        i = index(l, "<!--")
+        if (!i) { t = t l; break }
+        t = t substr(l, 1, i - 1); l = substr(l, i + 4); pcom = 1
+      }
+    }
+    return t
+  }
   { sub(/\r$/, "") }
   !inbody { if ($0 == "Body:") inbody = 1; next }
+  sec == "purpose" && (fence || !/^## /) {
+    fl = match($0, /^[ \t]*(```+|~~~+)/)
+    if (fl) { m = substr($0, RSTART, RLENGTH); sub(/^[ \t]*/, "", m) }
+    if (fence) {
+      if (fl && substr(m, 1, 1) == fch && length(m) >= flen) fence = 0
+      else if (/[^ \t]/) prose++
+      next
+    }
+    if (pcom) { if (uncommented($0) ~ /[^ \t]/) prose++; next }
+    if (fl) { fence = 1; fch = substr(m, 1, 1); flen = length(m); next }
+    t = uncommented($0)
+    if (!/^### / && t ~ /[^ \t]/) prose++
+    next
+  }
   match($0, /^[ \t]*(```+|~~~+)/) {
     m = substr($0, RSTART, RLENGTH); sub(/^[ \t]*/, "", m)
     if (!fence) {
       flush()
       if (sec == "acc" && sub_ == "mech") print "X\t" $0
-      if (sec == "purpose" && !pcom) prose++
       fence = 1; fch = substr(m, 1, 1); flen = length(m); next
     }
     if (substr(m, 1, 1) == fch && length(m) >= flen) { fence = 0; next }
@@ -314,21 +356,6 @@ records=$(printf '%s\n' "$view" | awk '
     flush()
     if (/[^ \t]/) print "X\t" $0
     next
-  }
-  sec == "purpose" {
-    l = $0; t = ""
-    while (l != "") {
-      if (pcom) {
-        i = index(l, "-->")
-        if (!i) break
-        l = substr(l, i + 3); pcom = 0
-      } else {
-        i = index(l, "<!--")
-        if (!i) { t = t l; break }
-        t = t substr(l, 1, i - 1); l = substr(l, i + 4); pcom = 1
-      }
-    }
-    if (t ~ /[^ \t]/) prose++
   }
   sec == "forbidden" && /^[ \t]*([-*+]|[0-9]+[.)])[ \t]+[^ \t]/ { forbidden++ }
   sec == "files" && /^- `[^`]+` \((new|update|delete)\)[ \t]*$/ { print "F\t" entry($0) }
@@ -638,7 +665,7 @@ prohibition() {
 }
 
 # Grade the purpose: a `## Purpose` section is present and carries a
-# line with text outside an HTML comment. Neither gap is labelled
+# text line, as the split above defines one. Neither gap is labelled
 # `mechanical:`, since only the owner can say what the purpose is.
 while IFS=$'\t' read -r kind present prose; do
   [ "$kind" = P ] || continue

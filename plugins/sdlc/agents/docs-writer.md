@@ -170,7 +170,7 @@ The brief names the branch, the issue set, and the findings — a
 documentation review's, a documentation style check's, or a criterion
 you reported `not met` — each on a line ending in its scope ruling:
 `— in scope`, `— in scope: <the sentence that settles it>`,
-`— in scope: <the purpose, quoted>`,
+`— in scope (purpose): "<the purpose>"`,
 `— settled, no fix: <the sentence that settles it>`,
 `— outside the issue; resolved by outside-criteria-finding: fix-in-pr`,
 `— outside the issue; put to the human: <question> → <answer>`, or

@@ -479,7 +479,7 @@ yours leaves a purpose unmet, in the code loop and the documentation loop alike:
 
 - **A finding whose fix a purpose needs is in scope**, whatever the
   loop's acceptance section covers; its line ends
-  `— in scope: <the purpose, quoted>`.
+  `— in scope (purpose): "<the purpose>"`.
 - **No finding, style finding or out-of-scope observation is settled
   with no fix** — from an issue sentence or from the repo — when
   leaving it unfixed leaves a purpose unmet. It is a decision of class
@@ -1220,12 +1220,9 @@ standing ruling that resolves it lets the fix proceed with no question.
    offers two;
    `— in scope: <the sentence that settles it>`, for a Design Decision
    step 1, or an out-of-scope observation, found the repo settles with
-   a fix, which the fixer makes as that sentence calls for, the sentence
-   bare, with no quotation mark opening it;
-   `— in scope: <the purpose, quoted>`, for a finding whose fix a
-   purpose needs, which the fixer makes, the purpose in double
-   quotation marks — the opening mark is what tells the two `in scope:`
-   forms apart;
+   a fix, which the fixer makes as that sentence calls for;
+   `— in scope (purpose): "<the purpose>"`, for a finding whose fix a
+   purpose needs, which the fixer makes;
    `— settled, no fix: <the sentence that settles it>`, for a Design
    Decision step 1, or an out-of-scope observation, found the repo
    settles with no fix, which the fixer leaves alone;
