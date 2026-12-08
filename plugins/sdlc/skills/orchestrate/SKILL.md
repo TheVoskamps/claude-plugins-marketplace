@@ -1524,8 +1524,8 @@ When a teammate escalates:
 1. Before you ask, check whether the repo already decides the
    question, the issue body included: a decision the repo settles is
    your ruling, quoting
-   the sentence that settles it, and the human is not asked, when that
-   ruling leaves every purpose `holds`, per "Each issue's purpose". The
+   the sentence that settles it, and the human is not asked, save as
+   "Each issue's purpose" rules. The
    regression paragraph of "Handling review findings — the fix loop"
    rules an escalation about a regression the PR's diff introduces.
    Otherwise
@@ -1626,8 +1626,8 @@ and wait, or start the next stage with no question. An end put to the
 human is a decision, per "Putting a decision to the human" — of class
 `loop-cap-reached` for a loop at its round cap, its problem listing
 each finding still open on its own, a Low included — with starting
-the next stage among its options when that option's `purpose` is
-`holds`, per "Each issue's purpose". While a regression its PR's diff
+the next stage among its options, save as "Each issue's purpose"
+rules. While a regression its PR's diff
 introduces is open, the regression paragraph of "Handling review
 findings — the fix loop" rules the loop's end, and each stage below
 that finds one. Read whether an end is
