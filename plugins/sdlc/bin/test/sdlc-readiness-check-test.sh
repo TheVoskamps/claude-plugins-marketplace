@@ -9,10 +9,9 @@
 # status, and a repo with no status slot -- refusals together, the body
 # left ungraded on a refusal, a body with no purpose section, one with
 # an empty one, one holding only HTML comments, one whose text sits
-# beside an HTML comment, one whose only text is fenced, and one whose section
-# carries text beside an outside-facts section that lists a path, each
-# check key passing and failing, an
-# unkeyed bullet, an unknown key, malformed arguments, paths that leave
+# beside an HTML comment, one whose only text is fenced, and one whose
+# section carries text beside an outside-facts section that lists a
+# path, each check key passing and failing, an unkeyed bullet, an unknown key, malformed arguments, paths that leave
 # the repo root,
 # start with '-', or name a glob, a directory, a FIFO or the root
 # itself, symlinks that stay inside the root and symlinks that lead out
@@ -30,10 +29,10 @@
 # as the files-affected list, no gap for a section mixing path and
 # non-path items, a prose section, backticked tokens that are not paths
 # or a section with no list item, a files heading below level 2 inside
-# the files-affected section and inside an acceptance section, a body with neither acceptance section, beside an
-# `## Acceptance` holding bullets, `*`, numbered or indented items, and
-# one holding none outside a fence,
-# sections with no bullet, issue-view or git-issue-branch missing from
+# the files-affected section and inside an acceptance section, a body
+# with neither acceptance section, beside an `## Acceptance` holding
+# bullets, `*`, numbered or indented items, and one holding none outside
+# a fence, sections with no bullet, issue-view or git-issue-branch missing from
 # PATH, an issue-view printing no `closed-by:` row, a call with no
 # --allow-status, the issue's short, full and URL forms, and an issue in
 # another repository.
