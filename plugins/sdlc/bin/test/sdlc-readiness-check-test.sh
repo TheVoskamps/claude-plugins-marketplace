@@ -8,7 +8,8 @@
 # status outside the allowed names, matched case-insensitively, no
 # status, and a repo with no status slot -- refusals together, the body
 # left ungraded on a refusal, a body with no purpose section, one with
-# an empty one, one whose only text is fenced, and one whose section
+# an empty one, one holding only HTML comments, one whose text sits
+# beside an HTML comment, one whose only text is fenced, and one whose section
 # carries text beside an outside-facts section that lists a path, each
 # check key passing and failing, an
 # unkeyed bullet, an unknown key, malformed arguments, paths that leave
@@ -28,8 +29,8 @@
 # heading included, over any list item that lists a path and never read
 # as the files-affected list, no gap for a section mixing path and
 # non-path items, a prose section, backticked tokens that are not paths
-# or a section with no list item, a files heading below level 2 inside the files-affected section and inside an
-# acceptance section, a body with neither acceptance section, beside an
+# or a section with no list item, a files heading below level 2 inside
+# the files-affected section and inside an acceptance section, a body with neither acceptance section, beside an
 # `## Acceptance` holding bullets, `*`, numbered or indented items, and
 # one holding none outside a fence,
 # sections with no bullet, issue-view or git-issue-branch missing from
