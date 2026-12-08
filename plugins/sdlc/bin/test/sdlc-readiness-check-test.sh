@@ -12,8 +12,8 @@
 # beside an HTML comment, one whose only text is fenced, each way HTML
 # comments, fences and `### ` headings combine in it, and one whose
 # section carries text beside an outside-facts section that lists a
-# path, each check key passing and failing, an unkeyed bullet, an unknown key, malformed arguments, paths that leave
-# the repo root,
+# path, each check key passing and failing, an unkeyed bullet, an
+# unknown key, malformed arguments, paths that leave the repo root,
 # start with '-', or name a glob, a directory, a FIFO or the root
 # itself, symlinks that stay inside the root and symlinks that lead out
 # of it, a [no-match] path absent from the tree, a hostile ERE, the
@@ -33,8 +33,8 @@
 # the files-affected section and inside an acceptance section, a body
 # with neither acceptance section, beside an `## Acceptance` holding
 # bullets, `*`, numbered or indented items, and one holding none outside
-# a fence, sections with no bullet, issue-view or git-issue-branch missing from
-# PATH, an issue-view printing no `closed-by:` row, a call with no
+# a fence, sections with no bullet, issue-view or git-issue-branch
+# missing from PATH, an issue-view printing no `closed-by:` row, a call with no
 # --allow-status, the issue's short, full and URL forms, and an issue in
 # another repository.
 # A bullet that would write into the sandbox if anything ran it leaves a
