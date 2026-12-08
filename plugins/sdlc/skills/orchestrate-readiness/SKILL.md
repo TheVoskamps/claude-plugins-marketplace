@@ -1,6 +1,6 @@
 ---
 name: orchestrate-readiness
-description: The bar an issue meets before /sdlc:orchestrate runs on it, the issue-body grammar that bar keys on, the terms for a repo statement an issue contradicts, and the check that, given the statuses the caller allows, refuses an issue that is closed, closed by an open PR, named by a local branch or in a status not allowed, and otherwise traces the body against the code, skipping or narrowing that grading when the issue's readiness stamp allows, and returns what the issue is missing as a gap list, with the graded commit and the files a ready verdict relied on, and how a caller writes the stamp. Not invoked from the user's slash menu.
+description: The bar an issue meets before /sdlc:orchestrate runs on it, its stated purpose first, the issue-body grammar that bar keys on, the terms for a repo statement an issue contradicts and for an outside fact, and the check that, given the statuses the caller allows, refuses an issue that is closed, closed by an open PR, named by a local branch or in a status not allowed, and otherwise traces the body against the code, skipping or narrowing that grading when the issue's readiness stamp allows, and returns what the issue is missing as a gap list, the outside facts it could not test, the graded commit and the files a ready verdict relied on, and how a caller writes the stamp. Not invoked from the user's slash menu.
 user-invocable: false
 ---
 
@@ -31,9 +31,29 @@ The bar is the `issue-developer`'s own escalation rule: **a design
 decision the issue does not answer**. That agent stops and reports
 when it hits one, which costs a full round trip through the
 orchestrator and the human. An issue meets the bar when nothing in it
-can trigger that stop and its design commitments meet **Coverage**,
-so the review can tell whether the change delivered them. The items:
+can trigger that stop, its design commitments meet **Coverage**, so
+the review can tell whether the change delivered them, and passing its
+criteria gives the owner what its purpose says. The items:
 
+- **Purpose**. It fails:
+  - when the body carries no `## Purpose` section, or the section
+    carries no text;
+  - on a purpose that says what to build, such as a file, function,
+    section, script or flag to add or change, rather than what the
+    owner wants; the gap line quotes the purpose and says to restate it
+    as what the owner wants;
+  - when the owner would not have what the purpose says once every
+    acceptance criterion of the body passes; the gap line names the
+    situation in which every criterion passes and what the owner still
+    lacks in it;
+  - on an outside fact a test shows false, as "Outside facts" below
+    defines both; the gap line quotes the statement, the test and its
+    output.
+
+  This item alone grades the `## Purpose` and `## Outside facts`
+  sections: "Spec quality", "Outcome, not method", "Acceptance
+  criteria" and "Coverage" do not read them, because the purpose is
+  what every other sentence of the body is weighed against.
 - **Self-contained**. The body alone suffices. It fails on a reference
   out of the body — to another issue, a PR, a commit, or a document
   outside it — on two opinions left standing on one point, or on an
@@ -162,11 +182,39 @@ that only a command changing a file or remote state could settle, or
 one a rule forbids or gates behind the human's approval, is not tested,
 and the statement is then a policy claim.
 
+## Outside facts
+
+An **outside fact** is a statement the body makes about how a tool or
+system outside the tree behaves, that the purpose or the design depends
+on. A test of one is a test as "Contradicted repo statements" defines
+it. A statement the body's `## Outside facts` section carries is
+settled: no check tests or lists it.
+
 ## The issue-body grammar
 
 These are the headings a writer emits and a reader keys on. A reader
 recognizes each by its exact text alone, and reads no meaning into any
 other heading.
+
+### The purpose and outside-facts sections
+
+```markdown
+## Purpose
+
+<what the owner wants to have once this issue is done, in the owner's words>
+
+## Outside facts
+
+- <statement> — tested: `<command>` printed `<the output line that settles it>`
+- <statement> — confirmed by the owner
+```
+
+`## Purpose` is the first section of a body. It holds the owner's
+intention as prose, in the owner's words: what the owner wants to have
+once the issue is done, and what the owner cares about on the way
+there. `## Outside facts`, when the body carries one, follows it
+directly and records each settled outside fact as one bullet in one of
+the two forms above.
 
 ### The acceptance sections
 
@@ -302,7 +350,7 @@ field.
    means it found no gap; exit 3 prints one gap line per gap, each
    already naming its bar item, and each goes into the gap list as it
    stands. On any other exit, relay its stderr verbatim and stop.
-3. Decide how much of steps 4 to 6 runs. On exit 3 from step 2, run a
+3. Decide how much of steps 4 to 7 runs. On exit 3 from step 2, run a
    **full check**: all of them. On exit 0, run
    `sdlc-readiness-stamp check <N>`, which this plugin puts on `PATH`,
    from inside the repo's working tree, and act on the first line it
@@ -319,7 +367,8 @@ field.
    On a non-zero exit, relay its stderr verbatim and stop.
 4. In a full check, grade the rest of each bar item but "Coverage" and
    "No contradicted repo statement", in the order listed above, by
-   reading the body; the script's lines are the whole grading of each
+   reading the body; the script's lines are the whole grading of
+   whether the `## Purpose` section is present and carries text, of each
    `### Mechanical` line's shape and check key, of whether each
    acceptance section is present and carries a bullet under
    `### Mechanical` or `### Semantic`, of an `## Acceptance` section,
@@ -352,14 +401,27 @@ field.
    as a capability claim, run a test of it; its gap line proposes
    deleting the statement only when the test showed it false, and then
    quotes the test and its output.
-7. Return the stamp line, the search and a gap list: a `Stamp:` line
-   holding the first line `sdlc-readiness-stamp check` printed, or
-   `not consulted` after exit 3 from step 2; a `Searched:` line naming
-   the terms step 6 grepped and the files it read, or what the
-   diff-only check read, or `skipped` after a `match`; then every line
-   step 2's script printed, and one line per other failure of a bar
-   item, naming the item and the sentence or absence that fails it. An
-   empty list is the verdict `ready`. A `ready` verdict from a full or
+7. In a full check, settle each outside fact the body's
+   `## Outside facts` section does not carry:
+   - when a read-only command settles it, run a test of it and quote
+     the command and its output; one the test shows false is a
+     "Purpose" gap;
+   - when only a command that changes a file or remote state settles
+     it, or the command needs a tool that is not installed, run nothing
+     and list the statement under `Needs:`, with the command you would
+     run or the tool it lacks;
+   - when no command settles it, list the statement under `Untested:`.
+8. Return the stamp line, the search, a gap list and the outside facts
+   left open: a `Stamp:` line holding the first line
+   `sdlc-readiness-stamp check` printed, or `not consulted` after exit 3
+   from step 2; a `Searched:` line naming the terms step 6 grepped, the
+   files it read and each test step 7 ran, with the statement it
+   settled, its command and its output, or what the diff-only check
+   read, or `skipped` after a `match`; then every line step 2's script
+   printed, and one line per other failure of a bar item, naming the
+   item and the sentence or absence that fails it; then the `Needs:`
+   and `Untested:` lists, which change no verdict. An empty gap list is
+   the verdict `ready`. A `ready` verdict from a full or
    diff-only check also returns the graded commit, the one
    `git rev-parse HEAD` names in the working tree you read, and the
    code and instruction files the check relied on for a conclusion;
@@ -416,13 +478,21 @@ Searched: <grepped <terms>; read <files> | what the diff-only check read | skipp
 Gaps:
   - [mechanical: ]<bar item>: <the sentence or absence that fails it>
 
+Needs:
+  - <statement> — <the command it would run | the tool it lacks>
+
+Untested:
+  - <statement>
+
 Graded commit: <sha>
 
 Relied on:
   - <repo-relative path>
 ```
 
-Under `ready`, the `Gaps:` section reads `(none)`. `Graded commit:`
+Under `ready`, the `Gaps:` section reads `(none)`. `Needs:` and
+`Untested:` appear under every verdict of a full or diff-only check,
+each reading `(none)` when it lists nothing. `Graded commit:`
 and `Relied on:` appear only under a `ready` verdict from a full or
 diff-only check. Each `Relied on:` path is relative to the working
 tree's root, with no `.` or `..` component.

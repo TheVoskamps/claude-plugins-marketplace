@@ -174,7 +174,8 @@ criterion: <the bullet's text>
   `code-and-instruction-markdown` the round reviews code and
   instruction Markdown, and no claim is about a documentation file.
   Under `documentation` it reviews documentation alone: every claim is
-  about a documentation file, and the code and instruction Markdown
+  about a documentation file, save the purpose theorem a batch with no
+  code acceptance section gets there, and the code and instruction Markdown
   the PR changed are read only for the facts a documentation file
   restates, never as a subject of their own. A child settles its
   theorem under the mode its brief names, and never reports a defect

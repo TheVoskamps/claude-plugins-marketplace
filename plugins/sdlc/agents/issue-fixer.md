@@ -92,8 +92,8 @@ below are their canonical references.
 
    The brief carries the findings, each on a line that ends with its
    scope ruling — `— in scope`, `— in scope: <the sentence that settles
-   it>`, `— settled, no fix: <the sentence that settles it>`,
-   `— outside the issue; resolved by outside-criteria-finding:
+   it>`, `— in scope: <the purpose, quoted>`, `— settled, no fix: <the
+   sentence that settles it>`, `— outside the issue; resolved by outside-criteria-finding:
    fix-in-pr`, `— outside the issue; put to the human: <question> →
    <answer>`, or `— put to the human: <question> → <answer>` — plus an
    owner-rulings section for work that is not itself a finding, the
@@ -108,7 +108,8 @@ below are their canonical references.
    past what the human admitted. A finding ruled `settled, no fix` is
    not fixed — the repo already decides it, in the sentence its line
    quotes; one ruled `in scope:` with
-   a quoted sentence is fixed as that sentence calls for, one ruled
+   a quoted sentence is fixed as that sentence calls for, one quoting a
+   purpose so that the owner gets what it says, one ruled
    `resolved by outside-criteria-finding: fix-in-pr` is fixed as the
    finding states it, and one ruled `put to the human` exactly as the
    answer on its line says, and none otherwise. The brief's closing

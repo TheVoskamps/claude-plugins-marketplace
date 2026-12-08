@@ -207,6 +207,9 @@ print what each such issue returned:
   yourself: grooming is a conversation with the human, and this flow
   is not it.
 
+Print each issue's `Needs:` and `Untested:` sections as the check
+returned them, and continue: neither stops the run.
+
 For each issue whose `ready` verdict came from a full or diff-only
 check — its `Stamp:` line is anything but `match` — write the stamp per
 `sdlc:orchestrate-readiness` → "Writing the stamp", whether or not
@@ -429,7 +432,9 @@ rule means for one.
   for that PR, or before the loop ends for that PR when no spawn
   follows. First check whether the repo already decides it, the issue
   body included. One the repo settles is your ruling, quoting the
-  sentence that settles it, and the human is not asked. When a fixer
+  sentence that settles it, and the human is not asked — save a
+  settling with no fix that leaves a purpose unmet, which "Each issue's
+  purpose" rules. When a fixer
   round follows, that ruling goes on the round's fixer brief — on its
   finding line when the review filed it, as an owner ruling otherwise.
   One no review filed, when no fixer round follows, goes into the
@@ -465,6 +470,46 @@ Key a record on `--pr <PR_REF>`, or, before the batch's PR exists, on
 the batch's first member as `--issue <ISSUE_REF>`. The
 primary clone holds the default branch, so a line on the PR branch is
 text no file there holds, cited as the decision-record file says.
+
+### Each issue's purpose
+
+Every issue the run works carries a `## Purpose` section, as
+`sdlc:orchestrate-readiness` defines it. No ruling of yours leaves a
+purpose unmet, in the code loop and the documentation loop alike:
+
+- **A finding whose fix a purpose needs is in scope**, whatever the
+  loop's acceptance section covers; its line ends
+  `— in scope: <the purpose, quoted>`.
+- **No finding, style finding or out-of-scope observation is settled
+  with no fix** — from an issue sentence or from the repo — when
+  leaving it unfixed leaves a purpose unmet. It is a decision of class
+  `design-gap` instead.
+- **A teammate's escalation is settled by your own ruling** only when
+  that ruling leaves every purpose `holds`. Otherwise the escalation
+  goes to the human.
+- **A `loop-cap-reached` decision lists starting the next stage** only
+  when that option's `purpose` is `holds`.
+
+You never edit an issue's `## Purpose` or `## Outside facts` section.
+An option whose issue edit would change a purpose is not offered:
+sending the issue back to grooming is the option in its place.
+
+#### Sending an issue back to grooming
+
+It happens only on the human's pick of that option, and the run waits
+for the pick with no time limit. On the pick, read the set
+`/github-prs:pr-closing-issues <PR_REF>` reports, then, in this order:
+
+1. `/github-prs:pr-abandon <PR_REF>`.
+2. `/sdlc:orchestrate-cleanup <PR_REF>`.
+3. `/issue-set-status <N> Backlog` for every issue in that set, under
+   the status-slot gate and the option-name fallback
+   `skills/orchestrate/lib/issue-lifecycle.md` gives its transitions.
+
+Nothing more is spawned for the PR, and the final report gets a
+**Needs Your Attention** row naming the purpose that was at stake and
+each step's result. When the human picks naming what to do instead,
+the run does what the reply names.
 
 ### A batch with no code to implement skips the code loop
 
@@ -837,7 +882,8 @@ ignored or settled, and the loop does not exit while it is unfixed.
 A finding against text the issue body requires is ruled by the issue
 body, and is your ruling: its line ends `— settled, no fix: <the issue
 sentence that requires the text>`, quoted, and it is never put to the
-human, whatever else below holds of it.
+human, whatever else below holds of it — save when leaving it unfixed
+leaves a purpose unmet, which "Each issue's purpose" rules.
 
 Pause on any other finding only when its rule cannot settle it:
 
@@ -1140,8 +1186,9 @@ standing ruling that resolves it lets the fix proceed with no question.
    ruling, carried on its finding's line in the fixer brief, and the
    human is not asked. The line ends `— in scope: <the sentence that
    settles it>` when that sentence calls for the fix, and `— settled,
-   no fix: <that sentence>` when it settles the finding with no fix;
-   the regression paragraph above rules a regression the diff
+   no fix: <that sentence>` when it settles the finding with no fix,
+   save when that leaves a purpose unmet, which "Each issue's purpose"
+   rules; the regression paragraph above rules a regression the diff
    introduces.
    One the repo leaves open is a decision of class `design-gap`. An
    option that would make the PR depart from an issue's text carries the
@@ -1174,6 +1221,8 @@ standing ruling that resolves it lets the fix proceed with no question.
    `— in scope: <the sentence that settles it>`, for a Design Decision
    step 1, or an out-of-scope observation, found the repo settles with
    a fix, which the fixer makes as that sentence calls for;
+   `— in scope: <the purpose, quoted>`, for a finding whose fix a
+   purpose needs, which the fixer makes;
    `— settled, no fix: <the sentence that settles it>`, for a Design
    Decision step 1, or an out-of-scope observation, found the repo
    settles with no fix, which the fixer leaves alone;
@@ -1200,7 +1249,8 @@ standing ruling that resolves it lets the fix proceed with no question.
    the finding's severity: a fix those criteria cover is in scope, and
    one they do not is outside the issue however severe — except a
    regression the PR's diff introduces, which the regression paragraph
-   above rules. The issue's
+   above rules, and a fix a purpose needs, which "Each issue's purpose"
+   rules. The issue's
    `## Documentation acceptance` section decides no scope ruling of the
    code loop; "The documentation loop" says what decides one there.
 
@@ -1373,7 +1423,8 @@ the review adjustments — with these differences:
   generates from. A fix either covers is in scope; any other is outside
   the issue, ruled as the code loop rules one — save a regression the
   PR's diff introduces, which the regression paragraph of "Handling
-  review findings — the fix loop" rules.
+  review findings — the fix loop" rules, and a fix a purpose needs,
+  which "Each issue's purpose" rules.
 - **A closing-line correction gets no scope ruling**: it goes to
   `pr-finalizer`, per "Handling review findings — the fix loop".
 - **Its rounds count against a cap of their own,
@@ -1473,7 +1524,8 @@ When a teammate escalates:
 1. Before you ask, check whether the repo already decides the
    question, the issue body included: a decision the repo settles is
    your ruling, quoting
-   the sentence that settles it, and the human is not asked. The
+   the sentence that settles it, and the human is not asked, when that
+   ruling leaves every purpose `holds`, per "Each issue's purpose". The
    regression paragraph of "Handling review findings — the fix loop"
    rules an escalation about a regression the PR's diff introduces.
    Otherwise
@@ -1574,7 +1626,8 @@ and wait, or start the next stage with no question. An end put to the
 human is a decision, per "Putting a decision to the human" — of class
 `loop-cap-reached` for a loop at its round cap, its problem listing
 each finding still open on its own, a Low included — with starting
-the next stage among its options. While a regression its PR's diff
+the next stage among its options when that option's `purpose` is
+`holds`, per "Each issue's purpose". While a regression its PR's diff
 introduces is open, the regression paragraph of "Handling review
 findings — the fix loop" rules the loop's end, and each stage below
 that finds one. Read whether an end is

@@ -2,8 +2,9 @@
 #
 # sdlc-readiness-check -- refuse an issue that is closed, that an open
 # pull request closes, that a local branch names, or whose status is not
-# allowed; otherwise grade the `### Mechanical` bullets of an
-# issue's two acceptance sections, `## Code and instruction Markdown
+# allowed; otherwise print one unlabelled "Purpose" gap line when the
+# body carries no `## Purpose` section or one with no text, and grade the
+# `### Mechanical` bullets of an issue's two acceptance sections, `## Code and instruction Markdown
 # acceptance` and `## Documentation acceptance`, against the tree, and
 # print one gap line per failing bullet, per line under `### Mechanical`
 # that is neither a bullet nor its continuation, per acceptance section
@@ -235,11 +236,14 @@ fi
 # section gaps key on: `## Acceptance` (`A<TAB><heading>`), the list-item
 # count of every `## Acceptance` section together (`B<TAB><count>`), and
 # each `## ` heading the grammar does not name over a section holding a
-# list item, every one of which lists a path (`N<TAB><heading>`). A
-# section runs to the next `## ` heading; no heading at another level
-# ends one. A section under a heading the grammar does not name is read
-# only for its list items, and an `## Acceptance` section only for its
-# list-item count, under any heading inside it. A list item is a line
+# list item, every one of which lists a path (`N<TAB><heading>`), and
+# whether a `## Purpose` heading is present with the count of its
+# section's non-blank lines outside a heading or a fenced block's content
+# (`P<TAB><0|1><TAB><count>`). A section runs to the next `## ` heading;
+# no heading at another level ends one. A section under a heading the
+# grammar does not name is read only for its list items, an
+# `## Acceptance` section only for its list-item count, under any heading
+# inside it, and an `## Outside facts` section not at all. A list item is a line
 # opening, after any indent, with `-`, `*`, `+`, or a number and `.` or
 # `)`, then whitespace and text. A bullet is a line opening with `- `
 # followed by text, and continues onto the indented lines directly below
@@ -277,6 +281,7 @@ records=$(printf '%s\n' "$view" | awk '
     if (!fence) {
       flush()
       if (sec == "acc" && sub_ == "mech") print "X\t" $0
+      if (sec == "purpose") prose++
       fence = 1; fch = substr(m, 1, 1); flen = length(m); next
     }
     if (substr(m, 1, 1) == fch && length(m) >= flen) { fence = 0; next }
@@ -286,7 +291,8 @@ records=$(printf '%s\n' "$view" | awk '
     flush()
     h = $0; sub(/[ \t]+$/, "", h)
     if (h == "## Acceptance") print "A\t" h
-    sec = (h == "## Code and instruction Markdown acceptance" || h == "## Documentation acceptance") ? "acc" : (h == "## Files affected (floor)") ? "files" : (h == "## Acceptance") ? "forbidden" : "other"
+    sec = (h == "## Code and instruction Markdown acceptance" || h == "## Documentation acceptance") ? "acc" : (h == "## Files affected (floor)") ? "files" : (h == "## Acceptance") ? "forbidden" : (h == "## Purpose") ? "purpose" : (h == "## Outside facts") ? "facts" : "other"
+    if (sec == "purpose") purpose = 1
     if (sec == "acc") { acc = h; if (!(h in count)) { count[h] = 0; order[++n] = h } }
     if (sec == "other") { nn++; other[nn] = h; items[nn] = 0; paths[nn] = 0 }
     sub_ = ""
@@ -306,6 +312,7 @@ records=$(printf '%s\n' "$view" | awk '
     if (/[^ \t]/) print "X\t" $0
     next
   }
+  sec == "purpose" && /[^ \t]/ { prose++ }
   sec == "forbidden" && /^[ \t]*([-*+]|[0-9]+[.)])[ \t]+[^ \t]/ { forbidden++ }
   sec == "files" && /^- `[^`]+` \((new|update|delete)\)[ \t]*$/ { print "F\t" entry($0) }
   sec == "other" && /^[ \t]*([-*+]|[0-9]+[.)])[ \t]+[^ \t]/ {
@@ -316,6 +323,7 @@ records=$(printf '%s\n' "$view" | awk '
     flush()
     for (i = 1; i <= n; i++) print "S\t" count[order[i]] "\t" order[i]
     print "B\t" (forbidden + 0)
+    print "P\t" (purpose + 0) "\t" (prose + 0)
     for (i = 1; i <= nn; i++) if (items[i] && paths[i] == items[i]) print "N\t" other[i]
   }
 ') || fail 1 "could not split the body of issue $issue"
@@ -611,6 +619,20 @@ prohibition() {
     gap 'No unanswered design decisions' "$bullet" \
       "matches in a file the files-affected section does not list as update or delete: $uncovered"
 }
+
+# Grade the purpose: a `## Purpose` section is present and carries a
+# non-blank line. Neither gap is labelled `mechanical:`, since only the
+# owner can say what the purpose is.
+while IFS=$'\t' read -r kind present prose; do
+  [ "$kind" = P ] || continue
+  if [ "$present" -eq 0 ]; then
+    printf 'Purpose: the body carries no "## Purpose" section\n'
+    GAPS=$((GAPS + 1))
+  elif [ "$prose" -eq 0 ]; then
+    printf 'Purpose: the "## Purpose" section carries no text\n'
+    GAPS=$((GAPS + 1))
+  fi
+done <<<"$records"
 
 # Grade each Mechanical line: one that is not a bullet is a gap as it
 # stands, and a bullet is graded by its key. A key is lowercase letters

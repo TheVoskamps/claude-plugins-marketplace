@@ -335,6 +335,10 @@ answer, or is materially larger than it was scoped as, **stop working
 that member and report** — never silently descope it, and never
 half-implement it to keep the batch whole.
 
+A member's `## Purpose` section that the change as its issue specifies
+it cannot deliver is such a design decision: stop that member, and
+quote the purpose and what you found in the report.
+
 The batch does not die with the member. The default remedy:
 
 - The members you already committed **stay**. Do not revert them.

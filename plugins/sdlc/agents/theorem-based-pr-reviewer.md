@@ -181,7 +181,8 @@ the mode is the round's type, written by your anchor call.
   as paths to leave out of every diff the child reads; omit that line
   when there are none.
 - **`documentation`** — only documentation is reviewed: every theorem
-  and every finding drawn from one is about a documentation file, and
+  but a purpose theorem, and every finding drawn from one, is about a
+  documentation file, and
   code and instruction Markdown are read only for the facts a
   documentation file restates. No brief carries the documentation-paths
   line.

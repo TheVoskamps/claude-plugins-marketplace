@@ -7,7 +7,10 @@
 # batch or under a prefix segment beside branches that do not, a
 # status outside the allowed names, matched case-insensitively, no
 # status, and a repo with no status slot -- refusals together, the body
-# left ungraded on a refusal, each check key passing and failing, an
+# left ungraded on a refusal, a body with no purpose section, one with
+# an empty one, one whose only text is fenced, and one whose section
+# carries text beside an outside-facts section that lists a path, each
+# check key passing and failing, an
 # unkeyed bullet, an unknown key, malformed arguments, paths that leave
 # the repo root,
 # start with '-', or name a glob, a directory, a FIFO or the root
@@ -160,13 +163,23 @@ serve OPEN "${DEFAULT_ROWS[@]}"
 
 ALLOW=(--allow-status Todo --allow-status Ready)
 
+# A purpose section with text, which run serves before a body that
+# carries no `## Purpose` heading of its own.
+PURPOSE="## Purpose
+
+I want the demo to keep working."
+
 # run <body> [<issue> [<check-arg>...]]: runs the check on the issue, 7
 # by default, from the repository with the stubs on PATH, with the
 # check arguments, ALLOW by default, leaving stdout in OUT and the
-# status in RC.
+# status in RC. A body holding no line `## Purpose` is served after
+# PURPOSE.
 run() {
   local n=${2:-7}
-  printf '%s\n' "$1" >"$SANDBOX/body.md"
+  case "$NL$1$NL" in
+    *"$NL## Purpose$NL"*) printf '%s\n' "$1" >"$SANDBOX/body.md" ;;
+    *) printf '%s\n\n%s\n' "$PURPOSE" "$1" >"$SANDBOX/body.md" ;;
+  esac
   shift
   [ "$#" -eq 0 ] || shift
   [ "$#" -gt 0 ] || set -- "${ALLOW[@]}"
@@ -186,6 +199,8 @@ no_marker() {
 # A bullet with no text is `-` and a trailing space, spelled `-$SP` so
 # no editor strips the space.
 SP=' '
+NL='
+'
 
 FILES_ALL="## Files affected (floor)
 
@@ -195,7 +210,9 @@ FILES_ALL="## Files affected (floor)
 - \`tests/t.sh\` (update)"
 
 # A body with no gap, and one whose grading would print a gap.
-PASSING="## Documentation acceptance
+PASSING="$PURPOSE
+
+## Documentation acceptance
 
 ### Semantic
 
@@ -819,6 +836,49 @@ $FILES_ALL"
 check "$RC" 3 "neither section: exit 3"
 check "$OUT" 'Acceptance criteria: the body carries neither "## Code and instruction Markdown acceptance" nor "## Documentation acceptance"' \
   "neither section: one gap naming both headings, not mechanical with no criteria to move"
+
+# --- the purpose section ----------------------------------------------
+
+ACCEPTANCE_AND_FILES="## Documentation acceptance
+
+### Semantic
+
+- anything
+
+$FILES_ALL"
+
+run "## Purpose
+
+$ACCEPTANCE_AND_FILES"
+check "$RC:$OUT" '3:Purpose: the "## Purpose" section carries no text' \
+  "an empty purpose section: one unlabelled Purpose gap"
+
+run "## Purpose
+
+### Notes
+
+\`\`\`
+I want it.
+\`\`\`
+
+$ACCEPTANCE_AND_FILES"
+check "$RC:$OUT" "0:" "a purpose section whose only text is in a fenced block carries text"
+
+printf '%s\n' "$ACCEPTANCE_AND_FILES" >"$SANDBOX/body.md"
+OUT=$(cd "$REPO" && PATH="$SANDBOX/bin:$PATH" "$CHECK" 7 "${ALLOW[@]}" 2>"$SANDBOX/err")
+check "$?:$OUT" '3:Purpose: the body carries no "## Purpose" section' \
+  "no purpose section: one unlabelled Purpose gap"
+
+run "## Purpose
+
+I want the guide to name the flag.
+
+## Outside facts
+
+- \`src/a.sh\` exits 0 — confirmed by the owner
+
+$ACCEPTANCE_AND_FILES"
+check "$RC:$OUT" "0:" "a purpose section with text, beside outside facts that list a path: no gap"
 
 # --- a list of paths under a heading the grammar does not name --------
 

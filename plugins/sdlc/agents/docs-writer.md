@@ -170,6 +170,7 @@ The brief names the branch, the issue set, and the findings — a
 documentation review's, a documentation style check's, or a criterion
 you reported `not met` — each on a line ending in its scope ruling:
 `— in scope`, `— in scope: <the sentence that settles it>`,
+`— in scope: <the purpose, quoted>`,
 `— settled, no fix: <the sentence that settles it>`,
 `— outside the issue; resolved by outside-criteria-finding: fix-in-pr`,
 `— outside the issue; put to the human: <question> → <answer>`, or
@@ -179,7 +180,8 @@ and for decisions that belong to no single finding. Check out the
 branch it names, per "Setup", then:
 
 - Fix every finding ruled in scope, Low included — one whose ruling
-  quotes a sentence as that sentence calls for — every finding resolved
+  quotes a sentence as that sentence calls for, and one quoting a
+  purpose so that the owner gets what it says — every finding resolved
   by `outside-criteria-finding: fix-in-pr`, as the finding states it,
   and one put to the human exactly as the answer on its line says. Fix
   none settled with no fix.

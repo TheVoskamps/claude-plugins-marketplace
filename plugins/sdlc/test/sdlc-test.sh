@@ -35,8 +35,14 @@
 # pending until answered, the existing pattern ask prints for a design
 # gap only, and ask's refusal of an empty problem, an option with no
 # evidence or cost, a malformed recommendation, a class outside the
-# class list, a design gap with no existing pattern, and a file:
-# evidence that does not check out; ask's plain and detailed views and
+# class list, a design gap with no existing pattern, a design-gap,
+# outside-criteria-finding or loop-cap-reached option with no purpose, a
+# purpose outside its values, a recommendation naming an unmet option
+# beside one that holds, and a file: evidence that does not check out,
+# beside its acceptance of an unmet recommendation no option that holds
+# stands beside and of another class with no purpose, and the purpose
+# value it and question print beside each option's id; ask's plain and
+# detailed views and
 # its text and Markdown layouts, their reprint by question --detail
 # --format, the Markdown layout's code delimiting and escaping of free
 # text, plain's refusal of a code term, heading marker or placeholder in
@@ -1399,16 +1405,24 @@ decision() {
 }
 
 # record <class> [<problem>] [<evidence of P1.1>] [<cost of P1.1>] [<recommendation>]
-# [<existing pattern>]: writes a one-problem record to $CASE/record.yml.
-# An argument given as the empty string leaves its slot empty; `-` leaves
-# the default.
+# [<existing pattern>] [<purpose of P1.1>] [<purpose of P1.2>]: writes a
+# one-problem record to $CASE/record.yml. An argument given as the empty
+# string leaves its slot empty, and a purpose given so leaves the slot out;
+# `-` leaves the default, `holds` for a purpose.
 record() {
   local class=$1 problem=${2--} evidence=${3--} cost=${4--} rec=${5--} pattern=${6--}
+  local purpose1=${7--} purpose2=${8--}
   [ "$problem" != - ] || problem='The finding lies outside the criteria.'
   [ "$evidence" != - ] || evidence="[{file: \"$CASE/evidence.txt:2\", quote: quoted line}]"
   [ "$cost" != - ] || cost=none
   [ "$rec" != - ] || rec=P1.1
   [ "$pattern" != - ] || pattern="$CASE/evidence.txt:2"
+  [ "$purpose1" != - ] || purpose1=holds
+  [ "$purpose2" != - ] || purpose2=holds
+  [ -z "$purpose1" ] || purpose1="
+        purpose: $purpose1"
+  [ -z "$purpose2" ] || purpose2="
+        purpose: $purpose2"
   cat >"$CASE/record.yml" <<EOF
 problems:
   - class: $class
@@ -1417,12 +1431,12 @@ problems:
     options:
       - does: Fix it in this PR.
         evidence: $evidence
-        cost: "$cost"
+        cost: "$cost"$purpose1
       - does: File a follow-up issue.
         evidence:
           - command: "touch $CASE/ran"
             output: ""
-        cost: Read the follow-up later.
+        cost: Read the follow-up later.$purpose2
     recommendation: "$rec"
     why: The fix is small.
 EOF
@@ -1438,10 +1452,10 @@ P1 (design-gap)
 Problem: The finding lies outside the criteria.
 Existing pattern: $CASE/evidence.txt:2
 Options:
-  P1.1 Fix it in this PR.
+  P1.1 (purpose: holds) Fix it in this PR.
     Evidence: $CASE/evidence.txt:2: \"quoted line\"
     Cost to you: none
-  P1.2 File a follow-up issue.
+  P1.2 (purpose: holds) File a follow-up issue.
     Evidence: \`touch $CASE/ran\`, which printed:
       (nothing)
     Cost to you: Read the follow-up later.
@@ -1500,6 +1514,37 @@ refused "a recommendation with a condition" "P1 recommendation: is one option id
   design-gap - - - 'P1.1 unless the cap is near'
 refused "a class outside the class list" "P1 class: is outside the class list: scope-question" scope-question
 refused "a design gap with no existing pattern" "P1 existing-pattern: is empty" design-gap - - - - ''
+for class in design-gap outside-criteria-finding loop-cap-reached; do
+  refused "a $class option with no purpose" "P1.2 purpose: is missing; a $class option carries holds, unmet or not-applicable" \
+    "$class" - - - - - - ''
+done
+refused "a purpose outside its values" 'P1.1 purpose: is not holds, unmet or not-applicable: "met"' \
+  design-gap - - - - - met
+refused "a recommendation naming an unmet option beside one that holds" \
+  "P1 recommendation: names P1.1, whose purpose is unmet, while P1.2 holds" design-gap - - - - - unmet holds
+
+# accepted <name> <record args...>: a record ask stores.
+accepted() {
+  local name=$1
+  shift
+  decision_case "decision-accept-$name"
+  record "$@"
+  decision ask --format text --detail detailed --pr 'h.example/o/r#7' "$CASE/record.yml"
+  check "$RC:$ERR" "0:" "decision ask: accepts $name"
+}
+accepted "an unmet recommendation when no option holds" design-gap - - - - - unmet not-applicable
+check_contains "$OUT" "  P1.1 (purpose: unmet) Fix it in this PR.
+    Evidence: $CASE/evidence.txt:2: \"quoted line\"
+    Cost to you: none
+  P1.2 (purpose: not-applicable) File a follow-up issue." "decision ask: prints each option's purpose beside its id"
+decision question --pr 'h.example/o/r#7' --decision 1 --detail plain --format markdown
+check_contains "$OUT" "- **P1.1** (purpose: unmet) — Fix it in this PR.
+  - Cost to you: none
+- **P1.2** (purpose: not-applicable) — File a follow-up issue." \
+  "decision question: prints each option's purpose beside its id in the Markdown layout too"
+accepted "a merge-state problem with no purpose" merge-state - - - - - '' ''
+check "$(printf '%s\n' "$OUT" | grep -c '(purpose:')" "0" "decision ask: an option with no purpose prints none"
+accepted "an unmet recommendation of another class with no purpose beside it" merge-state - - - - - unmet ''
 
 decision_case decision-pattern-other-class
 record merge-state - - - - ''
@@ -1543,9 +1588,9 @@ problems:
     problem: First.
     existing-pattern: "grep -rn 'first' . found none"
     options:
-      - {does: A, evidence: {command: "true", output: ""}, cost: none}
-      - {does: B, evidence: {command: "true", output: ""}, cost: none}
-      - {does: C, evidence: {command: "true", output: ""}, cost: none}
+      - {does: A, evidence: {command: "true", output: ""}, cost: none, purpose: holds}
+      - {does: B, evidence: {command: "true", output: ""}, cost: none, purpose: unmet}
+      - {does: C, evidence: {command: "true", output: ""}, cost: none, purpose: not-applicable}
     recommendation: P1.3
     why: C.
   - class: unclassified
@@ -1899,10 +1944,10 @@ legacy_question() {
 
 $2
 Options:
-  P1.1 Fix it in this PR.
+  P1.1 (purpose: holds) Fix it in this PR.
     Evidence: $CASE/evidence.txt:2: \"quoted line\"
     Cost to you: none
-  P1.2 File a follow-up issue.
+  P1.2 (purpose: holds) File a follow-up issue.
     Evidence: \`touch $CASE/ran\`, which printed:
       (nothing)
     Cost to you: Read the follow-up later.
@@ -1958,9 +2003,9 @@ plain_question() {
 P1 (design-gap)
 Problem: The finding lies outside the criteria.
 Options:
-  P1.1 Fix it in this PR.
+  P1.1 (purpose: holds) Fix it in this PR.
     Cost to you: none
-  P1.2 File a follow-up issue.
+  P1.2 (purpose: holds) File a follow-up issue.
     Cost to you: Read the follow-up later.
 Recommendation: P1.1 Fix it in this PR.
 Why: The fix is small.
@@ -1975,10 +2020,10 @@ P1 (design-gap)
 Problem: The finding lies outside the criteria.
 Existing pattern: $CASE/evidence.txt:2
 Options:
-  P1.1 Fix it in this PR.
+  P1.1 (purpose: holds) Fix it in this PR.
     Evidence: $CASE/evidence.txt:2: \"quoted line\"
     Cost to you: none
-  P1.2 File a follow-up issue.
+  P1.2 (purpose: holds) File a follow-up issue.
     Evidence: \`touch $CASE/ran\`, which printed:
       (nothing)
     Cost to you: Read the follow-up later.
@@ -2052,9 +2097,9 @@ The finding lies outside the criteria.
 
 **Options**
 
-- **P1.1** — Fix it in this PR.
+- **P1.1** (purpose: holds) — Fix it in this PR.
   - Cost to you: none
-- **P1.2** — File a follow-up issue.
+- **P1.2** (purpose: holds) — File a follow-up issue.
   - Cost to you: Read the follow-up later.
 
 **Recommended: P1.1**
@@ -2079,10 +2124,10 @@ The finding lies outside the criteria.
 
 **Options**
 
-- **P1.1** — Fix it in this PR.
+- **P1.1** (purpose: holds) — Fix it in this PR.
   - Evidence: \`$CASE/evidence.txt:2\`: \`quoted line\`
   - Cost to you: none
-- **P1.2** — File a follow-up issue.
+- **P1.2** (purpose: holds) — File a follow-up issue.
   - Evidence: \`touch $CASE/ran\`, which printed nothing.
   - Cost to you: Read the follow-up later.
 
@@ -2656,8 +2701,8 @@ problems:
     problem: Second.
     existing-pattern: "grep -rn 'second' . found none"
     options:
-      - {does: C, evidence: {command: "true", output: ""}, cost: none}
-      - {does: D, evidence: {command: "true", output: ""}, cost: none}
+      - {does: C, evidence: {command: "true", output: ""}, cost: none, purpose: holds}
+      - {does: D, evidence: {command: "true", output: ""}, cost: none, purpose: holds}
     recommendation: P2.1
     why: C.
 EOF

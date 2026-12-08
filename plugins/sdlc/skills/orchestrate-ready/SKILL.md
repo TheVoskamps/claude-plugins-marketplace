@@ -108,7 +108,8 @@ a side-effect issue — is an approval, not a decision.
    check's stderr, relayed as it stands, is all you report.
 
    Otherwise its verdict, its `Stamp:` and
-   `Searched:` lines and its gap list are what you report. Open with the
+   `Searched:` lines, its gap list and its `Needs:` and `Untested:`
+   lists are what you report. Open with the
    verdict, so the user knows the size of the conversation before
    reading the detail. Relay the `Stamp:` and `Searched:` lines as they
    stand, then
@@ -164,7 +165,32 @@ a side-effect issue — is an approval, not a decision.
    continues. An "In-repo work only" gap is handled the same way: the
    out-of-repo work it names leaves the body for that assumption, with
    no decision record, and filing the work where it lands is step 5's
-   offer, an approval rather than a decision.
+   offer, an approval rather than a decision. The one exception is the
+   assumption sentence itself: it is an outside fact, and is settled as
+   the paragraphs on `Needs:` and `Untested:` below settle one, because
+   an assumption nobody tested or confirmed is what the purpose can fail
+   on.
+
+   **A "Purpose" gap is a design gap, put to the user before any other
+   design gap of the issue.** For a missing purpose, the recommended
+   option is a purpose you propose from the body's prose. A purpose
+   goes into the body only as the user's answer to that decision says.
+
+   **Each `Needs:` entry is an approval.** Ask the user for permission
+   to run the command it names, or to install the tool it lacks, naming
+   it. On a yes, run the command and read the statement true or false
+   off its output; one it shows false is a "Purpose" gap. On a no,
+   handle the statement as an `Untested:` entry. Never ask the user to
+   run a command for you.
+
+   **Each `Untested:` entry is a design gap** whose options are
+   confirming the statement and correcting it.
+
+   **No decision you raise offers an option whose `purpose` is
+   `unmet`.** When no option of a problem you would raise is `holds`,
+   raise no decision for it: the issue has a "Purpose" gap naming the
+   problem instead, and stays not ready until the purpose or the design
+   changes.
 
    **An "Acceptance criteria", "Coverage" or "Files affected" gap**
    that the rewrite does not repair is settled through the closing
@@ -393,8 +419,12 @@ a side-effect issue — is an approval, not a decision.
    facts the answer says the body needs from the referenced document
    restated in the body in the present tense, and a dependency the
    answer confirms is created with
-   `/issue-set-blocked-by <blocked> <blocker>`. Each design edit step 3
-   wrote replaces the sentence it edits. The agreed acceptance
+   `/issue-set-blocked-by <blocked> <blocker>`. The purpose the user
+   answered goes in as the `## Purpose` section. Each outside fact a
+   test showed true, and each the user confirmed, goes into
+   `## Outside facts` in its form from `sdlc:orchestrate-readiness`'s
+   grammar, and a corrected statement replaces the original in the body.
+   Each design edit step 3 wrote replaces the sentence it edits. The agreed acceptance
    criteria, and each list item moved out of an `## Acceptance` section,
    whatever its marker, into the section its subject's file class names
    as a hyphen bullet, go in as the acceptance sections, each with its two
@@ -410,9 +440,10 @@ a side-effect issue — is an approval, not a decision.
    step 3 left the issue not orchestrate-ready, its verdict and gaps
    only feed step 7's report, and nothing goes back to step 3.
    Otherwise the rewrite loop ends when
-   `/sdlc:orchestrate-readiness <N>` returns an empty gap list; a gap it
+   `/sdlc:orchestrate-readiness <N>` returns an empty gap list and
+   `(none)` under both `Needs:` and `Untested:`; a gap or an entry it
    still reports goes back to step 3, which handles it as it handles any
-   gap. Either way, a `refused` verdict or a return with no verdict ends
+   other. Either way, a `refused` verdict or a return with no verdict ends
    the session as step 2 says.
 
 5. **Create side-effect issues only on an explicit yes, per issue.**
@@ -460,8 +491,9 @@ a side-effect issue — is an approval, not a decision.
 
 6. **Write the stamp, set the status, then verify the write landed.**
    Skip this step whenever step 3 left the issue not orchestrate-ready
-   or the check has not yet returned an empty gap list (see step 4)
-   — the issue is not ready, no stamp is written and the status stays
+   or the check has not yet returned an empty gap list with `(none)`
+   under both `Needs:` and `Untested:` (see step 4) — the issue is not
+   ready, no stamp is written and the status stays
    where it is. The flip is a
    Kanban visibility aid for humans, not part of readiness: it runs
    only after the check passes, and it is still skipped wherever the

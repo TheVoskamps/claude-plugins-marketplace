@@ -165,6 +165,12 @@ Judge each candidate on every one of these:
 Settle each judgment about the tree by reading or running it, never
 from memory of what the file probably says.
 
+A candidate whose claim opens `Purpose of #` states an issue's purpose,
+and the rules that make a candidate a reject candidate do not apply to
+it: recommend only `accept` or `rewrite` for it, and a rewrite keeps
+that opening and the quoted purpose whole. A rejected purpose theorem
+would leave the purpose untested.
+
 Across the set, find the **coverage gaps**: each acceptance criterion
 or stated behavior, in the acceptance section `--mode` names, that no
 theorem tests. Propose one add per gap.
