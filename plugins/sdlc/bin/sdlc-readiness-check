@@ -239,8 +239,9 @@ fi
 # each `## ` heading the grammar does not name over a section holding a
 # list item, every one of which lists a path (`N<TAB><heading>`), and
 # whether a `## Purpose` heading is present with the count of its
-# section's non-blank lines outside a heading or a fenced block's content
-# (`P<TAB><0|1><TAB><count>`). A section runs to the next `## ` heading;
+# section's lines outside a heading or a fenced block's content that
+# keep a non-blank character once every HTML comment, one spanning lines
+# included, is taken out (`P<TAB><0|1><TAB><count>`). A section runs to the next `## ` heading;
 # no heading at another level ends one. A section under a heading the
 # grammar does not name is read only for its list items, an
 # `## Acceptance` section only for its list-item count, under any heading
@@ -253,7 +254,7 @@ fi
 # is never read as grammar, and only a run of its opening character at
 # least as long as its opening run closes it; a fence opening under
 # `### Mechanical` is itself an `X` line, and one in the `## Purpose`
-# section counts as one of its lines.
+# section outside an HTML comment counts as one of its lines.
 records=$(printf '%s\n' "$view" | awk '
   function flush() {
     if (open) print "M\t" bullet
@@ -283,7 +284,7 @@ records=$(printf '%s\n' "$view" | awk '
     if (!fence) {
       flush()
       if (sec == "acc" && sub_ == "mech") print "X\t" $0
-      if (sec == "purpose") prose++
+      if (sec == "purpose" && !pcom) prose++
       fence = 1; fch = substr(m, 1, 1); flen = length(m); next
     }
     if (substr(m, 1, 1) == fch && length(m) >= flen) { fence = 0; next }
@@ -294,7 +295,7 @@ records=$(printf '%s\n' "$view" | awk '
     h = $0; sub(/[ \t]+$/, "", h)
     if (h == "## Acceptance") print "A\t" h
     sec = (h == "## Code and instruction Markdown acceptance" || h == "## Documentation acceptance") ? "acc" : (h == "## Files affected (floor)") ? "files" : (h == "## Acceptance") ? "forbidden" : (h == "## Purpose") ? "purpose" : (h == "## Outside facts") ? "facts" : "other"
-    if (sec == "purpose") purpose = 1
+    if (sec == "purpose") { purpose = 1; pcom = 0 }
     if (sec == "acc") { acc = h; if (!(h in count)) { count[h] = 0; order[++n] = h } }
     if (sec == "other") { nn++; other[nn] = h; items[nn] = 0; paths[nn] = 0 }
     sub_ = ""
@@ -314,7 +315,21 @@ records=$(printf '%s\n' "$view" | awk '
     if (/[^ \t]/) print "X\t" $0
     next
   }
-  sec == "purpose" && /[^ \t]/ { prose++ }
+  sec == "purpose" {
+    l = $0; t = ""
+    while (l != "") {
+      if (pcom) {
+        i = index(l, "-->")
+        if (!i) break
+        l = substr(l, i + 3); pcom = 0
+      } else {
+        i = index(l, "<!--")
+        if (!i) { t = t l; break }
+        t = t substr(l, 1, i - 1); l = substr(l, i + 4); pcom = 1
+      }
+    }
+    if (t ~ /[^ \t]/) prose++
+  }
   sec == "forbidden" && /^[ \t]*([-*+]|[0-9]+[.)])[ \t]+[^ \t]/ { forbidden++ }
   sec == "files" && /^- `[^`]+` \((new|update|delete)\)[ \t]*$/ { print "F\t" entry($0) }
   sec == "other" && /^[ \t]*([-*+]|[0-9]+[.)])[ \t]+[^ \t]/ {
@@ -623,7 +638,7 @@ prohibition() {
 }
 
 # Grade the purpose: a `## Purpose` section is present and carries a
-# non-blank line. Neither gap is labelled `mechanical:`, since only the
+# line with text outside an HTML comment. Neither gap is labelled `mechanical:`, since only the
 # owner can say what the purpose is.
 while IFS=$'\t' read -r kind present prose; do
   [ "$kind" = P ] || continue

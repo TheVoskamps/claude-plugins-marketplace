@@ -854,6 +854,26 @@ check "$RC:$OUT" '3:Purpose: the "## Purpose" section carries no text' \
 
 run "## Purpose
 
+<!-- describe the purpose here -->
+
+<!--
+  a placeholder
+  spanning lines
+-->
+
+$ACCEPTANCE_AND_FILES"
+check "$RC:$OUT" '3:Purpose: the "## Purpose" section carries no text' \
+  "a purpose section holding only HTML comments carries no text"
+
+run "## Purpose
+
+<!-- a note --> I want the demo to keep working.
+
+$ACCEPTANCE_AND_FILES"
+check "$RC:$OUT" "0:" "a purpose section with text beside an HTML comment carries text"
+
+run "## Purpose
+
 ### Notes
 
 \`\`\`

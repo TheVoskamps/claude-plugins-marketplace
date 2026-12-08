@@ -1186,7 +1186,7 @@ mkdir -p "$CASE/bin" "$XDG_STATE_HOME/sdlc/h.example/o/r/pr7/round1"
 printf 'anchor 2026-01-01T00:00:00Z abc\n' >"$XDG_STATE_HOME/sdlc/h.example/o/r/pr7/round1/log"
 printf '#!/bin/sh\necho "h.example/o/r#7"\n' >"$CASE/bin/pr-view"
 printf '[{"event": "commented", "created_at": "2026-01-01T00:05:00Z", "body": "%s"}]\n' \
-  '<!-- sdlc:fixer-brief -->\nFindings to address:\n- T1: the defect — in scope\n- T2: the decision — in scope: the issue says to do X\n- T3: the question — settled, no fix: the repo says it is so\n- T4: the aside — outside the issue; dropped: no issue asks for it\n- T5: the neighbour — outside the issue; resolved by outside-criteria-finding: fix-in-pr' \
+  '<!-- sdlc:fixer-brief -->\nFindings to address:\n- T1: the defect — in scope\n- T2: the decision — in scope: the issue says to do X\n- T3: the question — settled, no fix: the repo says it is so\n- T4: the aside — outside the issue; dropped: no issue asks for it\n- T5: the neighbour — outside the issue; resolved by outside-criteria-finding: fix-in-pr\n- T6: the gap — in scope: \"I want the demo to keep working.\"' \
   >"$CASE/timeline.json"
 cat >"$CASE/bin/gh" <<STUB
 #!/usr/bin/env bash
@@ -1211,6 +1211,10 @@ check_contains "$OUT" "Accepted into the fixer brief posted 2026-01-01T00:05:00Z
   "analysis: the brief's finding is listed as a ruling"
 check_contains "$OUT" "Settled by the repo with a fix, per the fixer brief posted 2026-01-01T00:05:00Z:" \
   "analysis: a finding ruled in scope on a quoted sentence is listed as settled by the repo"
+check "$(printf '%s\n' "$OUT" | grep -c 'Settled by the repo with a fix')" "1" \
+  "analysis: a finding ruled in scope on a quoted purpose is not listed as settled by the repo"
+check_contains "$OUT" "In scope because the issue's purpose needs the fix, per the fixer brief posted 2026-01-01T00:05:00Z:" \
+  "analysis: a finding ruled in scope on a quoted purpose names the purpose as its basis"
 check_contains "$OUT" "Settled by the repo with no fix, per the fixer brief posted 2026-01-01T00:05:00Z:" \
   "analysis: a finding ruled settled with no fix is listed as settled by the repo with no fix"
 check_contains "$OUT" "Dropped on a scope ruling in the fixer brief posted 2026-01-01T00:05:00Z:" \

@@ -451,8 +451,9 @@ and the new HEAD. Run the check again, at the new HEAD. A verdict other
 than `ready` — gaps, refused, or none — leaves the issue not
 orchestrate-ready: relay that verdict as it stands, and stop. On
 `ready`, write the stamp from that verdict as from the first, unless its
-`Stamp:` line reads `match`. That second write gets no exception, so
-`touched` lines on it are a hard failure like any other.
+`Stamp:` line reads `match` or its `Needs:` or `Untested:` section lists
+an entry, which leaves the issue unstamped. That second write gets no
+exception, so `touched` lines on it are a hard failure like any other.
 
 ## Mechanical gaps
 

@@ -211,7 +211,8 @@ Print each issue's `Needs:` and `Untested:` sections as the check
 returned them, and continue: neither stops the run.
 
 For each issue whose `ready` verdict came from a full or diff-only
-check — its `Stamp:` line is anything but `match` — write the stamp per
+check — its `Stamp:` line is anything but `match` — and whose `Needs:`
+and `Untested:` sections both read `(none)`, write the stamp per
 `sdlc:orchestrate-readiness` → "Writing the stamp", whether or not
 another issue stops the run here. When the stamp write leaves an issue
 not orchestrate-ready, the run stops as on a refusal — no branch, no
@@ -501,7 +502,7 @@ for the pick with no time limit. On the pick, read the set
 `/github-prs:pr-closing-issues <PR_REF>` reports, then, in this order:
 
 1. `/github-prs:pr-abandon <PR_REF>`.
-2. `/sdlc:orchestrate-cleanup <PR_REF>`.
+2. `/sdlc:orchestrate-cleanup <n>`.
 3. `/issue-set-status <N> Backlog` for every issue in that set, under
    the status-slot gate and the option-name fallback
    `skills/orchestrate/lib/issue-lifecycle.md` gives its transitions.
@@ -1220,9 +1221,12 @@ standing ruling that resolves it lets the fix proceed with no question.
    offers two;
    `— in scope: <the sentence that settles it>`, for a Design Decision
    step 1, or an out-of-scope observation, found the repo settles with
-   a fix, which the fixer makes as that sentence calls for;
+   a fix, which the fixer makes as that sentence calls for, the sentence
+   bare, with no quotation mark opening it;
    `— in scope: <the purpose, quoted>`, for a finding whose fix a
-   purpose needs, which the fixer makes;
+   purpose needs, which the fixer makes, the purpose in double
+   quotation marks — the opening mark is what tells the two `in scope:`
+   forms apart;
    `— settled, no fix: <the sentence that settles it>`, for a Design
    Decision step 1, or an out-of-scope observation, found the repo
    settles with no fix, which the fixer leaves alone;

@@ -83,9 +83,11 @@ needs a PR.
    every criterion below is judged against:
    `code-and-instruction-markdown` reads
    `## Code and instruction Markdown acceptance`, and `documentation`
-   reads `## Documentation acceptance`. On the criteria brief the
-   `Body:` block is the issue as it will read, and you read it in place
-   of the tracker's body.
+   reads `## Documentation acceptance`. The criteria brief carries no
+   `--mode`: its `Body:` block is the issue as it will read, which you
+   read in place of the tracker's body, and what every criterion is
+   judged against is that block's design commitments, per "Assessing
+   criteria", rather than an acceptance section.
 
 3. **Check out the branch, detached**, so a judgment about the tree is
    about the tree you were given:
@@ -173,7 +175,8 @@ would leave the purpose untested.
 
 Across the set, find the **coverage gaps**: each acceptance criterion
 or stated behavior, in the acceptance section `--mode` names, that no
-theorem tests. Propose one add per gap.
+theorem tests. Propose one add per gap. "Assessing criteria" says what
+a coverage gap is on the criteria brief.
 
 ## Carried records
 

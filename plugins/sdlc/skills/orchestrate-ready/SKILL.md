@@ -126,8 +126,8 @@ a side-effect issue — is an approval, not a decision.
 
 3. **Settle the gaps one topic at a time.**
 
-   **An earlier session's open design gaps come first.** Before writing
-   any record, run:
+   **An earlier session's open design gaps come next after a "Purpose"
+   gap**, which comes first, as below. Before writing any record, run:
 
    ```bash
    sdlc-decision pending --issue <ISSUE_REF>
@@ -171,8 +171,9 @@ a side-effect issue — is an approval, not a decision.
    an assumption nobody tested or confirmed is what the purpose can fail
    on.
 
-   **A "Purpose" gap is a design gap, put to the user before any other
-   design gap of the issue.** For a missing purpose, the recommended
+   **A "Purpose" gap is a design gap, put to the user before every other
+   design gap of the issue, an earlier session's pending ones
+   included.** For a missing purpose, the recommended
    option is a purpose you propose from the body's prose. A purpose
    goes into the body only as the user's answer to that decision says.
 
@@ -441,10 +442,11 @@ a side-effect issue — is an approval, not a decision.
    only feed step 7's report, and nothing goes back to step 3.
    Otherwise the rewrite loop ends when
    `/sdlc:orchestrate-readiness <N>` returns an empty gap list and
-   `(none)` under both `Needs:` and `Untested:`; a gap or an entry it
-   still reports goes back to step 3, which handles it as it handles any
-   other. Either way, a `refused` verdict or a return with no verdict ends
-   the session as step 2 says.
+   `(none)` under both `Needs:` and `Untested:`, or returns `ready` with
+   its `Stamp:` line reading `match`, which carries neither section; a
+   gap or an entry it still reports goes back to step 3, which handles
+   it as it handles any other. Either way, a `refused` verdict or a
+   return with no verdict ends the session as step 2 says.
 
 5. **Create side-effect issues only on an explicit yes, per issue.**
    Where the discussion establishes work that belongs in another repo,
@@ -492,7 +494,8 @@ a side-effect issue — is an approval, not a decision.
 6. **Write the stamp, set the status, then verify the write landed.**
    Skip this step whenever step 3 left the issue not orchestrate-ready
    or the check has not yet returned an empty gap list with `(none)`
-   under both `Needs:` and `Untested:` (see step 4) — the issue is not
+   under both `Needs:` and `Untested:`, or `ready` with its `Stamp:`
+   line reading `match` (see step 4) — the issue is not
    ready, no stamp is written and the status stays
    where it is. The flip is a
    Kanban visibility aid for humans, not part of readiness: it runs
