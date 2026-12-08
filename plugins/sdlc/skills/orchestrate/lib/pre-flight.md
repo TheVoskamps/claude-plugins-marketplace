@@ -65,7 +65,7 @@ sdlc config:
   docs-loop-end: auto-when-clean (default)
   independent-review: on (default)
   independent-review-reviewers: ['code-review:high', security-review] (shared repo)
-  ready-rewrite-approval: ask (default)
+  ready-rewrite-approval: confirm (default)
   orchestrate-statuses: [Todo, Ready] (default)
   orchestrate-ready-statuses: [Backlog, Todo, Ready] (default)
   follow-up-issue-type: repo-default (default)

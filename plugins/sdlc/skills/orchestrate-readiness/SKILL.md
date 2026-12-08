@@ -110,9 +110,11 @@ so the review can tell whether the change delivered them. The items:
     gap line names the bullet and the section it belongs in;
   - on a bullet that is not such a claim.
 - **Coverage**. It fails on each commitment the design prose makes that
-  no acceptance bullet the body carries, under any heading, makes
-  checkable. A commitment is a behavior, constraint, or exclusion the
-  body states as what the change delivers; motivation and problem
+  no bullet in `## Code and instruction Markdown acceptance` or
+  `## Documentation acceptance` makes checkable; a bullet under any
+  other heading covers nothing. A commitment is a behavior, constraint,
+  or exclusion the body states as what the change delivers; motivation
+  and problem
   statements are not commitments. An exclusive claim ("the only retry",
   "never calls X") is a commitment of its own, separate from the
   positive behavior beside it. The gap line names the commitment,
@@ -123,7 +125,9 @@ so the review can tell whether the change delivered them. The items:
   prose, it fails when the section is absent or departs from that
   grammar in any way the grammar states — in whether it carries a
   bullet, in a bullet's shape, or in what a bullet's tag asserts about
-  the tree at check time. The list is a floor and not a fence: the
+  the tree at check time — and on each level-2 section under another
+  heading that lists only paths, as the grammar defines one; that gap
+  line names the heading. The list is a floor and not a fence: the
   implementer may touch paths outside it, and a listed path the change
   ends up not touching is not a failure. Whether the list names a path
   changes nothing about that path's class, its owner, or how it is
@@ -160,7 +164,9 @@ and the statement is then a policy claim.
 
 ## The issue-body grammar
 
-These are the headings a writer emits and a reader keys on.
+These are the headings a writer emits and a reader keys on. A reader
+recognizes each by its exact text alone, and reads no meaning into any
+other heading.
 
 ### The acceptance sections
 
@@ -271,6 +277,13 @@ the change creates, absent from the tree at check time; `update` for
 one it edits and `delete` for one it removes, each present in the tree
 at check time.
 
+Only this heading holds the list. A level-2 section under a heading this
+grammar does not name **lists only paths** when it holds a list item and
+every list item in it, written with any marker or indent, lists a path:
+its first token is in backticks and holds a slash or ends in a file
+extension, or the item ends in one of the tags above. Its items are
+never read as the files-affected list, whatever its heading says.
+
 ## The check
 
 Given the issue, resolve it per the `sdlc:reference-resolution` skill,
@@ -310,13 +323,10 @@ field.
    `### Mechanical` line's shape and check key, of whether each
    acceptance section is present and carries a bullet under
    `### Mechanical` or `### Semantic`, of an `## Acceptance` section,
-   and of each files-affected list under another heading that it prints
-   a `mechanical: Files affected` line for, and the file-class failures
-   under "Acceptance criteria" are yours to grade for `### Mechanical`
-   and `### Semantic` bullets alike. A list under any other heading is
-   no files-affected section: grade **Files affected** for that body by
-   reading, as for one with no list at all. Never run a command a
-   `### Mechanical` bullet's text spells.
+   and of each section under another heading that lists only paths, and
+   the file-class failures under "Acceptance criteria" are yours to
+   grade for `### Mechanical` and `### Semantic` bullets alike. Never
+   run a command a `### Mechanical` bullet's text spells.
 5. In a full check, trace the body against the code. For each behavior
    the body specifies and each acceptance criterion:
    - read the code it names or calls, and confirm that the names,
@@ -386,14 +396,13 @@ orchestrate-ready: relay that verdict as it stands, and stop. On
 
 A **mechanical gap** is one the bar alone settles the repair of, so
 no design decision is in it: a section the bar forbids, a sentence that
-fails "Spec quality", the acceptance headings missing around the
-bullets of an `## Acceptance` section, and the files-affected heading
-missing around a files-affected list under another heading. Its gap
-line opens with the label `mechanical:`. The script labels the ones it
-prints; label each "Spec quality" failure you grade yourself. A
-Coverage gap is never mechanical, and neither is an acceptance bullet
-under any heading other than the two acceptance sections and
-`## Acceptance`: neither line carries the label.
+fails "Spec quality", and the acceptance headings missing around the
+list items of an `## Acceptance` section. Its gap line opens with the
+label `mechanical:`. The script labels the ones it prints; label each
+"Spec quality" failure you grade yourself. A Coverage gap is never
+mechanical, and neither is a section under another heading that lists
+only paths, whose repair depends on what its section says: neither
+line carries the label.
 
 ## Output
 

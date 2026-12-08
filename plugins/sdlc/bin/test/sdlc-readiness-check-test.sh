@@ -19,16 +19,17 @@
 # cannot read,
 # fenced blocks and a wrapped bullet, every malformed line under
 # `### Mechanical`, a failing bullet under each of the two acceptance
-# sections and one under an ungraded `## Acceptance`, the mechanical gaps
-# for `## Acceptance` and for a files-affected list under another `## `
-# heading, which is then read as the list, in either word order and over
-# any list item that lists a path, a prose section whose heading names
-# files affected, a heading holding "files" only inside another word, a
-# heading whose negating word negates "affected" and one whose negating
-# word does not, backticked tokens that are not paths, a files heading
+# sections and one under an ungraded `## Acceptance`, the mechanical gap
+# for `## Acceptance`, the unlabelled gap for a list of paths under a
+# heading the grammar does not name, whatever its text, a negated files
+# heading included, over any list item that lists a path and never read
+# as the files-affected list, and no gap for a section mixing path and
+# non-path items, a prose section, backticked tokens that are not paths,
+# or a section with no list item, a files heading
 # below level 2 inside the files-affected section and inside an
 # acceptance section, a body with neither acceptance section, beside an
-# `## Acceptance` holding bullets and one holding none outside a fence,
+# `## Acceptance` holding bullets, `*`, numbered or indented items, and
+# one holding none outside a fence,
 # sections with no bullet, issue-view or git-issue-branch missing from
 # PATH, an issue-view printing no `closed-by:` row, a call with no
 # --allow-status, the issue's short, full and URL forms, and an issue in
@@ -798,6 +799,18 @@ check "$OUT" 'mechanical: Acceptance criteria: the body carries the forbidden se
 Acceptance criteria: the body carries neither "## Code and instruction Markdown acceptance" nor "## Documentation acceptance"' \
   "neither section beside an empty ## Acceptance: the forbidden section is mechanical, the missing headings are not, with no bullet to move"
 
+for item in "* the guide names the flag" "1. the guide names the flag" "2) the guide names the flag" \
+  "  - the guide names the flag"; do
+  run "## Acceptance
+
+$item
+
+$FILES_ALL"
+  check "$RC" 3 "neither section beside ## Acceptance holding '$item': exit 3"
+  check_contains "$OUT" 'mechanical: Acceptance criteria: the body carries neither "## Code and instruction Markdown acceptance" nor "## Documentation acceptance"' \
+    "neither section beside ## Acceptance holding '$item': the item counts, so the missing headings are mechanical"
+done
+
 run "## Design
 
 - prose only
@@ -807,33 +820,50 @@ check "$RC" 3 "neither section: exit 3"
 check "$OUT" 'Acceptance criteria: the body carries neither "## Code and instruction Markdown acceptance" nor "## Documentation acceptance"' \
   "neither section: one gap naming both headings, not mechanical with no criteria to move"
 
-# --- a files-affected list under another heading ----------------------
+# --- a list of paths under a heading the grammar does not name --------
 
-run "## Documentation acceptance
+# under <heading> <section>: runs a passing body, its files-affected
+# section included, with the section under the heading after it.
+under() {
+  run "$PASSING
 
-### Semantic
+$FILES_ALL
 
-- anything
+$1
 
-## Files likely affected
+$2"
+}
+# paths_gap <heading>: the gap line for a list of paths under the heading.
+paths_gap() {
+  printf 'Files affected: every list item under "%s" lists a path, and only "## Files affected (floor)" holds the files-affected list' "$1"
+}
+
+for heading in "## Files likely affected" "## Affected files" "## File affected" "## Files affected" \
+  "## Files Affected (Floor)" "## Files affected (floor, not a fence)" "## Notes"; do
+  under "$heading" "- \`src/a.sh\` (update)"
+  check "$RC:$OUT" "3:$(paths_gap "$heading")" \
+    "paths under $heading: one unlabelled gap naming the heading, whatever its text"
+done
+
+for negated in "## Files not affected" "## No files affected" "## Files that aren't affected" \
+  "## Files that aren$(printf '\342\200\231')t affected"; do
+  under "$negated" "- \`src/b.sh\` (update)
+- \`docs/c.md\`"
+  check "$RC:$OUT" "3:$(paths_gap "$negated")" "paths under a negated files heading, $negated: reported like any other"
+done
+
+under "## Files affected" "### Code
 
 - \`src/a.sh\` (update)"
-check "$RC" 3 "files heading: exit 3"
-check "$OUT" 'mechanical: Files affected: the body carries its files-affected list under "## Files likely affected"; retitle it "## Files affected (floor)"' \
-  "files heading: a list under another heading is a mechanical gap"
+check "$RC:$OUT" "3:$(paths_gap "## Files affected")" "paths under a sub-heading: the section's items are still its items"
 
-run "## Documentation acceptance
+under "## Affected files" "- \`Makefile\` (update)"
+check "$RC:$OUT" "3:$(paths_gap "## Affected files")" "an extensionless path with a tag lists a path"
 
-### Semantic
-
-- anything
-
-## Files affected
-
-- \`src/a.sh\` (update)
-
-$FILES_ALL"
-check "$RC" 0 "files heading beside the right one: exit 0"
+under "## Affected files" "* \`src/a.sh\` (update)
+1. \`README.md\`
+  - \`docs/c.md\`"
+check "$RC:$OUT" "3:$(paths_gap "## Affected files")" "'*', numbered and indented items that list a path: reported"
 
 run "## Code and instruction Markdown acceptance
 
@@ -844,115 +874,31 @@ run "## Code and instruction Markdown acceptance
 ## Files likely affected
 
 - \`src/a.sh\` (update)"
-check "$RC" 3 "files heading over a graded bullet: exit 3"
-check "$OUT" 'mechanical: Files affected: the body carries its files-affected list under "## Files likely affected"; retitle it "## Files affected (floor)"' \
-  "files heading over a graded bullet: the mistitled list is read as the files-affected list, so the retitle is the only gap"
+check "$RC" 3 "paths under another heading beside a graded bullet: exit 3"
+check "$OUT" "Acceptance criteria: Mechanical bullet \"- [exists] src/a.sh\" names a file the files-affected section does not list: src/a.sh
+$(paths_gap "## Files likely affected")" \
+  "paths under another heading beside a graded bullet: its items are not read as the files-affected list"
 
-run "## Documentation acceptance
+under "## Files affected" "- \`src/a.sh\` (update)
+- the design is prose only"
+check "$RC:$OUT" "0:" "a section mixing path and non-path items: not reported"
 
-### Semantic
-
-- anything
-
-## Why no files are affected
-
-Nothing in the tree changes.
+under "## Why no files are affected" "Nothing in the tree changes.
 
 - the design is prose only
 - Node.js stays as it is"
-check "$RC:$OUT" "0:" "files heading over prose: a section holding no list of paths draws no retitle gap"
+check "$RC:$OUT" "0:" "a section of prose items: not reported"
 
-# retitled <heading> <list>: runs a body whose files-affected list sits
-# under the heading, beside a Mechanical bullet the list covers.
-retitled() {
-  run "## Code and instruction Markdown acceptance
-
-### Mechanical
-
-- [exists] src/a.sh
-
-$1
-
-$2"
-}
-RETITLE='mechanical: Files affected: the body carries its files-affected list under'
-
-retitled "## Affected files" "- \`src/a.sh\` (update)"
-check "$RC:$OUT" "3:$RETITLE \"## Affected files\"; retitle it \"## Files affected (floor)\"" \
-  "files heading, words reversed: retitled, and its bullet read as the list"
-
-retitled "## File affected" "- \`src/a.sh\` (update)"
-check "$RC:$OUT" "3:$RETITLE \"## File affected\"; retitle it \"## Files affected (floor)\"" \
-  "files heading, singular: retitled"
-
-retitled "## Files affected" "### Code
-
-- \`src/a.sh\` (update)"
-check "$RC:$OUT" "3:$RETITLE \"## Files affected\"; retitle it \"## Files affected (floor)\"" \
-  "files heading over a sub-heading: the list under the sub-heading is still its list"
-
-retitled "## Files Affected (Floor)" "- \`src/a.sh\` (update)"
-check "$RC:$OUT" "3:$RETITLE \"## Files Affected (Floor)\"; retitle it \"## Files affected (floor)\"" \
-  "files heading in another case: retitled"
-
-retitled "## Affected files" "- \`Makefile\` (update)"
-check_contains "$OUT" "$RETITLE \"## Affected files\"" "files heading over an extensionless path with a tag: retitled"
-
-retitled "## Affected files" "* \`src/a.sh\` (update)"
-check_contains "$OUT" "$RETITLE \"## Affected files\"" "files heading over a '*' item: retitled"
-
-retitled "## Affected files" "1. \`README.md\`"
-check_contains "$OUT" "$RETITLE \"## Affected files\"" "files heading over a numbered path item: retitled"
-
-run "## Documentation acceptance
-
-### Semantic
-
-- anything
-
-## Profiles affected
-
-- \`dev\`
+under "## Profiles affected" "- \`dev\`
 - \`prod\`"
-check "$RC:$OUT" "0:" "a heading holding 'files' only inside another word: no retitle gap"
+check "$RC:$OUT" "0:" "backticked tokens with no slash and no extension: not reported"
 
-for negated in "## Files not affected" "## No files affected" "## Files that aren't affected" \
-  "## Files that aren$(printf '\342\200\231')t affected"; do
-  run "## Documentation acceptance
-
-### Semantic
-
-- anything
-
-$negated
-
-- \`src/b.sh\` (update)
-- \`docs/c.md\`"
-  check "$RC:$OUT" "0:" "a negated files heading over path bullets, $negated: no retitle gap"
-done
-
-retitled "## Files not affected" "- \`src/a.sh\` (update)"
-check "$RC:$OUT" '3:Acceptance criteria: Mechanical bullet "- [exists] src/a.sh" names a file the files-affected section does not list: src/a.sh' \
-  "a negated files heading: its bullets are not read as the files-affected list"
-
-for qualified in "## Files affected (floor, not a fence)" "## Files affected (non-exhaustive)" \
-  "## Files affected, not exhaustive" "## Files affected (see (x) not affected)"; do
-  retitled "$qualified" "- \`src/a.sh\` (update)"
-  check "$RC:$OUT" "3:$RETITLE \"$qualified\"; retitle it \"## Files affected (floor)\"" \
-    "a negating word that does not negate 'affected', $qualified: retitled, and its bullet read as the list"
-done
-
-run "## Documentation acceptance
-
-### Semantic
-
-- anything
-
-## Files affected
-
-- \`dev\` and \`prod\` keep their profiles
+under "## Files affected" "- \`dev\` and \`prod\` keep their profiles
 - none."
-check "$RC:$OUT" "0:" "files heading over backticked tokens that are not paths: no retitle gap"
+check "$RC:$OUT" "0:" "backticked tokens that are not paths: not reported"
+
+under "## Files affected" "Prose with no list item."
+check "$RC:$OUT" "0:" "a section with no list item: not reported"
 
 run "## Code and instruction Markdown acceptance
 

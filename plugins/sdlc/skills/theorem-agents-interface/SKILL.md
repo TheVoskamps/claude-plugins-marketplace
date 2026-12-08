@@ -65,9 +65,10 @@ whole workflow:
 
 ## The assessor briefs
 
-`theorem-assessor` receives one of two briefs, each ending in a
-`Candidates:` line followed by the theorem records to assess, verbatim
-in the generator's record format, and by nothing on an empty list:
+`theorem-assessor` receives one of three briefs. The seed and
+review-round briefs each end in a `Candidates:` line followed by the
+theorem records to assess, verbatim in the generator's record format,
+and by nothing on an empty list:
 
 - The **seed brief** — `--issues`, `--branch` naming the default issue
   source branch, and `--mode code-and-instruction-markdown`, the seed
@@ -77,6 +78,24 @@ in the generator's record format, and by nothing on an empty list:
   `--base`, `--round` and `--mode`. The candidates are the theorems the
   round's generator emitted, never one minted from an adjustment
   comment and never a `RETIREMENTS` line.
+- The **criteria brief** — `--issues` naming the one issue
+  `/sdlc:orchestrate-ready` grooms and `--branch` naming the default
+  issue source branch, then a `Body:` line followed by the body as the
+  groomed rewrite will write it, and a `Criteria:` line followed by the
+  acceptance criteria to assess, in the criteria form below. The body's
+  acceptance sections hold every agreed criterion; the candidates are
+  the ones the `Criteria:` block holds. No `--pr` exists, so the
+  assessor records nothing.
+
+The criteria form is one block per criterion, blocks separated by a
+blank line, numbered from `C1` in the order given:
+
+```text
+C1
+section: code-and-instruction-markdown | documentation
+sub-list: Mechanical | Semantic
+criterion: <the bullet's text>
+```
 
 ## The brief parameters
 
@@ -87,8 +106,8 @@ in the generator's record format, and by nothing on an empty list:
   `github-ref item --type pr '<the --pr value>'`; `<PR_REF>` in a
   theorem agent's file is its canonical reference.
 - `--branch <name>` — the PR's head branch, or on the issues-only
-  brief and the assessor's seed brief the default issue source
-  branch. Every theorem agent checks
+  brief and the assessor's seed and criteria briefs the default issue
+  source branch. Every theorem agent checks
   it out **detached**, from `origin/<branch>`, in its own worktree.
   Without it, stop and say so rather than reading the branch from
   GitHub yourself. The disprover's and the verifier's own `## Inputs`
@@ -113,7 +132,8 @@ in the generator's record format, and by nothing on an empty list:
   canonical reference;
   for a generator or the assessor, the whole issue set the PR is
   reviewed against — on the issues-only brief and the assessor's seed
-  brief, the batch's resolved issue set; on every other brief, the set
+  brief, the batch's resolved issue set; on the criteria brief, the one
+  issue being groomed; on every other brief, the set
   the pipeline
   already resolved, so the generator neither re-derives it, parses the
   branch name, nor adds or removes a member; for a disprover or a
@@ -163,8 +183,8 @@ in the generator's record format, and by nothing on an empty list:
 `--pr`, `--round` and `--mode` say nothing about the claim, and
 **every** theorem agent receives them, the generator and the assessor
 included — on every brief but the issues-only one and the assessor's
-seed brief, which have no PR to key a path on, the seed brief carrying
-`--mode` alone. Each passes `<PR_REF>` and `--round`
+seed and criteria briefs, which have no PR to key a path on, the seed
+brief carrying `--mode` alone. Each passes `<PR_REF>` and `--round`
 straight back — alongside its own stage and its own definition's
 name — to
 `sdlc-agent-result-persist`, per
@@ -174,8 +194,9 @@ derives the agent id from the worktree the agent is standing in, so a
 re-spawned child is distinguishable from the one it replaced without a
 handle travelling in a brief.
 
-Two brief lines are not parameters: the assessor's `Candidates:`
-block, which "The assessor briefs" describes, and this one. A
+Brief lines that are not parameters: the assessor's `Candidates:`,
+`Body:` and `Criteria:` blocks, which "The assessor briefs" describes,
+and this one. A
 generator's or a disprover's
 brief can carry `Leave these documentation paths out of every diff you
 read:` — on a generator's delta-round brief, `… every diff and delta

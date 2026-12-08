@@ -8,18 +8,17 @@
 # print one gap line per failing bullet, per line under `### Mechanical`
 # that is neither a bullet nor its continuation, per acceptance section
 # with no bullet, and one when the body carries neither section. A
-# `## Acceptance` section, and, when `## Files affected (floor)` is
-# absent, each other `## ` heading whose text holds the word "file" or
-# "files" and the word "affected", in either order and any case, and no
-# negating word negating "affected" outside parentheses, over a section
-# holding a list item that lists a path, each get a gap line opening
-# `mechanical: `, as does the neither-section line when an
-# `## Acceptance` section holds at least one bullet outside a fenced
-# block. An item lists a path when its first token is
-# in backticks and holds a slash or ends in a file extension, or when
-# the item ends in a files-affected tag. Such a mistitled section's
-# well-formed bullets are then read as the files-affected list.
-# Read-only: no exit writes an issue's status, fields, body or edges.
+# `## Acceptance` section gets a gap line opening `mechanical: `, as does
+# the neither-section line when an `## Acceptance` section holds at least
+# one list item outside a fenced block, whatever its marker or indent.
+# Every heading is recognized by its exact text alone. Each `## ` section
+# under a heading the grammar does not name, whatever its text, gets one
+# unlabelled "Files affected" gap line when it holds a list item and
+# every list item in it lists a path: its first token is in backticks
+# and holds a slash or ends in a file extension, or the item ends in a
+# files-affected tag. Its items are never read as the files-affected
+# list. Read-only: no exit writes an issue's status, fields, body or
+# edges.
 #
 # The refusals come before any grading, and each one that holds prints
 # one line naming it, the local-branch refusal one per branch naming the
@@ -233,20 +232,22 @@ fi
 # Mechanical` (`X<TAB><line>`), the bullet count of each acceptance
 # section present (`S<TAB><count><TAB><heading>`), the well-formed
 # files-affected bullets (`F<TAB><path><TAB><tag>`), and the headings the
-# mechanical gaps key on: `## Acceptance` (`A<TAB><heading>`), the
-# bullet count of every `## Acceptance` section together (`B<TAB><count>`),
-# and, with no `## Files affected (floor)`, each other `## ` heading
-# naming files affected over a list of paths (`N<TAB><heading>`), whose
-# well-formed bullets are then the `F` records. A section runs to the
-# next `## ` heading; no heading at another level ends one. No other
-# `## ` section is read past its heading, and an `## Acceptance` section
-# only for its bullet count, under any heading inside it. A bullet
-# is a line opening with `- ` followed by text, and continues onto the
-# indented lines directly below it, with no blank line between; a
-# section's count is its bullets under `### Mechanical` and `###
-# Semantic`. A fenced block is never read as grammar, and only a run of
-# its opening character at least as long as its opening run closes it;
-# a fence opening under `### Mechanical` is itself an `X` line.
+# section gaps key on: `## Acceptance` (`A<TAB><heading>`), the list-item
+# count of every `## Acceptance` section together (`B<TAB><count>`), and
+# each `## ` heading the grammar does not name over a section holding a
+# list item, every one of which lists a path (`N<TAB><heading>`). A
+# section runs to the next `## ` heading; no heading at another level
+# ends one. A section under a heading the grammar does not name is read
+# only for its list items, and an `## Acceptance` section only for its
+# list-item count, under any heading inside it. A list item is a line
+# opening, after any indent, with `-`, `*`, `+`, or a number and `.` or
+# `)`, then whitespace and text. A bullet is a line opening with `- `
+# followed by text, and continues onto the indented lines directly below
+# it, with no blank line between; a section's count is its bullets under
+# `### Mechanical` and `### Semantic`. A fenced block is never read as
+# grammar, and only a run of its opening character at least as long as
+# its opening run closes it; a fence opening under `### Mechanical` is
+# itself an `X` line.
 records=$(printf '%s\n' "$view" | awk '
   function flush() {
     if (open) print "M\t" bullet
@@ -258,25 +259,6 @@ records=$(printf '%s\n' "$view" | awk '
     sub(/`.*$/, "", p)
     sub(/^[^`]*` \(/, "", t); sub(/\).*$/, "", t)
     return p "\t" t
-  }
-  # Whether a heading names files affected: the word "file" or "files"
-  # and the word "affected", in either order and any case, unless a
-  # negating word negates "affected" itself. A negating word is "not",
-  # "no", "non", "never", "none", "nothing" or "without", or a contraction
-  # ending in "n" and an apostrophe, straight or curly, and "t"; it negates
-  # "affected" when only the words "be", "are", "is", "file" and "files"
-  # stand between them, outside any parenthesized text, nested groups
-  # included. So "## Files not
-  # affected" and "## No files affected" name no files affected, and
-  # "## Files affected (floor, not a fence)" does.
-  function names_files(h,   w, n) {
-    w = tolower(h); sub(/^#+[ \t]+/, "", w)
-    n = w; gsub("\342\200\231", "\047", n)
-    while (gsub(/\([^()]*\)/, " ", n)) {}
-    gsub("n\047t", " not", n); gsub(/[^a-z]+/, " ", n); n = " " n " "
-    if (n ~ / (not|no|non|never|none|nothing|without)( (be|are|is|files?))* affected /) return 0
-    gsub(/[^a-z]+/, " ", w); w = " " w " "
-    return w ~ / files? / && w ~ / affected /
   }
   # Whether a list item lists a path: its first token is in backticks
   # and holds a slash or ends in a file extension, or the item ends in a
@@ -304,10 +286,9 @@ records=$(printf '%s\n' "$view" | awk '
     flush()
     h = $0; sub(/[ \t]+$/, "", h)
     if (h == "## Acceptance") print "A\t" h
-    sec = (h == "## Code and instruction Markdown acceptance" || h == "## Documentation acceptance") ? "acc" : (h == "## Files affected (floor)") ? "files" : (h == "## Acceptance") ? "forbidden" : ""
+    sec = (h == "## Code and instruction Markdown acceptance" || h == "## Documentation acceptance") ? "acc" : (h == "## Files affected (floor)") ? "files" : (h == "## Acceptance") ? "forbidden" : "other"
     if (sec == "acc") { acc = h; if (!(h in count)) { count[h] = 0; order[++n] = h } }
-    if (sec == "files") canon = 1
-    if (sec == "" && names_files(h)) { sec = "named"; nn++; named[nn] = h; listing[nn] = 0 }
+    if (sec == "other") { nn++; other[nn] = h; items[nn] = 0; paths[nn] = 0 }
     sub_ = ""
     next
   }
@@ -325,22 +306,17 @@ records=$(printf '%s\n' "$view" | awk '
     if (/[^ \t]/) print "X\t" $0
     next
   }
-  sec == "forbidden" && /^- [ \t]*[^ \t]/ { forbidden++ }
+  sec == "forbidden" && /^[ \t]*([-*+]|[0-9]+[.)])[ \t]+[^ \t]/ { forbidden++ }
   sec == "files" && /^- `[^`]+` \((new|update|delete)\)[ \t]*$/ { print "F\t" entry($0) }
-  sec == "named" && /^[ \t]*([-*+]|[0-9]+[.)])[ \t]+[^ \t]/ {
-    if (lists_path($0)) listing[nn]++
-    if (/^- `[^`]+` \((new|update|delete)\)[ \t]*$/) held[++nh] = entry($0)
+  sec == "other" && /^[ \t]*([-*+]|[0-9]+[.)])[ \t]+[^ \t]/ {
+    items[nn]++
+    if (lists_path($0)) paths[nn]++
   }
   END {
     flush()
     for (i = 1; i <= n; i++) print "S\t" count[order[i]] "\t" order[i]
     print "B\t" (forbidden + 0)
-    # With no `## Files affected (floor)`, a section holding a list of
-    # paths under another files-affected heading is the list, mistitled.
-    if (!canon) {
-      for (i = 1; i <= nn; i++) if (listing[i]) print "N\t" named[i]
-      for (i = 1; i <= nh; i++) print "F\t" held[i]
-    }
+    for (i = 1; i <= nn; i++) if (items[i] && paths[i] == items[i]) print "N\t" other[i]
   }
 ') || fail 1 "could not split the body of issue $issue"
 
@@ -696,12 +672,14 @@ while IFS=$'\t' read -r kind bullet; do
 done <<<"$records"
 
 # Grade the sections: at least one acceptance section, a bullet in each
-# one present, no `## Acceptance`, and a files-affected list under no
-# heading but `## Files affected (floor)`. A gap whose repair is fixed
-# by the grammar alone — a forbidden section, or a heading missing
-# around content the body already carries — is labelled `mechanical:`;
-# so the missing acceptance sections are labelled only when an
-# `## Acceptance` section holds a bullet to move under them.
+# one present, no `## Acceptance`, and no list of paths under a heading
+# the grammar does not name. A gap whose repair is fixed by the grammar
+# alone — a forbidden section, or a heading missing around content the
+# body already carries — is labelled `mechanical:`; so the missing
+# acceptance sections are labelled only when an `## Acceptance` section
+# holds a list item to move under them. A list of paths under another
+# heading is not labelled: whether its paths join the files-affected list
+# or leave the body depends on what its section says.
 sections=0
 held_bullets=0
 while IFS=$'\t' read -r kind count heading; do
@@ -730,7 +708,7 @@ if [ "$sections" -eq 0 ]; then
 fi
 while IFS=$'\t' read -r kind heading; do
   [ "$kind" = N ] || continue
-  printf 'mechanical: Files affected: the body carries its files-affected list under "%s"; retitle it "## Files affected (floor)"\n' "$heading"
+  printf 'Files affected: every list item under "%s" lists a path, and only "## Files affected (floor)" holds the files-affected list\n' "$heading"
   GAPS=$((GAPS + 1))
 done <<<"$records"
 

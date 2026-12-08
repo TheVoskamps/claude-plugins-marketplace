@@ -68,7 +68,7 @@ merge-poll-interval-seconds: 300
 | `docs-loop-end` | `ask` \| `auto-when-clean` | `auto-when-clean` |
 | `independent-review` | `off` \| `on` | `on` |
 | `independent-review-reviewers` | a list of one or more reviewer entries | `['code-review:high']` |
-| `ready-rewrite-approval` | `ask` \| `auto` | `ask` |
+| `ready-rewrite-approval` | `ask` \| `confirm` \| `auto` | `confirm` |
 | `orchestrate-statuses` | a list of one or more status names | `[Todo, Ready]` |
 | `orchestrate-ready-statuses` | a list of one or more status names | `[Backlog, Todo, Ready]` |
 | `follow-up-issue-type` | `repo-default` \| `ask` \| a type name | `repo-default` |
@@ -173,12 +173,15 @@ merge-poll-interval-seconds: 300
   level or with `ultra` included, is outside the key's allowed values.
   A file writes an entry holding a colon single-quoted, as in
   `independent-review-reviewers: ['code-review:high', security-review]`.
-- **`ready-rewrite-approval`** — whether `/sdlc:orchestrate-ready` asks
-  the human to approve the acceptance criteria and the files-affected
-  list before it rewrites an issue's body. `ask` asks that closing
-  question. `auto` rewrites the body without it once every design gap
-  has the human's stored answer, and prints the criteria and the file
-  list it wrote.
+- **`ready-rewrite-approval`** — how `/sdlc:orchestrate-ready` settles
+  the acceptance criteria, the `theorem-assessor` recommendations on
+  them, and the files-affected list before it rewrites an issue's body.
+  `ask` shows each criterion with its recommendation and asks the human
+  to rule on each. `confirm` applies every recommendation and asks one
+  question over the whole draft body. `auto` applies every
+  recommendation and rewrites the body with no question once every
+  design gap has the human's stored answer, and prints the criteria and
+  the file list it wrote.
 - **`orchestrate-statuses`**, **`orchestrate-ready-statuses`** — the
   statuses an issue may be at for `/sdlc:orchestrate` and for
   `/sdlc:orchestrate-ready` respectively to run on it. Each skill passes

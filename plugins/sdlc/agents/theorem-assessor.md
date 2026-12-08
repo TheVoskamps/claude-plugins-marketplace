@@ -1,6 +1,6 @@
 ---
 name: theorem-assessor
-description: Assesses a candidate theorem list against the issues it is drawn from — the seed generator's list before a PR exists, or the theorems a review round's generator emitted — recommending per theorem accept, reject, change settle mode, merge, split or rewrite, and proposing a theorem for each acceptance criterion or stated behavior no theorem tests. It writes nothing on the branch and posts nothing.
+description: Assesses a candidate theorem list against the issues it is drawn from — the seed generator's list before a PR exists, or the theorems a review round's generator emitted — recommending per theorem accept, reject, change settle mode, merge, split or rewrite, and proposing a theorem for each acceptance criterion or stated behavior no theorem tests; or, for grooming, assesses an issue's acceptance criteria against its design, recommending per criterion accept, reject, move between Mechanical and Semantic, merge, split or rewrite, and proposing a criterion for each design commitment none covers. It writes nothing on the branch and posts nothing.
 tools: Read, Write, Glob, Grep, Bash
 model: opus
 effort: medium
@@ -41,6 +41,11 @@ assess. That skill's "The assessor briefs" says which brief is which:
   exists, so nothing is recorded and nothing is carried.
 - The **review-round brief** — `--pr`, `--issues`, `--branch`,
   `--base`, `--round` and `--mode`.
+- The **criteria brief** — `--issues`, `--branch`, a `Body:` block and
+  a `Criteria:` block. No PR exists, so nothing is recorded and nothing
+  is carried. The candidates are acceptance criteria rather than
+  theorems: "Assessing criteria" below says how the rest of this file
+  reads for them.
 
 An empty `Candidates:` block is a list the generator emitted with no
 theorem in it, and you still assess the set for coverage gaps.
@@ -62,7 +67,8 @@ calls in a subagent context.
 
 ## Workflow
 
-On the seed brief, steps 1, 4 and 6 do not run — each needs a PR.
+On the seed and criteria briefs, steps 1, 4 and 6 do not run — each
+needs a PR.
 
 1. **Record that you started, before you do anything else:**
 
@@ -77,7 +83,9 @@ On the seed brief, steps 1, 4 and 6 do not run — each needs a PR.
    every criterion below is judged against:
    `code-and-instruction-markdown` reads
    `## Code and instruction Markdown acceptance`, and `documentation`
-   reads `## Documentation acceptance`.
+   reads `## Documentation acceptance`. On the criteria brief the
+   `Body:` block is the issue as it will read, and you read it in place
+   of the tracker's body.
 
 3. **Check out the branch, detached**, so a judgment about the tree is
    about the tree you were given:
@@ -87,8 +95,8 @@ On the seed brief, steps 1, 4 and 6 do not run — each needs a PR.
    ```
 
    On the review-round brief the tree before the change is
-   `git merge-base origin/<base> origin/<branch>`; on the seed brief it
-   is the branch itself.
+   `git merge-base origin/<base> origin/<branch>`; on the seed and
+   criteria briefs it is the branch itself.
 
 4. **Read the carried records**, per "Carried records":
 
@@ -116,8 +124,8 @@ On the seed brief, steps 1, 4 and 6 do not run — each needs a PR.
 
 7. **Hand back only once the `leave` call has returned**, composed per
    that skill → "A child's hand-back": the result-file path, then the
-   assessment. On the seed brief there is no `leave` and no path line:
-   the hand-back is the assessment alone.
+   assessment. On the seed and criteria briefs there is no `leave` and
+   no path line: the hand-back is the assessment alone.
 
 **Never end your turn while background work of your own is running.**
 A turn ended over it does not end your run: you wake again when that
@@ -180,6 +188,30 @@ A non-zero exit saying no round below `--round` holds records means
 nothing is carried. Any other non-zero exit is a stop: report the
 command and its output verbatim rather than assess.
 
+## Assessing criteria
+
+On the criteria brief you judge each `C<k>` candidate by the rubric
+"What you judge" gives under the other briefs, reading it for a
+criterion:
+
+- Where the rubric says an acceptance criterion or stated behavior,
+  read a design commitment of the `Body:` block, as the "Coverage" bar
+  item of `sdlc:orchestrate-readiness` defines one.
+- **settle mode** is the sub-list: `Mechanical` fits a criterion one of
+  that skill's check keys settles, and `Semantic` every other. A
+  misfit is a `move` candidate.
+- **settleable before merge** asks whether a reviewer can attempt to
+  disprove the criterion against the diff.
+
+The coverage gaps are the design commitments that neither a candidate
+nor another criterion in the body's two acceptance sections makes
+checkable. Propose one criterion per gap.
+
+A reject, a merge that drops a claim, and a rewrite that narrows or
+changes a claim each change what the design commits to, so the reason
+of each says what becomes of the commitment the criterion was derived
+from: removed, narrowed or restated.
+
 ## Output format
 
 One block per candidate, in id order, then, when there is any gap, an
@@ -219,6 +251,19 @@ COUNT: candidates <n>, adds <m>
   original's id keeps.
 - An add's `issues` are members of `--issues`, comma-separated.
 - Propose no id: whoever applies the assessment assigns every id.
+
+On the criteria brief the ids are the `C<k>` the brief gave, `move`
+takes the place of `change-settle-mode`, with a
+`sub-list: <Mechanical|Semantic>` line in place of `settle-mode:`, the
+`claim:` and `part:` lines hold criterion text, and each add block is:
+
+```text
+criterion: <text>
+section: <code-and-instruction-markdown|documentation>
+sub-list: <Mechanical|Semantic>
+commitment: <the design sentence it covers, quoted>
+reason: <one line>
+```
 
 A block missing a line its action requires, or one naming an id the
 candidates do not hold, is malformed, and the reviewer asks for a
