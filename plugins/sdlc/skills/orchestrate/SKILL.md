@@ -902,9 +902,11 @@ the human's answer otherwise — in the shape "Handling review
 findings — the fix loop" defines, the `<!-- sdlc:fixer-brief -->`
 marker included, carrying every finding of the round, each with its
 quoted rule and offending lines: a finding the issue body rules ends
-in that ruling, any other unpaused finding ends `— in scope`, and a
-paused one ends `— put to the human: <question> → <answer>`, the
-answer being the human's fix or ignore.
+in that ruling, one whose fix a purpose needs ends
+`— in scope (purpose): "<the purpose>"`, any other unpaused finding
+ends `— in scope`, and a paused one ends
+`— put to the human: <question> → <answer>`, the answer being the
+human's fix or ignore.
 Then spawn `issue-fixer` with the standard spawn prompt, so a round
 spawns one fixer however its findings split. That round puts commits on
 the branch, so the in-loop mergeability check, `code-documenter` and
