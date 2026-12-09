@@ -273,7 +273,8 @@ expected() {
   awk '$1 == "reviewer" {print $2}' "$dir/pass$1/pass"
 }
 
-# expects <k> -- whether pass <k>'s begin named --reviewer.
+# expects <k> -- whether pass <k>'s begin named the reviewer --reviewer or
+# --rerun gives.
 expects() {
   local named
   named=$(expected "$1") || return 1
@@ -295,6 +296,8 @@ if [ "$mode" = begin ]; then
   owner=${owner%/*}
   repo=${SP_REPO##*/}
   sp_migrate_old_layout "$state_root" "$host" "$owner" "$repo" || exit 1
+  # A --rerun is refused before it claims a pass unless an earlier pass
+  # on the head names its reviewer.
   if [ -n "$rerun" ]; then
     named=
     for k in $(numbers); do
