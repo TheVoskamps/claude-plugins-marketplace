@@ -41,7 +41,8 @@
 #        round log, print-records with no round holding records,
 #        print-round-records or print-review with no such file, and
 #        summary with no records or no review file;
-#      - attention-answer naming a row the PR does not hold;
+#      - attention-act or attention-answer naming a row the PR does not
+#        hold;
 #      - a refused payload: an empty one in leave, review or
 #        attention-hold, one in attention-hold with no stage: first line
 #        or no problem below it, and in leave
@@ -101,7 +102,7 @@ usage: $PROGRAM --mode anchor|spawn|enter|leave|return|stopped|print
                        |print-round-records|print-review|print-root|agent
                        |print-agents|rounds|progress|delete|next|dispose
                        |summary|seed-review|attention-hold
-                       |attention-list|attention-answer
+                       |attention-list|attention-act|attention-answer
                 --pr <PR> [--round <n>] [--row <id>]
                 [--head-sha <sha>] [--round-type <type>] [--theorem <id>]
                 [--stage generate|assess|disprove|verify] [--agent <name>]
@@ -215,7 +216,7 @@ case "$mode" in
   anchor | spawn | enter | leave | return | stopped | print | print-in-flight | wait) ;;
   records | review | print-records | print-round-records | print-review | print-root) ;;
   agent | print-agents | rounds | progress | list | delete | repos | next | dispose | summary | seed-review) ;;
-  attention-hold | attention-list | attention-answer) ;;
+  attention-hold | attention-list | attention-act | attention-answer) ;;
   '') usage_error "--mode is required" ;;
   *) usage_error "unknown --mode: $mode" ;;
 esac
@@ -254,17 +255,22 @@ case "$given_flags " in
     ;;
 esac
 
-# --row is attention-answer's alone, and required there: the id
-# attention-hold printed for the row it answers.
+# --row is attention-act's and attention-answer's alone, and required in
+# each: the id attention-hold printed for the row it marks.
 case "$given_flags " in
   *' --row '*)
-    [ "$mode" = attention-answer ] || usage_error "--row is not accepted in --mode $mode: $row"
+    case "$mode" in
+      attention-act | attention-answer) ;;
+      *) usage_error "--row is not accepted in --mode $mode: $row" ;;
+    esac
     case "$row" in
       '' | 0* | *[!0-9]*) usage_error "--row takes a held row's id, a positive number: $row" ;;
     esac
     ;;
   *)
-    [ "$mode" != attention-answer ] || usage_error "--row is required in --mode attention-answer"
+    case "$mode" in
+      attention-act | attention-answer) usage_error "--row is required in --mode $mode" ;;
+    esac
     ;;
 esac
 
@@ -394,7 +400,7 @@ fi
 # round itself, so a --round given to it bounds that selection from above
 # rather than naming the round.
 case "$mode" in
-  delete | list | print-root | agent | print-agents | rounds | progress | repos | attention-hold | attention-list | attention-answer)
+  delete | list | print-root | agent | print-agents | rounds | progress | repos | attention-hold | attention-list | attention-act | attention-answer)
     [ -z "$round" ] || usage_error "--round is not accepted in --mode $mode: $round"
     ;;
   print-records)
@@ -1693,7 +1699,8 @@ migrate_old_layout
 # the repository's repo.yml with it: the round's directory, the PR's for
 # agent, which writes no round, and the row's for attention-hold, which
 # creates it in its own arm only once its payload is checked.
-# attention-answer writes only into a row that already exists. Past
+# attention-act and attention-answer write only into a row that already
+# exists. Past
 # migrate_old_layout's move, the reading modes and delete create nothing
 # but summary's --out file, and neither does a refused carry, which
 # creates the directory only once its file is built.
@@ -1703,7 +1710,7 @@ make_dir() {
 }
 case "$mode" in
   print | print-in-flight | wait | print-records | print-round-records | print-review | print-root | print-agents | rounds | progress | list | delete) ;;
-  next | dispose | summary | attention-list | attention-answer) ;;
+  next | dispose | summary | attention-list | attention-act | attention-answer) ;;
   records) [ -n "$carry" ] || make_dir ;;
   agent)
     mkdir -p "$pr_dir"
@@ -1812,22 +1819,34 @@ case "$mode" in
     ;;
   attention-list)
     # Every held row not yet answered, ascending by id: a `row <id>
-    # <stage>` line, then each line of its problem indented by two spaces.
-    # With --full, the answered rows too, each `row` line ending
-    # ` answered`. A row whose directory holds no `row` file was never
-    # stored whole.
+    # <stage>` line, ending ` acting` once attention-act marked it, then
+    # each line of its problem indented by two spaces. With --full, the
+    # answered rows too, each `row` line ending ` answered`, or ` acted`
+    # when the row was acting when it was answered. A row whose directory
+    # holds no `row` file was never stored whole.
     [ -d "$attention_dir" ] || exit 0
     for found in "$attention_dir"/*; do
       if [ -f "$found/row" ]; then printf '%s\n' "${found##*/}"; fi
     done | awk '/^[1-9][0-9]*$/' | sort -n | while IFS= read -r id; do
       mark=
+      if [ -e "$attention_dir/$id/acting" ]; then mark=' acting'; fi
       if [ -e "$attention_dir/$id/answered" ]; then
         [ -n "$full" ] || continue
-        mark=' answered'
+        if [ -n "$mark" ]; then mark=' acted'; else mark=' answered'; fi
       fi
       awk -v id="$id" -v mark="$mark" 'NR == 1 { sub(/^stage: /, ""); print "row " id " " $0 mark; next }
         { print ($0 == "" ? "" : "  " $0) }' "$attention_dir/$id/row"
     done
+    ;;
+  attention-act)
+    # Marking a row already acting, or one already answered, leaves it as
+    # it is and succeeds: an answered row is past acting on.
+    at="$attention_dir/$row"
+    [ -f "$at/row" ] || refuse "--mode attention-act: $repo_ref#$pr holds no row $row"
+    if [ ! -e "$at/acting" ] && [ ! -e "$at/answered" ]; then
+      printf '%s\n' "$(now)" >"$at/acting.partial-$$"
+      mv -- "$at/acting.partial-$$" "$at/acting"
+    fi
     ;;
   attention-answer)
     # Answering a row already answered is the state the call asks for, so

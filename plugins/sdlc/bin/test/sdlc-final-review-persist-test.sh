@@ -16,7 +16,9 @@
 # repeated entry's second occurrence and a label moved off its pass's
 # position included; print-detail printing a detail byte for byte, with
 # --head-sha the detail of each line print-head prints, and exiting 3 when
-# it holds none; and the usage errors.
+# it holds none; route marking a result, exiting 4 on one already marked,
+# leaving a re-run's result unmarked, and exiting 3 where print-detail
+# does; and the usage errors.
 #
 # Needs bash, the POSIX utilities and plugins/github-tools/bin/github-ref
 # in the same checkout. Reaches no network.
@@ -283,6 +285,36 @@ run print-detail --pr "$PR10" --head-sha "$HEAD_A" --reviewer 3:security-review
 check "$RC" 3 "print-detail --head-sha: exits 3 for a reviewer print-head does not print"
 run print-detail --pr "$PR10" --head-sha cccc3333 --reviewer 1:security-review
 check "$RC" 3 "print-detail --head-sha: exits 3 on a head with no pass"
+
+# --- route -----------------------------------------------------------------
+# PR 14: a FAIL result routed, routed again, then re-run and routed anew.
+
+PR14='h.example/o/r#14'
+DIR14="$XDG_STATE_HOME/sdlc/h.example/o/r/pr14/final-review"
+run begin --pr "$PR14" --head-sha "$HEAD_A" --reviewers skill:x,skill:y
+run result --pr "$PR14" --pass 1 --reviewer 1:skill:x --verdict FAIL --from "$SANDBOX/fail-detail"
+run route --pr "$PR14" --head-sha "$HEAD_A" --reviewer 1:skill:x
+check "$RC:$OUT" "0:" "route: marks the latest result and exits 0"
+check "$([ -e "$DIR14/pass1/reviewer1/routed" ] && echo marked || echo none)" marked \
+  "route: the mark sits beside the result it marks"
+run route --pr "$PR14" --head-sha "$HEAD_A" --reviewer 1:skill:x
+check "$RC:$ERR" "4:sdlc-final-review-persist: the result of 1:skill:x on head $HEAD_A of h.example/o/r#14 was already routed to a fix loop" \
+  "route: exits 4 on a result already marked"
+run print-detail --pr "$PR14" --head-sha "$HEAD_A" --reviewer 1:skill:x
+check "$RC:$OUT" "0:src/a.sh:3 a bug" "route: the mark leaves the detail as it was"
+run begin --pr "$PR14" --head-sha "$HEAD_A" --rerun 1:skill:x
+run result --pr "$PR14" --pass 2 --reviewer 1:skill:x --verdict FAIL --from "$SANDBOX/fail-detail"
+run route --pr "$PR14" --head-sha "$HEAD_A" --reviewer 1:skill:x
+check "$RC" 0 "route: a re-run's result is unmarked until route marks it"
+run route --pr "$PR14" --head-sha "$HEAD_A" --reviewer 2:skill:y
+check "$RC" 3 "route: exits 3 for a reviewer with no result"
+check "$([ -e "$DIR14/pass1/reviewer2" ] && echo stored || echo none)" none "route: a refused route stores nothing"
+run route --pr "$PR14" --head-sha "$HEAD_B" --reviewer 1:skill:x
+check "$RC" 3 "route: exits 3 on a head with no pass"
+run route --pr "$PR14" --head-sha "$HEAD_A"
+check "$RC" 2 "usage: route without --reviewer exits 2"
+run route --pr "$PR14" --pass 1 --head-sha "$HEAD_A" --reviewer 1:skill:x
+check "$RC" 2 "usage: route with --pass exits 2"
 
 # --- print-detail ----------------------------------------------------------
 

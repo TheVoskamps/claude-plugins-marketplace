@@ -65,7 +65,11 @@
 #     answered ones too, marked; --mode
 #     attention-answer marking one, a second answer writing nothing and a
 #     row the PR does not hold refused, and its refusal of a missing --row
-#     or one that is no positive number; the refusals of --round,
+#     or one that is no positive number; --mode attention-act marking a
+#     row acting that attention-list still prints, marked, an answer to it
+#     marking it acted under --full, a second act and an act on an answered
+#     row writing nothing, a row the PR does not hold refused, and its
+#     refusal of a missing --row; the refusals of --round,
 #     --from and --row where a mode does not take them; and
 #     attention-list's refusal of every other flag but --pr and --full.
 #   - --mode enter naming the child's transcript under CLAUDE_CONFIG_DIR
@@ -1343,6 +1347,45 @@ assert_eq "attention-list: lists nothing once every row is answered" "0:" "$RC:$
 run --mode attention-answer --row 3
 assert_eq "attention-answer: a row the PR does not hold exits 3" "3" "$RC"
 assert_contains "attention-answer: the refusal names the row" "holds no row 3" "$ERR"
+
+new_case attention-act
+printf 'stage: independent-review\nReviewer 1:code-review:high reported findings.\n' >"$CASE/row1"
+printf 'stage: report-consumption\nThe re-read could not settle the pushed SHA.\n' >"$CASE/row2"
+must --mode attention-hold --from "$CASE/row1"
+must --mode attention-hold --from "$CASE/row2"
+run --mode attention-act --row 1
+assert_eq "attention-act: marks a held row acting" "0:" "$RC:$OUT"
+run --mode attention-list
+assert_eq "attention-list: still prints an acting row, marked acting" \
+  "0:row 1 independent-review acting
+  Reviewer 1:code-review:high reported findings.
+row 2 report-consumption
+  The re-read could not settle the pushed SHA." "$RC:$OUT"
+acting=$(cat "$PR_DIR/attention/1/acting")
+run --mode attention-act --row 1
+assert_eq "attention-act: a row already acting exits 0" "0:" "$RC:$OUT"
+assert_eq "attention-act: a second act writes nothing" "$acting" "$(cat "$PR_DIR/attention/1/acting")"
+must --mode attention-answer --row 1
+must --mode attention-answer --row 2
+run --mode attention-list
+assert_eq "attention-list: leaves out an acting row once answered" "0:" "$RC:$OUT"
+run --mode attention-list --full
+assert_eq "attention-list --full: marks a row answered while acting acted" \
+  "0:row 1 independent-review acted
+  Reviewer 1:code-review:high reported findings.
+row 2 report-consumption answered
+  The re-read could not settle the pushed SHA." "$RC:$OUT"
+run --mode attention-act --row 2
+assert_eq "attention-act: a row already answered exits 0" "0:" "$RC:$OUT"
+assert_eq "attention-act: an act on an answered row writes nothing" "none" \
+  "$([ -e "$PR_DIR/attention/2/acting" ] && echo present || echo none)"
+run --mode attention-act --row 3
+assert_eq "attention-act: a row the PR does not hold exits 3" "3" "$RC"
+assert_contains "attention-act: the refusal names the row" "holds no row 3" "$ERR"
+run --mode attention-act
+assert_eq "attention-act: --row is required" "2" "$RC"
+run --mode attention-act --row 1 --round 1
+assert_eq "attention-act: --round is refused" "2" "$RC"
 
 new_case attention-refusals
 printf 'Reviewer 1 reported findings.\n' >"$CASE/no-stage"

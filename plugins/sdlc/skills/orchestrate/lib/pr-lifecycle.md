@@ -395,23 +395,33 @@ until the close-out", to the human, one row per turn.
 
    A record `ask` printed as resolved by `attention-item` is a proceed.
 
-3. **Mark the row answered** once its record is answered or resolved,
-   with the id `attention-list` printed for it:
+   A row listed `acting` is put to no one: act now was already picked
+   for it and its remedy has not finished, so run that remedy, per step
+   3, as on a fresh pick.
+
+3. **Act on the pick**, naming the row by the id `attention-list`
+   printed for it. On proceed, mark the row answered, then run step 1
+   again; on leaving the PR draft, mark it answered and spawn nothing
+   more for the PR:
 
    ```bash
    sdlc-agent-result-persist --mode attention-answer --pr <PR_REF> --row <id>
    ```
 
-   Then act on the pick: on proceed, run step 1 again; on leaving the
-   PR draft, spawn nothing more for it; on act now, run the remedy, and
-   when it has run, the gate runs again from step 1, on the rows the PR
-   still holds and any the remedy held — save when a reviewer the
-   remedy ran reports a regression the PR's diff introduces, in its
-   hand-back or in its stored detail, as
-   `skills/orchestrate/lib/independent-review.md` reads them — in "Hold
-   the rows" step 1, or on a failure of the remedy: then the gate does
-   not run again, and the PR goes to the loop that fixes it, as that
-   file says, after the
+   On act now, mark the row acting before the remedy starts, so a
+   compaction before the remedy ends leaves the pick listed:
+
+   ```bash
+   sdlc-agent-result-persist --mode attention-act --pr <PR_REF> --row <id>
+   ```
+
+   Then run the remedy below, which marks the row answered once it has
+   run. When it has run, the gate runs again from step 1, on the rows
+   the PR still holds and any the remedy held — save when "Hold the
+   rows" step 1 of `skills/orchestrate/lib/independent-review.md` sends
+   a regression a reviewer the remedy ran reports to the fix loop, or on
+   a failure of the remedy: then the gate does not run again, and the PR
+   goes to the loop that fixes it, as that file says, after the
    return-to-draft procedure below when the PR's close-out has started.
 
 The remedy acting now runs:
@@ -424,17 +434,21 @@ The remedy acting now runs:
   finding's file names its loop, as for a regression the PR's diff
   introduces: run the return-to-draft procedure below first when the
   PR's close-out has started, then run the loop from the brief to its
-  end, which resumes the run as any end of that loop does — the stages
-  from the `pr-merge-readiness` spawn on, a fresh independent pass on
-  the new head among them. When the findings span both classes, the
-  code loop runs from a brief carrying its own, and each documentation
-  finding goes among the documentation loop's deferred edits.
-- **For a reviewer whose skill failed** — a new pass on the same head
-  that runs that reviewer alone, per
-  `skills/orchestrate/lib/independent-review.md` → "Re-run one
-  reviewer".
+  end. At that end mark the row answered, then resume the run as any
+  end of that loop does — the stages from the `pr-merge-readiness`
+  spawn on, the independent pass among them, fresh on a new head and
+  reused on a head the loop left unmoved. When the findings span both
+  classes, the code loop runs from a brief carrying its own, and each
+  documentation finding goes among the documentation loop's deferred
+  edits.
+- **For a reviewer whose skill failed, or whose regression a fix loop
+  closed on the head** — a new pass on the same head that runs that
+  reviewer alone, per `skills/orchestrate/lib/independent-review.md` →
+  "Re-run one reviewer", which marks the row answered.
 - **For any other row** — the remedy the stage that raised it names, or,
-  where it names none, what the human's reply asks for.
+  where it names none, what the human's reply asks for, read back with
+  `sdlc-decision print` for a row listed `acting`; mark the row answered
+  once it has run.
 
 ## The close-out
 

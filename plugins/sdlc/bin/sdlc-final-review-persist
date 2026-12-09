@@ -9,7 +9,9 @@
 # the latest on one head, with its verdict; `print-head` prints each
 # reviewer's latest result across every pass on one head, with the verdict
 # those results make; `print-detail` prints one reviewer's stored detail,
-# of one pass or, with --head-sha, the latest result print-head prints.
+# of one pass or, with --head-sha, the latest result print-head prints;
+# `route` marks that latest result as one whose regression a fix loop was
+# sent, and refuses a result already marked so.
 # Runs under the bash 3.2 macOS ships.
 #
 # Usage:
@@ -21,6 +23,7 @@
 #   sdlc-final-review-persist print-head   --pr <ref> --head-sha <sha>
 #   sdlc-final-review-persist print-detail --pr <ref> (--pass <k> | --head-sha <sha>)
 #                                          --reviewer <position>:<entry>
+#   sdlc-final-review-persist route        --pr <ref> --head-sha <sha> --reviewer <position>:<entry>
 #
 # <ref> is the PR in any form `github-ref item --type pr` accepts. A
 # reviewer is named by a 1-based position and its entry, so the same
@@ -35,7 +38,8 @@
 #   rerun                             (only in a pass --rerun began)
 #   reviewer <position>:<entry>       (one per expected reviewer, in order)
 # and, per reviewer with a result, reviewer<position>/ holding `detail`,
-# the detail byte for byte, and `verdict`, PASS or FAIL. A pass exists
+# the detail byte for byte, `verdict`, PASS or FAIL, and, once route marks
+# the result, `routed`. A pass exists
 # once its `pass` file does, and a reviewer has a result once its
 # `verdict` file does; each is written whole, last, so neither exists
 # half-written.
@@ -66,8 +70,9 @@
 #   3  begin --rerun named a reviewer print-head prints on no line; result
 #      refused a reviewer the pass's begin did not name, a second
 #      result for one reviewer, or a pass that does not exist;
-#      print-pass or print-head found no such pass; print-detail found no stored
-#      detail. Nothing was stored.
+#      print-pass or print-head found no such pass; print-detail or route
+#      found no stored detail. Nothing was stored.
+#   4  route found the result already marked routed. Nothing was stored.
 set -uo pipefail
 # For the failure exits, the reference parser and the state root's
 # repository layout.
@@ -81,6 +86,7 @@ usage: $SP_PROGRAM begin        --pr <ref> --head-sha <sha> (--reviewers <entry>
        $SP_PROGRAM print-pass   --pr <ref> [--head-sha <sha>]
        $SP_PROGRAM print-head   --pr <ref> --head-sha <sha>
        $SP_PROGRAM print-detail --pr <ref> (--pass <k> | --head-sha <sha>) --reviewer <position>:<entry>
+       $SP_PROGRAM route        --pr <ref> --head-sha <sha> --reviewer <position>:<entry>
 EOF
 }
 
@@ -89,7 +95,7 @@ case "${1:-}" in
     usage
     exit 0
     ;;
-  begin | result | print-pass | print-head | print-detail) mode=$1 ;;
+  begin | result | print-pass | print-head | print-detail | route) mode=$1 ;;
   '') sp_usage_error "No mode was supplied." ;;
   *) sp_usage_error "\`$1\` is not a mode $SP_PROGRAM takes." ;;
 esac
@@ -139,6 +145,7 @@ case "$mode" in
   print-pass) required='--pr' optional='--head-sha' ;;
   print-head) required='--pr --head-sha' optional= ;;
   print-detail) required='--pr --reviewer' optional='--pass --head-sha' one_of='--pass --head-sha' ;;
+  route) required='--pr --head-sha --reviewer' optional= ;;
 esac
 for flag in $given; do
   case " $required $optional " in
@@ -332,8 +339,8 @@ if [ "$mode" = print-detail ] && [ -n "$pass" ]; then
 fi
 
 # ---------------------------------------------------------------------------
-# The reviewers of one head, which begin --rerun, print-head and
-# print-detail --head-sha all read.
+# The reviewers of one head, which begin --rerun, print-head,
+# print-detail --head-sha and route all read.
 #
 # print-head prints, in print-pass's grammar, the first line naming the
 # highest-numbered pass on the head:
@@ -341,8 +348,8 @@ fi
 #   <label>\t<PASS|FAIL|MISSING>      (one per reviewer, in the order
 #                                     passes first name them)
 # print-detail --head-sha prints the detail of the result print-head prints
-# on --reviewer's line, and begin --rerun re-runs the reviewer print-head
-# prints on --rerun's line.
+# on --reviewer's line, route marks that result, and begin --rerun re-runs
+# the reviewer print-head prints on --rerun's line.
 
 # collect_head -- set rows to one "<k> <R|-> <position>:<entry> <verdict>"
 # line per reviewer of each pass on the head, ascending by pass and in
@@ -468,7 +475,7 @@ EOF
 fi
 
 # ---------------------------------------------------------------------------
-# print-head, and print-detail --head-sha
+# print-head, print-detail --head-sha, and route
 
 if [ "$mode" = print-head ]; then
   collect_head
@@ -477,7 +484,7 @@ if [ "$mode" = print-head ]; then
   exit 0
 fi
 
-if [ "$mode" = print-detail ]; then
+if [ "$mode" = print-detail ] || [ "$mode" = route ]; then
   collect_head
   where=
   if [ -n "$latest" ]; then where=$(head_view "$reviewer"); fi
@@ -486,6 +493,15 @@ if [ "$mode" = print-detail ]; then
   at="$dir/pass$source_pass/reviewer${source_reviewer%%:*}"
   if [ -z "$where" ] || [ "$where" = none ] || [ ! -f "$at/detail" ]; then
     sp_fail 3 "no independent pass of $SP_REF on head $head_sha holds detail for $reviewer"
+  fi
+  if [ "$mode" = route ]; then
+    # A result is routed once; a second route of the same result is
+    # refused, which is how a caller learns a fix loop already had it.
+    [ ! -e "$at/routed" ] ||
+      sp_fail 4 "the result of $reviewer on head $head_sha of $SP_REF was already routed to a fix loop"
+    put_text "$at/routed" "routed
+"
+    exit 0
   fi
   cat -- "$at/detail"
   exit 0

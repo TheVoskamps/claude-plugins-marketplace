@@ -1125,10 +1125,14 @@ entry on a reviewer's `Regression follow-ups:` line, and on an
 `issue-fixer` report's `Regressions:` line, is such a regression, open
 whatever the review's verdict; one a review left as a follow-up
 suggestion goes on the brief as an owner ruling. It
-reaches the human in one case only: when its fix conflicts with an
+reaches the human in two cases only: when its fix conflicts with an
 issue sentence, put it to the human before the next fixer round, as a
 decision of class `design-gap` whose every option carries the issue
-edit it needs. A regression is never carried as a scope note and never
+edit it needs; and when an independent reviewer's result reports one
+that already sent the PR to the loop, which ended without moving the
+head, held as a discrepancy per
+`skills/orchestrate/lib/independent-review.md` → "Hold the rows". A
+regression is never carried as a scope note and never
 deferred to the close-out. While one is unfixed, the loop that fixes
 it does not end, at its cap or otherwise, and the PR is not flipped
 ready.
@@ -1697,12 +1701,12 @@ are none.
    stage first arrives. A pass already on the PR's head is reused, so a
    PR back from `pr-merge-readiness` on the same head runs no reviewer
    again, and one whose head moved gets a fresh pass. Whatever its
-   outcome, the PR goes on to the attention gate, save one a reviewer
-   reports a regression the PR's diff introduces on — in its stored
-   detail, reused or just run, or in the hand-back of one just run —
-   which the regression paragraph of "Handling review findings — the fix
-   loop" returns to the loop that fixes it. With `independent-review`
-   `off`, the attention gate follows step 1 directly.
+   outcome, the PR goes on to the attention gate, save when that file's
+   "Hold the rows" step 1 sends a regression the PR's diff introduces to
+   the fix loop: the regression paragraph of "Handling review findings —
+   the fix loop" then returns the PR to the loop that fixes it. With
+   `independent-review` `off`, the attention gate follows step 1
+   directly.
 
 3. **The attention gate**, per the PR-lifecycle file.
 

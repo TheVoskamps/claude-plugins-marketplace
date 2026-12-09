@@ -117,7 +117,7 @@ These two go on **every** call, and "The paths" below says what they
 compose, except where a mode acts above the level a flag names and
 refuses it: `delete` removes the whole PR's directory, `print-root`
 names it, `agent` and `print-agents` write and read the PR's agents
-log beside its rounds, the three `attention-` modes write and read the
+log beside its rounds, the `attention-` modes write and read the
 PR's held rows beside its rounds, and `rounds` and `progress` select from the
 rounds themselves, so each refuses `--round`, `list` reads across
 every PR of a repository, so it refuses `--pr` and `--round` alike and takes the
@@ -201,6 +201,7 @@ ${XDG_STATE_HOME:-$HOME/.local/state}/sdlc/<host>/<owner>/<repo>/pr<pr>/round<ro
 <the same directory>/review
 ${XDG_STATE_HOME:-$HOME/.local/state}/sdlc/<host>/<owner>/<repo>/pr<pr>/agents
 ${XDG_STATE_HOME:-$HOME/.local/state}/sdlc/<host>/<owner>/<repo>/pr<pr>/attention/<id>/row
+<the same directory>/acting
 <the same directory>/answered
 ${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects/<project>/<session>/subagents/agent-<agent-id>.jsonl
 ```
@@ -210,8 +211,9 @@ ${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects/<project>/<session>/subagents/agent
 review; `agents` is the PR's agents log, beside its rounds rather than
 in one, since an agent spawned for the PR belongs to no round and a
 voided round's rename must not carry it away. `attention/<id>/` is one
-held row, numbered from 1: `row` its payload as given, and `answered`
-the instant it was answered, once it is; it sits beside the rounds for
+held row, numbered from 1: `row` its payload as given, `acting` the
+instant it was marked acting, once it is, and `answered` the instant it
+was answered, once it is; it sits beside the rounds for
 the same reason. The `.jsonl` is the
 harness's own transcript of a child, under Claude Code's config
 directory, which `--mode enter` records. The records and
@@ -264,7 +266,8 @@ One word, one meaning: **every mode is named for what it writes** — the
 record, or the file — the `print` modes for the ones that read one
 round, `print-root` for the PR directory it names, `print-agents` for
 the agent ids it reads across the PR's logs, `attention-hold`,
-`attention-list` and `attention-answer` for what they do to a held row,
+`attention-list`, `attention-act` and `attention-answer` for what they
+do to a held row,
 `rounds` for the rounds it lists, `progress` for the one it reports on,
 `list` and `delete` for what they do across a repo's PR directories,
 `repos` for what it lists across the state root, `wait` for what it
@@ -582,11 +585,19 @@ modes", for what they derive.
 - **`attention-list`** — writes to stdout every held row of the PR not
   yet answered, ascending by id, each as a `row <id> <stage>` line
   followed by its problem's lines, each indented by two spaces and a
-  blank one left blank. With `--full`, the only flag it takes beyond
-  `--pr`, it prints the answered rows too, in the same order, each
-  `row` line ending in a space and `answered`. It takes **no `--round`** and refuses
-  one, creates nothing, and prints nothing for a PR holding no row it
-  would print.
+  blank one left blank; the `row` line of a row `attention-act` marked
+  ends in a space and `acting`. With `--full`, the only flag it takes
+  beyond `--pr`, it prints the answered rows too, in the same order,
+  each `row` line ending in a space and `answered`, or `acted` for a row
+  that was acting when it was answered. It takes **no `--round`** and
+  refuses one, creates nothing, and prints nothing for a PR holding no
+  row it would print.
+- **`attention-act`** — marks the held row `--row <id>` names, which is
+  required, acting: a pick to act on it now was made, and its remedy has
+  yet to finish. `attention-list` still prints it. A row already acting
+  or already answered stays as it is, and the call exits zero. A row the
+  PR does not hold is refused, exit 3. It takes **no `--round`** and
+  refuses one.
 - **`attention-answer`** — marks the held row `--row <id>` names, which
   is required, answered, so `attention-list` prints it only with
   `--full`. A row
