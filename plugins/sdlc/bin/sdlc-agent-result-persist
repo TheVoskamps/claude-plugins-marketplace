@@ -1678,12 +1678,13 @@ AWK
 migrate_old_layout
 
 # Every mode that writes state creates the directory it writes into, and
-# the repository's repo.yml with it: the round's directory, or the PR's
-# for agent, which writes no round. Past migrate_old_layout's move, the
-# reading modes and delete create nothing but summary's --out file, and
-# neither does a refused carry, which creates the directory only once its
-# file is built, nor a refused attention-hold, which creates its row's
-# directory only once its payload is checked.
+# the repository's repo.yml with it: the round's directory, the PR's for
+# agent, which writes no round, and the row's for attention-hold, which
+# creates it in its own arm only once its payload is checked.
+# attention-answer writes only into a row that already exists. Past
+# migrate_old_layout's move, the reading modes and delete create nothing
+# but summary's --out file, and neither does a refused carry, which
+# creates the directory only once its file is built.
 make_dir() {
   mkdir -p "$dir"
   write_repo_yml
