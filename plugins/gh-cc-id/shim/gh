@@ -23,8 +23,10 @@
 #     else name= for the repository, once gh has filled each {owner},
 #     {repo}, :owner and :repo in the endpoint and in a --field, never in a
 #     --raw-field, from GH_REPO, else from the checkout's repository as gh
-#     takes it with GH_HOST set to that host; else GH_REPO's, else the
-#     checkout's;
+#     takes it under the GH_HOST the shim was run with, whatever host the
+#     request goes to; else GH_REPO's, else the checkout's. The real gh gets
+#     those placeholders filled, since it runs with GH_HOST set to the
+#     target's host;
 #   - `gh auth` takes the host as `gh api` does, and GH_REPO's owner and
 #     repository, else the checkout's;
 #   - `gh repo view`, `clone`, `edit`, `delete`, `archive`, `unarchive`,
@@ -37,8 +39,10 @@
 # github.com. The checkout's repository is the one gh takes as its base when
 # it cannot prompt; see base_repo. A repository left out beside an owner
 # other than the checkout's leaves the target the owner alone, and the mint
-# command gets an empty repository. A target host that is not ASCII is
-# refused, since gh puts a host in lower case by Unicode's rules.
+# command gets an empty repository. A call that leaves out its owner where no
+# checkout gives one runs as the user, as a call no App covers does, and
+# runs no mint command. A target host that is not ASCII is refused, since gh
+# puts a host in lower case by Unicode's rules.
 #
 # Once its environment checks out, every call checks that the shim cannot
 # read a protected key, as protected_keys in lib/gh-cc-id-config.sh lists
@@ -73,14 +77,16 @@
 # took it, and shims that find the URL uncached while another holds the lock
 # wait for it and read the cache it wrote. A failed lookup caches nothing, so
 # a shim that waited on one runs its own. A lock whose PID is gone, or that
-# holds no PID a minute after it was made, is taken for left behind.
+# was made more than a minute ago, whatever PID it holds, is taken for left
+# behind.
 #
 # When the real gh fails and its stderr names a transient cause, as
 # `transient` in lib/gh-cc-id-common.sh reads it, the shim retries after
 # each wait `retry_wait` there gives. Each retry first reads the target
 # repository, `gh api --hostname <host> repos/<owner>/<repo>`, or the owner,
-# `users/<owner>`, for an owner alone, under the same token, and on a failed
-# read goes on to the next wait. Once the read succeeds it runs the call
+# `users/<owner>`, for an owner alone, or `rate_limit` for a call with no
+# target, under the same token, and on a failed read goes on to the next
+# wait. Once the read succeeds it runs the call
 # again when the call only reads, is a `gh api` PATCH, PUT or DELETE, or
 # creates a comment, a review, an issue or a pull request of which a read of
 # the target's items of that kind, created or submitted since a minute
@@ -99,8 +105,7 @@
 #   1  GH_CC_ID_REAL_GH or GH_CC_ID_SESSION is unset or unusable, the shim
 #      can read a protected key, GH_CC_ID_GRANT names no grant, a part of
 #      the target cannot be resolved, a `gh api` endpoint holding :// is a
-#      URL gh sends no request to, one with no hostname, or one whose host
-#      changes with the host its placeholders are filled under, two remotes
+#      URL gh sends no request to or one with no hostname, two remotes
 #      gh may order either way name different repositories, the origin cache
 #      or its lock cannot be written or a temporary directory made, or yq,
 #      github-ref or openssl is missing
@@ -156,20 +161,6 @@ if [ -n "${GH_CC_ID_GRANT-}" ]; then
 fi
 
 clean_path=$(path_without_shim "$shim_dir")
-# The GH_HOST the shim was run with, which a `gh api` call sets for a while.
-caller_gh_host=${GH_HOST-}
-
-# gh_host <host> -- set GH_HOST to <host>, exported, or unset it for an
-# empty <host>, and forget what default_host and base_repo read under the
-# GH_HOST before it.
-gh_host() {
-  if [ -n "$1" ]; then
-    export GH_HOST="$1"
-  else
-    unset GH_HOST
-  fi
-  DEFAULT_FROM='' base_rc=''
-}
 
 # origin_url -- print the checkout's origin URL, read with the git behind the
 # git shim beside this one; return 1 when there is none.
@@ -214,7 +205,6 @@ lookup_origin() {
     # as the user, as every call no App covers does.
     line=$(
       unset GH_TOKEN GH_ENTERPRISE_TOKEN
-      gh_host "$caller_gh_host"
       PATH=$clean_path
       need github-ref
       GH_CC_ID_LOOKUP=1 github-ref origin </dev/null
@@ -248,8 +238,9 @@ cached_origin() {
 
 # take_lock <dir> -- make the lock directory <dir>, holding this shim's PID;
 # return 1 when another shim holds it, and 2 when <dir> can be neither made
-# nor found. A lock whose PID is no running process, or that holds no PID a
-# minute after it was made, is removed, and 1 returned.
+# nor found. A lock made more than a minute ago, or whose PID is no running
+# process, is removed, and 1 returned: a PID can be reused, so a running
+# process is no proof the lock's shim still holds it.
 take_lock() {
   local holder=''
   (umask 077 && mkdir -p "${1%/*}") 2>/dev/null
@@ -259,15 +250,13 @@ take_lock() {
     return 2
   fi
   [ -d "$1" ] || return 2
-  if [ -f "$1/pid" ]; then
-    IFS= read -r holder <"$1/pid"
+  if [ -z "$(find "$1" -maxdepth 0 -mmin +1 2>/dev/null)" ]; then
+    [ ! -f "$1/pid" ] || IFS= read -r holder <"$1/pid"
     case "$holder" in
-      '' | *[!$DIGITS]*) ;;
+      '') return 1 ;;
+      *[!$DIGITS]*) ;;
       *) kill -0 "$holder" 2>/dev/null && return 1 ;;
     esac
-  fi
-  if [ -z "$holder" ] && [ -z "$(find "$1" -maxdepth 0 -mmin +1 2>/dev/null)" ]; then
-    return 1
   fi
   rm -rf "$1"
   return 1
@@ -357,6 +346,8 @@ takes_value() {
     esac
     return 1
   fi
+  # `gh repo edit --template` is a boolean, given a value only after a =.
+  [ "$cmd $verb $1" != 'repo edit --template' ] || return 1
   case "$1" in
     --repo | -R | --hostname) return 0 ;;
     --body | -b | --body-file | -F | --title | -t | --template | --subject | --notes | --attach) return 0 ;;
@@ -374,6 +365,7 @@ takes_value() {
     'repo clone -u' | 'repo clone --upstream-remote-name' | 'repo sync -s' | 'repo sync --source') return 0 ;;
     'repo edit '-[dh] | 'repo edit --description' | 'repo edit --homepage' | 'repo edit --default-branch') return 0 ;;
     'repo edit --add-topic' | 'repo edit --remove-topic' | 'repo edit --visibility') return 0 ;;
+    'repo edit --squash-merge-commit-message') return 0 ;;
   esac
   return 1
 }
@@ -386,6 +378,9 @@ take() {
       api_fields=1
       case "$1 $2" in
         '--field '*=@- | '-F '*=@-) reads_stdin=1 ;;
+      esac
+      case "$1" in
+        --field | -F) field_at+=("$TAKE_AT:$TAKE_SKIP") ;;
       esac
       case "$2" in
         owner=*)
@@ -439,6 +434,11 @@ take() {
 }
 
 args=("$@")
+# Where each positional argument and each --field value sit in args: an
+# index into words gives word_at's index into args, and each field_at entry
+# is <index>:<skip>, the value being args[index] less its first skip
+# characters. take reads TAKE_AT and TAKE_SKIP for the value it is given.
+word_at=() field_at=()
 i=0
 no_flags=
 while [ "$i" -lt "$#" ]; do
@@ -451,13 +451,16 @@ while [ "$i" -lt "$#" ]; do
         continue
         ;;
       --*=*)
-        take "${arg%%=*}" "${arg#*=}"
+        value=${arg#*=}
+        TAKE_AT=$((i - 1)) TAKE_SKIP=$((${#arg} - ${#value}))
+        take "${arg%%=*}" "$value"
         continue
         ;;
       --*)
         case "$arg" in --edit-last | --delete-last) edit_last=1 ;; esac
         [ "$cmd $verb" != 'pr review' ] || review_state_of "$arg"
         if takes_value "$arg"; then
+          TAKE_AT=$i TAKE_SKIP=0
           take "$arg" "${args[i]-}"
           i=$((i + 1))
         fi
@@ -473,8 +476,11 @@ while [ "$i" -lt "$#" ]; do
           [ "$cmd $verb" != 'pr review' ] || review_state_of "$flag"
           takes_value "$flag" || continue
           if [ -n "$rest" ]; then
-            take "$flag" "${rest#=}"
+            value=${rest#=}
+            TAKE_AT=$((i - 1)) TAKE_SKIP=$((${#arg} - ${#value}))
+            take "$flag" "$value"
           else
+            TAKE_AT=$i TAKE_SKIP=0
             take "$flag" "${args[i]-}"
             i=$((i + 1))
           fi
@@ -484,6 +490,7 @@ while [ "$i" -lt "$#" ]; do
         ;;
     esac
   fi
+  word_at+=("$((i - 1))")
   words+=("$arg")
   cmd=${words[0]}
   verb=${words[1]-}
@@ -1257,6 +1264,7 @@ need_checkout() {
 # stays as written with GH_REPO set or HEAD detached, where gh fails the call.
 # An owner or repository placeholder refuses the call, as repo_arg and
 # need_checkout do, when GH_REPO names no repository or no checkout gives one.
+# With fill_keep_branch set, a branch placeholder stays as written.
 fill() {
   local rest=$1 part name match ref
   FILLED=
@@ -1289,6 +1297,10 @@ fill() {
     if [ -z "$part" ]; then
       FILLED=$FILLED${rest:0:1}
       rest=${rest:1}
+      continue
+    fi
+    if [ "$part" = branch ] && [ -n "${fill_keep_branch-}" ]; then
+      FILLED=$FILLED$match
       continue
     fi
     if [ "$part" = branch ]; then
@@ -1501,28 +1513,48 @@ repo_positional() {
   [ -n "${words[2]-}" ] && parse_repo "${words[2]}"
 }
 
+# fill_args -- set ARGS to the call's arguments with each {owner}, {repo},
+# :owner and :repo in `gh api`'s endpoint and in each --field value gh fills
+# filled, as fill fills them, and each {branch} and :branch left for gh,
+# which fills those from the checkout's HEAD under any GH_HOST.
+fill_args() {
+  local entry at skip value
+  ARGS=(${args[@]+"${args[@]}"})
+  fill_keep_branch=1
+  if [ -n "${word_at[1]-}" ]; then
+    at=${word_at[1]}
+    fill "${args[at]}"
+    ARGS[at]=$FILLED
+  fi
+  for entry in ${field_at[@]+"${field_at[@]}"}; do
+    at=${entry%%:*}
+    skip=${entry#*:}
+    [ "$at" -lt "${#args[@]}" ] || continue
+    value=${args[at]:skip}
+    case "$value" in *=*) ;; *) continue ;; esac
+    case "${value#*=}" in @* | true | false | null) continue ;; esac
+    ! atoi "${value#*=}" || continue
+    fill "${value#*=}"
+    ARGS[at]=${args[at]:0:skip}${value%%=*}=$FILLED
+  done
+  fill_keep_branch=
+}
+
+# The call's arguments as the real gh gets them.
+ARGS=(${args[@]+"${args[@]}"})
+
 # The target's parts each command names, by the rules at the top.
 endpoint=''
 case "$cmd" in
   api)
-    # gh runs with GH_HOST set to the target's host, and fills placeholders
-    # from a remote on that host, so they are filled here under it. A URL
-    # endpoint's host is known once it is filled, so a URL on another host
-    # is filled again under that one.
+    # gh fills placeholders from the checkout's repository as it takes it
+    # under the caller's GH_HOST, whatever host the request goes to, so they
+    # are filled here so. The real gh runs with GH_HOST set to the target's
+    # host, under which it would take another remote, so it gets them filled.
     default_host
     host=$(auth_host "${hostname:-$DEFAULT_HOST}")
-    gh_host "$host"
     api_target
-    if [ "$host" != "$GH_HOST" ]; then
-      gh_host "$host"
-      unset fill_owner
-      api_target
-      [ "$host" = "$GH_HOST" ] ||
-        refuse "the endpoint's host changes with the host gh fills its placeholders from"
-    fi
-    # A part no field or endpoint names is read as the caller's GH_HOST
-    # gives it, since gh reads no remote for it.
-    gh_host "$caller_gh_host"
+    fill_args
     if [ -n "$named_owner" ]; then
       owner=$named_owner
       repo=$named_repo
@@ -1566,17 +1598,31 @@ case "$cmd" in
 esac
 
 # A missing owner is the checkout's, and with it a missing host and
-# repository. A repository left out beside a named owner is the checkout's
-# only when the checkout is that owner's on that host; otherwise the target
-# is the owner alone, as for orgs/<org> or a GraphQL owner=, and the
-# repository stays empty.
+# repository. With no checkout to give it, the call has no target, and runs
+# as the user, as one no App covers does: gh runs a call that needs no
+# repository, such as `gh api user`, wherever it is run, and fails one that
+# needs one itself. A repository left out beside a named owner is the
+# checkout's only when the checkout is that owner's on that host; otherwise
+# the target is the owner alone, as for orgs/<org> or a GraphQL owner=, and
+# the repository stays empty.
+as_user=''
 if [ -z "$owner" ]; then
-  need_checkout
-  host=${host:-$b_host}
-  owner=$b_owner
-  repo=${repo:-$b_repo}
+  base_repo
+  case $? in
+    0)
+      host=${host:-$b_host}
+      owner=$b_owner
+      repo=${repo:-$b_repo}
+      ;;
+    1)
+      as_user=1
+      default_host
+      host=${host:-$DEFAULT_HOST}
+      ;;
+    2) refuse "$WHY" ;;
+  esac
 fi
-if [ -z "$repo" ]; then
+if [ -z "$repo" ] && [ -z "$as_user" ]; then
   base_repo
   case $? in
     0) [ "$(lower "$b_host/$b_owner")" != "$(lower "$host/$owner")" ] || repo=$b_repo ;;
@@ -1607,7 +1653,9 @@ granted() {
 }
 
 token=''
-if granted; then
+if [ -n "$as_user" ]; then
+  rc=3
+elif granted; then
   rc=0
 else
   mint --dry-run
@@ -1636,7 +1684,8 @@ case "$rc" in
     ;;
   3)
     unset GH_TOKEN GH_ENTERPRISE_TOKEN
-    # gh api's placeholders were filled under the target's host as GH_HOST.
+    # gh api runs with the target's host in GH_HOST, as under a token; it
+    # gets its placeholders filled, so GH_HOST changes no repository.
     [ "$cmd" != api ] || export GH_HOST=$host
     ;;
   *) exit "$rc" ;;
@@ -1648,7 +1697,7 @@ esac
 # temporary directory goes first.
 if [ "$cmd" = auth ]; then
   rm -rf "$tmp"
-  exec "$GH_CC_ID_REAL_GH" "$@"
+  exec "$GH_CC_ID_REAL_GH" ${ARGS[@]+"${ARGS[@]}"}
 fi
 
 # run_gh -- run the call with the real gh, returning its status.
@@ -1661,7 +1710,7 @@ run_gh() {
 }
 
 started=$(date +%s)
-run_gh "$@"
+run_gh ${ARGS[@]+"${ARGS[@]}"}
 rc=$?
 [ "$rc" -ne 0 ] && transient "$tmp/err" || exit "$rc"
 failed=$rc
@@ -1709,6 +1758,7 @@ since() {
 # review; one whose state is unknown is left unset.
 create_of() {
   local base="repos/$owner/$repo" seg=()
+  [ -n "$owner" ] || return 0
   IFS=/ read -ra seg <<<"$1"
   case "${#seg[@]}:${seg[0]-}:${seg[2]-}" in
     3:pulls:reviews)
@@ -1848,6 +1898,7 @@ resolve_item() {
 
 probe_path=repos/$owner/$repo
 [ -n "$repo" ] || probe_path=users/$owner
+[ -n "$owner" ] || probe_path=rate_limit
 
 n=1
 while retry_wait "$n"; do
@@ -1868,7 +1919,7 @@ while retry_wait "$n"; do
       2) continue ;;
     esac
   fi
-  run_gh "$@"
+  run_gh ${ARGS[@]+"${ARGS[@]}"}
   rc=$?
   [ "$rc" -ne 0 ] && transient "$tmp/err" || exit "$rc"
   failed=$rc

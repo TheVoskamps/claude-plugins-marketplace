@@ -27,6 +27,12 @@
 
 set -uo pipefail
 
+# The hook speaks on stdout alone: a denial carries its reason there. A
+# failed revoke would otherwise say so on stderr on every Bash call while it
+# keeps failing, and any other failure is a path that writes no grant and
+# blocks nothing, which prints nothing.
+exec 2>/dev/null
+
 readonly PROG=grant-write.sh
 
 root=$(dirname "${BASH_SOURCE[0]}")/..
@@ -54,11 +60,8 @@ write_grant() {
 }
 
 read_event
-(need_yq) 2>/dev/null || exit 0
-# A failed revoke says so on stderr, which would reach every Bash call while
-# the grant's revoke keeps failing; the grant stays marked ended, for the
-# next run to try again, so here the failure goes unsaid.
-sweep PreToolUse '' '' 2>/dev/null
+(need_yq) || exit 0
+sweep PreToolUse '' ''
 [ -n "${GH_CC_ID_SESSION-}" ] && [ -n "${GH_CC_ID_REAL_GH-}" ] || exit 0
 agent=$(event '.agent_type // ""')
 [ -n "$agent" ] || exit 0
@@ -67,7 +70,7 @@ pr=$(event '.tool_input.command // ""' | command_prs | head -n 1)
 [ -n "$pr" ] || exit 0
 IFS='|' read -r host owner repo number <<<"$pr"
 
-(read_config) >/dev/null 2>&1 || exit 0
+(read_config) >/dev/null || exit 0
 read_config
 [ "$(A=$agent query '.["agent-roles"] | has(strenv(A))')" = true ] || exit 0
 role=$(A=$agent query '.["agent-roles"][strenv(A)]')
