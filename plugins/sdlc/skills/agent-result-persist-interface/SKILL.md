@@ -1,6 +1,6 @@
 ---
 name: agent-result-persist-interface
-description: The contract for the sdlc-agent-result-persist CLI — its modes, its flags, the paths it composes, the line grammar of the round log and the agents log it writes, the per-round records and review files it stores, and the derivation modes — next, dispose and summary — that derive a round's arm and outstanding work, its dispositions, severities and verdicts, and its review body. Preloaded into sdlc:theorem-based-pr-reviewer, sdlc:theorem-generator, sdlc:theorem-assessor, sdlc:theorem-disprover, sdlc:counterexample-verifier, sdlc:pr-finalizer, and sdlc:pr-merge-readiness via their skills frontmatter; not invoked from the user's slash menu.
+description: The contract for the sdlc-agent-result-persist CLI — its modes, its flags, the paths it composes, the line grammar of the round log and the agents log it writes, the per-round records and review files and the PR's held Needs Your Attention rows it stores, and the derivation modes — next, dispose and summary — that derive a round's arm and outstanding work, its dispositions, severities and verdicts, and its review body. Preloaded into sdlc:theorem-based-pr-reviewer, sdlc:theorem-generator, sdlc:theorem-assessor, sdlc:theorem-disprover, sdlc:counterexample-verifier, sdlc:pr-finalizer, and sdlc:pr-merge-readiness via their skills frontmatter; not invoked from the user's slash menu.
 user-invocable: false
 ---
 
@@ -18,7 +18,9 @@ reads its predecessor's theorem records out of the records file, and the
 end of an orchestrate loop assembles the run's detail out of the review
 files. Beside the rounds, the PR's **agents log** records every agent
 spawned for the PR, so the cleanup after the PR can find each one's
-worktree by its agent id.
+worktree by its agent id, and the PR's **held rows** keep each Needs
+Your Attention row `/sdlc:orchestrate` holds for the attention gate
+before the PR's close-out, until it is answered.
 
 That is the whole design. A child that ran, finished and reported can
 still skip its own last call, and a `<task-notification>` can go
@@ -59,8 +61,9 @@ because this plugin ships no permission rules.
 
 ## The payload: `--from <path>`, or stdin
 
-`leave`, `records` and `review` each store a **payload** — a report, a
-round's records, a round's review. The payload is read from the file
+`leave`, `records`, `review` and `attention-hold` each store a
+**payload** — a report, a round's records, a round's review, a held
+row. The payload is read from the file
 `--from <path>` names, or from **stdin** when no `--from` is passed.
 With both present, `--from` wins and stdin is not read. `next` and
 `dispose` read the round's new records from `--from`, per "The
@@ -97,8 +100,9 @@ then Write again.
   2, with a message naming the path, before anything is written.
 - A `--from` file that exists but cannot be read exits 1, with a
   message naming that file.
-- An empty payload is refused, exit 3, either way by `review` and by `leave`,
-  the per-theorem report mode. With no `--from`, empty stdin gets
+- An empty payload is refused, exit 3, either way by `review`, by
+  `attention-hold` and by `leave`, the per-theorem report mode. With no
+  `--from`, empty stdin gets
   `--mode <mode> takes the <noun> on stdin, and nothing arrived`; an
   empty `--from` file gets a message naming that file. `records` takes
   an empty payload in both forms, since a round whose generator emitted
@@ -113,7 +117,8 @@ These two go on **every** call, and "The paths" below says what they
 compose, except where a mode acts above the level a flag names and
 refuses it: `delete` removes the whole PR's directory, `print-root`
 names it, `agent` and `print-agents` write and read the PR's agents
-log beside its rounds, and `rounds` and `progress` select from the
+log beside its rounds, the three `attention-` modes write and read the
+PR's held rows beside its rounds, and `rounds` and `progress` select from the
 rounds themselves, so each refuses `--round`, `list` reads across
 every PR of a repository, so it refuses `--pr` and `--round` alike and takes the
 repository instead, and
@@ -195,6 +200,8 @@ ${XDG_STATE_HOME:-$HOME/.local/state}/sdlc/<host>/<owner>/<repo>/pr<pr>/round<ro
 <the same directory>/records
 <the same directory>/review
 ${XDG_STATE_HOME:-$HOME/.local/state}/sdlc/<host>/<owner>/<repo>/pr<pr>/agents
+${XDG_STATE_HOME:-$HOME/.local/state}/sdlc/<host>/<owner>/<repo>/pr<pr>/attention/<id>/row
+<the same directory>/answered
 ${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects/<project>/<session>/subagents/agent-<agent-id>.jsonl
 ```
 
@@ -202,7 +209,10 @@ ${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects/<project>/<session>/subagents/agent
 `records` the round's theorem records, and `review` the round's argued
 review; `agents` is the PR's agents log, beside its rounds rather than
 in one, since an agent spawned for the PR belongs to no round and a
-voided round's rename must not carry it away. The `.jsonl` is the
+voided round's rename must not carry it away. `attention/<id>/` is one
+held row, numbered from 1: `row` its payload as given, and `answered`
+the instant it was answered, once it is; it sits beside the rounds for
+the same reason. The `.jsonl` is the
 harness's own transcript of a child, under Claude Code's config
 directory, which `--mode enter` records. The records and
 the review are written at the end of the round, and a voided round's
@@ -253,12 +263,13 @@ PR's directory stays until the human deletes it.
 One word, one meaning: **every mode is named for what it writes** — the
 record, or the file — the `print` modes for the ones that read one
 round, `print-root` for the PR directory it names, `print-agents` for
-the agent ids it reads across the PR's logs, `rounds` for the rounds it
-lists, `progress` for the one it reports on, `list` and `delete`
-for what they do across a repo's PR directories, `repos` for what
-it lists across the state root, `wait` for what it does, and `next`,
-`dispose` and `summary`, under "The derivation modes", for what they
-derive.
+the agent ids it reads across the PR's logs, `attention-hold`,
+`attention-list` and `attention-answer` for what they do to a held row,
+`rounds` for the rounds it lists, `progress` for the one it reports on,
+`list` and `delete` for what they do across a repo's PR directories,
+`repos` for what it lists across the state root, `wait` for what it
+does, and `next`, `dispose` and `summary`, under "The derivation
+modes", for what they derive.
 
 - **`anchor`** — writes the `anchor` line carrying `--head-sha <sha>`
   and `--round-type <type>`, both required. One call per round, and
@@ -561,6 +572,24 @@ derive.
   `.voided-<instant>` rounds included, since a voided round's children
   left worktrees too. It takes **no `--round`** and refuses one, creates
   nothing, and prints nothing for a PR with no state.
+- **`attention-hold`** — stores one held row, read as its payload, and
+  prints its id, one above the highest the PR holds, from 1. The row's
+  first line is `stage: <stage>`, `<stage>` one token naming the stage
+  that raised it, and the problem follows on the lines below, as the
+  summary row would state it. A payload that is empty, whose first line
+  is not of that shape, or with no non-blank line below it is refused,
+  exit 3, creating nothing. It takes **no `--round`** and refuses one.
+- **`attention-list`** — writes to stdout every held row of the PR not
+  yet answered, ascending by id, each as a `row <id> <stage>` line
+  followed by its problem's lines, each indented by two spaces and a
+  blank one left blank. It takes **no `--round`** and refuses one,
+  creates nothing, and prints nothing for a PR holding no unanswered
+  row.
+- **`attention-answer`** — marks the held row `--row <id>` names, which
+  is required, answered, so `attention-list` prints it no more. A row
+  already answered stays as it is, and the call exits zero. A row the
+  PR does not hold is refused, exit 3. It takes **no `--round`** and
+  refuses one.
 - **`rounds`** — writes to stdout one round number per line, ascending,
   for each round from 1 whose log exists. Round 0, the seed, is not
   printed, nor is a `.voided-<instant>` round. The numbers need not
@@ -601,10 +630,11 @@ derive.
   has run against has no directory, so the output is empty and the exit
   zero; the mode creates nothing.
 - **`delete`** — removes `pr<n>/` recursively, every round under it,
-  every voided round and the agents log with them. It takes **no `--round`** and
-  refuses one, and it refuses a missing `--pr` with the usual
-  `--pr is required` message. A directory already absent is the state
-  the call asks for, so it exits zero and prints nothing.
+  every voided round, the agents log and the held rows with them. It
+  takes **no `--round`** and refuses one, and it refuses a missing
+  `--pr` with the usual `--pr is required` message. A directory already
+  absent is the state the call asks for, so it exits zero and prints
+  nothing.
 - **`repos`** — writes to stdout one line per repository directory the
   state root holds, `<kind> <repository> <directory>`, the directory
   relative to `sdlc/`. Every directory holding a `repo.yml` is read

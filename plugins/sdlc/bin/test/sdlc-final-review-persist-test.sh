@@ -8,7 +8,9 @@
 # did not name, a second result for one reviewer and a pass that does
 # not exist; print-pass over an all-PASS pass, one with a FAIL reviewer
 # and one with a MISSING reviewer, and with --head-sha on a head with a
-# pass and on one without; print-detail printing a detail byte for byte
+# pass and on one without; print-head over one pass on a head, a re-run
+# pass on it before and after its result, an entry named twice in a pass,
+# and a head with no pass; print-detail printing a detail byte for byte
 # and exiting 3 when it holds none; and the usage errors.
 #
 # Needs bash, the POSIX utilities and plugins/github-tools/bin/github-ref
@@ -122,6 +124,48 @@ check "$ERR" "sdlc-final-review-persist: no independent pass of h.example/o/r#7 
   "print-pass --head-sha: the line names the PR"
 run print-pass --pr 'h.example/o/r#8'
 check "$RC" 3 "print-pass: exits 3 on a PR with no pass"
+
+# --- print-head ------------------------------------------------------------
+# PR 9's passes: a full pass on HEAD_A, one on HEAD_B, then a pass on HEAD_A
+# re-running its failed reviewer alone.
+
+PR9='h.example/o/r#9'
+run begin --pr "$PR9" --head-sha "$HEAD_A" --reviewers code-review:high,security-review,skill:lint
+run result --pr "$PR9" --pass 1 --reviewer 1:code-review:high --verdict PASS --from "$SANDBOX/pass-detail"
+run result --pr "$PR9" --pass 1 --reviewer 2:security-review --verdict FAIL --from "$SANDBOX/fail-detail"
+run begin --pr "$PR9" --head-sha "$HEAD_B" --reviewers security-review
+run result --pr "$PR9" --pass 2 --reviewer 1:security-review --verdict PASS --from "$SANDBOX/pass-detail"
+run print-head --pr "$PR9" --head-sha "$HEAD_A"
+check "$RC:$OUT" "0:$(printf 'pass 1\t%s\tFAIL\n1:code-review:high\tPASS\n2:security-review\tFAIL\n3:skill:lint\tMISSING' "$HEAD_A")" \
+  "print-head: one pass on the head prints as print-pass does, a pass on another head left out"
+run begin --pr "$PR9" --head-sha "$HEAD_A" --reviewers security-review
+run print-head --pr "$PR9" --head-sha "$HEAD_A"
+check "$OUT" "$(printf 'pass 3\t%s\tFAIL\n1:code-review:high\tPASS\n2:security-review\tFAIL\n3:skill:lint\tMISSING' "$HEAD_A")" \
+  "print-head: a re-run with no result yet leaves the reviewer's earlier result standing"
+run result --pr "$PR9" --pass 3 --reviewer 1:security-review --verdict PASS --from "$SANDBOX/pass-detail"
+run print-head --pr "$PR9" --head-sha "$HEAD_A"
+check "$OUT" "$(printf 'pass 3\t%s\tFAIL\n1:code-review:high\tPASS\n2:security-review\tPASS\n3:skill:lint\tMISSING' "$HEAD_A")" \
+  "print-head: a reviewer re-run in a later pass on the head replaces its earlier result, keeping its position"
+run begin --pr "$PR9" --head-sha "$HEAD_A" --reviewers skill:lint
+run result --pr "$PR9" --pass 4 --reviewer 1:skill:lint --verdict PASS --from "$SANDBOX/pass-detail"
+run print-head --pr "$PR9" --head-sha "$HEAD_A"
+check "$OUT" "$(printf 'pass 4\t%s\tPASS\n1:code-review:high\tPASS\n2:security-review\tPASS\n3:skill:lint\tPASS' "$HEAD_A")" \
+  "print-head: the head is PASS only when every reviewer's latest result is PASS"
+run print-pass --pr "$PR9" --head-sha "$HEAD_A"
+check "$OUT" "$(printf 'pass 4\t%s\tPASS\n1:skill:lint\tPASS' "$HEAD_A")" \
+  "print-pass: still prints the latest pass alone"
+run begin --pr "$PR9" --head-sha "$HEAD_B" --reviewers code-review:high,code-review:high
+run result --pr "$PR9" --pass 5 --reviewer 2:code-review:high --verdict FAIL --from "$SANDBOX/fail-detail"
+run begin --pr "$PR9" --head-sha "$HEAD_B" --reviewers code-review:high
+run result --pr "$PR9" --pass 6 --reviewer 1:code-review:high --verdict PASS --from "$SANDBOX/pass-detail"
+run print-head --pr "$PR9" --head-sha "$HEAD_B"
+check "$OUT" "$(printf 'pass 6\t%s\tFAIL\n1:security-review\tPASS\n1:code-review:high\tPASS\n2:code-review:high\tFAIL' "$HEAD_B")" \
+  "print-head: an entry's occurrence within its pass names the reviewer, and an entry new to the head keeps its own position"
+run print-head --pr "$PR9" --head-sha cccc3333
+check "$RC:$ERR" "3:sdlc-final-review-persist: no independent pass of h.example/o/r#9 is on head cccc3333" \
+  "print-head: exits 3 on a head with no pass, naming the PR"
+run print-head --pr "$PR9"
+check "$RC" 2 "print-head: --head-sha is required"
 
 # --- print-detail ----------------------------------------------------------
 

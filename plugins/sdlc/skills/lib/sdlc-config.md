@@ -79,6 +79,7 @@ merge-poll-interval-seconds: 300
 | `decision-format` | `markdown` \| `text` | `markdown` |
 | `outside-criteria-finding` | `ask` \| `fix-in-pr` | `fix-in-pr` |
 | `recurring-finding-class` | `ask` \| `fix-class` | `fix-class` |
+| `attention-item` | `ask` \| `proceed` | `ask` |
 
 - **`plan-confirm`** — whether the orchestrator waits for the human's
   confirmation of the plan before Execution. The plan is presented
@@ -245,6 +246,12 @@ conditions for: the skill passes no `--ruling` for it.
 - **`recurring-finding-class`** — a class of finding filed on two
   consecutive rounds. `fix-class` makes the next fixer brief cover every
   instance of the class rather than the reported ones.
+- **`attention-item`** — a Needs Your Attention row held on a PR until
+  the gate before its close-out. `ask` puts each held row to the human,
+  with acting on it now, proceeding to the close-out and leaving the PR
+  draft among the options. `proceed` resolves every such record as
+  proceed: the gate asks nothing, the close-out runs, and the row
+  reaches no summary table.
 
 ## Reading
 

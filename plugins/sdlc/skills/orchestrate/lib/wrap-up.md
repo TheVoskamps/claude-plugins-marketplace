@@ -47,7 +47,7 @@ post-merge tail has run, deliver a summary:
 ### Needs Your Attention
 | Issue | PR | Problem |
 |-------|----|---------|
-| <link-prefix>105  | —     | Dropped from batch C — needs a design decision its issue doesn't answer; not on <PR3>, still In Progress |
+| <link-prefix>108  | <PR5> | Closed without merging; the last poll found it CLOSED |
 
 ### Sequential Queue (not yet started)
 | Batch | Issues | Waiting On | Reason |
@@ -60,10 +60,12 @@ nothing itself.
 To start the sequential queue, reply: "continue with <link-prefix>103"
 ```
 
-The `Independent Pass` cell is the PR's last pass as `print-pass`
-printed it: the pass's verdict, then each reviewer with its verdict,
-a reviewer with no result included. It reads `off` when
-`independent-review` is `off`.
+The `Independent Pass` cell is the PR's head as
+`sdlc-final-review-persist print-head --pr <PR_REF> --head-sha <headRefOid>`
+prints it, `<headRefOid>` read with
+`/github-prs:pr-view <PR_REF> --json headRefOid`: the verdict, then
+each reviewer with its latest verdict, a reviewer with no result
+included. It reads `off` when `independent-review` is `off`.
 
 Under `merge-wait: skip`, every PR the run flipped ready goes under
 **Ready, not monitored** rather than **Merged**: it is ready and
@@ -71,31 +73,38 @@ unmerged, and nothing is watching it. Leave that table out when it has
 no rows.
 
 Decide the **Left Draft** rows by each PR's state at the end of the
-run. A PR goes there only when it is still draft then, a pick at a loop
-end the human put to a decision left it so — any pick but starting the
-next stage — and no later stage moved it on; its `Human's Pick` cell
+run. A PR goes there only when it is still draft then, a pick the human
+put to a decision left it so — at a loop end any pick but starting the
+next stage, and at the attention gate a pick to leave the PR draft —
+and no later stage moved it on; its `Human's Pick` cell
 names the last such pick as the reply gave it. A PR that such a pick
 sent round again and that later went ready or merged is listed under
 the table that state puts it in, and not here. Leave that table out
 when it has no rows too.
 
 A **Needs Your Attention** row is something the human must act on to
-merge, unblock, or trust a PR of this run. An observation the loop
+merge, unblock, or trust a PR of this run that never reached the human
+as a decision. Anything put to the human as a decision — through
+`sdlc-decision`, answered or resolved by a standing ruling — gets no
+row: the human already ruled on it. An observation the loop
 already had a chance to act on does not qualify — the loop was where
 it was cheap to settle, and holding it to the end spends the human's
-turn on work that was yours. Nor does a finding still open at a loop's
-round cap: the human already ruled on it, as that loop end's decision,
-and a PR that ruling left draft is listed under **Left Draft**.
+turn on work that was yours.
 The summary lists no Low finding, and asks nothing about one.
-Escalations, a discrepancy your re-read could not settle, a PR closed
-without merging, a monitor loop the human declined to keep waiting on,
-and a `pr-monitor` hand-back of the script's error qualify as they
-stand.
-A close or a declined wait names which it was and the state the last
-poll found, so the human reading the summary knows whether the PR is
-gone or still open, ready, and unmerged; a script error's row quotes
-the error verbatim, and the state the last poll found if any poll ran,
-since the error leaves the PR's state unknown.
+The rows are the ones `skills/orchestrate/SKILL.md` → "Holding a Needs
+Your Attention row until the close-out" sends to the summary, and each
+row a PR still holds unanswered, as
+`sdlc-agent-result-persist --mode attention-list --pr <PR_REF>` prints
+them once its stages have ended. A row a stage names for a pick that
+ended the PR's stages — a failing required check left as it is, a
+monitor loop the human stopped waiting on — states what that pick left
+the PR in, which the human still has to act on, and qualifies.
+A row for a PR closed without merging or for a declined wait names
+which it was and the state the last poll found, so the human reading
+the summary knows whether the PR is gone or still open, ready, and
+unmerged; a script error's row quotes the error verbatim, and the state
+the last poll found if any poll ran, since the error leaves the PR's
+state unknown.
 
 Every cell in those tables is a claim to the human, and most arrive
 from a teammate's report — the `Doc Changes` list is `docs-writer`'s,

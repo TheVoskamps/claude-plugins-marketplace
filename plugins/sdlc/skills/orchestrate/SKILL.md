@@ -118,8 +118,8 @@ under `agents/` owns:
 - `pr-monitor` — polls one ready PR until it merges. Its report says
   the PR is merged, or closed without merging, or has gone `BEHIND` or
   `DIRTY`, or has a required check failing or a review requesting
-  changes — `pr-merge-readiness` runs again, then the independent pass
-  and the close-out, then `pr-monitor` again —
+  changes — `pr-merge-readiness` runs again, then the independent pass,
+  the attention gate and the close-out, then `pr-monitor` again —
   or its polls found no change for long enough that it asks whether to
   keep waiting, or its polling script failed and it hands back the
   error. It spawns nothing and leaves nothing on the branch
@@ -421,8 +421,10 @@ rule means for one.
   against your own evidence nor silently overrule one. A discrepancy
   between the two is itself a finding: re-read the territory, and name
   it in the round's report. A discrepancy the re-read settles goes no
-  further; one it cannot settle gets a **Needs Your Attention** row,
-  because that is a PR the human cannot trust.
+  further; one it cannot settle is a **Needs Your Attention** row,
+  because that is a PR the human cannot trust, held per "Holding a
+  Needs Your Attention row until the close-out" when it arises before
+  the PR's close-out.
 - **Rule on an out-of-scope observation while the PR is open.** A
   teammate reports things outside the diff it was briefed on, and the
   cheap moment to act on one is now. Rule on it before the next spawn
@@ -465,6 +467,50 @@ Key a record on `--pr <PR_REF>`, or, before the batch's PR exists, on
 the batch's first member as `--issue <ISSUE_REF>`. The
 primary clone holds the default branch, so a line on the PR branch is
 text no file there holds, cited as the decision-record file says.
+
+### Holding a Needs Your Attention row until the close-out
+
+What a **Needs Your Attention** row is, `skills/orchestrate/lib/wrap-up.md`
+defines. A row raised for a PR before that PR's close-out, about
+something the human can still act on before the close-out, is **held**
+on the PR rather than added to the summary — a discrepancy your re-read
+could not settle, and the rows the independent pass holds per
+`skills/orchestrate/lib/independent-review.md`. Write it with the Write
+tool to `<session-scratchpad>/pr<n>-attention.md`, reading the file
+first when it exists: a first line `stage: <the stage that raised it>`,
+then the problem as the summary row would state it, then the remedy the
+stage names for acting on it now, when it names one. Store it:
+
+```bash
+sdlc-agent-result-persist --mode attention-hold --pr <PR_REF> \
+  --from <session-scratchpad>/pr<n>-attention.md
+```
+
+A held row lives in the PR's state alone, so it survives a turn and a
+compaction; it is put to the human at the attention gate before the
+close-out, per `skills/orchestrate/lib/pr-lifecycle.md` → "The
+attention gate". Pass `--ruling attention-item=<its value>` to every
+`attention-item` record. A row whose `attention-hold` call exits
+non-zero goes to the summary's table, with the call's stderr quoted
+beside it.
+
+These rows go to the summary's **Needs Your Attention** table and are
+never held:
+
+- **A row that ends a PR's stages before its close-out** — a reviewer
+  line ending `— raise it`, a reviewer re-spawned past its limit, a
+  branch `reclaim` could not free, a failed approved install, a pick to
+  leave a failing required check, a failed `/github-prs:pr-draft`. The
+  PR is left draft and its issues In Progress, so nothing merges before
+  the human sees the row.
+- **A row the human can no longer act on before the close-out** — a
+  closing-line correction `pr-finalizer` reports as not applied.
+- **A row raised after the close-out** — from `pr-monitor`, or from the
+  post-merge tail.
+
+A regression the PR's diff introduces is never held as a row: the
+regression paragraph of "Handling review findings — the fix loop"
+returns it to the fix loop with no question.
 
 ### A batch with no code to implement skips the code loop
 
@@ -644,7 +690,7 @@ Read `skills/orchestrate/lib/pr-lifecycle.md` when the first developer
 returns, and keep it through every PR's close-out: it owns the link
 step below, the body freeze that holds from that step to the end of
 the documentation loop, the documentation loop's briefs and round
-mechanics, the close-out, and the briefs for
+mechanics, the attention gate, the close-out, and the briefs for
 `pr-merge-readiness` and `pr-monitor`.
 
 Before spawning the follow-up agents, make that file's link step for
@@ -1536,15 +1582,23 @@ a **Needs Your Attention** row carrying the teammate's report and the
 
 An `issue-developer`'s drop protocol — a member it stopped working
 because it needs a design decision its issue does not answer, or
-turned out materially larger than scoped — is an escalation scoped to
-the dropped member, not to the PR. A developer that reports a drop
-*and* a finished PR has completed its run, so do **not** stall that
-PR's loop waiting for the answer; run it on the landed subset while
-the human decides what becomes of the dropped issue. The check in step
-1 of "When a teammate escalates", of whether the repo settles the
-question, does not apply to a drop: the PR already landed without the
-member, so what becomes of it stays the human's. Unless the human says
-otherwise:
+turned out materially larger than scoped — is put to the human as a
+decision as soon as the developer's report names it, per "Putting a
+decision to the human", with agreeing to the drop and taking the issue
+back into the batch among its options, and the reason the developer
+gave as its evidence. The check in step 1 of "When a teammate
+escalates", of whether the repo settles the question, does not apply
+to a drop: what becomes of the member stays the human's. The link step
+runs on the PR the developer opened, but the PR's review does not start
+until the human answers. The drop gets no **Needs Your Attention** row.
+
+On a pick to take the issue back, the PR's opener is not spawned again,
+per "An opener whose report names a PR": link the PR to the branch's
+full set with `/github-prs:pr-link-issue`, then post a fixer brief, per
+"Handling review findings — the fix loop", whose owner rulings carry
+implementing the member with the human's answer, and spawn
+`issue-fixer` on it before the first review round. On a pick to agree
+to the drop:
 
 - The already-committed members stay, and the branch keeps its name.
   The PR closes only the landed subset, and the developer names the
@@ -1555,8 +1609,6 @@ otherwise:
 - The dropped issue **stays In Progress**. Do not flip it to In Review
   at the close-out's flip step, and do not put it back to Ready. It gets
   its own branch later, on the human's say-so.
-- Surface it in the final report's **Needs Your Attention** section,
-  naming the reason the developer gave.
 
 ---
 
@@ -1648,18 +1700,24 @@ are none.
    stage first arrives. A pass already on the PR's head is reused, so a
    PR back from `pr-merge-readiness` on the same head runs no reviewer
    again, and one whose head moved gets a fresh pass. Whatever its
-   outcome, the PR goes on to the close-out, save a pass a reviewer
+   outcome, the PR goes on to the attention gate, save a pass a reviewer
    ended on a regression the PR's diff introduces, which the regression
    paragraph of "Handling review findings — the fix loop" returns to the
    loop that fixes it. With `independent-review`
-   `off`, the close-out follows step 1 directly.
+   `off`, the attention gate follows step 1 directly.
 
-3. **The close-out**, per the PR-lifecycle file: `pr-finalizer`, the
+3. **The attention gate**, per the PR-lifecycle file: each row held on
+   the PR is put to the human, one per turn, and the gate runs again
+   after every remedy acting on one now. It leaves the PR draft on a
+   pick to, and otherwise goes on to the close-out once the PR holds no
+   unanswered row.
+
+4. **The close-out**, per the PR-lifecycle file: `pr-finalizer`, the
    In Review flips for every issue the PR then closes, then the ready
    flip.
    It is linear, and every step is safe to repeat.
 
-4. **Spawn `pr-monitor`**, with the brief the PR-lifecycle file
+5. **Spawn `pr-monitor`**, with the brief the PR-lifecycle file
    carries — unless `merge-wait` is `skip`. Then spawn nothing: the
    PR's stages end at the ready flip, and the summary lists it as
    ready and unmonitored. Otherwise it polls until one of its outcomes:
@@ -1669,7 +1727,7 @@ are none.
    - **`BEHIND`, `DIRTY`, `CHECKS FAILING` or `CHANGES REQUESTED`** —
      run the return-to-draft procedure of the PR-lifecycle file, then
      spawn `pr-merge-readiness` again as in step 1, run step 2 on its
-     terminal state, then step 3, then `pr-monitor` again.
+     terminal state, then steps 3 and 4, then `pr-monitor` again.
    - **Closed without merging**, or **no change after its poll
      bound** — the second is a decision whether to keep waiting, per
      "Putting a decision to the human", whose options are to keep
@@ -1695,7 +1753,8 @@ ended, and start the next
 PR's stages — the `pr-merge-readiness` spawn onward — only when the previous
 PR's monitor loop has ended, whether by a merge, a close, an error, or
 the human declining to keep waiting; under `merge-wait: skip`, when the previous
-PR's ready flip has landed. The first PR's merge moves the base the
+PR's ready flip has landed; and when the attention gate left the
+previous PR draft, once that pick is made. The first PR's merge moves the base the
 second is measured against, so serialising is what makes the second
 PR's merge-readiness loop see that merged base — and rebase onto it —
 before its finalizer writes a section describing commits the rebase
@@ -1704,7 +1763,7 @@ that is what its poll bound and the question it asks are for.
 
 If the human ends the loop without blessing a PR (e.g. it lands in
 "Needs Your Attention", or under "Left Draft" on a pick at its loop's
-end), leave that PR draft and its issues In
+end or at the attention gate), leave that PR draft and its issues In
 Progress, and run none of these stages for it: the loop has not ended,
 so the body stays frozen for whatever round comes next.
 

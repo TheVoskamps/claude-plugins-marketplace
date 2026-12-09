@@ -31,6 +31,7 @@ sdlc-final-review-persist begin        --pr <ref> --head-sha <sha> --reviewers <
 sdlc-final-review-persist result       --pr <ref> --pass <k> --reviewer <position>:<entry> \
                                        --verdict PASS|FAIL [--from <path>]
 sdlc-final-review-persist print-pass   --pr <ref> [--head-sha <sha>]
+sdlc-final-review-persist print-head   --pr <ref> --head-sha <sha>
 sdlc-final-review-persist print-detail --pr <ref> --pass <k> --reviewer <position>:<entry>
 ```
 
@@ -48,6 +49,18 @@ sdlc-final-review-persist print-detail --pr <ref> --pass <k> --reviewer <positio
 - **`print-pass`** prints the latest pass, or with `--head-sha` the
   latest pass on that head, in the grammar below. With no such pass it
   prints a line naming the PR on stderr and exits 3.
+- **`print-head`** prints, in the same grammar, each reviewer's latest
+  result across every pass on `--head-sha`, so a reviewer re-run in a
+  later pass on the head replaces its earlier result. Across those
+  passes a reviewer is its entry and which occurrence of that entry it
+  is within its pass, so a pass that re-runs one reviewer alone names
+  the same reviewer as the pass before it. Its latest result is the one
+  the highest-numbered pass holding a result for it stored, and it
+  prints at the position the earliest pass naming it gave it, in the
+  order the passes first name them. The first line names the
+  highest-numbered pass on the head, and the verdict is derived from
+  those results as "The pass verdict" below derives one. With no pass on
+  the head it exits 3, as `print-pass` does.
 - **`print-detail`** prints that reviewer's stored detail byte for
   byte, exiting 3 when it holds none.
 
@@ -56,7 +69,8 @@ Each mode refuses a flag it does not read.
 ## Output grammar
 
 `print-pass` prints a first line, then one line per expected reviewer,
-in `begin` order, with `<TAB>` standing for the tab between fields:
+in `begin` order, and `print-head` the same lines in its own order, with
+`<TAB>` standing for the tab between fields:
 
 ```text
 pass <k><TAB><head-sha><TAB><PASS|FAIL>

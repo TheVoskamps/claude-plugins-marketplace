@@ -5,14 +5,17 @@
 # head with the reviewers it expects, in order; `result` stores one
 # reviewer's verdict and detail, the detail read from --from or, without
 # it, from stdin; `print-pass` prints the latest pass, or
-# the latest on one head, with its verdict; `print-detail` prints one
-# reviewer's stored detail. Runs under the bash 3.2 macOS ships.
+# the latest on one head, with its verdict; `print-head` prints each
+# reviewer's latest result across every pass on one head, with the verdict
+# those results make; `print-detail` prints one reviewer's stored detail.
+# Runs under the bash 3.2 macOS ships.
 #
 # Usage:
 #   sdlc-final-review-persist begin        --pr <ref> --head-sha <sha> --reviewers <entry>[,<entry>...]
 #   sdlc-final-review-persist result       --pr <ref> --pass <k> --reviewer <position>:<entry>
 #                                          --verdict PASS|FAIL [--from <path>]
 #   sdlc-final-review-persist print-pass   --pr <ref> [--head-sha <sha>]
+#   sdlc-final-review-persist print-head   --pr <ref> --head-sha <sha>
 #   sdlc-final-review-persist print-detail --pr <ref> --pass <k> --reviewer <position>:<entry>
 #
 # <ref> is the PR in any form `github-ref item --type pr` accepts. A
@@ -33,6 +36,12 @@
 # A pass is PASS only when every expected reviewer has a PASS result; a
 # reviewer with no result is MISSING and makes the pass FAIL.
 #
+# Across the passes on one head, a reviewer is its entry and which
+# occurrence of that entry it is within its pass, so a pass re-running one
+# reviewer alone names the same reviewer as the full pass before it. Its
+# latest result is the one the highest-numbered pass holding a result for
+# it stored, and it keeps the position the earliest pass naming it gave it.
+#
 # The contract is plugins/sdlc/skills/final-review-persist-interface/SKILL.md.
 #
 # Exit statuses, those of the sourced file:
@@ -44,7 +53,7 @@
 #   2  a usage error; nothing was stored
 #   3  result refused a reviewer the pass's begin did not name, a second
 #      result for one reviewer, or a pass that does not exist;
-#      print-pass found no such pass; print-detail found no stored
+#      print-pass or print-head found no such pass; print-detail found no stored
 #      detail. Nothing was stored.
 set -uo pipefail
 # For the failure exits, the reference parser and the state root's
@@ -57,6 +66,7 @@ usage() {
 usage: $SP_PROGRAM begin        --pr <ref> --head-sha <sha> --reviewers <entry>[,<entry>...]
        $SP_PROGRAM result       --pr <ref> --pass <k> --reviewer <position>:<entry> --verdict PASS|FAIL [--from <path>]
        $SP_PROGRAM print-pass   --pr <ref> [--head-sha <sha>]
+       $SP_PROGRAM print-head   --pr <ref> --head-sha <sha>
        $SP_PROGRAM print-detail --pr <ref> --pass <k> --reviewer <position>:<entry>
 EOF
 }
@@ -66,7 +76,7 @@ case "${1:-}" in
     usage
     exit 0
     ;;
-  begin | result | print-pass | print-detail) mode=$1 ;;
+  begin | result | print-pass | print-head | print-detail) mode=$1 ;;
   '') sp_usage_error "No mode was supplied." ;;
   *) sp_usage_error "\`$1\` is not a mode $SP_PROGRAM takes." ;;
 esac
@@ -110,6 +120,7 @@ case "$mode" in
   begin) required='--pr --head-sha --reviewers' optional= ;;
   result) required='--pr --pass --reviewer --verdict' optional='--from' ;;
   print-pass) required='--pr' optional='--head-sha' ;;
+  print-head) required='--pr --head-sha' optional= ;;
   print-detail) required='--pr --pass --reviewer' optional= ;;
 esac
 for flag in $given; do
@@ -315,6 +326,57 @@ if [ "$mode" = print-detail ]; then
     sp_fail 3 "pass $pass of $SP_REF holds no detail for $reviewer"
   fi
   cat -- "$at/detail"
+  exit 0
+fi
+
+# ---------------------------------------------------------------------------
+# print-head
+#
+# In print-pass's grammar, the first line naming the highest-numbered pass
+# on the head:
+#   pass <k>\t<head-sha>\t<PASS|FAIL>
+#   <position>:<entry>\t<PASS|FAIL|MISSING>      (one per reviewer, in the
+#                                                order passes first name them)
+
+if [ "$mode" = print-head ]; then
+  # One "<k> <position>:<entry> <verdict>" line per reviewer of each pass
+  # on the head, ascending by pass and in begin order within one.
+  rows=
+  latest=
+  for k in $(numbers); do
+    [ -f "$dir/pass$k/pass" ] || continue
+    pass_head=$(awk '$1 == "head" {print $2; exit}' "$dir/pass$k/pass")
+    [ "$pass_head" = "$head_sha" ] || continue
+    latest=$k
+    while IFS= read -r one; do
+      [ -n "$one" ] || continue
+      got=MISSING
+      file="$dir/pass$k/reviewer${one%%:*}/verdict"
+      if [ -f "$file" ]; then
+        got=$(head -n 1 -- "$file")
+      fi
+      rows="$rows$k $one $got
+"
+    done <<EOF
+$(expected "$k")
+EOF
+  done
+  [ -n "$latest" ] || sp_fail 3 "no independent pass of $SP_REF is on head $head_sha"
+  printf '%s' "$rows" | awk -v k="$latest" -v head="$head_sha" '
+    {
+      position = $2; sub(/:.*/, "", position)
+      entry = $2; sub(/^[^:]*:/, "", entry)
+      if ($1 != pass) { pass = $1; split("", seen) }
+      key = entry SUBSEP (++seen[entry])
+      if (!(key in at)) { order[++n] = key; at[key] = position; name[key] = entry; verdict[key] = "MISSING" }
+      if ($3 != "MISSING") verdict[key] = $3
+    }
+    END {
+      overall = "PASS"
+      for (i = 1; i <= n; i++) if (verdict[order[i]] != "PASS") overall = "FAIL"
+      printf "pass %s\t%s\t%s\n", k, head, overall
+      for (i = 1; i <= n; i++) printf "%s:%s\t%s\n", at[order[i]], name[order[i]], verdict[order[i]]
+    }'
   exit 0
 fi
 

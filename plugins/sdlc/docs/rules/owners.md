@@ -25,7 +25,9 @@ no row names is owned by the file its name points at.
 | Collecting deferred documentation edits and stale PR-body claims | `skills/orchestrate/lib/pr-lifecycle.md` |
 | How a follow-up issue's fields are filed | `skills/orchestrate/lib/issue-lifecycle.md` |
 | The re-check before a batch's In Progress flips | `skills/orchestrate/lib/issue-lifecycle.md` |
-| The Left Draft table | `skills/orchestrate/lib/wrap-up.md` |
+| The Left Draft table, and what a Needs Your Attention row is | `skills/orchestrate/lib/wrap-up.md` |
+| Which Needs Your Attention rows are held on a PR and which go to the summary | `skills/orchestrate/SKILL.md` |
+| The attention gate, its options and each act-now remedy | `skills/orchestrate/lib/pr-lifecycle.md` |
 
 ## Readiness and grooming
 

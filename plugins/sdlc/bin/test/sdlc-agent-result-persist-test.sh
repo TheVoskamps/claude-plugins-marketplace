@@ -58,6 +58,13 @@
 #     higher voided round, a round holding a review file, a log with no
 #     child record and one with no anchor, and its refusal of --round,
 #     --from and --edits.
+#   - --mode attention-hold storing a row from --from and from stdin and
+#     numbering the next, and refusing one with no stage: first line, no
+#     problem, a stage of two words, or nothing; --mode attention-list
+#     printing exactly the rows not marked answered; --mode
+#     attention-answer marking one, a second answer writing nothing and a
+#     row the PR does not hold refused; and the refusals of --round,
+#     --from and --row where a mode does not take them.
 #   - --mode enter naming the child's transcript under CLAUDE_CONFIG_DIR
 #     when it is set, and under $HOME/.claude when it is unset or empty.
 #
@@ -1287,6 +1294,71 @@ run --mode progress --edits "$CASE/empty"
 assert_eq "progress: --edits is refused with no line printed" "2:" "$RC:$OUT"
 run --mode progress --carry --edits "$CASE/empty"
 assert_eq "progress: --edits with --carry is refused with no line printed" "2:" "$RC:$OUT"
+
+# --- the attention modes: held rows ------------------------------------------
+
+new_case attention
+run --mode attention-list
+assert_eq "attention-list: a PR with no state lists no row" "0:" "$RC:$OUT"
+printf 'stage: independent-review\nReviewer 1:code-review:high reported findings:\n\n- a.sh:3 the defect\n' >"$CASE/row1"
+printf 'stage: report-consumption\nThe re-read could not settle the pushed SHA.\n' >"$CASE/row2"
+run --mode attention-hold --from "$CASE/row1"
+assert_eq "attention-hold: stores a row and prints its id" "0:1" "$RC:$OUT"
+assert_eq "attention-hold: the row is stored as given" "$(cat "$CASE/row1")" "$(cat "$PR_DIR/attention/1/row")"
+OUT=$("$PERSIST" --pr "$PR" --mode attention-hold <"$CASE/row2" 2>"$CASE/err")
+assert_eq "attention-hold: takes the row on stdin and numbers it next" "0:2" "$?:$OUT"
+assert_eq "attention-hold: writes the repository's repo.yml" "repo: r" \
+  "$(grep '^repo:' "$CASE/state/sdlc/h.example/o/r/repo.yml")"
+run --mode attention-list
+assert_eq "attention-list: prints every unanswered row, its id and stage, its problem indented" \
+  "0:row 1 independent-review
+  Reviewer 1:code-review:high reported findings:
+
+  - a.sh:3 the defect
+row 2 report-consumption
+  The re-read could not settle the pushed SHA." "$RC:$OUT"
+run --mode attention-answer --row 1
+assert_eq "attention-answer: marks a held row answered" "0:" "$RC:$OUT"
+run --mode attention-list
+assert_eq "attention-list: leaves out a row marked answered" "0:row 2 report-consumption
+  The re-read could not settle the pushed SHA." "$RC:$OUT"
+answered=$(cat "$PR_DIR/attention/1/answered")
+run --mode attention-answer --row 1
+assert_eq "attention-answer: a row already answered exits 0" "0:" "$RC:$OUT"
+assert_eq "attention-answer: a second answer writes nothing" "$answered" "$(cat "$PR_DIR/attention/1/answered")"
+run --mode attention-answer --row 2
+run --mode attention-list
+assert_eq "attention-list: lists nothing once every row is answered" "0:" "$RC:$OUT"
+run --mode attention-answer --row 3
+assert_eq "attention-answer: a row the PR does not hold exits 3" "3" "$RC"
+assert_contains "attention-answer: the refusal names the row" "holds no row 3" "$ERR"
+
+new_case attention-refusals
+printf 'Reviewer 1 reported findings.\n' >"$CASE/no-stage"
+printf 'stage: independent-review\n\n' >"$CASE/no-problem"
+printf 'stage: two words\nA problem.\n' >"$CASE/spaced"
+: >"$CASE/empty"
+for payload in no-stage no-problem spaced empty; do
+  run --mode attention-hold --from "$CASE/$payload"
+  assert_eq "attention-hold: refuses the $payload payload" "3:" "$RC:$OUT"
+done
+assert_eq "attention-hold: a refused row creates no state" "none" \
+  "$([ -e "$PR_DIR" ] && echo present || echo none)"
+printf 'stage: x\nA problem.\n' >"$CASE/row"
+run --mode attention-hold --round 1 --from "$CASE/row"
+assert_eq "attention-hold: --round is refused" "2" "$RC"
+run --mode attention-list --round 1
+assert_eq "attention-list: --round is refused" "2" "$RC"
+run --mode attention-list --from "$CASE/row"
+assert_eq "attention-list: --from is refused" "2" "$RC"
+run --mode attention-answer
+assert_eq "attention-answer: --row is required" "2" "$RC"
+for bad in 0 x ''; do
+  run --mode attention-answer --row "$bad"
+  assert_eq "attention-answer: --row \`$bad\` is a usage error" "2" "$RC"
+done
+run --mode attention-list --row 1
+assert_eq "attention-list: --row is refused" "2" "$RC"
 
 # --- enter: the transcript path under the config directory -------------------
 

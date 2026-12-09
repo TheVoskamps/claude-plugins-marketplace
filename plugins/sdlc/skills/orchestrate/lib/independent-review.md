@@ -1,8 +1,8 @@
 # Independent Review
 
 The independent pass a PR gets once `pr-merge-readiness` returns a
-terminal state, before the close-out, when `independent-review` is
-`on`. With it `off`, none of this runs and the close-out follows
+terminal state, before the attention gate, when `independent-review` is
+`on`. With it `off`, none of this runs and the attention gate follows
 `pr-merge-readiness` directly.
 
 The pass runs the entries of `independent-review-reviewers` on one
@@ -19,12 +19,15 @@ Read the PR's head with
 `/github-prs:pr-view <PR_REF> --json headRefOid`, then:
 
 ```bash
-sdlc-final-review-persist print-pass --pr <PR_REF> --head-sha <headRefOid>
+sdlc-final-review-persist print-head --pr <PR_REF> --head-sha <headRefOid>
 ```
 
-A pass on that head is the outcome, and no reviewer runs. With no such
-pass, run the steps below. On a failure, raise its stderr verbatim as a
-**Needs Your Attention** row and go on to the close-out.
+A pass on that head is the outcome, and no reviewer runs; it holds no
+row, since the rows of its reviewers were held when it ran. With no
+such pass, run the steps below. On a failure, hold its stderr verbatim
+as a row, per `skills/orchestrate/SKILL.md` → "Holding a Needs Your
+Attention row until the close-out", acting on which now runs this file
+again, and go on to the attention gate.
 
 ## Run the pass
 
@@ -66,15 +69,37 @@ pass, run the steps below. On a failure, raise its stderr verbatim as a
 3. **Read the outcome** off disk, never off the hand-backs:
 
    ```bash
-   sdlc-final-review-persist print-pass --pr <PR_REF> --head-sha <headRefOid>
+   sdlc-final-review-persist print-head --pr <PR_REF> --head-sha <headRefOid>
    ```
+
+## Re-run one reviewer
+
+Acting now on a held row for a reviewer whose skill failed runs a new
+pass on the same head with that reviewer alone: step 1 above with
+`--reviewers <its entry>`, step 2 for that one entry at position 1, and
+step 3, whose `print-head` reads the re-run's result in place of the
+earlier one. Then hold rows for that pass as below.
 
 ## After the pass
 
-Whatever the pass's verdict, spawn no fixer, ask no question, and go on
-to the close-out — save a regression the PR's diff introduces that a
-reviewer reports, which `skills/orchestrate/SKILL.md` → "Handling
-review findings — the fix loop" returns to the loop that fixes it.
-The results stay on the posted reviews. Hold the pass's verdict and
-each reviewer's verdict, as the last `print-pass` printed them, for the
-summary.
+A pass a reviewer ended on a regression the PR's diff introduces holds
+no row: `skills/orchestrate/SKILL.md` → "Handling review findings — the
+fix loop" returns the regression to the loop that fixes it, with no
+question, and the head that loop leaves gets a pass of its own.
+Otherwise hold a row, per `skills/orchestrate/SKILL.md` → "Holding a
+Needs Your Attention row until the close-out", for each reviewer of the
+pass just run whose result is FAIL or MISSING, at the stage
+`independent-review`:
+
+- **A reviewer whose skill reported findings**, its hand-back closing on
+  `Return: posted FAIL` — the row names the reviewer as
+  `<position>:<entry>` and carries its findings, as
+  `sdlc-final-review-persist print-detail --pr <PR_REF> --pass <k>
+  --reviewer <position>:<entry>` prints them.
+- **A reviewer whose skill failed, or reported something it could not
+  read as findings**, its hand-back closing on `Return: skill failed:`,
+  or a reviewer with no result — the row names the reviewer and its
+  reason: the `skill failed:` reason, or, with no result, the
+  hand-back's report, quoted.
+
+Then go on to the attention gate.

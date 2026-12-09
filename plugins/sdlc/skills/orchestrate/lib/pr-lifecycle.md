@@ -4,9 +4,9 @@ What the orchestrator does to a PR from the moment its developer
 reports it open to the moment it is flipped ready: the link to its
 issues, the round-0 write that follows it, the body freeze that holds
 through both loops, the documentation loop's briefs and round
-mechanics, the spawn that runs once that loop ends, the close-out, the
-return to draft that undoes it, and the briefs for the two agents that
-carry the loops on either side of the close-out.
+mechanics, the spawn that runs once that loop ends, the attention gate,
+the close-out, the return to draft that undoes it, and the briefs for
+the two agents that carry the loops on either side of the close-out.
 
 ## Link the PR to its issues, once the developer reports back
 
@@ -358,11 +358,77 @@ re-run you requested before it; and every spawn record that failed,
 with the CLI's message.
 ```
 
+## The attention gate
+
+Reached once `pr-merge-readiness` returns with a terminal state and the
+independent pass, when `independent-review` is `on`, has run on the
+PR's head, and while no regression the PR's diff introduces is open,
+which `skills/orchestrate/SKILL.md` → "Handling review findings — the
+fix loop" rules. It puts each row held on the PR, per that file's
+"Holding a Needs Your Attention row until the close-out", to the human,
+one row per turn.
+
+1. **List the rows the PR holds unanswered:**
+
+   ```bash
+   sdlc-agent-result-persist --mode attention-list --pr <PR_REF>
+   ```
+
+   With none listed, go on to the close-out.
+
+2. **Put the first listed row to the human**, per
+   `skills/orchestrate/SKILL.md` → "Putting a decision to the human", as
+   a record holding that row alone, of class `attention-item`, its
+   problem the row's. Its options:
+
+   - **Act now** — the remedy below;
+   - **Proceed** — the close-out goes on past this row, which reaches no
+     summary table;
+   - **Leave the PR draft** — the PR's stages end at the gate, and the
+     summary lists it under **Left Draft**.
+
+   A record `ask` printed as resolved by `attention-item` is a proceed.
+
+3. **Mark the row answered** once its record is answered or resolved,
+   with the id `attention-list` printed for it:
+
+   ```bash
+   sdlc-agent-result-persist --mode attention-answer --pr <PR_REF> --row <id>
+   ```
+
+   Then act on the pick: on proceed, run step 1 again; on leaving the
+   PR draft, spawn nothing more for it; on act now, run the remedy, and
+   when it has run, the gate runs again from step 1, on the rows the PR
+   still holds and any the remedy held.
+
+The close-out runs only once step 1 lists no row. The remedy acting now
+runs:
+
+- **For an independent reviewer with findings** — its findings go on a
+  fixer brief, in the shape `skills/orchestrate/SKILL.md` → "Handling
+  review findings — the fix loop" gives one, each tagged with every
+  issue the PR closes and ending `— put to the human: <question> →
+  <answer>`, the record's problem and the human's pick. The class of a
+  finding's file names its loop, as for a regression the PR's diff
+  introduces: run the return-to-draft procedure below first when the
+  PR's close-out has started, then run the loop from the brief to its
+  end, which resumes the run as any end of that loop does — the stages
+  from the `pr-merge-readiness` spawn on, a fresh independent pass on
+  the new head among them. When the findings span both classes, the
+  code loop runs from a brief carrying its own, and each documentation
+  finding goes on the documentation loop's writing brief as `<path> —
+  <the finding> — put to the human: <question> → <answer>`.
+- **For a reviewer whose skill failed** — a new pass on the same head
+  that runs that reviewer alone, per
+  `skills/orchestrate/lib/independent-review.md` → "Re-run one
+  reviewer".
+- **For any other row** — the remedy the stage that raised it names, or,
+  where it names none, what the human's reply asks for.
+
 ## The close-out
 
-Reached only when `pr-merge-readiness` returns with a terminal state
-and the independent pass, when `independent-review` is `on`, has run on
-the PR's head, and while no regression the PR's diff introduces is
+Reached only when the attention gate lists no row the PR holds
+unanswered, and while no regression the PR's diff introduces is
 open, which `skills/orchestrate/SKILL.md` → "Handling review findings —
 the fix loop" rules; linear:
 
@@ -464,7 +530,8 @@ can move its head is spawned:
 - on a regression the PR's diff introduces, before the loop that fixes
   it runs;
 - on a review loop reopened per "Reopening the review loop after a
-  close-out", before it reopens;
+  close-out", before it reopens, an act-now pick at the attention gate
+  included;
 - on a close-out that failed partway, before it is re-run from the
   merge-readiness loop.
 

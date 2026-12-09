@@ -12,14 +12,15 @@
 # a caller running it in the background is woken when it exits. It also
 # marks a round-0 seed the config settled from the seed assessment,
 # records every agent spawned for a PR and prints the agent ids its state
-# names, lists a PR's rounds and reports how far its latest round has
+# names, holds the PR's Needs Your Attention rows until each is answered,
+# lists a PR's rounds and reports how far its latest round has
 # got, lists the PRs a repo holds state for and deletes one PR's state
 # whole, which is the only way any of it is ever removed, and lists the
 # repositories the state root holds.
 #
 # Every path into the state is composed here — the round log, each result file, the
-# records file, the review file, the PR's agents log and each child's
-# harness transcript — or, for the repository's repo.yml, in the layout
+# records file, the review file, the PR's agents log, each held row and
+# each child's harness transcript — or, for the repository's repo.yml, in the layout
 # functions of the file sourced below, which sdlc-decision shares, so no
 # agent ever opens one of these files by a path string of its own, to
 # mistype or to carry across a turn boundary. An agent that names
@@ -40,7 +41,10 @@
 #        round log, print-records with no round holding records,
 #        print-round-records or print-review with no such file, and
 #        summary with no records or no review file;
-#      - a refused payload: an empty one in leave or review, and in leave
+#      - attention-answer naming a row the PR does not hold;
+#      - a refused payload: an empty one in leave or review, one in
+#        attention-hold with no stage: first line or no problem below it,
+#        and in leave
 #        a result-file path carrying whitespace, a THEOREM: line missing
 #        or naming another theorem, a generator's new id the sequence
 #        refuses, or a count line missing or wrong;
@@ -96,8 +100,9 @@ usage: $PROGRAM --mode anchor|spawn|enter|leave|return|stopped|print
                        |print-in-flight|wait|records|review|print-records
                        |print-round-records|print-review|print-root|agent
                        |print-agents|rounds|progress|delete|next|dispose
-                       |summary|seed-review
-                --pr <PR> [--round <n>]
+                       |summary|seed-review|attention-hold
+                       |attention-list|attention-answer
+                --pr <PR> [--round <n>] [--row <id>]
                 [--head-sha <sha>] [--round-type <type>] [--theorem <id>]
                 [--stage generate|assess|disprove|verify] [--agent <name>]
                 [--model <name>] [--effort <name>] [--agent-id <id>]
@@ -136,6 +141,7 @@ deadline_minutes=
 issues=
 value_flag=
 out=
+row=
 # Every flag but --mode the caller gave, by name, whatever its value.
 given_flags=
 
@@ -146,7 +152,7 @@ while [ "$#" -gt 0 ]; do
     --*) given_flags="$given_flags $flag" ;;
   esac
   case "$flag" in
-    --mode | --pr | --round | --head-sha | --round-type | --theorem | --stage | --agent | --model | --effort | --agent-id | --tokens | --tools | --ms | --from | --edits | --deadline-minutes | --issues | --value | --out)
+    --mode | --pr | --round | --head-sha | --round-type | --theorem | --stage | --agent | --model | --effort | --agent-id | --tokens | --tools | --ms | --from | --edits | --deadline-minutes | --issues | --value | --out | --row)
       [ "$#" -ge 2 ] || usage_error "$flag needs a value"
       value=$2
       shift 2
@@ -201,6 +207,7 @@ while [ "$#" -gt 0 ]; do
     --issues) issues=$value ;;
     --value) value_flag=$value ;;
     --out) out=$value ;;
+    --row) row=$value ;;
   esac
 done
 
@@ -208,6 +215,7 @@ case "$mode" in
   anchor | spawn | enter | leave | return | stopped | print | print-in-flight | wait) ;;
   records | review | print-records | print-round-records | print-review | print-root) ;;
   agent | print-agents | rounds | progress | list | delete | repos | next | dispose | summary | seed-review) ;;
+  attention-hold | attention-list | attention-answer) ;;
   '') usage_error "--mode is required" ;;
   *) usage_error "unknown --mode: $mode" ;;
 esac
@@ -232,6 +240,20 @@ case "$given_flags " in
     [ -n "$out" ] || usage_error "--out needs a path"
     [ ! -d "$out" ] || usage_error "--out names a directory: $out"
     [ -d "$(dirname -- "$out")" ] || usage_error "--out names a path whose parent directory does not exist: $out"
+    ;;
+esac
+
+# --row is attention-answer's alone, and required there: the id
+# attention-hold printed for the row it answers.
+case "$given_flags " in
+  *' --row '*)
+    [ "$mode" = attention-answer ] || usage_error "--row is not accepted in --mode $mode: $row"
+    case "$row" in
+      '' | 0* | *[!0-9]*) usage_error "--row takes a held row's id, a positive number: $row" ;;
+    esac
+    ;;
+  *)
+    [ "$mode" != attention-answer ] || usage_error "--row is required in --mode attention-answer"
     ;;
 esac
 
@@ -353,13 +375,14 @@ fi
 # A mode refuses an identifying flag it does not act at: delete removes
 # a whole PR's directory, print-root names it, agent and print-agents
 # write and read the PR's agents log beside its rounds, rounds lists the
-# rounds themselves and progress picks the latest of them, and list and
-# repos read above every PR's, so a caller passing one would be naming a
-# round the mode is not going to touch. print-records selects the round
-# itself, so a --round given to it bounds that selection from above
+# rounds themselves and progress picks the latest of them, the attention
+# modes write and read the PR's held rows, which belong to no round, and
+# list and repos read above every PR's, so a caller passing one would be
+# naming a round the mode is not going to touch. print-records selects the
+# round itself, so a --round given to it bounds that selection from above
 # rather than naming the round.
 case "$mode" in
-  delete | list | print-root | agent | print-agents | rounds | progress | repos)
+  delete | list | print-root | agent | print-agents | rounds | progress | repos | attention-hold | attention-list | attention-answer)
     [ -z "$round" ] || usage_error "--round is not accepted in --mode $mode: $round"
     ;;
   print-records)
@@ -483,7 +506,7 @@ fi
 # file the caller expected to be read.
 if [ -n "$from" ]; then
   case "$mode" in
-    leave | records | review | next | dispose) ;;
+    leave | records | review | next | dispose | attention-hold) ;;
     *) usage_error "--from is not accepted in --mode $mode: $from" ;;
   esac
   [ -f "$from" ] || usage_error "--from names no file: $from"
@@ -578,6 +601,7 @@ readonly result_file="$dir/$theorem-$agent"
 readonly records_file="$dir/records"
 readonly review_file="$dir/review"
 readonly agents_file="$pr_dir/agents"
+readonly attention_dir="$pr_dir/attention"
 
 # A leave record carries the result file's path as one column, and the
 # path runs through the state root the environment names, which no flag
@@ -1658,19 +1682,21 @@ migrate_old_layout
 # for agent, which writes no round. Past migrate_old_layout's move, the
 # reading modes and delete create nothing but summary's --out file, and
 # neither does a refused carry, which creates the directory only once its
-# file is built.
+# file is built, nor a refused attention-hold, which creates its row's
+# directory only once its payload is checked.
 make_dir() {
   mkdir -p "$dir"
   write_repo_yml
 }
 case "$mode" in
   print | print-in-flight | wait | print-records | print-round-records | print-review | print-root | print-agents | rounds | progress | list | delete) ;;
-  next | dispose | summary) ;;
+  next | dispose | summary | attention-list | attention-answer) ;;
   records) [ -n "$carry" ] || make_dir ;;
   agent)
     mkdir -p "$pr_dir"
     write_repo_yml
     ;;
+  attention-hold) ;;
   *) make_dir ;;
 esac
 
@@ -1745,6 +1771,54 @@ case "$mode" in
     ;;
   agent)
     printf 'agent %s %s %s\n' "$(now)" "$agent" "$agent_id" >>"$agents_file"
+    ;;
+  attention-hold)
+    # A held row is a directory of its own under the PR's attention/,
+    # numbered from 1, holding `row`, the payload as given, and, once the
+    # row is answered, `answered`. The payload is checked before anything
+    # is created, so a refused row leaves no directory behind.
+    make_work
+    read_payload "$work/payload" row
+    refuse_empty_payload "$work/payload" row
+    awk 'NR == 1 { stage = ($0 ~ /^stage: [^[:space:]]+$/); next }
+      /[^[:space:]]/ { problem = 1 }
+      END { exit !(stage && problem) }' "$work/payload" ||
+      refuse "--mode attention-hold takes a row whose first line is stage: <stage> and whose problem follows it"
+    mkdir -p "$attention_dir"
+    write_repo_yml
+    id=$(for found in "$attention_dir"/*; do
+      if [ -d "$found" ]; then printf '%s\n' "${found##*/}"; fi
+    done | awk '/^[1-9][0-9]*$/ { if ($0 + 0 > m) m = $0 + 0 } END { print m + 1 }')
+    # mkdir claims the id, so two concurrent holds never share one.
+    until mkdir "$attention_dir/$id" 2>/dev/null; do
+      [ -e "$attention_dir/$id" ] || die "cannot create $attention_dir/$id"
+      id=$((id + 1))
+    done
+    install_whole "$work/payload" "$attention_dir/$id/row"
+    printf '%s\n' "$id"
+    ;;
+  attention-list)
+    # Every held row not yet answered, ascending by id: a `row <id>
+    # <stage>` line, then each line of its problem indented by two spaces.
+    # A row whose directory holds no `row` file was never stored whole.
+    [ -d "$attention_dir" ] || exit 0
+    for found in "$attention_dir"/*; do
+      if [ -f "$found/row" ]; then printf '%s\n' "${found##*/}"; fi
+    done | awk '/^[1-9][0-9]*$/' | sort -n | while IFS= read -r id; do
+      [ ! -e "$attention_dir/$id/answered" ] || continue
+      awk -v id="$id" 'NR == 1 { sub(/^stage: /, ""); print "row " id " " $0; next }
+        { print ($0 == "" ? "" : "  " $0) }' "$attention_dir/$id/row"
+    done
+    ;;
+  attention-answer)
+    # Answering a row already answered is the state the call asks for, so
+    # it succeeds and writes nothing.
+    at="$attention_dir/$row"
+    [ -f "$at/row" ] || refuse "--mode attention-answer: $repo_ref#$pr holds no row $row"
+    if [ ! -e "$at/answered" ]; then
+      printf '%s\n' "$(now)" >"$at/answered.partial-$$"
+      mv -- "$at/answered.partial-$$" "$at/answered"
+    fi
     ;;
   print-agents)
     # Every agent the PR's state names: the spawns recorded in its agents
