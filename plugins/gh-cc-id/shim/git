@@ -81,7 +81,10 @@ esac
   refuse "GH_CC_ID_REAL_GIT names no executable file: $GH_CC_ID_REAL_GIT"
 [ "$GH_CC_ID_REAL_GIT" -ef "${BASH_SOURCE[0]}" ] && refuse "GH_CC_ID_REAL_GIT names this shim"
 
-find_github_ref "$shim_dir/.." || true
+# Only a call that reaches an SSH URL needs github-ref, so its absence is
+# refused there.
+have_github_ref=1
+find_github_ref "$shim_dir/.." || have_github_ref=0
 clean_path=$(path_without_shim "$shim_dir")
 
 # The call's options that say which repository it runs in, for reading its
@@ -203,7 +206,7 @@ done
 options=()
 for url in ${urls[@]+"${urls[@]}"}; do
   need openssl
-  PATH=$clean_path command -v github-ref >/dev/null 2>&1 ||
+  [ "$have_github_ref" = 1 ] ||
     refuse "github-ref is not on PATH; enable the github-tools plugin"
   CACHE=$(session_cache git-url "$url") || refuse "openssl could not hash $url"
   line=''
