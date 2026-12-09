@@ -1,5 +1,105 @@
 # sdlc changelog
 
+## 0.122.0 — 2026-12-09
+
+Every issue now states its purpose, and a run is held to it. Before, an
+issue could pass every acceptance criterion and still not do what its
+owner meant, and a decision could offer a way forward that left the
+issue achieving nothing.
+
+**An issue groomed before this version is refused until
+`/sdlc:orchestrate-ready` gives it a purpose.** This version also needs
+`github-prs` 0.14.0 or later.
+
+The purpose:
+
+- **A body opens with a `## Purpose` section**: what the owner wants to
+  have once the issue is done, in the owner's words. The readiness
+  check refuses a body with no purpose or an empty one, a purpose that
+  says what to build where it should say what the owner wants, and a
+  body whose criteria can all pass while the owner still lacks what the
+  purpose says. Grooming puts a purpose gap to you before any other
+  question, and writes no purpose you did not answer with.
+- **Outside facts are settled.** A statement the body makes about how a
+  tool or system outside the repository behaves is tested with a
+  read-only command where one settles it. Otherwise the check lists it
+  under `Needs:`, when only a state-changing command or a missing tool
+  would settle it, or under `Untested:`. Grooming asks your permission
+  for each `Needs:` entry and has you confirm or correct each
+  `Untested:` one, and records the settled ones in an
+  `## Outside facts` section. No readiness stamp is written while
+  either list holds an entry. `/sdlc:orchestrate` prints both and
+  carries on.
+- **Every option of a decision shows whether the purpose holds**:
+  `holds`, `unmet` or `not-applicable`, beside the option's id.
+  `sdlc-decision ask` refuses a design-gap, outside-criteria or
+  loop-cap decision with an option lacking the value, and a
+  recommendation of an `unmet` option while another holds. A follow-up
+  issue or a finding left unfixed is offered only where the purpose
+  still holds.
+- **An issue can be sent back to grooming.** When no way forward gives
+  you what the purpose says, that is the option offered, and only your
+  pick takes it: the PR is closed and its remote branch deleted, the
+  run's leftovers are cleaned up, and the PR's issues go to Backlog.
+- **The review tests the purpose.** Each issue gets one theorem
+  claiming the change gives the owner what its purpose says, which the
+  assessor never recommends rejecting. `issue-developer` stops an issue
+  whose purpose the change as specified cannot deliver.
+
+How a finding is ruled:
+
+- **One order rules every finding**, whatever loop or stage it comes
+  from: a regression the PR introduces is fixed; a fix a purpose needs
+  is made, whatever the acceptance criteria cover; a ruling the issue
+  or the repository settles is applied; a standing ruling from config
+  is applied; only what remains is put to you. A run never edits an
+  issue's purpose.
+- **A fix left unfixed reaches you.** `unfixed-finding-max-rounds`, a
+  new config key defaulting to `3`, is how many consecutive fix rounds
+  may leave one fix unfixed before it is put to you, in every loop and
+  stage, a regression included. The orchestrator keeps the count. A
+  round leaves a fix unfixed when the fixer reports it so, or when the
+  next check or review reports the same defect again, whatever the
+  fixer reported. A round that fixes it resets the count, and so does
+  your answer to fix it. A review loop no longer runs past its round
+  cap for an open regression: at the cap the regression is put to you
+  with the loop's other open findings.
+- **`docs-writer` grades each deferred edit fixed or unfixed.** One it
+  grades unfixed, or one the documentation loop's first check or review
+  reports again, becomes a finding of that loop.
+- **A fixer brief's finding line ends one way**: fix or no fix, which
+  ruling gave it, and what that ruling rested on.
+  `/sdlc:orchestrate-analysis` reads that ending and every earlier
+  wording on briefs already posted.
+
+Grooming:
+
+- **Only exact headings count.** The acceptance sections, their
+  sub-headings and `## Files affected (floor)` are recognized by their
+  exact text. A files-affected list under another heading is no longer
+  retitled: a section under any other heading whose every list item
+  lists a path is reported by its heading, and grooming moves its
+  content into the right sections or removes it, by what the section
+  states. Only a criterion in one of the two acceptance sections covers
+  a design commitment. The list items of an `## Acceptance` section
+  are moved whatever their marker or indent.
+- **The assessor checks the criteria grooming writes.**
+  `theorem-assessor` recommends, per criterion, accepting, rejecting,
+  moving, merging, splitting or rewriting it, and proposes a criterion
+  for each design commitment none covers.
+- **A change to what a criterion commits to edits the design.** A
+  rejected criterion, a merge that drops a claim and a rewrite that
+  narrows or changes one each edit the design sentence the criterion
+  came from, so the design and its criteria agree. The final report
+  lists each edit with its text before and after and the reason. A
+  declined criterion is no longer proposed again by the next session
+  once the rewrite has landed: its commitment has left the design.
+- **`ready-rewrite-approval` gains `confirm`, now the default.** It
+  applies every recommendation and asks one question over the whole
+  draft body. `ask` has you rule on each criterion, and `auto` applies
+  every recommendation and asks nothing. A config that sets no value
+  moves from `ask` to `confirm`.
+
 ## 0.121.0 — 2026-12-05
 
 A decision question is now laid out as Markdown. The old layout ran
