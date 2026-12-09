@@ -34,9 +34,9 @@
 # with neither acceptance section, beside an `## Acceptance` holding
 # bullets, `*`, numbered or indented items, and one holding none outside
 # a fence, sections with no bullet, issue-view or git-issue-branch
-# missing from PATH, an issue-view printing no `closed-by:` row, a call with no
-# --allow-status, the issue's short, full and URL forms, and an issue in
-# another repository.
+# missing from PATH, an issue-view printing no `closed-by:` row, a call
+# with no --allow-status, the issue's short, full and URL forms, and an
+# issue in another repository.
 # A bullet that would write into the sandbox if anything ran it leaves a
 # marker file, and each case carrying one checks that none appeared; a
 # stub `gh` leaves one too, so a case also shows nothing was written to

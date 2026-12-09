@@ -255,15 +255,15 @@ fi
 # counts, though its `<!--` and `-->` open and close a comment as on any
 # other line. A `## ` heading outside a fence ends the section and any
 # comment open in it. A section runs to the next `## ` heading; no
-# heading at another level ends one. A section
-# under a heading the grammar does not name is read only for its list
-# items, an `## Acceptance` section only for its list-item count, under
-# any heading inside it, and an `## Outside facts` section not at all. A
-# list item is a line opening, after any indent, with `-`, `*`, `+`, or a
-# number and `.` or `)`, then whitespace and text. A bullet is a line opening
-# with `- ` followed by text, and continues onto the indented lines
-# directly below it, with no blank line between; a section's count is
-# its bullets under `### Mechanical` and `### Semantic`. A fenced block
+# heading at another level ends one. A section under a heading the
+# grammar does not name is read only for its list items, an
+# `## Acceptance` section only for its list-item count, under any
+# heading inside it, and an `## Outside facts` section not at all. A
+# list item is a line opening, after any indent, with `-`, `*`, `+`, or
+# a number and `.` or `)`, then whitespace and text. A bullet is a line
+# opening with `- ` followed by text, and continues onto the indented
+# lines directly below it, with no blank line between; a section's count
+# is its bullets under `### Mechanical` and `### Semantic`. A fenced block
 # is never read as grammar, and only a run of its opening character at
 # least as long as its opening run closes it; a fence opening under
 # `### Mechanical` is itself an `X` line.
