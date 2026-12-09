@@ -490,8 +490,9 @@ you write a run's first brief.
    settles one with no fix, whatever it says about the file or
    component the regression breaks. It goes on the next fixer brief
    with no question to the human, an escalation about one included,
-   on its finding line when a review filed it and as an owner ruling
-   otherwise. Every entry on a
+   on its finding line when a review filed it, or when it is a deferred
+   entry the documentation loop's fixer brief carries, and as an owner
+   ruling otherwise. Every entry on a
    reviewer's `Regression follow-ups:` line, and on an `issue-fixer`
    report's `Regressions:` line, is such a regression, open whatever
    the review's verdict; one a review left as a follow-up suggestion
@@ -588,11 +589,11 @@ fix unfixed when its implementer — `issue-fixer`, or `docs-writer` in
 the documentation loop — reports it unfixed, or when the loop's next
 check or review — `style-checker`'s next run in the style-fix loop
 included — reports the same defect again, whatever the implementer
-reported. A documentation regression the code loop defers to
-`docs-writer` is counted as the owner-ruling line it becomes on the
-documentation loop's fixer brief when the writing round's
-`docs-writer` report grades it `unfixed`, or that loop's first check
-or review reports it again, per
+reported. A `Deferred to docs-writer:` entry, a documentation
+regression the code loop defers included, is counted from the finding
+line it becomes on the documentation loop's fixer brief when the
+writing round's `docs-writer` report grades it `unfixed`, or that
+loop's first check or review reports it again, per
 `skills/orchestrate/lib/pr-lifecycle.md`. When the count reaches
 `unfixed-finding-max-rounds`, the fix goes to step 5, in every loop
 and stage, the style-fix loop included, whatever step ruled it, a
