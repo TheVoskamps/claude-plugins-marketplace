@@ -3,7 +3,7 @@
 # sdlc-final-review-persist -- store the independent passes of one PR and
 # derive each pass's verdict. `begin` starts the PR's next pass on one
 # head with the reviewers it expects, in order, or with --rerun a pass
-# re-running one reviewer an earlier pass on the head named; `result`
+# re-running one reviewer print-head prints for the head; `result`
 # stores one reviewer's verdict and detail, the detail read from --from
 # or, without it, from stdin; `print-pass` prints the latest pass, or
 # the latest on one head, with its verdict; `print-head` prints each
@@ -43,12 +43,14 @@
 #
 # Across the passes on one head, a reviewer is its entry and which
 # occurrence of that entry it is within its pass, so a pass naming one
-# reviewer alone names the same reviewer as the full pass before it. A
-# pass --rerun began names instead the reviewer an earlier pass on the head
-# named at that <position>:<entry>, whichever occurrence it is, and records
-# it at that position. Its latest result is the one the highest-numbered
-# pass holding a result for it stored, and it keeps the position the
-# earliest pass naming it gave it.
+# reviewer alone names the same reviewer as the full pass before it. Each
+# reviewer of a head prints under a label, <position>:<entry>, that no
+# other reviewer of the head prints under: the position the earliest pass
+# naming it gave it, or the next position above that no reviewer of the
+# same entry holds. A pass --rerun began names instead the reviewer
+# print-head prints under that label, and records it at that position. A
+# reviewer's latest result is the one the highest-numbered pass holding a
+# result for it stored.
 #
 # The contract is plugins/sdlc/skills/final-review-persist-interface/SKILL.md.
 #
@@ -59,7 +61,7 @@
 #      that step's own line, such as the refusal when the repository's
 #      state is at both its old-layout and its current path
 #   2  a usage error; nothing was stored
-#   3  begin --rerun named a reviewer no pass on the head names; result
+#   3  begin --rerun named a reviewer print-head prints on no line; result
 #      refused a reviewer the pass's begin did not name, a second
 #      result for one reviewer, or a pass that does not exist;
 #      print-pass or print-head found no such pass; print-detail found no stored
@@ -285,61 +287,6 @@ expects() {
 }
 
 # ---------------------------------------------------------------------------
-# begin
-
-if [ "$mode" = begin ]; then
-  # The repository's directory is laid out as the other state writers lay
-  # it out: state from before the host was part of the path moves into it
-  # first, and it carries repo.yml.
-  host=${SP_REPO%%/*}
-  owner=${SP_REPO#*/}
-  owner=${owner%/*}
-  repo=${SP_REPO##*/}
-  sp_migrate_old_layout "$state_root" "$host" "$owner" "$repo" || exit 1
-  # A --rerun is refused before it claims a pass unless an earlier pass
-  # on the head names its reviewer.
-  if [ -n "$rerun" ]; then
-    named=
-    for k in $(numbers); do
-      [ -f "$dir/pass$k/pass" ] || continue
-      [ "$(awk '$1 == "head" {print $2; exit}' "$dir/pass$k/pass")" = "$head_sha" ] || continue
-      if expects "$k"; then
-        named=$k
-        break
-      fi
-    done
-    [ -n "$named" ] || sp_fail 3 "no independent pass of $SP_REF on head $head_sha names $reviewer"
-  fi
-  mkdir -p -- "$dir" || sp_fail 1 "cannot create $dir"
-  sp_write_repo_yml "$repo_dir" "$host" "$owner" "$repo" || exit 1
-  k=$(numbers | awk '{m = $0 + 0} END {print m + 1}')
-  # mkdir claims the number, so two concurrent begins never share one.
-  until mkdir -- "$dir/pass$k" 2>/dev/null; do
-    [ -e "$dir/pass$k" ] || sp_fail 1 "cannot create $dir/pass$k"
-    k=$((k + 1))
-  done
-  record="head $head_sha
-"
-  if [ -n "$rerun" ]; then
-    record="${record}rerun
-reviewer $reviewer
-"
-  fi
-  position=0
-  while IFS= read -r one; do
-    [ -n "$one" ] || continue
-    position=$((position + 1))
-    record="${record}reviewer $position:$one
-"
-  done <<EOF
-$entries
-EOF
-  put_text "$dir/pass$k/pass" "$record"
-  printf '%s\n' "$k"
-  exit 0
-fi
-
-# ---------------------------------------------------------------------------
 # result
 
 if [ "$mode" = result ]; then
@@ -383,22 +330,24 @@ if [ "$mode" = print-detail ] && [ -n "$pass" ]; then
 fi
 
 # ---------------------------------------------------------------------------
-# print-head, and print-detail --head-sha
+# The reviewers of one head, which begin --rerun, print-head and
+# print-detail --head-sha all read.
 #
 # print-head prints, in print-pass's grammar, the first line naming the
 # highest-numbered pass on the head:
 #   pass <k>\t<head-sha>\t<PASS|FAIL>
-#   <position>:<entry>\t<PASS|FAIL|MISSING>      (one per reviewer, in the
-#                                                order passes first name them)
+#   <label>\t<PASS|FAIL|MISSING>      (one per reviewer, in the order
+#                                     passes first name them)
 # print-detail --head-sha prints the detail of the result print-head prints
-# on --reviewer's line.
+# on --reviewer's line, and begin --rerun re-runs the reviewer print-head
+# prints on --rerun's line.
 
 # collect_head -- set rows to one "<k> <R|-> <position>:<entry> <verdict>"
 # line per reviewer of each pass on the head, ascending by pass and in
 # begin order within one, R marking a pass --rerun began, and latest to
 # the highest-numbered pass on the head, empty when there is none.
 collect_head() {
-  local k kind one got file
+  local k kind one got file pass_head
   rows=
   latest=
   for k in $(numbers); do
@@ -425,34 +374,99 @@ EOF
 
 # head_view <want> -- with <want> empty, the print-head lines; otherwise
 # "<k> <position>:<entry>", the pass and reviewer under which the latest
-# result of the reviewer print-head prints as <want> is stored, or nothing
-# when it has none.
+# result of the reviewer print-head prints as <want> is stored, "none"
+# when that reviewer has no result, or nothing when print-head prints no
+# such reviewer.
+#
+# A pass --reviewers began names the reviewer its entry's occurrence makes
+# it, and one --rerun began the reviewer print-head printed under the
+# label it records, as its begin resolved it. A reviewer's label is the
+# position the earliest pass naming it gave it, or, when another reviewer
+# of the same entry already holds that label, the next position above it
+# that none holds, so no two lines print one label. A label, once given,
+# never changes, since a later pass only adds reviewers.
 head_view() {
   printf '%s' "$rows" | awk -v k="$latest" -v head="$head_sha" -v want="$1" '
     {
       position = $3; sub(/:.*/, "", position)
       entry = $3; sub(/^[^:]*:/, "", entry)
       if ($1 != pass) { pass = $1; split("", seen) }
-      if ($2 == "R" && ($3 in named)) key = named[$3]
-      else {
-        key = entry SUBSEP (++seen[entry])
-        if (!($3 in named)) named[$3] = key
+      if ($2 == "R" && ($3 in labelled)) key = labelled[$3]
+      else key = entry SUBSEP (++seen[entry])
+      if (!(key in label)) {
+        order[++n] = key
+        p = position + 0
+        while ((p ":" entry) in labelled) p++
+        label[key] = p ":" entry
+        labelled[label[key]] = key
+        verdict[key] = "MISSING"
       }
-      if (!(key in at)) { order[++n] = key; at[key] = position; name[key] = entry; verdict[key] = "MISSING" }
       if ($4 != "MISSING") { verdict[key] = $4; stored[key] = $1 " " $3 }
     }
     END {
       if (want != "") {
-        for (i = 1; i <= n; i++)
-          if (at[order[i]] ":" name[order[i]] == want && (order[i] in stored)) { print stored[order[i]]; exit }
+        if (!(want in labelled)) exit
+        print ((labelled[want] in stored) ? stored[labelled[want]] : "none")
         exit
       }
       overall = "PASS"
       for (i = 1; i <= n; i++) if (verdict[order[i]] != "PASS") overall = "FAIL"
       printf "pass %s\t%s\t%s\n", k, head, overall
-      for (i = 1; i <= n; i++) printf "%s:%s\t%s\n", at[order[i]], name[order[i]], verdict[order[i]]
+      for (i = 1; i <= n; i++) printf "%s\t%s\n", label[order[i]], verdict[order[i]]
     }'
 }
+
+# ---------------------------------------------------------------------------
+# begin
+
+if [ "$mode" = begin ]; then
+  # The repository's directory is laid out as the other state writers lay
+  # it out: state from before the host was part of the path moves into it
+  # first, and it carries repo.yml.
+  host=${SP_REPO%%/*}
+  owner=${SP_REPO#*/}
+  owner=${owner%/*}
+  repo=${SP_REPO##*/}
+  sp_migrate_old_layout "$state_root" "$host" "$owner" "$repo" || exit 1
+  # A --rerun is refused before it claims a pass unless print-head prints
+  # its reviewer on the head.
+  if [ -n "$rerun" ]; then
+    collect_head
+    where=
+    if [ -n "$latest" ]; then where=$(head_view "$reviewer"); fi
+    [ -n "$where" ] || sp_fail 3 "no independent pass of $SP_REF on head $head_sha names $reviewer"
+  fi
+  mkdir -p -- "$dir" || sp_fail 1 "cannot create $dir"
+  sp_write_repo_yml "$repo_dir" "$host" "$owner" "$repo" || exit 1
+  k=$(numbers | awk '{m = $0 + 0} END {print m + 1}')
+  # mkdir claims the number, so two concurrent begins never share one.
+  until mkdir -- "$dir/pass$k" 2>/dev/null; do
+    [ -e "$dir/pass$k" ] || sp_fail 1 "cannot create $dir/pass$k"
+    k=$((k + 1))
+  done
+  record="head $head_sha
+"
+  if [ -n "$rerun" ]; then
+    record="${record}rerun
+reviewer $reviewer
+"
+  fi
+  position=0
+  while IFS= read -r one; do
+    [ -n "$one" ] || continue
+    position=$((position + 1))
+    record="${record}reviewer $position:$one
+"
+  done <<EOF
+$entries
+EOF
+  put_text "$dir/pass$k/pass" "$record"
+  printf '%s\n' "$k"
+  exit 0
+fi
+
+# ---------------------------------------------------------------------------
+# print-head, and print-detail --head-sha
 
 if [ "$mode" = print-head ]; then
   collect_head
@@ -468,7 +482,7 @@ if [ "$mode" = print-detail ]; then
   source_pass=${where%% *}
   source_reviewer=${where#* }
   at="$dir/pass$source_pass/reviewer${source_reviewer%%:*}"
-  if [ -z "$where" ] || [ ! -f "$at/detail" ]; then
+  if [ -z "$where" ] || [ "$where" = none ] || [ ! -f "$at/detail" ]; then
     sp_fail 3 "no independent pass of $SP_REF on head $head_sha holds detail for $reviewer"
   fi
   cat -- "$at/detail"

@@ -42,9 +42,9 @@ sdlc-final-review-persist print-detail --pr <ref> (--pass <k> | --head-sha <sha>
 - **`begin`** starts the PR's next pass, numbered from 1, recording the
   head and the reviewers it expects, in the order given, and prints the
   pass number. With `--rerun` in place of `--reviewers`, the pass
-  re-runs the one reviewer an earlier pass on `--head-sha` named as
-  `<position>:<entry>`, and expects it at that position; it exits 3,
-  claiming no pass, when no pass on the head names it.
+  re-runs the one reviewer `print-head` prints on `--head-sha` under the
+  label `<position>:<entry>`, and expects it at that position; it exits
+  3, claiming no pass, when `print-head` prints no such label.
 - **`result`** stores one reviewer's verdict and its detail, read from
   `--from` or, without it, from stdin, byte for byte. It exits 3,
   storing nothing, on a reviewer the pass's `begin` did not name — a
@@ -60,11 +60,14 @@ sdlc-final-review-persist print-detail --pr <ref> (--pass <k> | --head-sha <sha>
   passes a reviewer is its entry and which occurrence of that entry it
   is within its pass, so a pass that names one reviewer alone names
   the same reviewer as the pass before it; a pass `--rerun` began names
-  the reviewer it re-runs, whichever occurrence that is. Its latest
-  result is the one the highest-numbered pass holding a result for it
-  stored, and it
-  prints at the position the earliest pass naming it gave it, in the
-  order the passes first name them. The first line names the
+  the reviewer it re-runs. Its latest result is the one the
+  highest-numbered pass holding a result for it stored. Each reviewer
+  prints, in the order the passes first name them, under a label no
+  other line of the head prints: `<position>:<entry>`, the position the
+  earliest pass naming it gave it, or, when another reviewer of the same
+  entry already prints there, the next position above it none prints at.
+  A label never changes once printed, and it is the name `--rerun` and
+  `print-detail --head-sha` take. The first line names the
   highest-numbered pass on the head, and the verdict is derived from
   those results as "The pass verdict" below derives one. With no pass on
   the head it exits 3, as `print-pass` does.
