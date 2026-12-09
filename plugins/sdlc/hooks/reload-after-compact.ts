@@ -10,7 +10,7 @@
 export const DEFAULT_BUDGET = 100000;
 /**
  * The smallest budget a config tier may set. It holds an orchestrate run's own skill, lib and
- * interface files past its opening: these files under `skills/`, about 52k tokens as this hook
+ * interface files past its opening: these files under `skills/`, about 65k tokens as this hook
  * counts them: `orchestrate/SKILL.md`, `orchestrate/lib/issue-lifecycle.md`,
  * `orchestrate/lib/pr-lifecycle.md`, `orchestrate/lib/wrap-up.md`,
  * `orchestrate-readiness/SKILL.md`, `agent-result-persist-interface/SKILL.md`,
@@ -18,7 +18,7 @@ export const DEFAULT_BUDGET = 100000;
  * other skill the run invokes, and the files its own work reads, are not counted; the floor's
  * headroom above those files covers them.
  */
-export const MIN_BUDGET = 64000;
+export const MIN_BUDGET = 80000;
 /** The sdlc config key whose value replaces `DEFAULT_BUDGET`. */
 export const BUDGET_KEY = "reload-after-compact-token-budget";
 /** The opening of every reload message, by which the hook tells one from any other message. */

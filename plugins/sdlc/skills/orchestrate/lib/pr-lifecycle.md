@@ -401,8 +401,7 @@ one row per turn.
    when it has run, the gate runs again from step 1, on the rows the PR
    still holds and any the remedy held.
 
-The close-out runs only once step 1 lists no row. The remedy acting now
-runs:
+The remedy acting now runs:
 
 - **For an independent reviewer with findings** — its findings go on a
   fixer brief, in the shape `skills/orchestrate/SKILL.md` → "Handling
@@ -427,10 +426,9 @@ runs:
 
 ## The close-out
 
-Reached only when the attention gate lists no row the PR holds
-unanswered, and while no regression the PR's diff introduces is
-open, which `skills/orchestrate/SKILL.md` → "Handling review findings —
-the fix loop" rules; linear:
+Runs while no regression the PR's diff introduces is open, which
+`skills/orchestrate/SKILL.md` → "Handling review findings — the fix
+loop" rules; linear:
 
 1. **Spawn `pr-finalizer` to post the run's detail and amend the PR
    body.** The PR carries none of a round's argued detail while the

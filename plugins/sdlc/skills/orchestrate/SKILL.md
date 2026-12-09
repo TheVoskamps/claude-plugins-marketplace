@@ -1708,9 +1708,7 @@ are none.
 
 3. **The attention gate**, per the PR-lifecycle file: each row held on
    the PR is put to the human, one per turn, and the gate runs again
-   after every remedy acting on one now. It leaves the PR draft on a
-   pick to, and otherwise goes on to the close-out once the PR holds no
-   unanswered row.
+   after every remedy acting on one now.
 
 4. **The close-out**, per the PR-lifecycle file: `pr-finalizer`, the
    In Review flips for every issue the PR then closes, then the ready

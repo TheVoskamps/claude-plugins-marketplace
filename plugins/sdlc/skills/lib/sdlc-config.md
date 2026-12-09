@@ -61,7 +61,7 @@ merge-poll-interval-seconds: 300
 | `merge-max-unchanged-polls` | positive integer | `720` |
 | `merge-poll-error-retry-seconds` | positive integer | `30` |
 | `merge-poll-error-max-retries` | positive integer | `15` |
-| `reload-after-compact-token-budget` | decimal integer, at least `64000` | `100000` |
+| `reload-after-compact-token-budget` | decimal integer, at least `80000` | `100000` |
 | `code-review-max-rounds` | positive integer \| `unlimited` | `10` |
 | `docs-review-max-rounds` | positive integer \| `unlimited` | `5` |
 | `loop-end` | `ask` \| `auto-when-clean` | `auto-when-clean` |
@@ -116,7 +116,7 @@ merge-poll-interval-seconds: 300
   The files past it are listed by path, to be read before acting on
   them. The table's floor holds an orchestrate run's own skill, lib
   and interface files past its opening: these files under
-  `plugins/sdlc/skills/`, about 52k tokens as the hook counts them:
+  `plugins/sdlc/skills/`, about 65k tokens as the hook counts them:
   `orchestrate/SKILL.md`, `orchestrate/lib/issue-lifecycle.md`,
   `orchestrate/lib/pr-lifecycle.md`, `orchestrate/lib/wrap-up.md`,
   `orchestrate-readiness/SKILL.md`,
@@ -247,11 +247,8 @@ conditions for: the skill passes no `--ruling` for it.
   consecutive rounds. `fix-class` makes the next fixer brief cover every
   instance of the class rather than the reported ones.
 - **`attention-item`** — a Needs Your Attention row held on a PR until
-  the gate before its close-out. `ask` puts each held row to the human,
-  with acting on it now, proceeding to the close-out and leaving the PR
-  draft among the options. `proceed` resolves every such record as
-  proceed: the gate asks nothing, the close-out runs, and the row
-  reaches no summary table.
+  the gate before its close-out. `proceed` resolves every such record
+  as proceed.
 
 ## Reading
 
