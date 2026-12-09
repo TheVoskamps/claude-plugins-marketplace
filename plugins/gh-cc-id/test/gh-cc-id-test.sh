@@ -960,6 +960,19 @@ touch -t 202001010000 "$STATE/origin/c3/$ORIGIN_KEY.lock"
 GH_CC_ID_SESSION=c3 shim issue list
 check "$RC|$(printf '%s\n' "$GHCALLS" | grep -c 'repo view')|$(ls -A "$STATE/origin/c3")" "0|1|$ORIGIN_KEY" \
   "a lock made over a minute ago is taken over, though its PID names a running process"
+# Locks no age or PID shows to be left behind: the wait for one ends after
+# 600 waits of a tenth of a second, and the shim removes it and looks up.
+mkdir -p "$STATE/origin/c4/$ORIGIN_KEY.lock"
+printf '%s\n' "$REUSED" >"$STATE/origin/c4/$ORIGIN_KEY.lock/pid"
+touch -t 209901010000 "$STATE/origin/c4/$ORIGIN_KEY.lock"
+GH_CC_ID_SESSION=c4 shim issue list
+check "$RC|$(printf '%s\n' "$GHCALLS" | grep -c 'repo view')|$(grep -c '^0.1$' "$SANDBOX/sleeps")|$(ls -A "$STATE/origin/c4")" \
+  "0|1|600|$ORIGIN_KEY" "the wait for a lock made in the future whose PID names a running process ends"
+mkdir -p "$STATE/origin/c5/$ORIGIN_KEY.lock"
+touch -t 209901010000 "$STATE/origin/c5/$ORIGIN_KEY.lock"
+GH_CC_ID_SESSION=c5 shim issue list
+check "$RC|$(printf '%s\n' "$GHCALLS" | grep -c 'repo view')|$(grep -c '^0.1$' "$SANDBOX/sleeps")|$(ls -A "$STATE/origin/c5")" \
+  "0|1|600|$ORIGIN_KEY" "the wait for a lock made in the future holding no PID ends"
 kill "$REUSED"
 wait "$REUSED" 2>/dev/null
 shim auth token --hostname github.com
@@ -1242,6 +1255,23 @@ printf 'acme' >"$SANDBOX/owner"
 target "ghs_4444444_54|github.com" "a --field's @<file> owner is the file's content" \
   api graphql -f query=q -F "owner=@$SANDBOX/owner" -f repo=special
 target "ghs_1111111_51|github.com" "a --field gh sends as a number names no owner" api graphql -f query=q -F owner=12
+# gh decides a --field's type before it fills it, so a value filled to a
+# number or a literal is a string, which the real gh gets as a --raw-field.
+GH_REPO=github.com/nobody/2048 SENT="api repos/nobody/2048/issues -f n=2048 -ifm=2048 --field o=nobody --raw-field=t=2048 -F k=7" \
+  target "|github.com" "a --field filled to a number goes as a --raw-field, in each way the flag is written" \
+  api "repos/{owner}/{repo}/issues" -F 'n={repo}' -iFm=:repo --field 'o={owner}' --field='t={repo}' -F k=7
+GH_REPO=github.com/null/true SENT="api repos/null/true/issues -f o=null -f=r=true" \
+  target "|github.com" "a --field filled to null or true goes as a --raw-field" \
+  api "repos/{owner}/{repo}/issues" -F 'o={owner}' -F=r=:repo
+# A 64 KiB --field value holding a : every other character is filled in
+# time linear in its length.
+BIG=:o
+while [ "${#BIG}" -lt 65536 ]; do BIG=$BIG$BIG; done
+START=$SECONDS
+GH_REPO=github.com/nobody/x shim api repos/nobody/x/issues -F "body=$BIG:repo"
+WANT="|github.com|api repos/nobody/x/issues -F body=${BIG}x"
+check "$RC|$((SECONDS - START < 10))|$([ "$GHCALLS" = "$WANT" ] && echo filled)" "0|1|filled" \
+  "a 64 KiB --field value full of : has its placeholder filled within 10 seconds"
 
 # --- the protected-key check ----------------------------------------------------
 show_keys

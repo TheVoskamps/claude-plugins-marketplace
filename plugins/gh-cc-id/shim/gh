@@ -4,7 +4,7 @@
 # the repository a call is about, or as the user where it names none.
 # gh-cc-id-session-env puts this directory first on a session's PATH. Runs
 # under the bash 3.2 macOS ships, and needs github-ref (the github-tools
-# plugin), openssl and what gh-cc-id-app-token-mint needs on PATH.
+# plugin), openssl, awk and what gh-cc-id-app-token-mint needs on PATH.
 #
 # Usage: gh <any gh arguments>
 #
@@ -78,7 +78,8 @@
 # wait for it and read the cache it wrote. A failed lookup caches nothing, so
 # a shim that waited on one runs its own. A lock whose PID is gone, or that
 # was made more than a minute ago, whatever PID it holds, is taken for left
-# behind.
+# behind, and a shim that has waited at least a minute for a lock, whatever
+# it holds, removes it and runs its own lookup without one.
 #
 # When the real gh fails and its stderr names a transient cause, as
 # `transient` in lib/gh-cc-id-common.sh reads it, the shim retries after
@@ -107,8 +108,9 @@
 #      the target cannot be resolved, a `gh api` endpoint holding :// is a
 #      URL gh sends no request to or one with no hostname, two remotes
 #      gh may order either way name different repositories, the origin cache
-#      or its lock cannot be written or a temporary directory made, or yq,
-#      github-ref or openssl is missing
+#      or its lock cannot be written or a temporary directory made, awk
+#      fails on an argument's placeholders, or yq, github-ref or openssl is
+#      missing
 #   any other status, and 1 too: the mint command's, when its --dry-run exits
 #      with neither 0 nor 3, or the mint after it does not exit 0
 
@@ -170,13 +172,19 @@ origin_url() {
   printf '%s\n' "$url"
 }
 
+readonly LOCK_WAITS=600
+
 # lookup_origin <url> -- set o_host, o_owner and o_repo to the repository of
 # the checkout whose origin URL is <url>, from the session's cache when the
 # URL's lookup is in it, else from a lookup made under the URL's lock, or
 # from the cache another shim wrote while this one waited for the lock;
-# return 1 with WHY set when it cannot.
+# return 1 with WHY set when it cannot. The wait for the lock ends after
+# LOCK_WAITS waits of a tenth of a second, whatever the lock holds: the shim
+# then removes the lock and makes the lookup without it, so that no state of
+# the lock, a modification time in the future or a PID reused by a live
+# process included, keeps the shim waiting.
 lookup_origin() {
-  local line='' CACHE LOCK
+  local line='' CACHE LOCK waits=0 held
   need openssl
   CACHE=$(session_cache origin "$1") || {
     WHY="openssl could not hash the origin URL"
@@ -185,11 +193,17 @@ lookup_origin() {
   LOCK=$CACHE.lock
   while :; do
     cached_origin "$CACHE" && break
+    held=
     take_lock "$LOCK"
     case $? in
+      0) held=1 ;;
       1)
-        sleep 0.1
-        continue
+        if [ "$waits" -lt "$LOCK_WAITS" ]; then
+          waits=$((waits + 1))
+          sleep 0.1
+          continue
+        fi
+        rm -rf "$LOCK"
         ;;
       2)
         WHY="could not make the origin cache's lock $LOCK"
@@ -198,7 +212,7 @@ lookup_origin() {
     esac
     # Another shim may have written the cache since it was read above.
     if cached_origin "$CACHE"; then
-      rm -rf "$LOCK"
+      [ -z "$held" ] || rm -rf "$LOCK"
       break
     fi
     # The lookup runs with the shim off PATH, since github-ref calls gh, and
@@ -209,16 +223,16 @@ lookup_origin() {
       need github-ref
       GH_CC_ID_LOOKUP=1 github-ref origin </dev/null
     ) || {
-      rm -rf "$LOCK"
+      [ -z "$held" ] || rm -rf "$LOCK"
       WHY="github-ref could not resolve the checkout's origin $1${line:+: $line}"
       return 1
     }
     cache_write "$CACHE" "$line" || {
-      rm -rf "$LOCK"
+      [ -z "$held" ] || rm -rf "$LOCK"
       WHY="could not write the origin cache $CACHE"
       return 1
     }
-    rm -rf "$LOCK"
+    [ -z "$held" ] || rm -rf "$LOCK"
     CACHED=$line
     break
   done
@@ -1264,67 +1278,115 @@ need_checkout() {
 # stays as written with GH_REPO set or HEAD detached, where gh fails the call.
 # An owner or repository placeholder refuses the call, as repo_arg and
 # need_checkout do, when GH_REPO names no repository or no checkout gives one.
-# With fill_keep_branch set, a branch placeholder stays as written.
+# With fill_keep_branch set, a branch placeholder stays as written. The text
+# is read by FILL_AWK, in time linear in its length.
 fill() {
-  local rest=$1 part name match ref
-  FILLED=
-  case "$rest" in
+  local kinds out ref branch
+  FILLED=$1
+  case "$1" in
     *['{:']*) ;;
-    *)
-      FILLED=$rest
-      return 0
-      ;;
+    *) return 0 ;;
   esac
-  while [ -n "$rest" ]; do
-    part=
-    for name in owner repo branch; do
-      match=
-      case "$rest" in
-        "{$name}"*) match="{$name}" ;;
-        ":$name"*)
-          case "${rest#":$name"}" in
-            [$LETTERS${DIGITS}_]*) ;;
-            *) match=:$name ;;
-          esac
-          ;;
-      esac
-      if [ -n "$match" ]; then
-        part=$name
-        rest=${rest#"$match"}
-        break
-      fi
-    done
-    if [ -z "$part" ]; then
-      FILLED=$FILLED${rest:0:1}
-      rest=${rest:1}
-      continue
-    fi
-    if [ "$part" = branch ] && [ -n "${fill_keep_branch-}" ]; then
-      FILLED=$FILLED$match
-      continue
-    fi
-    if [ "$part" = branch ]; then
-      if [ -z "${fill_branch_read-}" ]; then
-        fill_branch_read=1 fill_branch=''
-        if [ -z "${GH_REPO-}" ] && ref=$(PATH=$clean_path git symbolic-ref --quiet HEAD 2>/dev/null); then
-          fill_branch=${ref#refs/heads/}
+  kinds=$(printf '%s\n' "$1" | LC_ALL=C awk -v scan=1 "$FILL_AWK") ||
+    refuse "awk could not read the placeholders of an argument"
+  case "$kinds" in
+    *owner* | *repo*)
+      if [ -z "${fill_owner-}" ]; then
+        if [ -n "${GH_REPO-}" ]; then
+          repo_arg GH_REPO "$GH_REPO"
+          fill_owner=$R_OWNER fill_repo=$R_REPO
+        else
+          need_checkout
+          fill_owner=$b_owner fill_repo=$b_repo
         fi
       fi
-      FILLED=$FILLED${fill_branch:-$match}
-      continue
-    fi
-    if [ -z "${fill_owner-}" ]; then
-      if [ -n "${GH_REPO-}" ]; then
-        repo_arg GH_REPO "$GH_REPO"
-        fill_owner=$R_OWNER fill_repo=$R_REPO
-      else
-        need_checkout
-        fill_owner=$b_owner fill_repo=$b_repo
+      ;;
+  esac
+  branch=
+  case "$kinds" in
+    *branch*)
+      if [ -z "${fill_keep_branch-}" ]; then
+        if [ -z "${fill_branch_read-}" ]; then
+          fill_branch_read=1 fill_branch=''
+          if [ -z "${GH_REPO-}" ] && ref=$(PATH=$clean_path git symbolic-ref --quiet HEAD 2>/dev/null); then
+            fill_branch=${ref#refs/heads/}
+          fi
+        fi
+        branch=$fill_branch
       fi
-    fi
-    if [ "$part" = owner ]; then FILLED=$FILLED$fill_owner; else FILLED=$FILLED$fill_repo; fi
-  done
+      ;;
+  esac
+  case "$kinds" in
+    *owner* | *repo*) ;;
+    *) [ -n "$branch" ] || return 0 ;;
+  esac
+  out=$(printf '%s\n' "$1" | FILL_OWNER=${fill_owner-} FILL_REPO=${fill_repo-} FILL_BRANCH=$branch \
+    LC_ALL=C awk -v scan= "$FILL_AWK") ||
+    refuse "awk could not fill the placeholders of an argument"
+  FILLED=${out%$'\n.'}
 }
+
+# FILL_AWK -- the awk program fill runs, under LC_ALL=C, on its text followed
+# by a newline. Each { and : begins a segment that runs to the next { or :, or
+# to the end of the line, and a placeholder can only begin a segment, so
+# reading segment by segment fills what reading character by character does,
+# with no step that copies the rest of the text. With scan set it prints the
+# name of each kind of placeholder the text holds, one per line; otherwise it
+# prints the text with each owner and repository placeholder replaced by
+# FILL_OWNER and FILL_REPO from the environment, and each branch one by
+# FILL_BRANCH, or as written when that is empty, followed by a newline and a
+# `.`, so that no trailing newline of the text is lost to $(...).
+# shellcheck disable=SC2016 # the $0 is awk's
+readonly FILL_AWK='
+BEGIN {
+  names[1] = "owner"; names[2] = "repo"; names[3] = "branch"
+  value["owner"] = ENVIRON["FILL_OWNER"]
+  value["repo"] = ENVIRON["FILL_REPO"]
+  value["branch"] = ENVIRON["FILL_BRANCH"]
+}
+function segment(s,    i, name, as, len) {
+  for (i = 1; i <= 3; i++) {
+    name = names[i]
+    as = ""
+    if (substr(s, 1, length(name) + 2) == "{" name "}") {
+      as = "{" name "}"
+    } else if (substr(s, 1, length(name) + 1) == ":" name && substr(s, length(name) + 2, 1) !~ /[A-Za-z0-9_]/) {
+      as = ":" name
+    }
+    if (as == "") continue
+    if (scan) {
+      found[name] = 1
+      return
+    }
+    len = length(as)
+    printf "%s%s", (value[name] == "" ? as : value[name]), substr(s, len + 1)
+    return
+  }
+  if (!scan) printf "%s", s
+}
+{
+  if (NR > 1 && !scan) printf "\n"
+  na = split($0, a, ":")
+  if (na == 0) {
+    na = 1
+    a[1] = ""
+  }
+  for (j = 1; j <= na; j++) {
+    nb = split(a[j], b, "{")
+    if (nb == 0) {
+      nb = 1
+      b[1] = ""
+    }
+    for (k = 1; k <= nb; k++) segment((k > 1 ? "{" : j > 1 ? ":" : "") b[k])
+  }
+}
+END {
+  if (scan) {
+    for (name in found) print name
+  } else {
+    printf "\n."
+  }
+}'
 
 # field_string <flag> <value> -- set FIELD to the string gh sends for a
 # field's value: a --raw-field's as written; for a --field, the content of
@@ -1516,9 +1578,12 @@ repo_positional() {
 # fill_args -- set ARGS to the call's arguments with each {owner}, {repo},
 # :owner and :repo in `gh api`'s endpoint and in each --field value gh fills
 # filled, as fill fills them, and each {branch} and :branch left for gh,
-# which fills those from the checkout's HEAD under any GH_HOST.
+# which fills those from the checkout's HEAD under any GH_HOST. gh decides a
+# --field value's type before it fills it, so a filled value gh would read as
+# a number, true, false or null goes as a --raw-field, which gh sends as the
+# string it is; such a value holds no placeholder left for gh to fill.
 fill_args() {
-  local entry at skip value
+  local entry at skip value flag
   ARGS=(${args[@]+"${args[@]}"})
   fill_keep_branch=1
   if [ -n "${word_at[1]-}" ]; then
@@ -1536,6 +1601,28 @@ fill_args() {
     ! atoi "${value#*=}" || continue
     fill "${value#*=}"
     ARGS[at]=${args[at]:0:skip}${value%%=*}=$FILLED
+    case "$FILLED" in
+      true | false | null) ;;
+      *) atoi "$FILLED" || continue ;;
+    esac
+    # The flag is written against the value, as --field=, -F, -F= or the
+    # last of a cluster of one-letter flags, or is the argument before it.
+    if [ "$skip" -gt 0 ]; then
+      flag=${args[at]:0:skip}
+    else
+      flag=${args[at - 1]}
+    fi
+    case "$flag" in
+      --field=) flag=--raw-field= ;;
+      --field) flag=--raw-field ;;
+      *F=) flag=${flag%F=}f= ;;
+      *F) flag=${flag%F}f ;;
+    esac
+    if [ "$skip" -gt 0 ]; then
+      ARGS[at]=$flag${value%%=*}=$FILLED
+    else
+      ARGS[at - 1]=$flag
+    fi
   done
   fill_keep_branch=
 }
