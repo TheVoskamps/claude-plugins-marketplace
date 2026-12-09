@@ -362,11 +362,9 @@ with the CLI's message.
 
 Reached once `pr-merge-readiness` returns with a terminal state and the
 independent pass, when `independent-review` is `on`, has run on the
-PR's head, and while no regression the PR's diff introduces is open,
-which `skills/orchestrate/SKILL.md` → "Handling review findings — the
-fix loop" rules. It puts each row held on the PR, per that file's
-"Holding a Needs Your Attention row until the close-out", to the human,
-one row per turn.
+PR's head. It puts each row held on the PR, per
+`skills/orchestrate/SKILL.md` → "Holding a Needs Your Attention row
+until the close-out", to the human, one row per turn.
 
 1. **List the rows the PR holds unanswered:**
 
@@ -426,9 +424,8 @@ The remedy acting now runs:
 
 ## The close-out
 
-Runs while no regression the PR's diff introduces is open, which
-`skills/orchestrate/SKILL.md` → "Handling review findings — the fix
-loop" rules; linear:
+Reached from the attention gate once the PR holds no unanswered row;
+linear:
 
 1. **Spawn `pr-finalizer` to post the run's detail and amend the PR
    body.** The PR carries none of a round's argued detail while the

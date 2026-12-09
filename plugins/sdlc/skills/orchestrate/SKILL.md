@@ -508,10 +508,6 @@ never held:
 - **A row raised after the close-out** — from `pr-monitor`, or from the
   post-merge tail.
 
-A regression the PR's diff introduces is never held as a row: the
-regression paragraph of "Handling review findings — the fix loop"
-returns it to the fix loop with no question.
-
 ### A batch with no code to implement skips the code loop
 
 A batch none of whose members carries a

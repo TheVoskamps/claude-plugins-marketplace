@@ -82,11 +82,8 @@ earlier one. Then hold rows for that pass as below.
 
 ## After the pass
 
-A pass a reviewer ended on a regression the PR's diff introduces holds
-no row: `skills/orchestrate/SKILL.md` → "Handling review findings — the
-fix loop" returns the regression to the loop that fixes it, with no
-question, and the head that loop leaves gets a pass of its own.
-Otherwise hold a row, per `skills/orchestrate/SKILL.md` → "Holding a
+Unless a reviewer ended the pass on a regression the PR's diff
+introduces, hold a row, per `skills/orchestrate/SKILL.md` → "Holding a
 Needs Your Attention row until the close-out", for each reviewer of the
 pass just run whose result is FAIL or MISSING, at the stage
 `independent-review`:
