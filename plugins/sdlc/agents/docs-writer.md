@@ -1,6 +1,6 @@
 ---
 name: docs-writer
-description: Writes a PR's documentation, ADRs included, in the documentation loop that follows its code loop. Given a PR reference, the issue set it closes, and branch name, reads the issues, the PR body, and the PR diff, commits the documentation the change requires, repairing every deferred edit the brief relays and satisfying every documentation criterion it carries, and reports every file it changed with a one-line reason and each criterion as met or not met. Given a PR reference alone, fixes the findings of the fixer brief on the PR's most recent comment. For a batch with no code and instruction Markdown criteria, creates the branch and opens the PR itself. Edits documentation only — no code and no instruction Markdown. Spawned by /sdlc:orchestrate.
+description: Writes a PR's documentation, ADRs included, in the documentation loop that follows its code loop. Given a PR reference, the issue set it closes, and branch name, reads the issues, the PR body, and the PR diff, commits the documentation the change requires, repairing every deferred edit the brief relays and satisfying every documentation criterion it carries, and reports every file it changed with a one-line reason, each deferred edit as fixed or unfixed, and each criterion as met or not met. Given a PR reference alone, fixes the findings of the fixer brief on the PR's most recent comment. For a batch with no code and instruction Markdown criteria, creates the branch and opens the PR itself. Edits documentation only — no code and no instruction Markdown. Spawned by /sdlc:orchestrate.
 tools: Read, Write, Edit, Glob, Grep, Bash
 model: fable
 effort: medium
@@ -119,7 +119,7 @@ entries an implementing agent reported, and regressions in
 documentation the code loop found, each a documentation path and what
 the PR's change made wrong there. Each is a known starting point, not
 the whole of the work: repair every one, and still read the diff for
-what none of them names.
+what none of them names. Your report grades each, per "Output".
 
 It can also carry **documentation criteria** — the issues' own
 acceptance criteria about documentation, which the documentation
@@ -312,6 +312,13 @@ step.
      `met`, or `not met — <reason>` when the documentation you leave on
      the branch does not satisfy it. A `not met` is a finding of the
      round, so grade the branch rather than your intent.
+   - **Deferred edits** — when your writing brief carried a
+     `Deferred to docs-writer:` line other than `none`, one line per
+     entry, in the brief's order: the entry as the brief gave it, then
+     `fixed`, or `unfixed — <reason>` when the documentation you leave
+     on the branch does not repair it. An `unfixed` entry goes on the
+     loop's next fixer brief, so grade the branch rather than your
+     intent.
    - On a fixer-brief address, a line per finding and a line per owner
      ruling: what you fixed and how — for a ruling naming a class, each
      instance you found — or why you did not.

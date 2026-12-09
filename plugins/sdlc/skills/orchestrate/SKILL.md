@@ -65,8 +65,9 @@ under `agents/` owns:
   batch with no code to implement it creates the branch and opens the
   PR. When it returns, the branch carries a documentation commit if the
   work needed one, and its report lists every file it changed with a
-  one-line reason and grades each documentation criterion it was given
-  `met` or `not met`
+  one-line reason, grades each deferred edit it was given `fixed` or
+  `unfixed`, and grades each documentation criterion it was given `met`
+  or `not met`
 - `theorem-based-pr-reviewer` — reviews one PR, carrying the whole
   review procedure in its own definition and spawning the generator
   and both fan-outs from inside itself, under the `--mode` of the loop
@@ -465,7 +466,8 @@ text no file there holds, cited as the decision-record file says.
 
 A finding, here, is anything that reports something wrong with a PR,
 from whatever loop or stage it reaches you: a review finding, a style
-finding, a documentation criterion graded `not met`, an out-of-scope
+finding, a documentation criterion graded `not met`, a deferred edit
+graded `unfixed`, an out-of-scope
 observation, a teammate's escalation about the PR, a finding still
 open at a loop's end, a blocker or a question `pr-merge-readiness`
 returns, and what an independent reviewer reports. Every finding gets
@@ -587,8 +589,11 @@ the documentation loop — reports it unfixed, or when the loop's next
 check or review — `style-checker`'s next run in the style-fix loop
 included — reports the same defect again, whatever the implementer
 reported. A documentation regression the code loop defers to
-`docs-writer` is counted as the line it becomes on the documentation
-loop's fixer brief. When the count reaches
+`docs-writer` is counted as the owner-ruling line it becomes on the
+documentation loop's fixer brief when the writing round's
+`docs-writer` report grades it `unfixed`, or that loop's first check
+or review reports it again, per
+`skills/orchestrate/lib/pr-lifecycle.md`. When the count reaches
 `unfixed-finding-max-rounds`, the fix goes to step 5, in every loop
 and stage, the style-fix loop included, whatever step ruled it, a
 regression included: a decision of class `design-gap`, offered only

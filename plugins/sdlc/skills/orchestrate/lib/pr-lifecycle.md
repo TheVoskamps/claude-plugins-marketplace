@@ -254,9 +254,10 @@ with `<member>` the issue as this brief's first line names it — or
 
 Write the PR's documentation per your agent definition. Report back
 every file you changed with a one-line reason (or "none"), the commit
-SHA you pushed, each documentation criterion as met or not met, and
-anything the change made wrong that was not yours to fix — a PR-body
-claim, quoted, with what is true now.
+SHA you pushed, each deferred entry as fixed or unfixed, each
+documentation criterion as met or not met, and anything the change
+made wrong that was not yours to fix — a PR-body claim, quoted, with
+what is true now.
 ```
 
 On a batch with no code to implement the first commit comes from the
@@ -292,9 +293,16 @@ the fix loop", marker, finding-line rulings and owner rulings included
 — carrying every finding of the round: the review's, `style-checker`'s
 when the style-fix loop posts one, and each criterion the round's
 `docs-writer` report graded `not met`, quoted, tagged to its member and
-ruled a fix resting on that criterion. A `not met` criterion is a
-finding even when the review approved, so it alone makes a fixer
-round. Sign the brief file as `orchestrate` with `sdlc-posted-by`
+ruled a fix resting on that criterion. The first round's brief also
+carries, as an owner-ruling line each, every entry of the writing
+brief's `Deferred to docs-writer:` list that the writing report graded
+`unfixed`, or that the round's `style-checker` or review reported
+again, quoted and ruled a fix; every later brief carries such a line on
+until a round leaves it fixed or `skills/orchestrate/SKILL.md` → "A
+finding no loop closes" sends it to the human, and that rule counts it
+as any other fix. A `not met` criterion and an `unfixed` deferred entry
+are each a finding even when the review approved, so either alone makes
+a fixer round. Sign the brief file as `orchestrate` with `sdlc-posted-by`
 immediately before you post it, as that section says, posting nothing
 when signing fails. Post the brief, post nothing else on the PR, then
 spawn `docs-writer` with this address and nothing more:
@@ -311,8 +319,10 @@ the commit SHA you pushed.
 
 Its commit opens the next round.
 
-**The loop ends** on a round whose review is APPROVED with no finding
-and whose `docs-writer` report graded no criterion `not met`, or when
+**The loop ends** on a round whose review is APPROVED with no finding,
+whose `docs-writer` report graded no criterion `not met` and no
+deferred entry `unfixed`, and that leaves no deferred entry's
+owner-ruling line unfixed, or when
 the loop has run `docs-review-max-rounds` rounds with a finding of any
 severity still open; under `unlimited` it ends only on the first.
 Either way, what moves the PR on from that end,
