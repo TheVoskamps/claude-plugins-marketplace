@@ -7,10 +7,10 @@
 #
 # First, on every run, it revokes and deletes each grant marked ended or
 # whose claude process no longer exists, saying nothing when a revoke fails.
-# Then, when GH_CC_ID_SESSION and
-# GH_CC_ID_REAL_GH are set, the event's agent is listed, and a word of the
-# command is a pull-request reference naming its host, owner, repository and
-# number, it runs gh-cc-id-app-token-mint --role <the agent's role> for the
+# Then, when GH_CC_ID_SESSION and GH_CC_ID_REAL_GH are set, the event's
+# agent is listed, and a word of the command is a pull-request reference
+# naming its host, owner, repository and number, it runs
+# gh-cc-id-app-token-mint --role <the agent's role> for the
 # first such reference's repository:
 #   - exit 0: it writes a grant and returns the command rewritten to run with
 #     GH_CC_ID_GRANT set to the grant's name, and no permission decision;

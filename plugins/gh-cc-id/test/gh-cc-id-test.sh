@@ -61,9 +61,8 @@ done
 # The stub curl reads the -K config on stdin, takes the URL from it and the
 # App ID from the JWT's iss claim, `token` when the bearer is an installation
 # token, which it logs to $STUB_DIR/curl.tokens, `anon` when no bearer is
-# sent, and logs
-# `<iss> <method> <url>` to $STUB_DIR/curl.calls and its argument list to
-# $STUB_DIR/curl.argv. It answers from
+# sent, and logs `<iss> <method> <url>` to $STUB_DIR/curl.calls and its
+# argument list to $STUB_DIR/curl.argv. It answers from
 # $STUB_DIR/api/<iss>/<method><url, each of / : ? = & as _>, whose first line
 # is the HTTP status and the rest the body, and with 404 Not Found when
 # there is no such file, printing the status last as -w '\n%{http_code}'
