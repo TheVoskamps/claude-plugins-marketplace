@@ -405,12 +405,13 @@ until the close-out", to the human, one row per turn.
    Then act on the pick: on proceed, run step 1 again; on leaving the
    PR draft, spawn nothing more for it; on act now, run the remedy, and
    when it has run, the gate runs again from step 1, on the rows the PR
-   still holds and any the remedy held — save when the remedy's re-run
-   reviewer hands back a regression the PR's diff introduces: then the
-   gate does not run again, and the PR goes to the loop that fixes it,
-   as `skills/orchestrate/lib/independent-review.md` → "Hold the rows"
-   step 1 says, after the return-to-draft procedure below when the
-   PR's close-out has started.
+   still holds and any the remedy held — save when a reviewer the
+   remedy ran reports a regression the PR's diff introduces, in its
+   hand-back or in its stored detail, as
+   `skills/orchestrate/lib/independent-review.md` → "Hold the rows"
+   step 1 reads them: then the gate does not run again, and the PR goes
+   to the loop that fixes it, as that step says, after the
+   return-to-draft procedure below when the PR's close-out has started.
 
 The remedy acting now runs:
 

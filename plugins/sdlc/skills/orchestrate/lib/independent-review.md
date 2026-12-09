@@ -29,7 +29,8 @@ With no such pass, run the steps below. On a failure, hold its stderr
 verbatim as a row, per `skills/orchestrate/SKILL.md` → "Holding a Needs
 Your Attention row until the close-out", acting on which now runs this
 file again, and go on to the attention gate — save once a reviewer just
-run has handed back a regression the PR's diff introduces: then hold no
+run has reported a regression the PR's diff introduces, in its
+hand-back or in the detail `print-detail` gives for it: then hold no
 row, and the PR goes to the fix loop as "Hold the rows" step 1 says.
 
 ## Run the pass
