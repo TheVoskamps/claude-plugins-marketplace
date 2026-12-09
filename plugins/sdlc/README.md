@@ -953,7 +953,7 @@ A key set at no tier takes its default.
 | `outside-criteria-finding` | `ask`, `fix-in-pr` | `fix-in-pr` | The standing ruling on a finding whose fix lies outside the issue's acceptance criteria. |
 | `recurring-finding-class` | `ask`, `fix-class` | `fix-class` | The standing ruling on a class of finding filed on two consecutive rounds. |
 | `attention-item` | `ask`, `proceed` | `ask` | The standing ruling on a Needs Your Attention row held for the attention gate. `ask` puts each to you; `proceed` answers each as proceed. |
-| `reload-after-compact-token-budget` | integer, at least `80000` | `100000` | How much text the `reload-after-compact` hook appends after a compaction. |
+| `reload-after-compact-token-budget` | integer, at least `64000` | `100000` | How much text the `reload-after-compact` hook appends after a compaction. The hook never appends with less than `80000`: a lower value is accepted and appends as `80000` does. |
 
 - A round cap counts the rounds of one run of its loop. A run starts
   when the loop starts or is reopened, so a loop a PR is sent back to

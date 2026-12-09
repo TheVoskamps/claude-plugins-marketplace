@@ -59,10 +59,11 @@ on its posted review.
   each under a `<position>:<entry>` label no other reviewer of the head
   shares. That label is what `begin --rerun`, which starts a pass
   running one reviewer again, and `print-detail --head-sha` take.
-- **The floor of `reload-after-compact-token-budget` rose from `64000`
-  to `80000`**, since the files a run reloads after a compaction grew.
-  A config file that sets a value below `80000` is now reported as
-  below the floor, and has to be raised.
+- **The `reload-after-compact` hook now reloads with a budget of at
+  least `80000`**, since the files a run reloads after a compaction
+  grew. `reload-after-compact-token-budget` still accepts a value from
+  `64000` up, so no config file has to change: one that sets a value
+  below `80000` reloads as `80000` does.
 
 ## 0.121.0 — 2026-12-05
 
