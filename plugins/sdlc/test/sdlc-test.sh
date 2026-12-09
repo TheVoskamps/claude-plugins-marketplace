@@ -14,9 +14,8 @@
 # leave refused for ids that do not continue the carried records, the
 # round type an anchor writes and print's round-type line, the same-type
 # carry and cross-type id sequence that type drives, print-records'
-# --round-type selection, print-root's state root and its signpost,
-# unfixed's count of the consecutive rounds of a type each theorem stayed
-# disproved, the seed-review record and its refusals, and
+# --round-type selection, print-root's state root and its signpost, the
+# seed-review record and its refusals, and
 # the repository's state directory: its repo.yml, the move of state from
 # the layout that predates the host segment, and --mode repos. It also
 # drives the --pr reference and its refusals, --mode list's repository
@@ -3434,48 +3433,6 @@ check "$?:$OUT" "0:$XDG_STATE_HOME/$PR_DIR_REL/
 check "$([ -e "$XDG_STATE_HOME/sdlc" ] && echo made || echo absent)" "absent" "persist print-root: creates nothing"
 "$PERSIST" --mode print-root --pr 'h.example/o/r#7' --round 1 >/dev/null 2>"$CASE/err" </dev/null
 check "$?" "2" "persist print-root: --round is refused"
-
-# unfixed_round <dir> <type> <id:state>...: writes round directory <dir>
-# under PR 7's state, its log anchored as <type> and its records holding
-# one record per <id:state>, the state left out for an empty one.
-unfixed_round() {
-  local at="$XDG_STATE_HOME/$PR_DIR_REL/$1" type=$2 pair sep=
-  shift 2
-  mkdir -p "$at"
-  printf 'anchor 2026-01-01T00:00:00Z abc %s\n' "$type" >"$at/log"
-  : >"$at/records"
-  for pair in "$@"; do
-    printf '%sT%s\nclaim: c\nissues: #1\nsettle-mode: semantic\npointers: a.md\n' "$sep" "${pair%%:*}" >>"$at/records"
-    [ -z "${pair#*:}" ] || printf 'state: %s\n' "${pair#*:}" >>"$at/records"
-    sep=$'\n'
-  done
-}
-
-new_case unfixed
-OUT=$("$PERSIST" --mode unfixed --pr 'h.example/o/r#7' 2>"$CASE/err" </dev/null)
-check "$?:$OUT" "0:" "persist unfixed: a PR with no records prints nothing and exits 0"
-check "$([ -e "$XDG_STATE_HOME/sdlc" ] && echo made || echo absent)" "absent" "persist unfixed: creates nothing"
-# T1 stays disproved through code rounds 1, 2 and 4, rounds 3 and 6 being
-# documentation rounds and round 5 voided; T2 survives in round 2; T4 is
-# unsettled in round 4; T5 stays disproved through both documentation
-# rounds; T6 and T7 are disproved first in the newest round of their
-# type; and the seed's T1, which holds no state, is not read.
-unfixed_round round0 code-and-instruction-markdown 1: 2:
-unfixed_round round1 code-and-instruction-markdown 1:disproved 2:disproved 3:retired
-unfixed_round round2 code-and-instruction-markdown 1:disproved 2:retired 4:disproved
-unfixed_round round3 documentation 5:disproved
-unfixed_round round4 code-and-instruction-markdown 1:disproved 4:unsettled 6:disproved
-unfixed_round round5.voided-20260101T000000Z code-and-instruction-markdown 1:retired
-unfixed_round round6 documentation 5:disproved 7:disproved
-OUT=$("$PERSIST" --mode unfixed --pr 'h.example/o/r#7' 2>"$CASE/err" </dev/null)
-check "$?:$OUT" "0:$(printf 'T1\t3\nT5\t2\nT6\t1\nT7\t1')" \
-  "persist unfixed: each theorem the newest round of its type holds disproved, with its consecutive disproved rounds of that type"
-unfixed_round round7 code-and-instruction-markdown 1:disproved 6:retired
-OUT=$("$PERSIST" --mode unfixed --pr 'h.example/o/r#7' 2>"$CASE/err" </dev/null)
-check "$?:$OUT" "0:$(printf 'T1\t4\nT5\t2\nT7\t1')" \
-  "persist unfixed: a theorem the newest round of its type retires is no longer printed"
-"$PERSIST" --mode unfixed --pr 'h.example/o/r#7' --round 7 >/dev/null 2>"$CASE/err" </dev/null
-check "$?" "2" "persist unfixed: --round is refused"
 
 post_case post-existing "complete${TAB}1-2${TAB}2" 0
 state_file round1/review 100

@@ -13,8 +13,7 @@
 # marks a round-0 seed the config settled from the seed assessment,
 # records every agent spawned for a PR and prints the agent ids its state
 # names, lists a PR's rounds and reports how far its latest round has
-# got, counts the consecutive rounds each open theorem stayed disproved,
-# lists the PRs a repo holds state for and deletes one PR's state
+# got, lists the PRs a repo holds state for and deletes one PR's state
 # whole, which is the only way any of it is ever removed, and lists the
 # repositories the state root holds.
 #
@@ -96,8 +95,8 @@ usage() {
 usage: $PROGRAM --mode anchor|spawn|enter|leave|return|stopped|print
                        |print-in-flight|wait|records|review|print-records
                        |print-round-records|print-review|print-root|agent
-                       |print-agents|rounds|progress|unfixed|delete|next
-                       |dispose|summary|seed-review
+                       |print-agents|rounds|progress|delete|next|dispose
+                       |summary|seed-review
                 --pr <PR> [--round <n>]
                 [--head-sha <sha>] [--round-type <type>] [--theorem <id>]
                 [--stage generate|assess|disprove|verify] [--agent <name>]
@@ -208,7 +207,7 @@ done
 case "$mode" in
   anchor | spawn | enter | leave | return | stopped | print | print-in-flight | wait) ;;
   records | review | print-records | print-round-records | print-review | print-root) ;;
-  agent | print-agents | rounds | progress | unfixed | list | delete | repos | next | dispose | summary | seed-review) ;;
+  agent | print-agents | rounds | progress | list | delete | repos | next | dispose | summary | seed-review) ;;
   '') usage_error "--mode is required" ;;
   *) usage_error "unknown --mode: $mode" ;;
 esac
@@ -354,13 +353,13 @@ fi
 # A mode refuses an identifying flag it does not act at: delete removes
 # a whole PR's directory, print-root names it, agent and print-agents
 # write and read the PR's agents log beside its rounds, rounds lists the
-# rounds themselves, progress picks the latest of them and unfixed reads
-# back across them, and list and repos read above every PR's, so a caller
-# passing one would be naming a round the mode is not going to touch.
-# print-records selects the round itself, so a --round given to it
-# bounds that selection from above rather than naming the round.
+# rounds themselves and progress picks the latest of them, and list and
+# repos read above every PR's, so a caller passing one would be naming a
+# round the mode is not going to touch. print-records selects the round
+# itself, so a --round given to it bounds that selection from above
+# rather than naming the round.
 case "$mode" in
-  delete | list | print-root | agent | print-agents | rounds | progress | unfixed | repos)
+  delete | list | print-root | agent | print-agents | rounds | progress | repos)
     [ -z "$round" ] || usage_error "--round is not accepted in --mode $mode: $round"
     ;;
   print-records)
@@ -1665,7 +1664,7 @@ make_dir() {
   write_repo_yml
 }
 case "$mode" in
-  print | print-in-flight | wait | print-records | print-round-records | print-review | print-root | print-agents | rounds | progress | unfixed | list | delete) ;;
+  print | print-in-flight | wait | print-records | print-round-records | print-review | print-root | print-agents | rounds | progress | list | delete) ;;
   next | dispose | summary) ;;
   records) [ -n "$carry" ] || make_dir ;;
   agent)
@@ -1827,55 +1826,6 @@ case "$mode" in
         }
         printf "%s\t%s\t%s\t%s\t%s\n", round, type, stage, settled, members
       }' "$work/results" "$at/log" || die "could not read the round log at $at/log"
-    ;;
-  unfixed)
-    # Each theorem the newest records of its round type hold disproved,
-    # with the number of consecutive rounds of that type, back from that
-    # one, whose records hold it disproved. A round carries only the
-    # records of its own type, so a round of the other type neither
-    # extends a run nor ends one. Round 0 is the seed, whose records hold
-    # no state, and a voided round's directory is named past its number,
-    # so neither is read. A PR with no records prints nothing.
-    make_work
-    for found in "$pr_dir"/round*/records; do
-      [ -f "$found" ] || continue
-      at=${found%/records}
-      n=${at##*/round}
-      case "$n" in
-        '' | *[!0-9]* | 0) continue ;;
-      esac
-      printf '%s\t%s\t%s\n' "$n" "$(round_type_of "$at")" "$found"
-    done | sort -rn >"$work/rounds"
-    awk -F'\t' -v prog="$PROGRAM" '
-      {
-        type = $2
-        split("", here)
-        id = ""
-        while ((rc = (getline line < $3)) > 0) {
-          if (line ~ /^T[0-9]+$/) id = line
-          else if (line == "") id = ""
-          else if (id != "" && line == "state: disproved") here[id] = 1
-        }
-        if (rc < 0) { failed = 1; exit 1 }
-        close($3)
-        if (!(type in seen)) {
-          seen[type] = 1
-          for (t in here) { count[t] = 1; open[t] = 1; of[t] = type }
-          next
-        }
-        for (t in open) {
-          if (!open[t] || of[t] != type) continue
-          if (t in here) count[t]++
-          else open[t] = 0
-        }
-      }
-      END {
-        if (failed) exit 1
-        top = 0
-        for (t in count) if (substr(t, 2) + 0 > top) top = substr(t, 2) + 0
-        for (i = 1; i <= top; i++) if (("T" i) in count) printf "T%d\t%d\n", i, count["T" i]
-      }' "$work/rounds" >"$work/unfixed" || die "could not read the records under $pr_dir"
-    cat -- "$work/unfixed"
     ;;
   print-in-flight)
     # In flight as flight_lib derives it, with --agent's result files.

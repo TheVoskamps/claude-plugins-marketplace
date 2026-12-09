@@ -296,9 +296,8 @@ ruled a fix resting on that criterion. A `not met` criterion is a
 finding even when the review approved, so it alone makes a fixer
 round. Sign the brief file as `orchestrate` with `sdlc-posted-by`
 immediately before you post it, as that section says, posting nothing
-when signing fails. Post the round's review adjustments comment first,
-when it carries a line, then the brief, post nothing else on the PR,
-then spawn `docs-writer` with this address and nothing more:
+when signing fails. Post the brief, post nothing else on the PR, then
+spawn `docs-writer` with this address and nothing more:
 
 ```text
 PR #<n> has a fixer brief waiting on it.
@@ -313,9 +312,7 @@ the commit SHA you pushed.
 Its commit opens the next round.
 
 **The loop ends** on a round whose review is APPROVED with no finding
-and whose `docs-writer` report graded no criterion `not met`, while no
-theorem ruled a fix is open, per `skills/orchestrate/SKILL.md` →
-"Every fix is a theorem", or when
+and whose `docs-writer` report graded no criterion `not met`, or when
 the loop has run `docs-review-max-rounds` rounds with a finding of any
 severity still open; under `unlimited` it ends only on the first.
 Either way, what moves the PR on from that end,
