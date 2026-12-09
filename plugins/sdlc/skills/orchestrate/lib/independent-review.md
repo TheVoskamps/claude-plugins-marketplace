@@ -22,12 +22,28 @@ Read the PR's head with
 sdlc-final-review-persist print-head --pr <PR_REF> --head-sha <headRefOid>
 ```
 
-A pass on that head is the outcome, and no reviewer runs; it holds no
-row, since the rows of its reviewers were held when it ran. With no
-such pass, run the steps below. On a failure, hold its stderr verbatim
-as a row, per `skills/orchestrate/SKILL.md` → "Holding a Needs Your
-Attention row until the close-out", acting on which now runs this file
-again, and go on to the attention gate.
+A pass on that head is the outcome, and no reviewer runs. A pass
+`/sdlc:git-review-pr --skill` ran on the head held no row, so list the
+rows the PR holds unanswered:
+
+```bash
+sdlc-agent-result-persist --mode attention-list --pr <PR_REF>
+```
+
+and hold a row, per `skills/orchestrate/SKILL.md` → "Holding a Needs
+Your Attention row until the close-out", at the stage
+`independent-review`, for each reviewer `print-head` prints as FAIL or
+MISSING that no listed `independent-review` row names as
+`<position>:<entry>`. The row names the reviewer and, for a FAIL, carries
+the stored detail — its findings, or why its skill failed — as
+`sdlc-final-review-persist print-detail --pr <PR_REF> --head-sha
+<headRefOid> --reviewer <position>:<entry>` prints it; for a MISSING,
+its reason is that it has no result on the head. Then go on to the
+attention gate.
+
+With no such pass, run the steps below. On a failure, hold its stderr
+verbatim as a row, per the same section, acting on which now runs this
+file again, and go on to the attention gate.
 
 ## Run the pass
 
@@ -76,9 +92,10 @@ again, and go on to the attention gate.
 
 Acting now on a held row for a reviewer whose skill failed runs a new
 pass on the same head with that reviewer alone: step 1 above with
-`--reviewers <its entry>`, step 2 for that one entry at position 1, and
-step 3, whose `print-head` reads the re-run's result in place of the
-earlier one. Then hold rows for that pass as below.
+`--rerun <position>:<entry>` in place of `--reviewers`, naming the
+reviewer as the row does, step 2 for that one reviewer at that
+position, and step 3, whose `print-head` reads the re-run's result in
+place of the earlier one. Then hold rows for that pass as below.
 
 ## After the pass
 
@@ -99,4 +116,8 @@ pass just run whose result is FAIL or MISSING, at the stage
   reason: the `skill failed:` reason, or, with no result, the
   hand-back's report, quoted.
 
-Then go on to the attention gate.
+Then go on to the attention gate — unless a reviewer ended the pass on
+a regression the PR's diff introduces: the regression paragraph of
+`skills/orchestrate/SKILL.md` → "Handling review findings — the fix
+loop" returns the PR to the loop that fixes it, and no attention gate
+runs before the independent pass that loop's end leads back to.

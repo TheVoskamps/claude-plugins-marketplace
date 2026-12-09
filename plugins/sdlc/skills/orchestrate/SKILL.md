@@ -477,8 +477,11 @@ on the PR rather than added to the summary — a discrepancy your re-read
 could not settle, and the rows the independent pass holds per
 `skills/orchestrate/lib/independent-review.md`. Write it with the Write
 tool to `<session-scratchpad>/pr<n>-attention.md`, reading the file
-first when it exists: a first line `stage: <the stage that raised it>`,
-then the problem as the summary row would state it, then the remedy the
+first when it exists: a first line `stage: <stage>`, `<stage>` the
+stage that raised it as one token with no whitespace, its words joined
+by hyphens, such as `independent-review`, since
+`attention-hold` refuses a stage carrying whitespace; then the problem
+as the summary row would state it, then the remedy the
 stage names for acting on it now, when it names one. Store it:
 
 ```bash
@@ -1702,9 +1705,7 @@ are none.
    loop that fixes it. With `independent-review`
    `off`, the attention gate follows step 1 directly.
 
-3. **The attention gate**, per the PR-lifecycle file: each row held on
-   the PR is put to the human, one per turn, and the gate runs again
-   after every remedy acting on one now.
+3. **The attention gate**, per the PR-lifecycle file.
 
 4. **The close-out**, per the PR-lifecycle file: `pr-finalizer`, the
    In Review flips for every issue the PR then closes, then the ready

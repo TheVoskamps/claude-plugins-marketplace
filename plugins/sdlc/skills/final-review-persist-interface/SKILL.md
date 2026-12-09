@@ -27,19 +27,24 @@ empty or carries whitespace or a comma.
 ## Modes
 
 ```text
-sdlc-final-review-persist begin        --pr <ref> --head-sha <sha> --reviewers <entry>[,<entry>...]
+sdlc-final-review-persist begin        --pr <ref> --head-sha <sha> \
+                                       (--reviewers <entry>[,<entry>...] | --rerun <position>:<entry>)
 sdlc-final-review-persist result       --pr <ref> --pass <k> --reviewer <position>:<entry> \
                                        --verdict PASS|FAIL [--from <path>]
 sdlc-final-review-persist print-pass   --pr <ref> [--head-sha <sha>]
 sdlc-final-review-persist print-head   --pr <ref> --head-sha <sha>
-sdlc-final-review-persist print-detail --pr <ref> --pass <k> --reviewer <position>:<entry>
+sdlc-final-review-persist print-detail --pr <ref> (--pass <k> | --head-sha <sha>) \
+                                       --reviewer <position>:<entry>
 ```
 
 `<ref>` is the PR, in any form `github-ref item --type pr` accepts.
 
 - **`begin`** starts the PR's next pass, numbered from 1, recording the
   head and the reviewers it expects, in the order given, and prints the
-  pass number.
+  pass number. With `--rerun` in place of `--reviewers`, the pass
+  re-runs the one reviewer an earlier pass on `--head-sha` named as
+  `<position>:<entry>`, and expects it at that position; it exits 3,
+  claiming no pass, when no pass on the head names it.
 - **`result`** stores one reviewer's verdict and its detail, read from
   `--from` or, without it, from stdin, byte for byte. It exits 3,
   storing nothing, on a reviewer the pass's `begin` did not name — a
@@ -53,16 +58,21 @@ sdlc-final-review-persist print-detail --pr <ref> --pass <k> --reviewer <positio
   result across every pass on `--head-sha`, so a reviewer re-run in a
   later pass on the head replaces its earlier result. Across those
   passes a reviewer is its entry and which occurrence of that entry it
-  is within its pass, so a pass that re-runs one reviewer alone names
-  the same reviewer as the pass before it. Its latest result is the one
-  the highest-numbered pass holding a result for it stored, and it
+  is within its pass, so a pass that names one reviewer alone names
+  the same reviewer as the pass before it; a pass `--rerun` began names
+  the reviewer it re-runs, whichever occurrence that is. Its latest
+  result is the one the highest-numbered pass holding a result for it
+  stored, and it
   prints at the position the earliest pass naming it gave it, in the
   order the passes first name them. The first line names the
   highest-numbered pass on the head, and the verdict is derived from
   those results as "The pass verdict" below derives one. With no pass on
   the head it exits 3, as `print-pass` does.
 - **`print-detail`** prints that reviewer's stored detail byte for
-  byte, exiting 3 when it holds none.
+  byte, exiting 3 when it holds none: with `--pass`, the detail pass
+  `<k>` stored for it; with `--head-sha`, the detail of the result
+  `print-head` prints on the line naming `--reviewer`, whichever pass
+  stored it.
 
 Each mode refuses a flag it does not read.
 

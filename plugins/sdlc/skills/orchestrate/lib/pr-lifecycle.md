@@ -160,10 +160,14 @@ branch.
 ## The PR body is frozen for the loop
 
 The freeze closes as soon as the PR is linked to its issues.
-`issue-developer` writes the body when the PR opens, and your one
+`issue-developer` writes the body when the PR opens, and your
 `/github-prs:pr-link-issue` call appends whatever closing lines it is
 missing immediately after — both of those land before the first review
-round exists to be confused by them. From there until the
+round exists to be confused by them. The one other
+`/github-prs:pr-link-issue` call is the one a pick to take a dropped
+batch member back makes, per `skills/orchestrate/SKILL.md` → "A dropped
+batch member"; the PR's review waits for that pick, so it too lands
+before the first review round. From there until the
 documentation loop ends, **nothing edits the PR body**. Not you, and
 not any other teammate. `pr-finalizer` writes one final section and
 makes the last review round's closing-line corrections after both loops
@@ -189,10 +193,11 @@ collection is one source of its corrections, not the only one:
 lands once, at the end.
 
 A decision a standing ruling resolved never reached the human as a
-question. Name each in the report of the round that resolved it, and
-carry it into the scope notes you hand `pr-finalizer`, so the final
-section records it: the key, its value, and the finding or observation
-it ruled on.
+question. Name each resolved in a round in that round's report, and
+carry every one into the scope notes you hand `pr-finalizer` — an
+`attention-item` record `proceed` resolved at the attention gate, which
+no round resolves, included — so the final section records it: the
+key, its value, and the finding, observation or held row it ruled on.
 
 Closing-line corrections need no collecting. Each round's reviewer
 report carries a Closing-line corrections section, and the body does
@@ -234,7 +239,10 @@ and one entry per regression the PR's diff introduces in documentation
 that the code loop or a fixer's `Regressions:` line reported, as
 `<path> — a regression this PR introduces: <the working behavior it
 breaks>`, which `skills/orchestrate/SKILL.md` → "Handling
-review findings — the fix loop" puts here,
+review findings — the fix loop" puts here, and one entry per
+documentation finding an act-now pick at the attention gate puts here,
+as `<path> — <the finding> — put to the human: <question> → <answer>`,
+whose answer binds `docs-writer`,
 and the documentation criteria: every bullet of the
 `## Documentation acceptance` section, as `sdlc:orchestrate-readiness`
 defines it, of every issue the PR closes, read off `/issue-view <N>`
@@ -246,7 +254,9 @@ class rules hand to `docs-writer`, not open work.
 PR #<n> for issues #<N1>, #<N2>, … has finished its code loop.
 Branch: <branch-name>
 Deferred to docs-writer:
-<every collected entry, verbatim, one per line — or "none">
+<every collected entry, verbatim, one per line, an entry put to the
+human as `<path> — <the finding> — put to the human: <question> →
+<answer>` — or "none">
 Documentation criteria:
 <each criterion, one per line, as `<member>: "<the bullet, verbatim>"`,
 with `<member>` the issue as this brief's first line names it — or

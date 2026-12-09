@@ -10,8 +10,11 @@
 # and one with a MISSING reviewer, and with --head-sha on a head with a
 # pass and on one without; print-head over one pass on a head, a re-run
 # pass on it before and after its result, an entry named twice in a pass,
-# and a head with no pass; print-detail printing a detail byte for byte
-# and exiting 3 when it holds none; and the usage errors.
+# and a head with no pass; begin --rerun refusing a reviewer no pass on
+# the head names and re-running a repeated entry's second occurrence;
+# print-detail printing a detail byte for byte, with --head-sha the
+# detail of each line print-head prints, and exiting 3 when it holds
+# none; and the usage errors.
 #
 # Needs bash, the POSIX utilities and plugins/github-tools/bin/github-ref
 # in the same checkout. Reaches no network.
@@ -167,6 +170,52 @@ check "$RC:$ERR" "3:sdlc-final-review-persist: no independent pass of h.example/
 run print-head --pr "$PR9"
 check "$RC" 2 "print-head: --head-sha is required"
 
+# --- begin --rerun ---------------------------------------------------------
+# PR 10: a pass naming one entry twice, then a --rerun of its second
+# occurrence.
+
+PR10='h.example/o/r#10'
+DIR10="$XDG_STATE_HOME/sdlc/h.example/o/r/pr10/final-review"
+run begin --pr "$PR10" --head-sha "$HEAD_A" --rerun 1:security-review
+check "$RC:$ERR" "3:sdlc-final-review-persist: no independent pass of h.example/o/r#10 on head $HEAD_A names 1:security-review" \
+  "begin --rerun: exits 3 when no pass on the head names the reviewer"
+check "$([ -e "$DIR10/pass1" ] && echo claimed || echo none)" none "begin --rerun: a refused rerun claims no pass"
+run begin --pr "$PR10" --head-sha "$HEAD_A" --reviewers security-review,security-review
+run result --pr "$PR10" --pass 1 --reviewer 1:security-review --verdict PASS --from "$SANDBOX/pass-detail"
+run result --pr "$PR10" --pass 1 --reviewer 2:security-review --verdict FAIL --from "$SANDBOX/fail-detail"
+run begin --pr "$PR10" --head-sha "$HEAD_B" --rerun 2:security-review
+check "$RC" 3 "begin --rerun: a pass naming the reviewer on another head does not count"
+run begin --pr "$PR10" --head-sha "$HEAD_A" --rerun 2:security-review
+check "$RC:$OUT" 0:2 "begin --rerun: exits 0 and prints the pass number"
+check "$(cat "$DIR10/pass2/pass")" "$(printf 'head %s\nrerun\nreviewer 2:security-review' "$HEAD_A")" \
+  "begin --rerun: the pass records the reviewer at the position it re-runs"
+run print-head --pr "$PR10" --head-sha "$HEAD_A"
+check "$OUT" "$(printf 'pass 2\t%s\tFAIL\n1:security-review\tPASS\n2:security-review\tFAIL' "$HEAD_A")" \
+  "print-head: a --rerun with no result yet leaves the occurrence it re-runs standing"
+printf 'rerun clean\n' >"$SANDBOX/rerun-detail"
+run result --pr "$PR10" --pass 2 --reviewer 2:security-review --verdict PASS --from "$SANDBOX/rerun-detail"
+check "$RC" 0 "result: stores the --rerun reviewer at its position"
+run print-head --pr "$PR10" --head-sha "$HEAD_A"
+check "$OUT" "$(printf 'pass 2\t%s\tPASS\n1:security-review\tPASS\n2:security-review\tPASS' "$HEAD_A")" \
+  "print-head: a --rerun of a repeated entry's second occurrence replaces that occurrence, not the first"
+
+# --- print-detail --head-sha -----------------------------------------------
+
+run print-detail --pr "$PR10" --pass 2 --reviewer 2:security-review
+check "$RC:$OUT" "0:rerun clean" "print-detail: the --rerun pass holds its reviewer's detail at the position print-head prints"
+run print-detail --pr "$PR10" --head-sha "$HEAD_A" --reviewer 2:security-review
+check "$RC:$OUT" "0:rerun clean" "print-detail --head-sha: prints the latest result's detail"
+run print-detail --pr "$PR10" --head-sha "$HEAD_A" --reviewer 1:security-review
+check "$RC:$OUT" "0:no finding" "print-detail --head-sha: prints a result an earlier pass on the head stored"
+run print-detail --pr "$PR9" --head-sha "$HEAD_B" --reviewer 1:code-review:high
+check "$RC:$OUT" "0:no finding" "print-detail --head-sha: follows a reviewer a later pass re-ran"
+run print-detail --pr "$PR9" --head-sha "$HEAD_A" --reviewer 3:skill:lint
+check "$RC:$OUT" "0:no finding" "print-detail --head-sha: follows a reviewer a later pass stored at another position"
+run print-detail --pr "$PR10" --head-sha "$HEAD_A" --reviewer 3:security-review
+check "$RC" 3 "print-detail --head-sha: exits 3 for a reviewer print-head does not print"
+run print-detail --pr "$PR10" --head-sha cccc3333 --reviewer 1:security-review
+check "$RC" 3 "print-detail --head-sha: exits 3 on a head with no pass"
+
 # --- print-detail ----------------------------------------------------------
 
 printf "line one\n\n  \`ticks\` and \$HOME\r\nno newline at the end" >"$SANDBOX/odd-detail"
@@ -207,6 +256,16 @@ run result --pr "$PR" --pass 1 --reviewer 2:security-review --verdict PASS --fro
 check "$RC" 2 "usage: a --from naming no file exits 2"
 run print-pass --pr "$PR" --pass 1
 check "$RC" 2 "usage: a flag the mode does not read exits 2"
+run begin --pr "$PR" --head-sha "$HEAD_A" --reviewers security-review --rerun 2:security-review
+check "$RC" 2 "usage: begin with both --reviewers and --rerun exits 2"
+run begin --pr "$PR" --head-sha "$HEAD_A"
+check "$RC" 2 "usage: begin with neither --reviewers nor --rerun exits 2"
+run begin --pr "$PR" --head-sha "$HEAD_A" --rerun security-review
+check "$RC" 2 "usage: a --rerun with no position exits 2"
+run print-detail --pr "$PR" --pass 1 --head-sha "$HEAD_A" --reviewer 1:security-review
+check "$RC" 2 "usage: print-detail with both --pass and --head-sha exits 2"
+run print-detail --pr "$PR" --reviewer 1:security-review
+check "$RC" 2 "usage: print-detail with neither --pass nor --head-sha exits 2"
 run print-pass --pr 'not a ref'
 check "$RC" 2 "usage: a PR reference github-ref refuses exits 2"
 run begin --pr "$PR" --head-sha "$HEAD_A" --reviewers 'code-review:high,,x'
