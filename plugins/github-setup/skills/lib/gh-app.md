@@ -74,6 +74,7 @@ registers by default and `/gh-repo-setup-pr-automation` requires:
 | Pull requests | Read and write | open / approve / merge / label PRs, enable auto-merge, read PR and merge state |
 | Contents | Read and write | push branches, create commits, force-push rebased PR branches |
 | Issues | Read and write | close the issues a merged PR's `Closes #N` lines link |
+| Workflows | Read and write | push a rebased PR branch whose commits change a file under `.github/workflows/` |
 | Checks | Read-only | read a commit's check-run results before merging |
 | Commit statuses | Read-only | read a commit's combined status before merging |
 | Metadata | Read-only | mandatory; GitHub auto-selects it |
@@ -95,14 +96,20 @@ first time a pass has an open PR to evaluate. The REST reads
 Both are read-only, so they widen nothing on an App that already
 writes Pull requests, Contents, and Issues.
 
-The set carries no `workflows` scope: workflow files are installed by
-an ordinary commit, never written through the App.
+`Workflows: write` covers rebasing a PR that changes a workflow file.
+Rebasing a PR pushes its rebased head as the App, and GitHub refuses
+any App push whose commits create or update a file under
+`.github/workflows/` unless the App holds `workflows: write`; the
+push fails with `refusing to allow a GitHub App to create or update
+workflow`. Without it, a PR that edits a workflow cannot be rebased,
+and under strict required status checks it stalls once it falls behind
+its base.
 
 As `required_permissions`:
 
 ```text
-{ pull_requests: write, contents: write, issues: write, checks: read,
-  statuses: read, metadata: read }
+{ pull_requests: write, contents: write, issues: write,
+  workflows: write, checks: read, statuses: read, metadata: read }
 ```
 
 ## Find/verify sequence
