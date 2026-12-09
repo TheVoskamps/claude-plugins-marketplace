@@ -299,9 +299,10 @@ brief's `Deferred to docs-writer:` list that the writing report graded
 again, is a finding of this loop: the first round's brief carries it,
 quoted, as a finding line, ruled by `skills/orchestrate/SKILL.md` →
 "How a finding gets its ruling" and counted by its "A finding no loop
-closes" as any finding is. A `not met` criterion and an `unfixed`
-deferred entry are each a finding even when the review approved, so
-either alone makes a fixer round. Sign the brief file as `orchestrate` with `sdlc-posted-by`
+closes" as any finding is. A `not met` criterion, and a deferred
+entry whose finding line is ruled a fix, each make a fixer round even
+when the review approved; a deferred entry ruled no fix makes none.
+Sign the brief file as `orchestrate` with `sdlc-posted-by`
 immediately before you post it, as that section says, posting nothing
 when signing fails. Post the brief, post nothing else on the PR, then
 spawn `docs-writer` with this address and nothing more:
@@ -319,9 +320,9 @@ the commit SHA you pushed.
 Its commit opens the next round.
 
 **The loop ends** on a round whose review is APPROVED with no finding,
-whose `docs-writer` report graded no criterion `not met` and no
-deferred entry `unfixed`, and that leaves no deferred entry's
-finding line unfixed, or when
+whose `docs-writer` report graded no criterion `not met`, and that
+leaves unfixed no deferred entry whose finding line is ruled a fix, or
+when
 the loop has run `docs-review-max-rounds` rounds with a finding of any
 severity still open; under `unlimited` it ends only on the first.
 Either way, what moves the PR on from that end,
