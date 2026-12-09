@@ -187,12 +187,11 @@ protected_keys() {
     done
 }
 
-# load_app <index> <role> -- set app_id to the App the entry at <index>
-# names for <role>, API to its host's API base, and JWT to a JWT signed with
-# its private key; exit 1 when app-id or private-key is unusable, the host
-# has no known API base, or openssl or curl is missing.
-load_app() {
-  local app=".identities | to_entries | .[$1].value[strenv(R)]" name="identities.${E_KEY[$1]}.$2" key_file
+# app_key <index> <role> -- set app_id to the App the entry at <index> names
+# for <role>, and key_file to its private key's path; exit 1 when app-id or
+# private-key is unusable.
+app_key() {
+  local app=".identities | to_entries | .[$1].value[strenv(R)]" name="identities.${E_KEY[$1]}.$2"
   [ "$(R=$2 query "$app | .[\"app-id\"] | tag")" = '!!int' ] ||
     die 1 "$name has no decimal integer app-id"
   app_id=$(R=$2 query "$app | .[\"app-id\"]")
@@ -208,6 +207,15 @@ load_app() {
   key_file=$config_dir/$VALUE
   [ -f "$key_file" ] || die 1 "the private key $key_file is missing"
   [ -r "$key_file" ] || die 1 "the private key $key_file is unreadable"
+}
+
+# load_app <index> <role> -- app_key, then set API to the entry's host's API
+# base, and JWT to a JWT signed with the private key; exit 1 where app_key
+# does, when the host has no known API base, or when openssl or curl is
+# missing.
+load_app() {
+  local key_file
+  app_key "$1" "$2"
   api_base "${E_HOST[$1]}"
   need openssl curl
   sign_jwt "$app_id" "$key_file"

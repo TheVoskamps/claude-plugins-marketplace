@@ -630,6 +630,22 @@ else
     "--role approver with an unreadable approver key exits 1 and prints no token"
 fi
 chmod 600 "$CONFIG_DIR/acme-approver.pem"
+config "${GOOD_CONFIG/default-role: contributor/default-role: approver}"
+fresh
+mint --role approver github.com acme widgets
+check "$RC|$OUT|$(yq eval '.token' "$STATE/cache/org/github.com/acme/widgets/@approver")" \
+  "0|ghs_2222222_52|ghs_2222222_52" "--role approver as the default role caches its token"
+chmod 000 "$CONFIG_DIR/acme-approver.pem"
+if [ -r "$CONFIG_DIR/acme-approver.pem" ]; then
+  echo "SKIP  an unreadable default-role key beside its cached token (running as a user who reads any file)"
+else
+  mint --role approver github.com acme widgets
+  check "$RC|$OUT|$ERR|$CALLS" "1||gh-cc-id-app-token-mint: the private key $CONFIG_DIR/acme-approver.pem is unreadable|" \
+    "--role approver as the default role, its token cached, with an unreadable key exits 1 and prints no token"
+fi
+chmod 600 "$CONFIG_DIR/acme-approver.pem"
+config "$GOOD_CONFIG"
+fresh
 
 # --- cache ------------------------------------------------------------------
 fresh
@@ -913,6 +929,29 @@ check "$(find "$STATE/origin/s1" -type f -perm 600 | wc -l | tr -d ' ')|$(ls "$S
   "the origin cache is one file of mode 600 named by the URL's SHA-256"
 GH_CC_ID_SESSION=s2 shim issue list
 check "$(printf '%s\n' "$GHCALLS" | grep -c 'repo view')" 1 "another session looks the origin up again"
+# Shims of one session that find the origin uncached at once run one lookup
+# between them, each real gh run taking 2 seconds.
+touch "$SANDBOX/gh/hold"
+rm -f "$SANDBOX/gh.calls"
+PIDS=()
+for n in 1 2 3 4; do
+  (cd "$SANDBOX/repo" && GH_CC_ID_SESSION=c1 PATH="$SHIM:$REAL_PATH" /bin/bash "$SHIM/gh" issue list \
+    </dev/null >/dev/null 2>>"$SANDBOX/all.stderr") &
+  PIDS+=("$!")
+done
+wait "${PIDS[@]}"
+rm -f "$SANDBOX/gh/hold"
+check "$(grep -c 'repo view' "$SANDBOX/gh.calls")|$(grep -c '^ghs_1111111_51|github.com|issue list$' "$SANDBOX/gh.calls")|$(find "$STATE/origin/c1" -mindepth 1 | wc -l | tr -d ' ')" \
+  "1|4|1" "four shims of one session started at once run one lookup of the uncached origin, and leave no lock"
+ORIGIN_KEY=$(printf 'https://github.com/acme/widgets.git' | openssl dgst -sha256 -r | cut -d' ' -f1)
+/bin/sleep 0 &
+GONE=$!
+wait "$GONE"
+mkdir -p "$STATE/origin/c2/$ORIGIN_KEY.lock"
+printf '%s\n' "$GONE" >"$STATE/origin/c2/$ORIGIN_KEY.lock/pid"
+GH_CC_ID_SESSION=c2 shim issue list
+check "$RC|$(printf '%s\n' "$GHCALLS" | grep -c 'repo view')|$(ls -A "$STATE/origin/c2")" "0|1|$ORIGIN_KEY" \
+  "a lock left by a shim that is gone is taken over"
 shim auth token --hostname github.com
 check "$RC|$OUT" "0|ghs_1111111_51" "gh auth token prints the App's token for the checkout's org"
 GH_REPO=github.com/acme/special shim auth token --hostname github.com
@@ -942,9 +981,10 @@ done
 checkout https://github.com/acme/widgets.git
 rm -f "$SANDBOX/gh.calls"
 github_ref g9
-OUT=$(cd "$SANDBOX/repo" && GH_CC_ID_SESSION=g9 PATH="$SHIM:$REAL_PATH" gh repo view https://github.com/acme/other --json url --jq .url)
-check "$OUT|$(grep -c 'repo view' "$SANDBOX/gh.calls")" "https://github.com/acme/other|2" \
-  "gh repo view of a URL other than the origin's goes to the real gh"
+OUT=$(cd "$SANDBOX/repo" && GH_CC_ID_SESSION=g9 PATH="$SHIM:$REAL_PATH" gh repo view https://github.com/acme/special --json url --jq .url)
+check "$OUT|$(grep -c 'repo view' "$SANDBOX/gh.calls")|$(grep -c '^ghs_4444444_54|github.com|repo view https://github.com/acme/special ' "$SANDBOX/gh.calls")" \
+  "https://github.com/acme/special|2|1" \
+  "gh repo view of a URL other than the origin's goes to the real gh, as that repository's App"
 checkout https://github.com/acme/widgets.git
 
 # target <token|host> <label> <arg>... -- the shim runs gh with that GH_TOKEN
@@ -959,33 +999,36 @@ target "ghs_4444444_54|github.com" "--repo <host/owner/repo>" pr view 7 --repo g
 target "ghs_4444444_54|github.com" "-R against its value" pr view -Rgithub.com/acme/special 7
 target "ghs_4444444_54|github.com" "--repo=<url>" issue view --repo=https://github.com/acme/special.git 7
 target "ghs_4444444_54|github.com" "an issue URL names its repository" issue comment https://github.com/acme/special/issues/3 -b x
-# gh api runs with no GH_HOST of the shim's, so with GH_HOST unset the host
-# column below is empty for it.
-target "ghs_3333333_53|" "gh api --hostname <host> repos/<owner>/<repo>" \
+target "ghs_3333333_53|tenant.ghe.com" "gh api --hostname <host> repos/<owner>/<repo>, with the host in GH_HOST" \
   api --hostname tenant.ghe.com repos/mobilize/app/issues
-target "ghs_4444444_54|" "gh api with method and field flags ahead of the endpoint" \
+target "ghs_4444444_54|github.com" "gh api with method and field flags ahead of the endpoint" \
   api -X POST -f "body=--hostname x" --hostname github.com /repos/acme/special/issues?x=1
-target "ghs_4444444_54|" "gh api graphql with owner= and repo=" \
+target "ghs_4444444_54|github.com" "gh api graphql with owner= and repo=" \
   api --hostname github.com graphql -f query=q -F n=1 -f owner=acme -f repo=special
-target "ghs_1111111_51|" "gh api graphql with only owner= takes the checkout's repository" api graphql -f owner=ACME
-target "ghs_1111111_51|" "gh api orgs/<org> takes the checkout's repository" api orgs/acme/teams
-target "ghs_3333333_53|" "gh api graphql with only the owner= of another org mints for that owner alone" \
+target "ghs_4444444_54|github.com" "gh api graphql with owner= and name=, as sdlc-pr-blockers sends them" \
+  api graphql -f owner=acme -f name=special -F pr=7 -f query=q
+target "ghs_4444444_54|github.com" "  repo= naming the repository where both are given" \
+  api graphql -f owner=acme -f name=label -f repo=special -f query=q
+target "ghs_1111111_51|github.com" "gh api graphql with only owner= takes the checkout's repository" api graphql -f owner=ACME
+target "ghs_1111111_51|github.com" "gh api orgs/<org> takes the checkout's repository" api orgs/acme/teams
+target "ghs_3333333_53|tenant.ghe.com" "gh api graphql with only the owner= of another org mints for that owner alone" \
   api --hostname tenant.ghe.com graphql -f query=q -f owner=mobilize
-target "ghs_3333333_53|" "gh api orgs/<org> of another org mints for that owner alone" \
+target "ghs_3333333_53|tenant.ghe.com" "gh api orgs/<org> of another org mints for that owner alone" \
   api --hostname tenant.ghe.com orgs/mobilize/teams
-target "|" "gh api orgs/<org> of an org with no entry runs as the user" api orgs/nobody/teams
-SHIM_CWD=$SANDBOX target "ghs_3333333_53|" "an owner and a host need no checkout" \
+target "|github.com" "gh api orgs/<org> of an org with no entry runs as the user, with the host in GH_HOST" \
+  api orgs/nobody/teams
+SHIM_CWD=$SANDBOX target "ghs_3333333_53|tenant.ghe.com" "an owner and a host need no checkout" \
   api --hostname tenant.ghe.com orgs/mobilize/teams
-target "ghs_1111111_51|" "{owner} and {repo} are the checkout's" api "repos/{owner}/{repo}/issues"
-target "ghs_3333333_53|" "--hostname is read as gh reads a request's host for its token" \
+target "ghs_1111111_51|github.com" "{owner} and {repo} are the checkout's" api "repos/{owner}/{repo}/issues"
+target "ghs_3333333_53|tenant.ghe.com" "--hostname is read as gh reads a request's host for its token" \
   api --hostname API.Tenant.GHE.com orgs/mobilize/teams
-target "ghs_4444444_54|" "a full-URL endpoint names its host, owner and repository" \
+target "ghs_4444444_54|github.com" "a full-URL endpoint names its host, owner and repository" \
   api https://api.github.com/repos/acme/special/issues
-target "ghs_3333333_53|" "a full-URL endpoint on a ghe.com tenant names that tenant" \
+target "ghs_3333333_53|tenant.ghe.com" "a full-URL endpoint on a ghe.com tenant names that tenant" \
   api --hostname github.com "https://api.tenant.ghe.com/repos/mobilize/app/issues?x=1"
-target "ghs_1111111_51|" "a full-URL endpoint's placeholders are filled before it is read" \
+target "ghs_1111111_51|github.com" "a full-URL endpoint's placeholders are filled before it is read" \
   api "https://api.github.com/repos/acme/{repo}/pulls/3" -X PATCH -f title=x
-target "ghs_3333333_53|" "a GHES-shaped full-URL endpoint loses its api/v3/" \
+target "ghs_3333333_53|tenant.ghe.com" "a GHES-shaped full-URL endpoint loses its api/v3/" \
   api https://Mobilize.Tenant.ghe.com/api/v3/repos/mobilize/app/issues
 shim api 'repos/acme/widgets/contents?ref=https://x'
 check "$RC|$ERR|$GHCALLS" "1|gh-cc-id gh shim: the endpoint repos/acme/widgets/contents?ref=https://x is a URL gh sends no request to; gh was not run|" \
@@ -1005,16 +1048,16 @@ GH_HOST=tenant.ghe.com target "ghs_3333333_53|tenant.ghe.com" "--repo takes a mi
 GH_REPO=github.com/acme/special target "ghs_4444444_54|github.com" "GH_REPO" pr list
 GH_REPO=github.com/acme/special target "ghs_1111111_51|github.com" "--repo beats GH_REPO" pr list -R github.com/acme/widgets
 GH_HOST=tenant.ghe.com target "ghs_3333333_53|tenant.ghe.com" "GH_HOST gives the host" api repos/mobilize/app
-target "ghs_1111111_51|" ":owner and :repo are the checkout's" api repos/:owner/:repo/issues
-GH_REPO=github.com/nobody/widgets target "ghs_1111111_51|" \
+target "ghs_1111111_51|github.com" ":owner and :repo are the checkout's" api repos/:owner/:repo/issues
+GH_REPO=github.com/nobody/widgets target "ghs_1111111_51|github.com" \
   "an endpoint's owner beats GH_REPO's, and {repo} is GH_REPO's name" api "repos/acme/{repo}/issues"
-GH_REPO=github.com/nobody/x target "ghs_1111111_51|" "an endpoint's owner and repository beat GH_REPO's" \
+GH_REPO=github.com/nobody/x target "ghs_1111111_51|github.com" "an endpoint's owner and repository beat GH_REPO's" \
   api repos/acme/widgets/issues
-GH_REPO=github.com/nobody/x target "ghs_4444444_54|" "GraphQL's owner= and repo= beat GH_REPO's" \
+GH_REPO=github.com/nobody/x target "ghs_4444444_54|github.com" "GraphQL's owner= and repo= beat GH_REPO's" \
   api graphql -f owner=acme -f repo=special
 GH_REPO=github.com/mobilize/app GH_HOST=tenant.ghe.com target "ghs_3333333_53|tenant.ghe.com" \
   "gh api takes GH_HOST over GH_REPO's host" api "repos/{owner}/{repo}/issues"
-SHIM_CWD=$SANDBOX GH_REPO=github.com/acme/special target "ghs_4444444_54|" \
+SHIM_CWD=$SANDBOX GH_REPO=github.com/acme/special target "ghs_4444444_54|github.com" \
   "gh api fills {owner} and {repo} from GH_REPO with no checkout" api "repos/{owner}/{repo}/issues"
 target "ghs_4444444_54|github.com" "a pull-request URL names its repository for a gh issue verb" \
   issue comment https://github.com/acme/special/pull/3 -b x
@@ -1036,30 +1079,54 @@ GH_TOKEN=inherited shim pr view 7 --repo tenant.ghe.com/other/app
 check "$RC|$ERR|$GHCALLS|$CALLS" "0||||pr view 7 --repo tenant.ghe.com/other/app|" "with no entry gh runs with GH_TOKEN cleared"
 GH_TOKEN=inherited shim pr view 7 --repo github.com/acme/private
 check "$RC|$ERR|$GHCALLS" "0||||pr view 7 --repo github.com/acme/private" "with a user entry gh runs with GH_TOKEN cleared"
+SHIM_CWD=$SANDBOX target "ghs_4444444_54|github.com" "gh repo view <host>/<owner>/<repo>, as github-repo-view runs it, needs no checkout" \
+  repo view github.com/acme/special --json name --jq .name
+target "ghs_4444444_54|github.com" "gh repo view's <owner>/<repo> beats the checkout's" repo view acme/special
+target "ghs_3333333_53|tenant.ghe.com" "  and so does its URL" repo view https://tenant.ghe.com/mobilize/app
+target "ghs_4444444_54|github.com" "gh repo clone's repository is its target" repo clone acme/special dir -- --depth 1
+target "ghs_4444444_54|github.com" "a gh repo edit flag's value is not taken for the repository" \
+  repo edit --description a/b acme/special
+target "ghs_1111111_51|github.com" "gh repo view of a name with no owner falls to the checkout" repo view special
+target "ghs_1111111_51|github.com" "gh repo create's argument names no target" repo create acme/special
 
 # gh api, for an endpoint that is no URL, and gh auth take the host
 # --hostname names, else gh's default host: GH_HOST, else the one host gh's
 # config lists, else github.com.
-GH_REPO=tenant.ghe.com/acme/special target "ghs_4444444_54|" \
+GH_REPO=tenant.ghe.com/acme/special target "ghs_4444444_54|github.com" \
   "gh api sends to gh's default host, never GH_REPO's" api "repos/{owner}/{repo}/issues"
 GH_REPO=tenant.ghe.com/mobilize/app target "|" "gh auth takes gh's default host, never GH_REPO's" auth token
 mkdir -p "$XDG_CONFIG_HOME/gh"
 printf 'tenant.ghe.com:\n  user: rui\n' >"$XDG_CONFIG_HOME/gh/hosts.yml"
-target "ghs_3333333_53|" "the one host gh's config lists is gh api's default host" api orgs/mobilize/teams
+target "ghs_3333333_53|tenant.ghe.com" "the one host gh's config lists is gh api's default host" api orgs/mobilize/teams
 target "ghs_3333333_53|tenant.ghe.com" "and --repo's, where it leaves the host out" pr view 7 --repo mobilize/app
 target "ghs_1111111_51|github.com" "a checkout on no remote of that host is still the base repository" pr view 7
 printf 'git_protocol: https\n' >"$XDG_CONFIG_HOME/gh/config.yml"
-target "ghs_3333333_53|" "a config.yml with no hosts key leaves the hosts to hosts.yml" api orgs/mobilize/teams
+target "ghs_3333333_53|tenant.ghe.com" "a config.yml with no hosts key leaves the hosts to hosts.yml" api orgs/mobilize/teams
 printf 'hosts:\n' >"$XDG_CONFIG_HOME/gh/config.yml"
-target "|" "a config.yml whose hosts is null lists no host, hiding hosts.yml" api orgs/mobilize/teams
+target "|github.com" "a config.yml whose hosts is null lists no host, hiding hosts.yml" api orgs/mobilize/teams
 rm -f "$XDG_CONFIG_HOME/gh/config.yml"
+# gh api runs with GH_HOST set to its host, under which gh fills
+# placeholders from a remote on that host alone.
 checkout https://github.com/mobilize/app.git
 shim api "repos/{owner}/{repo}/issues"
+check "$RC|$ERR|$GHCALLS" \
+  "1|gh-cc-id gh shim: the call leaves out part of its target, and there is no checkout here with a remote gh can take it from; gh was not run|" \
+  "gh api fills {owner} and {repo} from no remote off its host"
+shim api user
 check "$RC|$ERR|$GHCALLS" "0||||repo view https://github.com/mobilize/app.git --json url --jq .url
-ghs_3333333_53||api repos/{owner}/{repo}/issues" \
-  "gh api fills {owner} and {repo} from a remote off the config's host, exporting no GH_HOST"
-checkout https://github.com/acme/widgets.git
+ghs_3333333_53|tenant.ghe.com|api user" \
+  "  while a part neither a placeholder nor the endpoint names is still the checkout's, as gh's config makes it"
 rm -f "$XDG_CONFIG_HOME/gh/hosts.yml"
+checkout https://tenant.ghe.com/mobilize/app.git
+git config --file "$SANDBOX/repo/.git/config" remote.upstream.url https://github.com/acme/special.git
+shim api --hostname tenant.ghe.com "repos/{owner}/{repo}/issues"
+check "$RC|$ERR|$GHCALLS" "0||||repo view https://tenant.ghe.com/mobilize/app.git --json url --jq .url
+ghs_3333333_53|tenant.ghe.com|api --hostname tenant.ghe.com repos/{owner}/{repo}/issues" \
+  "gh api fills {owner} and {repo} from the remote on its host, though another remote comes first in gh's order"
+shim api "https://api.tenant.ghe.com/repos/{owner}/{repo}/issues"
+check "$RC|$ERR|$GHCALLS" "0||ghs_3333333_53|tenant.ghe.com|api https://api.tenant.ghe.com/repos/{owner}/{repo}/issues" \
+  "  and a URL endpoint's from the remote on the URL's host"
+checkout https://github.com/acme/widgets.git
 
 # The checkout's repository is the remote gh takes as its base: the first
 # gh-resolved one, else the first of upstream, github and origin, on a host
@@ -1071,16 +1138,16 @@ remote() {
   git config --file "$SANDBOX/repo/.git/config" "$@"
 }
 remote remote.upstream.url https://github.com/acme/special.git
-target "ghs_4444444_54|" "{repo} is the upstream remote's, the first in gh's order" api "repos/acme/{repo}/issues"
+target "ghs_4444444_54|github.com" "{repo} is the upstream remote's, the first in gh's order" api "repos/acme/{repo}/issues"
 target "ghs_4444444_54|github.com" "a gh pr verb with no --repo acts on the upstream remote's repository" pr view 7
 check "$(printf '%s\n' "$GHCALLS" | grep -c 'repo view')" 0 "  and looks no repository up through gh"
 remote remote.origin.gh-resolved base
-target "ghs_1111111_51|" "a remote whose gh-resolved is base comes before the order" api "repos/{owner}/{repo}/issues"
+target "ghs_1111111_51|github.com" "a remote whose gh-resolved is base comes before the order" api "repos/{owner}/{repo}/issues"
 remote remote.origin.gh-resolved acme/special
 target "ghs_4444444_54|github.com" "a gh-resolved <owner>/<repo> names the repository" pr view 7
 remote --unset remote.origin.gh-resolved
 remote remote.upstream.url https://tenant.ghe.com/acme/special.git
-target "ghs_1111111_51|" "a remote on a host gh does not know is passed over" api "repos/{owner}/{repo}/issues"
+target "ghs_1111111_51|github.com" "a remote on a host gh does not know is passed over" api "repos/{owner}/{repo}/issues"
 GH_HOST=github.com target "ghs_1111111_51|github.com" "with GH_HOST set, only a remote on that host counts" pr view 7
 remote remote.upstream.url https://tenant.ghé.com/acme/special.git
 target "ghs_1111111_51|github.com" "a remote on a host that is not ASCII and no host gh knows is passed over" pr view 7
@@ -1148,12 +1215,12 @@ check "$RC|$ERR|$GHCALLS" "2|gh-cc-id-app-token-mint: github-ref refuses the rep
   "an IPv6 host is read without its brackets and port, and handed to the mint command"
 
 # gh fills placeholders in a --field, never in a --raw-field.
-GH_REPO=github.com/acme/special target "ghs_4444444_54|" "a --field's :owner and {repo} are GH_REPO's" \
+GH_REPO=github.com/acme/special target "ghs_4444444_54|github.com" "a --field's :owner and {repo} are GH_REPO's" \
   api graphql -f query=q -F owner=:owner -F 'repo={repo}'
 printf 'acme' >"$SANDBOX/owner"
-target "ghs_4444444_54|" "a --field's @<file> owner is the file's content" \
+target "ghs_4444444_54|github.com" "a --field's @<file> owner is the file's content" \
   api graphql -f query=q -F "owner=@$SANDBOX/owner" -f repo=special
-target "ghs_1111111_51|" "a --field gh sends as a number names no owner" api graphql -f query=q -F owner=12
+target "ghs_1111111_51|github.com" "a --field gh sends as a number names no owner" api graphql -f query=q -F owner=12
 
 # --- the protected-key check ----------------------------------------------------
 show_keys
@@ -1183,21 +1250,22 @@ for args in "pr review 7 --approve" "pr review --approve #7" "pr review -ab 9 7"
   "pr view https://github.com/acme/widgets/pull/7/files" "pr view https://github.com/acme/widgets/pull/7?w=1" \
   "pr view https://github.com/acme/widgets/pull/7#issuecomment-1" "pr view https://github.com:443/acme/widgets/pull/007" \
   "pr view 007" "pr review +7 --approve" "pr view #07" "api https://api.github.com/repos/acme/widgets/pulls/7" \
-  "pr view 7 --repo GitHub.com/ACME/Widgets" "pr view https://www.github.com/acme/widgets/pull/7"; do
+  "pr view 7 --repo GitHub.com/ACME/Widgets" "pr view https://www.github.com/acme/widgets/pull/7" \
+  "api graphql -f owner=acme -f repo=widgets -F pr=7 -f query=q" "api graphql -f owner=acme -f name=widgets -F pr=07 -f query=q" \
+  "api graphql -f owner=acme -f repo=widgets -f number=7 -f query=q"; do
   read -ra argv <<<"$args"
-  host=github.com
-  [ "${argv[0]}" != api ] || host=
-  GH_CC_ID_GRANT=g1 target "ghs_granted|$host" "'$args' under its pull request's grant runs with the grant's token and no mint" "${argv[@]}"
+  GH_CC_ID_GRANT=g1 target "ghs_granted|github.com" "'$args' under its pull request's grant runs with the grant's token and no mint" "${argv[@]}"
 done
 mv "$SANDBOX/config.aside" "$CONFIG"
 for args in "pr review 8 --approve" "pr list --limit 7" "issue view 7" "api repos/acme/widgets/issues/7" "pr create --title 7" \
-  "pr view --json 7" "api repos/acme/widgets/contents/pulls/7" "pr view 7 --repo github.com/acme/gadgets"; do
+  "pr view --json 7" "api repos/acme/widgets/contents/pulls/7" "pr view 7 --repo github.com/acme/gadgets" \
+  "api graphql -f owner=acme -f repo=widgets -F pr=8 -f query=q" "api graphql -f owner=acme -f repo=widgets -f pr=07 -f query=q" \
+  "api graphql -f owner=acme -f repo=widgets -F pr=-7 -f query=q" "api graphql -f owner=acme -f repo=widgets -f query=q" \
+  "api graphql -f owner=acme -F number=7 -f query=q" "api graphql -F pr=7 -f query=q"; do
   read -ra argv <<<"$args"
-  host=github.com
-  [ "${argv[0]}" != api ] || host=
-  GH_CC_ID_GRANT=g1 target "ghs_1111111_51|$host" "'$args' under a grant for another pull request is made in the default role" "${argv[@]}"
+  GH_CC_ID_GRANT=g1 target "ghs_1111111_51|github.com" "'$args' under a grant for another pull request is made in the default role" "${argv[@]}"
 done
-GH_CC_ID_GRANT=g1 GH_REPO=github.com/acme/widgets target "ghs_1111111_51|" \
+GH_CC_ID_GRANT=g1 GH_REPO=github.com/acme/widgets target "ghs_1111111_51|github.com" \
   "a pull request of another repository than GH_REPO's is not GH_REPO's" api repos/acme/gadgets/pulls/7
 GH_CC_ID_GRANT=absent shim pr view 7
 check "$RC|$GHCALLS" "1|" "a grant name that names no file runs no gh"
@@ -1205,6 +1273,10 @@ check "$ERR" "gh-cc-id gh shim: GH_CC_ID_GRANT names no grant in $STATE/grants: 
 printf 'just words\n' >"$STATE/grants/bad"
 GH_CC_ID_GRANT=bad shim pr view 7
 check "$RC|$GHCALLS" "1|" "a file that is no grant runs no gh"
+for name in absent bad; do
+  GH_CC_ID_GRANT=$name shim repo view https://github.com/acme/widgets --json url --jq .url
+  check "$RC|$OUT|$GHCALLS" "1||" "the gh repo view github-ref origin makes, with GH_CC_ID_GRANT=$name, is refused too"
+done
 grant g2 github.com acme widgets 7 'ghs_x y'
 GH_CC_ID_GRANT=g2 shim pr view 7
 check "$RC|$GHCALLS" "1|" "a grant whose token holds a space is no grant, and runs no gh"
@@ -1440,7 +1512,7 @@ ent() {
 }
 ent "ghs_ent|ghs_ent|ghes.example.com" "a GitHub Enterprise Server target gets the token in GH_ENTERPRISE_TOKEN too" \
   pr view 7 --repo ghes.example.com/acme/widgets
-ent "ghs_ent|ghs_ent|" "a gh api call to a GitHub Enterprise Server host gets it in GH_ENTERPRISE_TOKEN too" \
+ent "ghs_ent|ghs_ent|ghes.example.com" "a gh api call to a GitHub Enterprise Server host gets it in GH_ENTERPRISE_TOKEN too" \
   api --hostname GHES.Example.com repos/acme/widgets
 GH_ENTERPRISE_TOKEN=inherited ent "|ghs_ent|github.com" "a github.com target clears an inherited GH_ENTERPRISE_TOKEN" \
   pr view 7 --repo github.com/acme/widgets
@@ -1451,7 +1523,7 @@ GH_ENTERPRISE_TOKEN=inherited GH_TOKEN=inherited ent "||" \
 rm -f "$STUB_DIR/ent-none"
 ent "|ghs_ent|tenant.ghe.com" "a ghe.com tenant's target gets the token in GH_TOKEN alone" \
   pr view 7 --repo tenant.ghe.com/acme/widgets
-ent "|ghs_ent|" "a host under github.localhost gets the token in GH_TOKEN alone" \
+ent "|ghs_ent|github.localhost" "a host under github.localhost gets the token in GH_TOKEN alone" \
   api --hostname api.github.localhost repos/acme/widgets
 
 # --- gh-cc-id-session-env -----------------------------------------------------
@@ -1842,6 +1914,9 @@ grant-revoke.sh: could not revoke the token of the grant $GRANTS/flaky; it stays
   "  and says so on stderr"
 hook grant-revoke.sh "$(bash_event SubagentStop sdlc:pr-fixer '' a3)"
 check "$(grants)|$TOKENS" "$GRANTS/flaky |ghs_flaky" "  the next run, whatever its event, tries again"
+write '' "x"
+check "$RC|$OUT|$ERR|$(grants)|$TOKENS" "0|||$GRANTS/flaky |ghs_flaky" \
+  "  grant-write.sh tries again too, and prints nothing when the revoke fails"
 api token DELETE "$GH/installation/token" 401 '{"message":"Bad credentials"}'
 write '' "x"
 check "$RC|$OUT|$(grants)|$TOKENS" "0|||ghs_flaky" "  and a token GitHub answers is no longer valid is deleted"

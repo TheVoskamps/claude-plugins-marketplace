@@ -19,12 +19,19 @@
 #     --hostname names, else gh's default host, never GH_REPO's or the
 #     checkout's. Its owner and repository are the ones an endpoint
 #     beginning repos/<owner>/<repo> or orgs/<org> names, a URL's path less
-#     a leading api/v3/, or `gh api graphql`'s fields owner= and repo=, once
-#     gh has filled each {owner}, {repo}, :owner and :repo in the endpoint
-#     and in a --field, never in a --raw-field, from GH_REPO, else from the
-#     checkout's repository; else GH_REPO's, else the checkout's;
+#     a leading api/v3/, or `gh api graphql`'s fields owner= and repo=,
+#     else name= for the repository, once gh has filled each {owner},
+#     {repo}, :owner and :repo in the endpoint and in a --field, never in a
+#     --raw-field, from GH_REPO, else from the checkout's repository as gh
+#     takes it with GH_HOST set to that host; else GH_REPO's, else the
+#     checkout's;
 #   - `gh auth` takes the host as `gh api` does, and GH_REPO's owner and
 #     repository, else the checkout's;
+#   - `gh repo view`, `clone`, `edit`, `delete`, `archive`, `unarchive`,
+#     `sync` and `set-default` act on the repository their first positional
+#     argument names, a URL or [<host>/]<owner>/<repo>, and given none, or
+#     one that is neither, such as a name with no owner, as a `gh pr` verb
+#     naming no URL;
 #   - any other command takes all three as a `gh pr` verb naming no URL.
 # gh's default host is GH_HOST, else the one host gh's config lists, else
 # github.com. The checkout's repository is the one gh takes as its base when
@@ -39,27 +46,34 @@
 # needs, when it can.
 #
 # With GH_CC_ID_GRANT set, the shim reads the grant of that name, as
-# read_grant in lib/gh-cc-id-grant.sh reads one, and refuses when there is
-# none. A call that names a pull request, a `gh pr <verb>` given its number
-# or URL or a `gh api` endpoint under
-# repos/<owner>/<repo>/pulls/<n>, whose host, owner, repository and number
-# are the grant's runs with the grant's token as it would with a minted one,
-# and runs no mint command. Every other call goes on as below.
+# read_grant in lib/gh-cc-id-grant.sh reads one, and refuses every call,
+# whatever it is, when there is none. A call that names a pull request, a
+# `gh pr <verb>` given its number or URL, a `gh api` endpoint under
+# repos/<owner>/<repo>/pulls/<n>, or a `gh api graphql` call whose fields
+# name the repository and whose field pr=, else number=, is the number, whose
+# host, owner, repository and number are the grant's runs with the grant's
+# token as it would with a minted one, and runs no mint command. Every other
+# call goes on as below.
 #
 # The shim passes the mint command no --role. The mint command runs with
 # --dry-run first. On exit 3 no App applies, and the real gh runs with
-# GH_TOKEN and GH_ENTERPRISE_TOKEN unset. On exit 0 the token is minted, and
-# the real gh runs with it in GH_TOKEN, and in GH_ENTERPRISE_TOKEN as well
-# when the target's host is a GitHub Enterprise Server host,
-# GH_ENTERPRISE_TOKEN unset otherwise, and, but for `gh api`, the target's
-# host in GH_HOST.
+# GH_TOKEN and GH_ENTERPRISE_TOKEN unset, and, for `gh api`, the target's
+# host in GH_HOST. On exit 0 the token is minted, and the real gh runs with
+# it in GH_TOKEN, and in GH_ENTERPRISE_TOKEN as well when the target's host
+# is a GitHub Enterprise Server host, GH_ENTERPRISE_TOKEN unset otherwise,
+# and the target's host in GH_HOST.
 #
 # Each origin URL's lookup is cached for the session in
 # ${XDG_STATE_HOME:-$HOME/.local/state}/gh-cc-id/origin/<GH_CC_ID_SESSION>/,
 # in a file of mode 600 named by the SHA-256 of the URL. `gh repo view <url>
 # --json url --jq .url`, the call `github-ref origin` makes, is answered from
 # that lookup when <url> is the checkout's origin URL as github-ref rewrites
-# it, so a session runs one real `gh repo view` per origin URL.
+# it, so a session runs one real `gh repo view` per origin URL. A lookup runs
+# under a lock, the directory <file>.lock holding the PID of the shim that
+# took it, and shims that find the URL uncached while another holds the lock
+# wait for it and read the cache it wrote. A failed lookup caches nothing, so
+# a shim that waited on one runs its own. A lock whose PID is gone, or that
+# holds no PID a minute after it was made, is taken for left behind.
 #
 # When the real gh fails and its stderr names a transient cause, as
 # `transient` in lib/gh-cc-id-common.sh reads it, the shim retries after
@@ -85,10 +99,11 @@
 #   1  GH_CC_ID_REAL_GH or GH_CC_ID_SESSION is unset or unusable, the shim
 #      can read a protected key, GH_CC_ID_GRANT names no grant, a part of
 #      the target cannot be resolved, a `gh api` endpoint holding :// is a
-#      URL gh sends no request to or one with no hostname, two remotes gh
-#      may order either way name different repositories, the origin cache
-#      cannot be written or a temporary directory made, or yq, github-ref or
-#      openssl is missing
+#      URL gh sends no request to, one with no hostname, or one whose host
+#      changes with the host its placeholders are filled under, two remotes
+#      gh may order either way name different repositories, the origin cache
+#      or its lock cannot be written or a temporary directory made, or yq,
+#      github-ref or openssl is missing
 #   any other status, and 1 too: the mint command's, when its --dry-run exits
 #      with neither 0 nor 3, or the mint after it does not exit 0
 
@@ -134,7 +149,27 @@ while IFS= read -r key; do
     refuse "this session can read the protected key $key: add {\"path\": \"$key\", \"mode\": \"mask\"} to sandbox.credentials.files in your Claude Code settings"
 done <<<"$(protected_keys)"
 
+# A GH_CC_ID_GRANT that names no grant refuses every call, the origin-view
+# answer below included.
+if [ -n "${GH_CC_ID_GRANT-}" ]; then
+  read_grant "$GH_CC_ID_GRANT" || refuse "GH_CC_ID_GRANT names no grant in $GRANTS: $GH_CC_ID_GRANT"
+fi
+
 clean_path=$(path_without_shim "$shim_dir")
+# The GH_HOST the shim was run with, which a `gh api` call sets for a while.
+caller_gh_host=${GH_HOST-}
+
+# gh_host <host> -- set GH_HOST to <host>, exported, or unset it for an
+# empty <host>, and forget what default_host and base_repo read under the
+# GH_HOST before it.
+gh_host() {
+  if [ -n "$1" ]; then
+    export GH_HOST="$1"
+  else
+    unset GH_HOST
+  fi
+  DEFAULT_FROM='' base_rc=''
+}
 
 # origin_url -- print the checkout's origin URL, read with the git behind the
 # git shim beside this one; return 1 when there is none.
@@ -146,36 +181,96 @@ origin_url() {
 
 # lookup_origin <url> -- set o_host, o_owner and o_repo to the repository of
 # the checkout whose origin URL is <url>, from the session's cache when the
-# URL's lookup is in it; return 1 with WHY set when it cannot.
+# URL's lookup is in it, else from a lookup made under the URL's lock, or
+# from the cache another shim wrote while this one waited for the lock;
+# return 1 with WHY set when it cannot.
 lookup_origin() {
-  local line='' CACHE
+  local line='' CACHE LOCK
   need openssl
   CACHE=$(session_cache origin "$1") || {
     WHY="openssl could not hash the origin URL"
     return 1
   }
-  [ ! -f "$CACHE" ] || IFS= read -r line <"$CACHE"
-  case "$line" in
-    ?*'|'?*'|'?*) ;;
-    *)
-      # The lookup runs with the shim off PATH, since github-ref calls gh, and
-      # as the user, as every call no App covers does.
-      line=$(
-        unset GH_TOKEN GH_ENTERPRISE_TOKEN
-        PATH=$clean_path
-        need github-ref
-        GH_CC_ID_LOOKUP=1 github-ref origin </dev/null
-      ) || {
-        WHY="github-ref could not resolve the checkout's origin $1${line:+: $line}"
+  LOCK=$CACHE.lock
+  while :; do
+    cached_origin "$CACHE" && break
+    take_lock "$LOCK"
+    case $? in
+      1)
+        sleep 0.1
+        continue
+        ;;
+      2)
+        WHY="could not make the origin cache's lock $LOCK"
         return 1
-      }
-      cache_write "$CACHE" "$line" || {
-        WHY="could not write the origin cache $CACHE"
-        return 1
-      }
-      ;;
+        ;;
+    esac
+    # Another shim may have written the cache since it was read above.
+    if cached_origin "$CACHE"; then
+      rm -rf "$LOCK"
+      break
+    fi
+    # The lookup runs with the shim off PATH, since github-ref calls gh, and
+    # as the user, as every call no App covers does.
+    line=$(
+      unset GH_TOKEN GH_ENTERPRISE_TOKEN
+      gh_host "$caller_gh_host"
+      PATH=$clean_path
+      need github-ref
+      GH_CC_ID_LOOKUP=1 github-ref origin </dev/null
+    ) || {
+      rm -rf "$LOCK"
+      WHY="github-ref could not resolve the checkout's origin $1${line:+: $line}"
+      return 1
+    }
+    cache_write "$CACHE" "$line" || {
+      rm -rf "$LOCK"
+      WHY="could not write the origin cache $CACHE"
+      return 1
+    }
+    rm -rf "$LOCK"
+    CACHED=$line
+    break
+  done
+  IFS='|' read -r o_host o_owner o_repo <<<"$CACHED"
+}
+
+# cached_origin <file> -- set CACHED to the host|owner|repo line the origin
+# cache file <file> holds; return 1 when it holds none.
+cached_origin() {
+  CACHED=''
+  [ ! -f "$1" ] || IFS= read -r CACHED <"$1"
+  case "$CACHED" in
+    ?*'|'?*'|'?*) return 0 ;;
   esac
-  IFS='|' read -r o_host o_owner o_repo <<<"$line"
+  return 1
+}
+
+# take_lock <dir> -- make the lock directory <dir>, holding this shim's PID;
+# return 1 when another shim holds it, and 2 when <dir> can be neither made
+# nor found. A lock whose PID is no running process, or that holds no PID a
+# minute after it was made, is removed, and 1 returned.
+take_lock() {
+  local holder=''
+  (umask 077 && mkdir -p "${1%/*}") 2>/dev/null
+  if mkdir "$1" 2>/dev/null; then
+    printf '%s\n' "$$" >"$1/pid" 2>/dev/null && return 0
+    rm -rf "$1"
+    return 2
+  fi
+  [ -d "$1" ] || return 2
+  if [ -f "$1/pid" ]; then
+    IFS= read -r holder <"$1/pid"
+    case "$holder" in
+      '' | *[!$DIGITS]*) ;;
+      *) kill -0 "$holder" 2>/dev/null && return 1 ;;
+    esac
+  fi
+  if [ -z "$holder" ] && [ -z "$(find "$1" -maxdepth 0 -mmin +1 2>/dev/null)" ]; then
+    return 1
+  fi
+  rm -rf "$1"
+  return 1
 }
 
 # answer_origin_view <url> -- print the checkout's repository URL, as gh
@@ -218,9 +313,11 @@ fi
 # its verb, or the endpoint of `gh api`.
 words=()
 cmd='' verb=''
-# The owner= and repo= fields of `gh api` go with the flag that gave each,
-# since gh fills placeholders in a --field and sends a --raw-field as it is.
+# The owner=, repo=, name=, pr= and number= fields of `gh api` go with the
+# flag that gave each, since gh fills placeholders in a --field and sends a
+# --raw-field as it is.
 repo_flag='' hostname='' field_owner='' field_owner_flag='' field_repo='' field_repo_flag=''
+field_name='' field_name_flag='' field_pr='' field_pr_flag='' field_number='' field_number_flag=''
 # What a retry needs: the method and the body or query fields of `gh api`,
 # with each field's flag, and its --input; the --body or --body-file of any
 # other command, whether --edit-last or --delete-last is given, and whether
@@ -243,8 +340,9 @@ review_state_of() {
 
 # takes_value <flag> -- whether <flag>, such as -b or --body, is followed by a
 # value in the command and verb read so far. It covers `gh api`, `gh auth`
-# and every `gh pr` verb that takes a pull request; for any other command it
-# covers only the flags of gh's issue and pr commands listed below.
+# and every `gh pr` verb that takes a pull request, and the `gh repo` verbs
+# repo_positional reads; for any other command it covers only the flags of
+# gh's issue and pr commands listed below.
 takes_value() {
   if [ "$cmd" = api ]; then
     case "$1" in
@@ -273,6 +371,9 @@ takes_value() {
     'pr close -c' | 'pr close --comment' | 'pr reopen -c' | 'pr reopen --comment') return 0 ;;
     'issue close '-[cr] | 'issue close --comment' | 'issue reopen -c' | 'issue reopen --comment' | 'issue lock -r') return 0 ;;
     'pr create '-[amprT] | 'pr list '-[as] | 'issue create '-[ampT] | 'issue edit -m' | 'issue list '-[amsS]) return 0 ;;
+    'repo clone -u' | 'repo clone --upstream-remote-name' | 'repo sync -s' | 'repo sync --source') return 0 ;;
+    'repo edit '-[dh] | 'repo edit --description' | 'repo edit --homepage' | 'repo edit --default-branch') return 0 ;;
+    'repo edit --add-topic' | 'repo edit --remove-topic' | 'repo edit --visibility') return 0 ;;
   esac
   return 1
 }
@@ -294,6 +395,18 @@ take() {
         repo=*)
           field_repo=${2#repo=}
           field_repo_flag=$1
+          ;;
+        name=*)
+          field_name=${2#name=}
+          field_name_flag=$1
+          ;;
+        pr=*)
+          field_pr=${2#pr=}
+          field_pr_flag=$1
+          ;;
+        number=*)
+          field_number=${2#number=}
+          field_number_flag=$1
           ;;
         body=*)
           body=${2#body=}
@@ -1286,79 +1399,130 @@ case "$cmd:$verb" in
     ;;
 esac
 
-# The target's parts each command names, by the rules at the top. For
-# `gh api`, endpoint is the path gh requests, placeholders filled, less one
-# leading /, a query and a fragment, and for a URL less its scheme and host
-# and any leading api/v3/, with a GHES api/graphql read as graphql.
-endpoint=''
-case "$cmd" in
-  api)
-    default_host
-    host=$(auth_host "${hostname:-$DEFAULT_HOST}")
-    named_owner='' named_repo=''
-    if [ "$verb" = graphql ]; then
-      endpoint=graphql
-      if [ -n "$field_owner_flag" ] && field_string "$field_owner_flag" "$field_owner"; then
-        named_owner=$FIELD
+# api_target -- set endpoint, host, named_owner, named_repo and pr for `gh
+# api`, filling placeholders as fill does under the GH_HOST set now.
+# endpoint is the path gh requests, placeholders filled, less one leading /,
+# a query and a fragment, and for a URL less its scheme and host and any
+# leading api/v3/, with a GHES api/graphql read as graphql. A GraphQL call
+# whose fields name its repository names as its pull request its field pr=,
+# else number=, when gh sends it as a number above zero or as a string of
+# digits with no leading zero.
+api_target() {
+  local flag value
+  named_owner='' named_repo='' pr=''
+  if [ "$verb" = graphql ]; then
+    endpoint=graphql
+    if [ -n "$field_owner_flag" ] && field_string "$field_owner_flag" "$field_owner"; then
+      named_owner=$FIELD
+    fi
+    if [ -n "$field_repo_flag" ] && field_string "$field_repo_flag" "$field_repo"; then
+      named_repo=$FIELD
+    elif [ -z "$field_repo_flag" ] && [ -n "$field_name_flag" ] && field_string "$field_name_flag" "$field_name"; then
+      named_repo=$FIELD
+    fi
+    flag=$field_pr_flag value=$field_pr
+    [ -n "$flag" ] || flag=$field_number_flag value=$field_number
+    # A number beside no repository field can be an org's project's.
+    if [ -n "$flag" ] && [ -n "$named_repo" ]; then
+      if field_string "$flag" "$value"; then
+        ! number "$FIELD" || pr=$FIELD
+      elif atoi "$value"; then
+        case "$ATOI" in -* | 0) ;; *) pr=$ATOI ;; esac
       fi
-      if [ -n "$field_repo_flag" ] && field_string "$field_repo_flag" "$field_repo"; then
-        named_repo=$FIELD
-      fi
-    else
-      fill "$verb"
-      case "$FILLED" in
-        *://*)
-          # gh sends an endpoint holding :// as written, and sends a request
-          # only for a URL url_parse takes with an http or https scheme and a
-          # host part, its port included, that is not empty. One whose host
-          # part is a port alone has no hostname to take a token for. The
-          # token is the URL host's, and a GHES API path begins api/v3/, or is
-          # api/graphql.
-          url_parse "$FILLED" || U_SCHEME=
-          case "$U_SCHEME" in
-            http | https) ;;
-            *) refuse "the endpoint $FILLED is a URL gh sends no request to" ;;
-          esac
-          if [ -z "$U_HOST" ]; then
-            [ -z "$U_AUTHORITY" ] || refuse "the endpoint $FILLED has no hostname, so the shim cannot tell whose token gh takes for it"
-            refuse "the endpoint $FILLED is a URL gh sends no request to"
-          fi
-          host=$(auth_host "$U_HOST")
-          endpoint=${U_PATH#/}
-          case "$endpoint" in
-            api/v3/*) endpoint=${endpoint#api/v3/} ;;
-            api/graphql) endpoint=graphql ;;
-          esac
-          ;;
-        *)
-          endpoint=${FILLED#/}
-          endpoint=${endpoint%%[?#]*}
-          ;;
+    fi
+    return 0
+  fi
+  fill "$verb"
+  case "$FILLED" in
+    *://*)
+      # gh sends an endpoint holding :// as written, and sends a request only
+      # for a URL url_parse takes with an http or https scheme and a host
+      # part, its port included, that is not empty. One whose host part is a
+      # port alone has no hostname to take a token for. The token is the URL
+      # host's, and a GHES API path begins api/v3/, or is api/graphql.
+      url_parse "$FILLED" || U_SCHEME=
+      case "$U_SCHEME" in
+        http | https) ;;
+        *) refuse "the endpoint $FILLED is a URL gh sends no request to" ;;
       esac
+      if [ -z "$U_HOST" ]; then
+        [ -z "$U_AUTHORITY" ] || refuse "the endpoint $FILLED has no hostname, so the shim cannot tell whose token gh takes for it"
+        refuse "the endpoint $FILLED is a URL gh sends no request to"
+      fi
+      host=$(auth_host "$U_HOST")
+      endpoint=${U_PATH#/}
       case "$endpoint" in
-        repos/*/*)
-          rest=${endpoint#repos/}
-          named_owner=${rest%%/*}
+        api/v3/*) endpoint=${endpoint#api/v3/} ;;
+        api/graphql) endpoint=graphql ;;
+      esac
+      ;;
+    *)
+      endpoint=${FILLED#/}
+      endpoint=${endpoint%%[?#]*}
+      ;;
+  esac
+  case "$endpoint" in
+    repos/*/*)
+      rest=${endpoint#repos/}
+      named_owner=${rest%%/*}
+      rest=${rest#*/}
+      named_repo=${rest%%/*}
+      case "$rest" in
+        */pulls/*)
           rest=${rest#*/}
-          named_repo=${rest%%/*}
           case "$rest" in
-            */pulls/*)
-              rest=${rest#*/}
-              case "$rest" in
-                pulls/*)
-                  rest=${rest#pulls/}
-                  number "${rest%%/*}" && pr=${rest%%/*}
-                  ;;
-              esac
+            pulls/*)
+              rest=${rest#pulls/}
+              number "${rest%%/*}" && pr=${rest%%/*}
               ;;
           esac
           ;;
-        orgs/?*)
-          rest=${endpoint#orgs/}
-          named_owner=${rest%%/*}
-          ;;
       esac
+      ;;
+    orgs/?*)
+      rest=${endpoint#orgs/}
+      named_owner=${rest%%/*}
+      ;;
+  esac
+}
+
+# repo_positional -- set R_HOST, R_OWNER and R_REPO from the repository a
+# `gh repo <verb>` names as its first positional argument, for the verbs
+# whose first argument is the repository they act on, as gh reads it there:
+# a URL or [<host>/]<owner>/<repo>. Return 1 for any other call, and for an
+# argument parse_repo refuses, such as a name with no owner, which gh
+# completes with the user's login.
+repo_positional() {
+  [ "$cmd" = repo ] || return 1
+  case "$verb" in
+    view | clone | edit | delete | archive | unarchive | sync | set-default) ;;
+    *) return 1 ;;
+  esac
+  [ -n "${words[2]-}" ] && parse_repo "${words[2]}"
+}
+
+# The target's parts each command names, by the rules at the top.
+endpoint=''
+case "$cmd" in
+  api)
+    # gh runs with GH_HOST set to the target's host, and fills placeholders
+    # from a remote on that host, so they are filled here under it. A URL
+    # endpoint's host is known once it is filled, so a URL on another host
+    # is filled again under that one.
+    default_host
+    host=$(auth_host "${hostname:-$DEFAULT_HOST}")
+    gh_host "$host"
+    api_target
+    if [ "$host" != "$GH_HOST" ]; then
+      gh_host "$host"
+      unset fill_owner
+      api_target
+      [ "$host" = "$GH_HOST" ] ||
+        refuse "the endpoint's host changes with the host gh fills its placeholders from"
     fi
+    # A part no field or endpoint names is read as the caller's GH_HOST
+    # gives it, since gh reads no remote for it.
+    gh_host "$caller_gh_host"
     if [ -n "$named_owner" ]; then
       owner=$named_owner
       repo=$named_repo
@@ -1381,6 +1545,11 @@ case "$cmd" in
     fi
     ;;
   *)
+    if [ -z "$owner" ] && repo_positional; then
+      host=$R_HOST
+      owner=$R_OWNER
+      repo=$R_REPO
+    fi
     if [ -z "$owner" ]; then
       if [ -n "$repo_flag" ]; then
         repo_arg --repo "$repo_flag"
@@ -1425,12 +1594,11 @@ mint() {
   PATH=$clean_path "$shim_dir/../bin/gh-cc-id-app-token-mint" "$@" "$host" "$owner" "$repo" </dev/null
 }
 
-# granted -- whether GH_CC_ID_GRANT names a grant for the pull request the
-# call names, setting token to the grant's token when it does; refuse when
-# it is set and names no grant.
+# granted -- whether GH_CC_ID_GRANT names a grant, read at the start, for the
+# pull request the call names, setting token to the grant's token when it
+# does.
 granted() {
   [ -n "${GH_CC_ID_GRANT-}" ] || return 1
-  read_grant "$GH_CC_ID_GRANT" || refuse "GH_CC_ID_GRANT names no grant in $GRANTS: $GH_CC_ID_GRANT"
   [ -n "$pr" ] && [ -n "$repo" ] || return 1
   [ "$(grant_host "$host")" = "$(grant_host "$G_HOST")" ] &&
     [ "$(lower "$owner/$repo")" = "$(lower "$G_OWNER/$G_REPO")" ] &&
@@ -1464,11 +1632,13 @@ case "$rc" in
     else
       unset GH_ENTERPRISE_TOKEN
     fi
-    # gh api already sends to a host it takes the target's token for, and a
-    # GH_HOST would narrow the remotes it fills placeholders from to one host.
-    [ "$cmd" = api ] || export GH_HOST=$host
+    export GH_HOST=$host
     ;;
-  3) unset GH_TOKEN GH_ENTERPRISE_TOKEN ;;
+  3)
+    unset GH_TOKEN GH_ENTERPRISE_TOKEN
+    # gh api's placeholders were filled under the target's host as GH_HOST.
+    [ "$cmd" != api ] || export GH_HOST=$host
+    ;;
   *) exit "$rc" ;;
 esac
 

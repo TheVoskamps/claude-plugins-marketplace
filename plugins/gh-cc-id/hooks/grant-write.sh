@@ -6,7 +6,8 @@
 # default-role. Runs under the bash 3.2 macOS ships.
 #
 # First, on every run, it revokes and deletes each grant marked ended or
-# whose claude process no longer exists. Then, when GH_CC_ID_SESSION and
+# whose claude process no longer exists, saying nothing when a revoke fails.
+# Then, when GH_CC_ID_SESSION and
 # GH_CC_ID_REAL_GH are set, the event's agent is listed, and a word of the
 # command is a pull-request reference naming its host, owner, repository and
 # number, it runs gh-cc-id-app-token-mint --role <the agent's role> for the
@@ -54,7 +55,10 @@ write_grant() {
 
 read_event
 (need_yq) 2>/dev/null || exit 0
-sweep PreToolUse '' ''
+# A failed revoke says so on stderr, which would reach every Bash call while
+# the grant's revoke keeps failing; the grant stays marked ended, for the
+# next run to try again, so here the failure goes unsaid.
+sweep PreToolUse '' '' 2>/dev/null
 [ -n "${GH_CC_ID_SESSION-}" ] && [ -n "${GH_CC_ID_REAL_GH-}" ] || exit 0
 agent=$(event '.agent_type // ""')
 [ -n "$agent" ] || exit 0

@@ -49,7 +49,9 @@
 # applying entry and repository, or owner for the owner alone: an
 # installation can cover only some of its account's repositories, so a
 # token minted for one repository is never served for another. A cached
-# token with more than five minutes left is printed with no network call. A
+# token with more than five minutes left is printed with no network call,
+# once the App's app-id and private key check out, so a key that is missing
+# or unreadable fails the mint whatever the cache holds. A
 # token of any other role is never written to the cache nor served from it:
 # each such mint signs with the private key and asks GitHub.
 #
@@ -214,12 +216,13 @@ get_installation() {
 # try_enterprise -- set entry to the first enterprise: entry on the host, in
 # file order, that defines role and whose App is installed on the target,
 # leaving its installation in BODY; return 1 when none is. A cached token
-# for an entry is served before its App is asked.
+# for an entry is served once its key checks out, before its App is asked.
 try_enterprise() {
   local i=0
   while [ "$i" -lt "$count" ]; do
     if [ "${E_KIND[i]}" = enterprise ] && [ "${E_HOST[i]}" = "$lhost" ] && has_role "$i" "$role"; then
       set_cache "$i"
+      app_key "$i" "$role"
       serve_cache
       load_app "$i" "$role"
       get_installation
@@ -241,6 +244,7 @@ if [ -n "$entry" ]; then
   has_role "$entry" "$role" || die 1 "identities.${E_KEY[entry]} defines no App for the role $role"
   [ -z "$dry_run" ] || exit 0
   set_cache "$entry"
+  app_key "$entry" "$role"
   serve_cache
   load_app "$entry" "$role"
   get_installation
