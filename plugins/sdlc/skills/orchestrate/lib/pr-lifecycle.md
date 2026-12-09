@@ -254,9 +254,7 @@ class rules hand to `docs-writer`, not open work.
 PR #<n> for issues #<N1>, #<N2>, … has finished its code loop.
 Branch: <branch-name>
 Deferred to docs-writer:
-<every collected entry, verbatim, one per line, an entry put to the
-human as `<path> — <the finding> — put to the human: <question> →
-<answer>` — or "none">
+<every collected entry, verbatim, one per line — or "none">
 Documentation criteria:
 <each criterion, one per line, as `<member>: "<the bullet, verbatim>"`,
 with `<member>` the issue as this brief's first line names it — or
@@ -423,8 +421,7 @@ The remedy acting now runs:
   from the `pr-merge-readiness` spawn on, a fresh independent pass on
   the new head among them. When the findings span both classes, the
   code loop runs from a brief carrying its own, and each documentation
-  finding goes on the documentation loop's writing brief as `<path> —
-  <the finding> — put to the human: <question> → <answer>`.
+  finding goes among the documentation loop's deferred edits.
 - **For a reviewer whose skill failed** — a new pass on the same head
   that runs that reviewer alone, per
   `skills/orchestrate/lib/independent-review.md` → "Re-run one
