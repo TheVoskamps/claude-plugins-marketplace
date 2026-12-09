@@ -1,0 +1,100 @@
+#!/usr/bin/env bash
+#
+# grant-write.sh -- PreToolUse hook on Bash: give a listed agent's command
+# its role for the one pull request it names. A listed agent is one whose
+# agent_type is a key of the config's agent-roles with a role other than
+# default-role. Runs under the bash 3.2 macOS ships.
+#
+# First, on every run, it revokes and deletes each grant marked ended or
+# whose claude process no longer exists. Then, when GH_CC_ID_SESSION and
+# GH_CC_ID_REAL_GH are set, the event's agent is listed, and a word of the
+# command is a pull-request reference naming its host, owner, repository and
+# number, it runs gh-cc-id-app-token-mint --role <the agent's role> for the
+# first such reference's repository:
+#   - exit 0: it writes a grant and returns the command rewritten to run with
+#     GH_CC_ID_GRANT set to the grant's name, and no permission decision;
+#   - exit 3: it writes no grant and returns nothing;
+#   - any other exit: it denies the command, with the mint command's stderr
+#     as the reason.
+# A grant, as lib/gh-cc-id-grant.sh describes one, gets a random name, the
+# hook's parent process as its claude process, and the event's agent_id and
+# tool_use_id.
+#
+# For every other event it writes no grant, prints nothing and exits 0, and
+# so it does when the config is absent or invalid, or a tool it needs is
+# missing. The token appears in the grant alone.
+
+set -uo pipefail
+
+readonly PROG=grant-write.sh
+
+root=$(dirname "${BASH_SOURCE[0]}")/..
+# shellcheck source=../lib/gh-cc-id-common.sh
+. "$root/lib/gh-cc-id-common.sh"
+# shellcheck source=../lib/gh-cc-id-config.sh
+. "$root/lib/gh-cc-id-config.sh"
+# shellcheck source=../lib/gh-cc-id-grant.sh
+. "$root/lib/gh-cc-id-grant.sh"
+
+# deny <reason> -- print the decision that blocks the command, with <reason>.
+deny() {
+  REASON=$1 yq -n -o=json -I=0 \
+    '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": strenv(REASON)}}'
+}
+
+# write_grant <file> -- write the grant to <file>, the token last.
+write_grant() {
+  H=$host O=$owner R=$repo N=$number RL=$role P=$PPID \
+    A=$(event '.agent_id // ""') T=$(event '.tool_use_id // ""') yq -n \
+    '.host = strenv(H) | .owner = strenv(O) | .repo = strenv(R) | .number = env(N) | .role = strenv(RL) |
+      .["claude-pid"] = env(P) | .["agent-id"] = strenv(A) | .["tool-use-id"] = strenv(T) | .ended = false' \
+    >"$1" &&
+    printf 'token: %s\n' "$token" >>"$1"
+}
+
+read_event
+(need_yq) 2>/dev/null || exit 0
+sweep PreToolUse '' ''
+[ -n "${GH_CC_ID_SESSION-}" ] && [ -n "${GH_CC_ID_REAL_GH-}" ] || exit 0
+agent=$(event '.agent_type // ""')
+[ -n "$agent" ] || exit 0
+find_github_ref "$root" || exit 0
+pr=$(event '.tool_input.command // ""' | command_prs | head -n 1)
+[ -n "$pr" ] || exit 0
+IFS='|' read -r host owner repo number <<<"$pr"
+
+(read_config) >/dev/null 2>&1 || exit 0
+read_config
+[ "$(A=$agent query '.["agent-roles"] | has(strenv(A))')" = true ] || exit 0
+role=$(A=$agent query '.["agent-roles"][strenv(A)]')
+[ "$role" != "$default_role" ] || exit 0
+
+umask 077
+work=$(mktemp -d "${TMPDIR:-/tmp}/grant-write.XXXXXX") || exit 0
+trap 'rm -rf "$work"' EXIT
+token=$("$root/bin/gh-cc-id-app-token-mint" --role "$role" "$host" "$owner" "$repo" </dev/null 2>"$work/err")
+case $? in
+  0) ;;
+  3) exit 0 ;;
+  *)
+    deny "$(cat "$work/err")"
+    exit 0
+    ;;
+esac
+
+case "$token" in
+  '' | *[!${LETTERS}${DIGITS}_]*)
+    deny "$PROG: gh-cc-id-app-token-mint printed no token for $host/$owner/$repo#$number"
+    exit 0
+    ;;
+esac
+tmp=''
+if ! { name=$(openssl rand -hex 16) && mkdir -p "$GRANTS" && tmp=$(mktemp "$GRANTS/.grant.XXXXXX") &&
+  write_grant "$tmp" && mv -f "$tmp" "$GRANTS/$name"; }; then
+  [ -z "$tmp" ] || rm -f "$tmp"
+  deny "$PROG: could not write a grant in $GRANTS for $host/$owner/$repo#$number"
+  exit 0
+fi
+
+printf '%s' "$EVENT" | N=$name yq -p=json -o=json -I=0 \
+  '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "updatedInput": (.tool_input | .command = "export GH_CC_ID_GRANT=" + strenv(N) + "\n" + .command)}}'

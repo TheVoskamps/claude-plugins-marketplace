@@ -1,0 +1,103 @@
+#!/usr/bin/env bash
+#
+# file-guard.sh -- PreToolUse hook on Read, Edit, Write, Grep and
+# NotebookEdit: deny the call when the path it names, with symlinks resolved,
+# is a protected key, as protected_keys in lib/gh-cc-id-config.sh lists them,
+# is the grants directory or a path inside it, or, for Grep, is a directory
+# that contains either. Grep naming no path names the event's working
+# directory. For every other call it prints nothing and exits 0. Runs under
+# the bash 3.2 macOS ships.
+
+set -uo pipefail
+
+readonly PROG=file-guard.sh
+
+root=$(dirname "${BASH_SOURCE[0]}")/..
+# shellcheck source=../lib/gh-cc-id-common.sh
+. "$root/lib/gh-cc-id-common.sh"
+# shellcheck source=../lib/gh-cc-id-config.sh
+. "$root/lib/gh-cc-id-config.sh"
+# shellcheck source=../lib/gh-cc-id-grant.sh
+. "$root/lib/gh-cc-id-grant.sh"
+
+# HOPS counts the symlinks resolve has followed, so a loop of them ends.
+HOPS=0
+
+# resolve <absolute path> -- print the path with every symlink in it
+# resolved, and each . and .. component taken away; a component that does not
+# exist is kept as written.
+resolve() {
+  local p=${1%/} parent base link
+  case "$p" in
+    '') printf '/\n' && return 0 ;;
+  esac
+  parent=$(resolve "${p%/*}")
+  base=${p##*/}
+  case "$base" in
+    .)
+      printf '%s\n' "$parent"
+      return 0
+      ;;
+    ..)
+      parent=${parent%/*}
+      printf '%s\n' "${parent:-/}"
+      return 0
+      ;;
+  esac
+  p=${parent%/}/$base
+  if [ -L "$p" ] && [ "$HOPS" -lt 40 ]; then
+    HOPS=$((HOPS + 1))
+    link=$(readlink -- "$p")
+    case "$link" in
+      /*) ;;
+      *) link=${parent%/}/$link ;;
+    esac
+    resolve "$link"
+    return 0
+  fi
+  printf '%s\n' "$p"
+}
+
+# deny <reason> -- print the decision that blocks the call, with <reason>.
+deny() {
+  REASON="$PROG: $1" yq -n -o=json -I=0 \
+    '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": strenv(REASON)}}'
+  exit 0
+}
+
+read_event
+(need_yq) 2>/dev/null || exit 0
+tool=$(event '.tool_name // ""')
+case "$tool" in
+  Read | Edit | Write) path=$(event '.tool_input.file_path // ""') ;;
+  NotebookEdit) path=$(event '.tool_input.notebook_path // ""') ;;
+  Grep) path=$(event '.tool_input.path // ""') ;;
+  *) exit 0 ;;
+esac
+cwd=$(event '.cwd // ""')
+[ -n "$cwd" ] || cwd=$PWD
+[ -n "$path" ] || [ "$tool" != Grep ] || path=$cwd
+[ -n "$path" ] || exit 0
+case "$path" in
+  /*) ;;
+  *) path=$cwd/$path ;;
+esac
+path=$(resolve "$path")
+
+protected=("$(resolve "$GRANTS")")
+while IFS= read -r key; do
+  [ -z "$key" ] || protected+=("$(resolve "$key")")
+done <<<"$(protected_keys)"
+
+for p in "${protected[@]}"; do
+  [ "$path" = "$p" ] && deny "$path is a gh-cc-id protected key or its grants directory"
+  case "$path" in
+    "$p"/*) deny "$path is inside the gh-cc-id grants directory" ;;
+  esac
+  if [ "$tool" = Grep ]; then
+    case "$p" in
+      "${path%/}"/*) deny "$path contains $p, a gh-cc-id protected key or its grants directory" ;;
+    esac
+  fi
+done
+exit 0

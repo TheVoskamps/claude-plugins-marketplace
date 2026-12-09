@@ -1,0 +1,130 @@
+#!/usr/bin/env bash
+#
+# gh-cc-id-session-env -- print the environment that applies the per-machine
+# config's identities to a session: the gh and git shims first on PATH, and
+# the git credential helpers that give git the Apps' tokens. A launcher runs
+# it before the session exists and adds what it prints to the session's
+# environment. Runs under the bash 3.2 macOS ships. Needs gh, git, mikefarah
+# yq v4 or higher and openssl on PATH, and github-ref on PATH or in the
+# github-tools plugin installed beside this one.
+#
+# Usage: gh-cc-id-session-env
+#
+# Prints one NAME=value per line:
+#   PATH                the shims' directory, then PATH without any gh-cc-id
+#                       shim directory already on it
+#   GH_CC_ID_REAL_GH    the gh found on that PATH behind the shims
+#   GH_CC_ID_REAL_GIT   the git found on that PATH behind the shims
+#   GH_CC_ID_SESSION    a random identifier
+#   GIT_CONFIG_COUNT, GIT_CONFIG_KEY_<n>, GIT_CONFIG_VALUE_<n>
+#                       git config, numbered on from the GIT_CONFIG_COUNT in
+#                       the environment, whose own pairs stay in force; the
+#                       count printed is the total, those pairs included
+#
+# The git config is, for each host with an entry that names Apps, the helper
+# list described at add_helpers, then credential.useHttpPath=true. It sets no
+# url.<base>.insteadOf key: the git shim sends an SSH URL over HTTPS, one
+# exact URL at a time, where an App applies.
+#
+# Exit status, with nothing on stdout on any but 0:
+#   0  the variables are on stdout
+#   1  a tool is missing, the plugin's directory cannot be entered,
+#      GIT_CONFIG_COUNT is not a count, openssl could not make the
+#      identifier, or a value would not fit one line; stderr names the cause
+#   2  a usage error
+#   4  the config is absent, malformed or invalid, as the mint command
+#      defines it
+
+set -uo pipefail
+
+readonly PROG=gh-cc-id-session-env
+
+case "${BASH_SOURCE[0]}" in
+  */*) bin_dir=${BASH_SOURCE[0]%/*} ;;
+  *) bin_dir=. ;;
+esac
+# shellcheck source=../lib/gh-cc-id-common.sh
+. "$bin_dir/../lib/gh-cc-id-common.sh"
+# shellcheck source=../lib/gh-cc-id-config.sh
+. "$bin_dir/../lib/gh-cc-id-config.sh"
+
+[ "$#" -eq 0 ] || die 2 "usage: $PROG"
+
+root=$(cd "$bin_dir/.." && pwd) || die 1 "cannot enter the plugin's directory"
+session_path=$(path_without_shim "$root/shim")
+real_gh=$(PATH=$session_path type -P gh) || die 1 "gh is not on PATH"
+real_git=$(PATH=$session_path type -P git) || die 1 "git is not on PATH"
+case "$real_gh" in
+  /*) ;;
+  *) real_gh=$PWD/$real_gh ;;
+esac
+case "$real_git" in
+  /*) ;;
+  *) real_git=$PWD/$real_git ;;
+esac
+case "$root$session_path$real_gh$real_git" in
+  *$'\n'*) die 1 "PATH, the plugin's path, gh's path or git's path holds a newline" ;;
+esac
+first=${GIT_CONFIG_COUNT:-0}
+[[ $first =~ ^(0|[1-9][0-9]{0,5})$ ]] || die 1 "GIT_CONFIG_COUNT is $first, not a count"
+
+need_yq
+find_github_ref "$root" || die 1 "github-ref is not on PATH; enable the github-tools plugin"
+need openssl
+read_config
+
+keys=() values=()
+
+# add <key> <value> -- add one git config setting.
+add() {
+  keys+=("$1")
+  values+=("$2")
+}
+
+# shell_word <text> -- print <text> with each character the shell treats
+# specially escaped by a backslash. git runs a helper through the shell, and
+# takes one as a path only when its value begins with /, so quoting it would
+# not do.
+shell_word() {
+  printf '%s\n' "$1" | sed "s/[][[:space:]\"'\`\$\\\\&|;<>()*?!#~{}]/\\\\&/g"
+}
+
+# add_helpers <host> -- make the host's credential helpers, in order, an empty
+# value, which clears every helper configured before it; the plugin's own;
+# and the real gh with GH_TOKEN and GH_ENTERPRISE_TOKEN cleared, so a
+# repository no App covers gets the user's gh login.
+add_helpers() {
+  add "credential.https://$1.helper" ''
+  add "credential.https://$1.helper" "$(shell_word "$root/bin/gh-cc-id-app-git-credential-helper")"
+  add "credential.https://$1.helper" "!unset GH_TOKEN GH_ENTERPRISE_TOKEN; $(shell_word "$real_gh") auth git-credential"
+}
+
+hosts=' '
+i=0
+while [ "$i" -lt "$count" ]; do
+  if names_apps "$i"; then
+    case "$hosts" in
+      *" ${E_HOST[i]} "*) ;;
+      *)
+        hosts="$hosts${E_HOST[i]} "
+        add_helpers "${E_HOST[i]}"
+        ;;
+    esac
+  fi
+  i=$((i + 1))
+done
+add credential.useHttpPath true
+
+session=$(openssl rand -hex 16) || die 1 "openssl could not make a random identifier"
+
+printf 'PATH=%s\n' "$root/shim:$session_path"
+printf 'GH_CC_ID_REAL_GH=%s\n' "$real_gh"
+printf 'GH_CC_ID_REAL_GIT=%s\n' "$real_git"
+printf 'GH_CC_ID_SESSION=%s\n' "$session"
+printf 'GIT_CONFIG_COUNT=%s\n' $((first + ${#keys[@]}))
+i=0
+while [ "$i" -lt "${#keys[@]}" ]; do
+  printf 'GIT_CONFIG_KEY_%s=%s\n' $((first + i)) "${keys[i]}"
+  printf 'GIT_CONFIG_VALUE_%s=%s\n' $((first + i)) "${values[i]}"
+  i=$((i + 1))
+done
