@@ -584,7 +584,10 @@ loop — reported that finding unfixed. When the count reaches
 loop and stage, the style-fix loop included, whatever step ruled it, a
 regression included: a decision of class `design-gap`, offered only
 the options the steps above leave open. A round whose implementer
-reports the finding fixed resets its count. The count is yours alone,
+reports the finding fixed resets its count, and so does the human's
+step-5 answer to fix it, so the finding comes back to the human only
+after another `unfixed-finding-max-rounds` rounds report it unfixed.
+The count is yours alone,
 read off the fixer reports you consume; the review's theorems, their
 records and `sdlc-agent-result-persist` are untouched by it. A loop's
 cap end is one more case of this rule: each finding still open when
