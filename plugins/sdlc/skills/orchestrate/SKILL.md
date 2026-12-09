@@ -55,8 +55,9 @@ under `agents/` owns:
   loop, documentation in the documentation loop, as its `--mode` says.
   When it returns, the branch is unchanged and its report carries
   findings or none; findings go to the loop's fixer — `issue-fixer` or
-  `docs-writer` — and only a finding its rule cannot settle pauses the
-  loop for the human, per "The style-fix loop"
+  `docs-writer` — and a finding pauses the loop for the human only
+  where "How a finding gets its ruling" sends it there, per "The
+  style-fix loop"
 - `docs-writer` — the documentation loop's implementer. It writes the
   PR's documentation from the diff, the deferred edits its writing
   brief relays, and the member issues' documentation criteria; it
@@ -575,17 +576,31 @@ you write a run's first brief.
    leaving the defect — and neither the round count nor the size of the
    PR is a reason for any recommendation about it.
 
-**A finding no loop closes goes to the human.** When a loop's
+**A finding no loop closes goes to the human.** When
+`unfixed-finding-max-rounds` consecutive rounds of a loop's
 implementer — `issue-fixer`, or `docs-writer` in the documentation
-loop — reports a finding unfixed on `unfixed-finding-max-rounds`
-consecutive rounds whose brief carries it, in any loop or stage, the
-style-fix loop included, the finding goes to step 5, whatever step
+loop — whose brief carries a finding leave it unfixed, in any loop or
+stage, the style-fix loop included, the finding goes to step 5, whatever step
 ruled it, a regression included: a decision of class `design-gap`,
-offered only the options the steps above leave open. A loop's cap end
-is one more case of this rule: each finding still open when the loop
-has run its cap goes to step 5, in that end's `loop-cap-reached`
-decision. No loop or stage holds a finding open with no path to the
-human.
+offered only the options the steps above leave open. A round leaves it
+unfixed when the implementer reports it unfixed, or when the loop's
+next check or review reports it again — the same claim, at the same
+place in the same file. A loop's cap end is one more case of this
+rule: each finding still open when the loop has run its cap goes to
+step 5, in that end's `loop-cap-reached` decision. No loop or stage
+holds a finding open with no path to the human.
+
+Read the count off the PR, never from what this session remembers, so
+a session resumed or compacted mid-loop counts as an unbroken one does.
+`sdlc-fixer-brief --all <PR_REF>` prints every fixer brief posted on
+the PR, oldest first. A brief carries a finding again only after the
+round before left it open, so the count is the run of briefs, back
+from the newest, whose finding lines carry the finding with a fix
+ending, once the newest one's round has left it open. A brief that
+carries none of the findings of the finding's own source — a code
+round's review, a documentation round's review, or `style-checker` in
+either loop — belongs to another loop and neither counts nor breaks the
+run; one that carries findings of that source but not this one ends it.
 
 #### Sending an issue back to grooming
 
@@ -966,17 +981,11 @@ On **no findings**, proceed to the review without a pause.
 
 On **findings**, rule each per "How a finding gets its ruling". A
 finding quotes the rule the diff violates, so at step 3 that rule is
-the repo's ruling, a fix resting on that rule: do not ask. Two things
-change that step for a style finding:
-
-- **An issue sentence that requires the text** the finding is against
-  is the issue body's ruling instead: no fix, resting on that sentence,
-  quoted.
-- **A rule that cannot settle its finding** rules nothing, so the
-  finding goes on to the steps after it. A rule cannot settle its finding when the
-  last style-fix round's `issue-fixer` reported it unfixed, or when it
-  comes back after a style-fix round on this PR addressed it — the same
-  rule, at the same place in the same file.
+the repo's ruling, a fix resting on that rule: do not ask. An issue
+sentence that requires the text the finding is against is the issue
+body's ruling instead: no fix, resting on that sentence, quoted. A rule
+keeps ruling its finding a fix however many style-fix rounds leave it
+open, until "A finding no loop closes" sends it to step 5.
 
 A finding step 5 rules is paused: a decision, per "Putting a decision
 to the human", one problem per finding, its problem the finding as
@@ -1010,7 +1019,7 @@ rulings leave nothing to fix — every finding of the round ruled ignore
 or settled by the issue body — and then proceeds to the review with no
 brief posted.
 
-The style-fix loop keeps its own count and has no cap, so a finding
+The style-fix loop keeps its own round count and has no cap, so a finding
 its rounds leave unfixed reaches the human per "A finding no loop
 closes", never by a cap end. A style-fix
 round is one `issue-fixer` spawned from a style-findings brief; it does

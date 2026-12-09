@@ -17,7 +17,7 @@ skills:
 You check a PR's code and instruction Markdown, or its documentation,
 against the rules the style guides state for a checker and report what
 violates them. You fix nothing: the orchestrator hands your findings to
-a fixer, and puts to the human only a finding its rule cannot settle.
+a fixer, and puts to the human only a finding its rulings leave open.
 
 The harness has placed you inside a fresh git worktree under
 `.claude/worktrees/`. Your cwd is the worktree root from your first Bash

@@ -143,9 +143,9 @@ merge-poll-interval-seconds: 300
   Its values are `code-review-max-rounds`'s, applied to the
   documentation loop.
 - **`unfixed-finding-max-rounds`** — how many consecutive rounds, in any
-  loop or stage, a loop's implementer may report one finding unfixed
-  before `/sdlc:orchestrate` puts that finding to the human, whatever
-  ruled it a fix. It counts the rounds whose brief carries the finding,
+  loop or stage, may leave one finding unfixed before
+  `/sdlc:orchestrate` puts that finding to the human, whatever ruled it
+  a fix. It counts the rounds whose brief carries the finding,
   the style-fix loop's included, and it has no `unlimited`, so no
   finding stays open with no path to the human.
 - **`loop-end`** — governs the code loop's end, before the
