@@ -1489,11 +1489,11 @@ iss_slot_write() {
       oid=$(iss_cfg_get fields "$slot" options "$SLOT_VALUE")
       iss_gql "$host" "$owner" "$repo" -f query="$ISS_DOC_SET_ISSUE_FIELD" -f issueId="$issue_id" -f fieldId="$fid" \
         -f optionId="$oid" || {
-        iss_is_stale_id_error &&
-          iss_err_stale_issue_field "$(iss_cfg_get fields "$slot" field-name)" "$fid" \
-            "$(iss_repo_name "$host" "$owner" "$repo")"
-        iss_gql_fail
-      }
+          iss_is_stale_id_error &&
+            iss_err_stale_issue_field "$(iss_cfg_get fields "$slot" field-name)" "$fid" \
+              "$(iss_repo_name "$host" "$owner" "$repo")"
+          iss_gql_fail
+        }
       ;;
     label)
       ns=$(iss_cfg_get fields "$slot" namespace)
