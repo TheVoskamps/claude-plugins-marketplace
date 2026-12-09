@@ -164,8 +164,9 @@ merge-poll-interval-seconds: 300
   applied to the documentation loop.
 - **`independent-review`** — whether `/sdlc:orchestrate` runs an
   independent pass on a PR after `pr-merge-readiness` returns a
-  terminal state and before the close-out. `on` runs it; `off` runs
-  none, and the close-out follows `pr-merge-readiness` directly.
+  terminal state and before the attention gate. `on` runs it; `off`
+  runs none, and the attention gate follows `pr-merge-readiness`
+  directly.
 - **`independent-review-reviewers`** — the reviewers an independent
   pass runs, in list order. A reviewer entry is one of the strings
   `code-review:<level>`, `<level>` one of `low`, `medium`, `high`,
