@@ -61,7 +61,7 @@ merge-poll-interval-seconds: 300
 | `merge-max-unchanged-polls` | positive integer | `720` |
 | `merge-poll-error-retry-seconds` | positive integer | `30` |
 | `merge-poll-error-max-retries` | positive integer | `15` |
-| `reload-after-compact-token-budget` | decimal integer, at least `80000` | `100000` |
+| `reload-after-compact-token-budget` | decimal integer, at least `64000` | `100000` |
 | `code-review-max-rounds` | positive integer \| `unlimited` | `10` |
 | `docs-review-max-rounds` | positive integer \| `unlimited` | `5` |
 | `loop-end` | `ask` \| `auto-when-clean` | `auto-when-clean` |
@@ -114,8 +114,10 @@ merge-poll-interval-seconds: 300
   as characters ÷ 4, of skill and rule-file text the
   `reload-after-compact` hook appends to a compacted conversation.
   The files past it are listed by path, to be read before acting on
-  them. The table's floor holds an orchestrate run's own skill, lib
-  and interface files past its opening: these files under
+  them. The hook never appends with a budget below `80000`, its reload
+  floor: a budget from the table's floor up to `79999` is accepted and
+  appends as `80000` does. The reload floor holds an orchestrate run's
+  own skill, lib and interface files past its opening: these files under
   `plugins/sdlc/skills/`, about 65k tokens as the hook counts them:
   `orchestrate/SKILL.md`, `orchestrate/lib/issue-lifecycle.md`,
   `orchestrate/lib/pr-lifecycle.md`, `orchestrate/lib/wrap-up.md`,
@@ -123,12 +125,12 @@ merge-poll-interval-seconds: 300
   `agent-result-persist-interface/SKILL.md`,
   `theorem-agents-interface/SKILL.md`, `lib/decision-record.md` and
   `lib/sdlc-config.md`. Any other skill the run invokes, and the files
-  its own work reads, are not counted; the floor's headroom above
-  those files covers them. Any line of a tier file that contains
+  its own work reads, are not counted; the reload floor's headroom
+  above those files covers them. Any line of a tier file that contains
   `reload-after-compact-token-budget` is a budget line, a comment or
   another key's value included. A budget line is valid only when it
   matches `^reload-after-compact-token-budget: [0-9]+$` and its number
-  is not below that floor. Every other budget line, a second one
+  is not below the table's floor. Every other budget line, a second one
   included, is outside its allowed values.
 - **`code-review-max-rounds`** — the most review rounds the code loop
   runs per run of the loop. A run starts when the loop starts or is

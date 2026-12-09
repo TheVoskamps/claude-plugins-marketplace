@@ -1,6 +1,12 @@
 import { expect, mock, test } from "claude-code/testing";
 
-import { BUDGET_KEY, DEFAULT_BUDGET, MARKER, MIN_BUDGET } from "../hooks/reload-after-compact.ts";
+import {
+  BUDGET_KEY,
+  DEFAULT_BUDGET,
+  MARKER,
+  MIN_BUDGET,
+  MIN_RELOAD_BUDGET,
+} from "../hooks/reload-after-compact.ts";
 
 const HOME = "/home/u";
 const ROOT = "/work";
@@ -638,12 +644,12 @@ test("an Agent call after an invocation an earlier compaction summarized away en
 test("past the budget, the most recently used are appended and the rest listed", async ($, on) => {
   const [a, b, c] = ["a", "b", "c"].map((name) => `${ROOT}/docs/rules/${name}.md`);
   // Each file is half the budget, so the two most recent fill it exactly.
-  const size = MIN_BUDGET * 2;
+  const size = MIN_RELOAD_BUDGET * 2;
   stub(on, {
     [a]: "a".repeat(size),
     [b]: "b".repeat(size),
     [c]: "c".repeat(size),
-    [`${ROOT}/.sdlc/repo-config.yml`]: `schema-version: 1\n${BUDGET_KEY}: ${MIN_BUDGET}\n`,
+    [`${ROOT}/.sdlc/repo-config.yml`]: `schema-version: 1\n${BUDGET_KEY}: ${MIN_RELOAD_BUDGET}\n`,
   });
   const text = reload(
     await $.session.compact({ trigger: "auto", messages: [read(a), read(b), read(c)] }),
@@ -655,8 +661,26 @@ test("past the budget, the most recently used are appended and the rest listed",
   expect(text.indexOf(`- (appended below) ${c}\n`)).toBeLessThan(
     text.indexOf(`- (appended below) ${b}\n`),
   );
-  expect(text).toContain(`budget of ${MIN_BUDGET} tokens`);
+  expect(text).toContain(`budget of ${MIN_RELOAD_BUDGET} tokens`);
 });
+
+for (const budget of [MIN_BUDGET, MIN_RELOAD_BUDGET - 1]) {
+  test(`a tier budget of ${budget} reloads with the reload floor`, async ($, on) => {
+    const [a, b] = ["a", "b"].map((name) => `${ROOT}/docs/rules/${name}.md`);
+    // Together the two files fill the reload floor exactly, past the tier's own budget.
+    const size = MIN_RELOAD_BUDGET * 2;
+    const logs = logged(on, {
+      [a]: "a".repeat(size),
+      [b]: "b".repeat(size),
+      [`${ROOT}/.sdlc/repo-config.yml`]: `schema-version: 1\n${BUDGET_KEY}: ${budget}\n`,
+    });
+    const text = reload(await $.session.compact({ trigger: "auto", messages: [read(a), read(b)] }));
+    expect(text).toContain(block(a, "a".repeat(size)));
+    expect(text).toContain(block(b, "b".repeat(size)));
+    expect(text).toContain(`budget of ${MIN_RELOAD_BUDGET} tokens`);
+    expect(logs).toEqual([]);
+  });
+}
 
 test("the budget is 100000 tokens when no tier exists", async ($, on) => {
   const [a, b, c] = ["a", "b", "c"].map((name) => `${ROOT}/docs/rules/${name}.md`);
@@ -815,7 +839,11 @@ test("a budget below the floor is logged with the floor", async ($, on) => {
 });
 
 for (const [name, config, budget] of [
-  ["the floor itself", `schema-version: 1\n${BUDGET_KEY}: ${MIN_BUDGET}\n`, MIN_BUDGET],
+  [
+    "the reload floor itself",
+    `schema-version: 1\n${BUDGET_KEY}: ${MIN_RELOAD_BUDGET}\n`,
+    MIN_RELOAD_BUDGET,
+  ],
   ["an integer with leading zeros", `schema-version: 1\n${BUDGET_KEY}: 0080001\n`, 80001],
   [
     "unlisted keys with quoted and dotted names",
@@ -1128,12 +1156,12 @@ test("a reload row with nothing past the budget, unreadable or failed is one lin
 
 test("a reload row counts the files past the budget and their tokens", async ($, on) => {
   const [a, b, c] = ["a", "b", "c"].map((name) => `${ROOT}/docs/rules/${name}.md`);
-  const size = MIN_BUDGET * 2;
+  const size = MIN_RELOAD_BUDGET * 2;
   stub(on, {
     [a]: "a".repeat(size),
     [b]: "b".repeat(size),
     [c]: "c".repeat(size),
-    [`${ROOT}/.sdlc/repo-config.yml`]: `schema-version: 1\n${BUDGET_KEY}: ${MIN_BUDGET}\n`,
+    [`${ROOT}/.sdlc/repo-config.yml`]: `schema-version: 1\n${BUDGET_KEY}: ${MIN_RELOAD_BUDGET}\n`,
   });
   drawn(on);
   const text = reload(
@@ -1173,14 +1201,14 @@ test("a reload row says when the state file failed", async ($, on) => {
 
 test("a reload row carries every part at once, in order", async ($, on) => {
   const [a, b, c] = ["a", "b", "c"].map((name) => `${ROOT}/docs/rules/${name}.md`);
-  const size = MIN_BUDGET * 2;
+  const size = MIN_RELOAD_BUDGET * 2;
   host(on, {
     read: (path) =>
       ({
         [a]: "a".repeat(size),
         [b]: "b".repeat(size),
         [c]: "c".repeat(size),
-        [`${ROOT}/.sdlc/repo-config.yml`]: `schema-version: 1\n${BUDGET_KEY}: ${MIN_BUDGET}\n`,
+        [`${ROOT}/.sdlc/repo-config.yml`]: `schema-version: 1\n${BUDGET_KEY}: ${MIN_RELOAD_BUDGET}\n`,
       })[path],
     refuseWrite: "EROFS: read-only file system",
   });
@@ -1207,14 +1235,14 @@ test("a reload row carries every part at once, in order", async ($, on) => {
 test("a reload row counts every entry past an error that spans lines or holds a blank one", async ($, on) => {
   const [a, b, c] = ["a", "b", "c"].map((name) => `${ROOT}/docs/rules/${name}.md`);
   const [split, blank] = ["split", "blank"].map((name) => `${ROOT}/docs/rules/${name}.md`);
-  const size = MIN_BUDGET * 2;
+  const size = MIN_RELOAD_BUDGET * 2;
   stub(
     on,
     {
       [a]: "a".repeat(size),
       [b]: "b".repeat(size),
       [c]: "c".repeat(size),
-      [`${ROOT}/.sdlc/repo-config.yml`]: `schema-version: 1\n${BUDGET_KEY}: ${MIN_BUDGET}\n`,
+      [`${ROOT}/.sdlc/repo-config.yml`]: `schema-version: 1\n${BUDGET_KEY}: ${MIN_RELOAD_BUDGET}\n`,
     },
     {
       [split]: "EIO: the first line\n- the second line\nthe third line",
