@@ -431,7 +431,8 @@ rule means for one.
   follows, per "How a finding gets its ruling". When a fixer round
   follows, its ruling goes on the round's fixer brief — on its finding
   line when the review filed it, as an owner ruling otherwise. One no
-  review filed, when no fixer round follows, goes into the round's
+  review filed and no step 1 or 2 rules a fix, when no fixer round
+  follows, goes into the round's
   report and into the scope notes you hand `pr-finalizer`. One outside
   the issue is a decision of class `outside-criteria-finding` while the
   PR is still open, with the consequence of each option stated in it,
@@ -488,10 +489,7 @@ you write a run's first brief.
    component the regression breaks. It goes on the next fixer brief
    with no question to the human, an escalation about one included,
    on its finding line when a review filed it and as an owner ruling
-   otherwise, and you start that fixer round even after a review
-   APPROVED with no findings, and again after a fixer round that
-   reports it unfixed, until "A finding no loop closes" below sends it
-   to the human. Every entry on a
+   otherwise. Every entry on a
    reviewer's `Regression follow-ups:` line, and on an `issue-fixer`
    report's `Regressions:` line, is such a regression, open whatever
    the review's verdict; one a review left as a follow-up suggestion
@@ -530,10 +528,15 @@ you write a run's first brief.
    needs — one that, left unfixed, leaves the owner without what the
    purpose says — is in scope whatever the loop's acceptance section
    covers. It goes on the next fixer brief with no question to the
-   human, its ruling resting on the purpose, quoted, and again after a
-   fixer round that reports it unfixed, until "A finding no loop
-   closes" sends it to the human; one found outside its loop goes to
-   that loop as a regression does.
+   human, its ruling resting on the purpose, quoted; one found outside
+   its loop goes to that loop as a regression does.
+
+   A fix step 1 or 2 rules starts a fixer round of its loop whenever
+   one is open, after a review APPROVED with no findings included, and
+   goes on every fixer brief after a round that leaves it unfixed,
+   until a round leaves it fixed or "A finding no loop closes" below
+   sends it to the human. It never becomes a scope note while it is
+   unfixed.
 
    Steps 1 and 2 put a fix to the human in one case only: when it
    conflicts with an issue sentence — or, for a purpose's fix, with a
@@ -576,19 +579,25 @@ you write a run's first brief.
    leaving the defect — and neither the round count nor the size of the
    PR is a reason for any recommendation about it.
 
-**A finding no loop closes goes to the human.** Count, per finding
-line you put on a fixer brief, the consecutive fixer rounds whose
-implementer — `issue-fixer`, or `docs-writer` in the documentation
-loop — reported that finding unfixed. When the count reaches
-`unfixed-finding-max-rounds`, the finding goes to step 5, in every
-loop and stage, the style-fix loop included, whatever step ruled it, a
+**A finding no loop closes goes to the human.** Count, per fix you put
+on a fixer brief — a finding line or an owner-ruling line alike — the
+consecutive fixer rounds that left that fix unfixed. A round leaves a
+fix unfixed when its implementer — `issue-fixer`, or `docs-writer` in
+the documentation loop — reports it unfixed, or when the loop's next
+check or review — `style-checker`'s next run in the style-fix loop
+included — reports the same defect again, whatever the implementer
+reported. A documentation regression the code loop defers to
+`docs-writer` is counted as the line it becomes on the documentation
+loop's fixer brief. When the count reaches
+`unfixed-finding-max-rounds`, the fix goes to step 5, in every loop
+and stage, the style-fix loop included, whatever step ruled it, a
 regression included: a decision of class `design-gap`, offered only
-the options the steps above leave open. A round whose implementer
-reports the finding fixed resets its count, and so does the human's
-step-5 answer to fix it, so the finding comes back to the human only
-after another `unfixed-finding-max-rounds` rounds report it unfixed.
-The count is yours alone,
-read off the fixer reports you consume; the review's theorems, their
+the options the steps above leave open. A round that leaves the fix
+fixed resets its count, and so does the human's step-5 answer to fix
+it, so the fix comes back to the human only after another
+`unfixed-finding-max-rounds` rounds leave it unfixed. The count is
+yours alone, read off the fixer reports, checks and reviews you
+consume; the review's theorems, their
 records and `sdlc-agent-result-persist` are untouched by it. A loop's
 cap end is one more case of this rule: each finding still open when
 the loop has run its cap goes to step 5, in that end's
