@@ -262,12 +262,13 @@ esac
 readonly state_root="${XDG_STATE_HOME:-$HOME/.local/state}/sdlc"
 readonly state_root_form="\${XDG_STATE_HOME:-\$HOME/.local/state}/sdlc"
 
-# --full widens the live list next and dispose derive; --deadline-minutes
+# --full widens the live list next and dispose derive, and attention-list's
+# rows to the answered ones; --deadline-minutes
 # is next's and wait's, and required by wait, where it is the only bound
 # on a child that never leaves, and --loop-exited dispose's.
 if [ -n "$full" ]; then
   case "$mode" in
-    next | dispose) ;;
+    next | dispose | attention-list) ;;
     *) usage_error "--full is not accepted in --mode $mode" ;;
   esac
 fi
@@ -1801,13 +1802,19 @@ case "$mode" in
   attention-list)
     # Every held row not yet answered, ascending by id: a `row <id>
     # <stage>` line, then each line of its problem indented by two spaces.
-    # A row whose directory holds no `row` file was never stored whole.
+    # With --full, the answered rows too, each `row` line ending
+    # ` answered`. A row whose directory holds no `row` file was never
+    # stored whole.
     [ -d "$attention_dir" ] || exit 0
     for found in "$attention_dir"/*; do
       if [ -f "$found/row" ]; then printf '%s\n' "${found##*/}"; fi
     done | awk '/^[1-9][0-9]*$/' | sort -n | while IFS= read -r id; do
-      [ ! -e "$attention_dir/$id/answered" ] || continue
-      awk -v id="$id" 'NR == 1 { sub(/^stage: /, ""); print "row " id " " $0; next }
+      mark=
+      if [ -e "$attention_dir/$id/answered" ]; then
+        [ -n "$full" ] || continue
+        mark=' answered'
+      fi
+      awk -v id="$id" -v mark="$mark" 'NR == 1 { sub(/^stage: /, ""); print "row " id " " $0 mark; next }
         { print ($0 == "" ? "" : "  " $0) }' "$attention_dir/$id/row"
     done
     ;;

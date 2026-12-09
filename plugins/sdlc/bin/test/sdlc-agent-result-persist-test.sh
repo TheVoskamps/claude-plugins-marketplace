@@ -61,7 +61,8 @@
 #   - --mode attention-hold storing a row from --from and from stdin and
 #     numbering the next, and refusing one with no stage: first line, no
 #     problem, a stage of two words, or nothing; --mode attention-list
-#     printing exactly the rows not marked answered; --mode
+#     printing exactly the rows not marked answered, and with --full the
+#     answered ones too, marked; --mode
 #     attention-answer marking one, a second answer writing nothing and a
 #     row the PR does not hold refused, and its refusal of a missing --row
 #     or one that is no positive number; and the refusals of --round,
@@ -1323,6 +1324,14 @@ assert_eq "attention-answer: marks a held row answered" "0:" "$RC:$OUT"
 run --mode attention-list
 assert_eq "attention-list: leaves out a row marked answered" "0:row 2 report-consumption
   The re-read could not settle the pushed SHA." "$RC:$OUT"
+run --mode attention-list --full
+assert_eq "attention-list --full: prints the answered rows too, each marked answered" \
+  "0:row 1 independent-review answered
+  Reviewer 1:code-review:high reported findings:
+
+  - a.sh:3 the defect
+row 2 report-consumption
+  The re-read could not settle the pushed SHA." "$RC:$OUT"
 answered=$(cat "$PR_DIR/attention/1/answered")
 run --mode attention-answer --row 1
 assert_eq "attention-answer: a row already answered exits 0" "0:" "$RC:$OUT"
@@ -1360,6 +1369,8 @@ for bad in 0 x ''; do
 done
 run --mode attention-list --row 1
 assert_eq "attention-list: --row is refused" "2" "$RC"
+run --mode attention-answer --row 1 --full
+assert_eq "attention-answer: --full is refused" "2" "$RC"
 
 # --- enter: the transcript path under the config directory -------------------
 
