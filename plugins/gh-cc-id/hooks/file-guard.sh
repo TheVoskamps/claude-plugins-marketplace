@@ -58,7 +58,8 @@ resolve() {
   printf '%s\n' "$p"
 }
 
-# deny <reason> -- print the decision that blocks the call, with <reason>.
+# deny <reason> -- print the decision that blocks the call, with <reason>,
+# and exit 0.
 deny() {
   REASON="$PROG: $1" yq -n -o=json -I=0 \
     '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": strenv(REASON)}}'

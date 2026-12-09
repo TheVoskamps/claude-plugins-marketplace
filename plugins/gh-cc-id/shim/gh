@@ -1839,7 +1839,8 @@ since() {
 # create_of <path> -- set kind, read_path, read_all and read_filter for a
 # create in the REST collection repos/<owner>/<repo>/<path>: the comments of
 # an issue or a pull request, the reviews of a pull request, its issues, or
-# its pull requests. Leave them unset for any other path. Only an item
+# its pull requests. Leave them unset for any other path, and for a call
+# with no owner, which has no repository to read back. Only an item
 # created, or a review submitted, since a minute before the call is read
 # back, so an older item carrying the same body, such as an earlier
 # `/retest`, is not taken for this call's. A review given no body is read
