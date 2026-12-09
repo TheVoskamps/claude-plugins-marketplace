@@ -1,5 +1,36 @@
 # github-setup changelog
 
+## 0.11.11 — 2026-12-08
+
+The PR-automation App's starter permission set gains
+`workflows: write`. The auto-rebase workflow pushes a rebased pull
+request as the App, and GitHub refuses an App push whose commits create
+or update a file under `.github/workflows/` unless the App holds that
+permission:
+
+```text
+refusing to allow a GitHub App to create or update workflow `.github/workflows/<file>` without `workflows` permission
+```
+
+Without it, a pull request that changes a workflow file cannot be
+rebased once it falls behind its base, and under strict required status
+checks it cannot merge either. That stalls Dependabot's `github_actions`
+updates as well as your own workflow edits.
+
+`/gh-create-app` now asks for Workflows at Read and write when it
+registers an App under `--permissions=starter`.
+
+An App registered before this version does not have the permission, and
+`/gh-repo-setup-pr-automation` now reports it as missing. Grant it in
+two parts:
+
+- Edit the App under Settings → Developer settings → GitHub Apps →
+  the App → Permissions & events, and set Workflows to Read and write.
+  GitHub offers no API for this.
+- Have each account the App is installed on approve the request GitHub
+  emails its owners. Until an account approves, its installation keeps
+  the old permissions and the rebase push is still refused.
+
 ## 0.11.10 — 2026-11-30
 
 The skills now read the repository's owner, name, default branch and
