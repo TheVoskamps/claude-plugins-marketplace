@@ -885,15 +885,23 @@ for w in $(printf '%s\n' "$waits" | awk -F'\t' '{print $1}') ""; do
     if [ "$kind" = adjust ]; then
       theorem_block "$r" "$id" "From the \"Review adjustments for round $r\" comment posted $t:" "$q"
     else
-      # A purpose ruling is "— in scope (purpose): ", a form no brief
-      # written before it carries, and a repo ruling "— in scope: "
+      # An ending is "— <fix | no fix> (<step>): <basis>", which the line
+      # may wrap anywhere, so it is matched with its whitespace runs
+      # collapsed to one space. The arms below the new form's read the
+      # wordings a brief posted before it carries: a purpose ruling
+      # "— in scope (purpose): ", and a repo ruling "— in scope: "
       # followed by the settling sentence, which may itself open with a
-      # quotation mark. Both arms stay above the bare "— in scope" one,
-      # which matches all three.
-      # The orchestrate skill's fixer brief offers no "— outside the issue;
-      # dropped" ruling, but a PR's timeline can still hold a brief that
-      # carries one, which its arm reads.
-      case "$q" in
+      # quotation mark. Both stay above the bare "— in scope" arm, which
+      # matches all three, and "— outside the issue; dropped" is a ruling
+      # only a brief older still carries.
+      flat=$(printf '%s' "$q" | tr -s ' \t\n' '   ')
+      case "$flat" in
+        *"— fix (regression)"*) lead="Fixed as a regression the PR introduces, per the fixer brief posted $t:" ;;
+        *"— fix (purpose)"*) lead="In scope because the issue's purpose needs the fix, per the fixer brief posted $t:" ;;
+        *"— fix (settled)"*) lead="Settled by the repo with a fix, per the fixer brief posted $t:" ;;
+        *"— no fix (settled)"*) lead="Settled by the repo with no fix, per the fixer brief posted $t:" ;;
+        *"— fix (config)"*) lead="Resolved by a standing ruling, per the fixer brief posted $t:" ;;
+        *"— fix (human)"* | *"— no fix (human)"*) lead="Put to the human, per the fixer brief posted $t:" ;;
         *"— in scope (purpose): "*) lead="In scope because the issue's purpose needs the fix, per the fixer brief posted $t:" ;;
         *"— in scope: "*) lead="Settled by the repo with a fix, per the fixer brief posted $t:" ;;
         *"— in scope"*) lead="Accepted into the fixer brief posted $t:" ;;

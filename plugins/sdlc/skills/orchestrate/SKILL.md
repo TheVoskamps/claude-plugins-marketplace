@@ -473,7 +473,11 @@ above it leave open.
 Every other section of this skill and of its lib files that says what
 becomes of a finding, or what a loop or stage spawns, when it ends or
 what it moves on to, says how these steps are carried out where that
-section runs, and none of it holds against a step's ruling.
+section runs, and none of it holds against a step's ruling. A finding
+line in a fixer brief ends in its ruling, in the form the
+`sdlc:pr-read-cli-interface` skill gives under "A finding line's
+ending", derived from the step that gave it; invoke that skill before
+you write a run's first brief.
 
 1. **A regression the PR's diff introduces is fixed in this PR** —
    behavior that works on the default branch and that the PR's head
@@ -482,10 +486,11 @@ section runs, and none of it holds against a step's ruling.
    settles one with no fix, whatever it says about the file or
    component the regression breaks. It goes on the next fixer brief
    with no question to the human, an escalation about one included,
-   ruled `— in scope` on its finding line when a review filed it and as
-   an owner ruling otherwise, and you start that fixer round even after
-   a review APPROVED with no findings, and again after a fixer round
-   that reports it unfixed. Every entry on a
+   on its finding line when a review filed it and as an owner ruling
+   otherwise, and you start that fixer round even after a review
+   APPROVED with no findings, and again after a fixer round that
+   reports it unfixed, until "A finding no loop closes" below sends it
+   to the human. Every entry on a
    reviewer's `Regression follow-ups:` line, and on an `issue-fixer`
    report's `Regressions:` line, is such a regression, open whatever
    the review's verdict; one a review left as a follow-up suggestion
@@ -493,9 +498,9 @@ section runs, and none of it holds against a step's ruling.
    as a scope note, never deferred to the close-out, never carried in a
    ruling for `pr-merge-readiness`, and never left on a posted review
    for the close-out to pass over. While one is unfixed, no loop or
-   stage it is open in ends or moves on — the loop that fixes it, at
-   its cap or otherwise, and the style-fix loop included — and the PR
-   is not flipped ready.
+   stage it is open in, the style-fix loop included, ends or moves on
+   but on the human's pick in the decision "A finding no loop closes"
+   puts, and the PR is not flipped ready.
 
    The class of the file it lives in names the loop that fixes it,
    wherever it is found — a code or documentation round, a
@@ -524,10 +529,10 @@ section runs, and none of it holds against a step's ruling.
    needs — one that, left unfixed, leaves the owner without what the
    purpose says — is in scope whatever the loop's acceptance section
    covers. It goes on the next fixer brief with no question to the
-   human, its line ending `— in scope (purpose): "<the purpose>"`, and
-   again after a fixer round that reports it unfixed; one found outside
-   its loop goes to that loop as a regression does. It holds no loop
-   past its cap: a cap end with one open reaches step 5.
+   human, its ruling resting on the purpose, quoted, and again after a
+   fixer round that reports it unfixed, until "A finding no loop
+   closes" sends it to the human; one found outside its loop goes to
+   that loop as a regression does.
 
    Steps 1 and 2 put a fix to the human in one case only: when it
    conflicts with an issue sentence — or, for a purpose's fix, with a
@@ -536,28 +541,26 @@ section runs, and none of it holds against a step's ruling.
    and carries the edit that sentence needs.
 3. **A ruling the issue body or the repo settles is applied**, when it
    leaves every purpose `holds`. It is your ruling, and the human is not
-   asked. A ruling a sentence of the issue or the repo settles quotes
-   that sentence: a finding line it rules ends
-   `— in scope: <the sentence that settles it>` when that sentence
-   calls for the fix, which the fixer makes as the sentence calls for,
-   and `— settled, no fix: <the sentence that settles it>` when it
-   settles the finding with none, which the fixer leaves alone. A fix
-   the loop's acceptance section covers — read per "Handling review
-   findings — the fix loop" in the code loop and per "The documentation
-   loop" in that loop — is the issue body's ruling too, and its line
-   ends `— in scope`, followed by a semicolon and the arm to take where
-   the finding offers two. A fix that section does not cover is
-   outside the issue, however severe, and goes on to step 4.
+   asked. It rests on the sentence of the issue or the repo that
+   settles it, quoted: a fix when that sentence calls for one, which the
+   fixer makes as the sentence calls for, and no fix when it settles the
+   finding with none, which the fixer leaves alone. A fix the loop's
+   acceptance section covers — read per "Handling review findings — the
+   fix loop" in the code loop and per "The documentation loop" in that
+   loop — is the issue body's ruling too, resting on the criterion that
+   covers it, and naming the remedy to take where the finding offers
+   two. A fix that section does not cover is outside the issue, however
+   severe, and goes on to step 4.
 4. **A standing ruling from config is applied.** A decision whose class
    an sdlc config key resolves, per `skills/lib/decision-record.md`,
    takes the key's value and is not put to the human:
    `outside-criteria-finding` on the conditions "A finding outside the
-   issue" names, its line ending `— outside the issue; resolved by
-   outside-criteria-finding: fix-in-pr`, which the fixer fixes, and
+   issue" names, a fix the fixer makes as the finding states it, and
    `recurring-finding-class` on those "A finding class that produces a
    new site each round" names.
-5. **Only what remains goes to the human**, as a decision per "Putting
-   a decision to the human", offered only the options the steps above
+5. **Only what remains goes to the human**, with what "A finding no
+   loop closes" below sends here, as a decision per "Putting a decision
+   to the human", offered only the options the steps above
    leave open: no option leaves a fix of step 1 or 2 unmade, save
    sending the issue back to grooming, and a `loop-cap-reached`
    decision lists starting the next stage only when that option's
@@ -570,10 +573,19 @@ section runs, and none of it holds against a step's ruling.
    place. For a defect this PR's diff introduced, of any severity, your
    recommendation is the fix in this PR — never a follow-up issue or
    leaving the defect — and neither the round count nor the size of the
-   PR is a reason for any recommendation about it. A finding line the
-   human's answer rules ends `— outside the issue; put to the human:
-   <question> → <answer>` for a finding outside the issue, and
-   `— put to the human: <question> → <answer>` for any other.
+   PR is a reason for any recommendation about it.
+
+**A finding no loop closes goes to the human.** When a loop's
+implementer — `issue-fixer`, or `docs-writer` in the documentation
+loop — reports a finding unfixed on `unfixed-finding-max-rounds`
+consecutive rounds whose brief carries it, in any loop or stage, the
+style-fix loop included, the finding goes to step 5, whatever step
+ruled it, a regression included: a decision of class `design-gap`,
+offered only the options the steps above leave open. A loop's cap end
+is one more case of this rule: each finding still open when the loop
+has run its cap goes to step 5, in that end's `loop-cap-reached`
+decision. No loop or stage holds a finding open with no path to the
+human.
 
 #### Sending an issue back to grooming
 
@@ -954,12 +966,12 @@ On **no findings**, proceed to the review without a pause.
 
 On **findings**, rule each per "How a finding gets its ruling". A
 finding quotes the rule the diff violates, so at step 3 that rule is
-the repo's ruling, with a fix, and its line ends `— in scope`: do not
-ask. Two things change that step for a style finding:
+the repo's ruling, a fix resting on that rule: do not ask. Two things
+change that step for a style finding:
 
 - **An issue sentence that requires the text** the finding is against
-  is the issue body's ruling instead: its line ends `— settled, no fix:
-  <the issue sentence that requires the text>`, quoted.
+  is the issue body's ruling instead: no fix, resting on that sentence,
+  quoted.
 - **A rule that cannot settle its finding** rules nothing, so the
   finding goes on to the steps after it. A rule cannot settle its finding when the
   last style-fix round's `issue-fixer` reported it unfixed, or when it
@@ -969,7 +981,8 @@ ask. Two things change that step for a style finding:
 A finding step 5 rules is paused: a decision, per "Putting a decision
 to the human", one problem per finding, its problem the finding as
 `style-checker` reported it — its quoted rule and offending lines —
-with the condition that paused it, and its options fix and ignore. Only
+with the condition that paused it, and its options fix and ignore, or,
+for a fix step 1 or 2 rules, the options step 5 leaves open. Only
 the paused findings go to the human, and the decision ends your turn.
 
 Post one fixer brief on the PR — at once when nothing paused, after
@@ -986,7 +999,7 @@ fixer round.
 
 An ignore binds the rest of the PR's loop. When `style-checker`
 reports a finding the human already ruled ignore, its line carries that
-ruling again rather than `— in scope` or a new question, so an ignored
+ruling again rather than a fix or a new question, so an ignored
 finding is never fixed on your say-so.
 
 An issue-body ruling binds the same way: a finding it settled carries
@@ -997,7 +1010,9 @@ rulings leave nothing to fix — every finding of the round ruled ignore
 or settled by the issue body — and then proceeds to the review with no
 brief posted.
 
-The style-fix loop keeps its own count and has no cap. A style-fix
+The style-fix loop keeps its own count and has no cap, so a finding
+its rounds leave unfixed reaches the human per "A finding no loop
+closes", never by a cap end. A style-fix
 round is one `issue-fixer` spawned from a style-findings brief; it does
 not count against `code-review-max-rounds`. Track the number per PR and
 report it in the Final Report summary.
@@ -1242,15 +1257,16 @@ the fix proceed with no question.
    decides no ruling of the code loop; "The documentation loop" says
    what step 3 reads there.
 
-   A finding ruled `— in scope` goes into the brief without a question
-   to the human: the scope ruling already decides it. A reviewer's
+   A finding a step before step 5 rules goes into the brief without a
+   question to the human: that ruling already decides it. A reviewer's
    question about that finding, or an alternative it offers such as
    rejecting it, is not a human decision. You put a finding to the
    human only where "How a finding gets its ruling" does — a Design
    Decision, a deviation from the design or a title/summary mismatch
    the repo leaves open, a finding outside the issue that no standing
    ruling resolves, a class that recurs past `recurring-finding-class`,
-   and a fix of its first two steps that conflicts with a sentence.
+   a fix of its first two steps that conflicts with a sentence, and a
+   finding no loop closes.
 
    **A finding outside the issue** is a decision of class
    `outside-criteria-finding`. Pass `--ruling
@@ -1265,9 +1281,8 @@ the fix proceed with no question.
      needs one when you cannot name one fix, with no condition attached,
      backed by evidence from the finding and the tree.
 
-   A record the ruling resolved puts the finding on the brief ruled
-   `— outside the issue; resolved by outside-criteria-finding:
-   fix-in-pr`, and when the fix makes the PR depart from an issue's
+   A record the ruling resolved puts the finding on the brief as a fix
+   that standing ruling settles, and when the fix makes the PR depart from an issue's
    text, make that issue's edit with `/issue-update` before the brief is
    posted. An observation no review filed is ruled the same way, on the
    same three conditions, and a resolved one goes on the brief as an
@@ -1316,7 +1331,8 @@ the fix proceed with no question.
    a line per owner ruling — as input rather than as the record: the
    next review round is what settles whether a fix was right. A
    finding it reports **unfixed** — escalated for a design decision,
-   or declined — is yours to judge and act on now, not to carry
+   or declined — is yours to judge and act on now, per "How a finding
+   gets its ruling", "A finding no loop closes" included, not to carry
    silently into another round. Check the rulings too: the review
    round that follows re-checks only the findings, so an unreported
    ruling is one nothing else will catch.
@@ -1334,8 +1350,9 @@ the fix proceed with no question.
    until the code loop has run `code-review-max-rounds` rounds (see
    "Your own boundary" below); under `unlimited`, until the first.
 7. If findings of any severity persist when `code-review-max-rounds`
-   is reached, the loop ends at its cap, and that end reaches the human
-   as its `loop-cap-reached` decision, per "End-of-loop lifecycle
+   is reached, the loop ends at its cap, and its open findings reach
+   the human per "A finding no loop closes", as that end's
+   `loop-cap-reached` decision, built per "End-of-loop lifecycle
    transitions", and nowhere else.
 
 **When every open finding is ruled settled with no fix**, steps 2 to 4

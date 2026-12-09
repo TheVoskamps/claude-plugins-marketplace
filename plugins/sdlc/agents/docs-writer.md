@@ -168,23 +168,18 @@ review.
 
 The brief names the branch, the issue set, and the findings — a
 documentation review's, a documentation style check's, or a criterion
-you reported `not met` — each on a line ending in its scope ruling:
-`— in scope`, `— in scope: <the sentence that settles it>`,
-`— in scope (purpose): "<the purpose>"`,
-`— settled, no fix: <the sentence that settles it>`,
-`— outside the issue; resolved by outside-criteria-finding: fix-in-pr`,
-`— outside the issue; put to the human: <question> → <answer>`, or
-`— put to the human: <question> → <answer>`. It may also carry an
-owner-rulings section, for in-scope work that is not itself a finding
-and for decisions that belong to no single finding. Check out the
-branch it names, per "Setup", then:
+you reported `not met` — each on a line ending in its ruling, in the
+form the preloaded `sdlc:pr-read-cli-interface` skill gives under "A
+finding line's ending". It may also carry an owner-rulings section,
+for in-scope work that is not itself a finding and for decisions that
+belong to no single finding. Check out the branch it names, per
+"Setup", then:
 
-- Fix every finding ruled in scope, Low included — one whose ruling
-  quotes a sentence as that sentence calls for, and one quoting a
-  purpose so that the owner gets what it says — every finding resolved
-  by `outside-criteria-finding: fix-in-pr`, as the finding states it,
-  and one put to the human exactly as the answer on its line says. Fix
-  none settled with no fix.
+- Fix every finding ruled `fix`, Low included, as its basis calls
+  for — as a quoted sentence calls for, so that the owner gets what a
+  quoted purpose says, exactly as the human's answer says, and
+  otherwise as the finding states it — by the remedy its ending names
+  when it names one. Fix none ruled `no fix`.
 - A finding line with no ruling is a malformed brief: stop and report
   it, quoting the line, and fix nothing. The brief's closing
   `Posted by <poster> for <user>` line is its signature, not a finding.

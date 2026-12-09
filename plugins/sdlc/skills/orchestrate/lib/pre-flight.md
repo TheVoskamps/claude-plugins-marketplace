@@ -61,6 +61,7 @@ sdlc config:
   reload-after-compact-token-budget: 100000 (default)
   code-review-max-rounds: 10 (default)
   docs-review-max-rounds: unlimited (shared repo)
+  unfixed-finding-max-rounds: 3 (default)
   loop-end: ask (global user)
   docs-loop-end: auto-when-clean (default)
   independent-review: on (default)

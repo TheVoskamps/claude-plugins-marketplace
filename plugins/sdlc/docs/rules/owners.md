@@ -76,6 +76,7 @@ no row names is owned by the file its name points at.
 | The state root's repository layout, and the fixer-brief, detail-chunk, review-round, independent-review and requested-changes markers | `bin/lib/sdlc-pr-common.sh` |
 | What counts as a blocker of a PR, each blocker line, and when a check that did not run is re-run | `bin/sdlc-pr-blockers` |
 | What the PR-read CLIs take, print and exit with, which reviews are pipeline reviews, and what makes a chain complete | `skills/pr-read-cli-interface/SKILL.md` |
+| The form of a fixer-brief finding line's ending | `skills/pr-read-cli-interface/SKILL.md` |
 | Which rounds and records a detail chain holds, in what order, and how a piece is split | `bin/sdlc-pr-post-theorem-records` |
 | What a detail-post report means for the final section, which body claims are checked, and how a closing-line correction is applied | `agents/pr-finalizer.md` |
 | What a cleanup removes, keeps and prints | `bin/sdlc-orchestrate-cleanup` |

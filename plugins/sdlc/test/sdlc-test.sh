@@ -1186,7 +1186,7 @@ mkdir -p "$CASE/bin" "$XDG_STATE_HOME/sdlc/h.example/o/r/pr7/round1"
 printf 'anchor 2026-01-01T00:00:00Z abc\n' >"$XDG_STATE_HOME/sdlc/h.example/o/r/pr7/round1/log"
 printf '#!/bin/sh\necho "h.example/o/r#7"\n' >"$CASE/bin/pr-view"
 printf '[{"event": "commented", "created_at": "2026-01-01T00:05:00Z", "body": "%s"}]\n' \
-  '<!-- sdlc:fixer-brief -->\nFindings to address:\n- T1: the defect — in scope\n- T2: the decision — in scope: the issue says to do X\n- T3: the question — settled, no fix: the repo says it is so\n- T4: the aside — outside the issue; dropped: no issue asks for it\n- T5: the neighbour — outside the issue; resolved by outside-criteria-finding: fix-in-pr\n- T6: the gap — in scope (purpose): \"I want the demo to keep working.\"\n- T7: the earlier decision — in scope: \"A failed read reaches no caller.\"' \
+  '<!-- sdlc:fixer-brief -->\nFindings to address:\n- T1: the defect — in scope\n- T2: the decision — in scope: the issue says to do X\n- T3: the question — settled, no fix: the repo says it is so\n- T4: the aside — outside the issue; dropped: no issue asks for it\n- T5: the neighbour — outside the issue; resolved by outside-criteria-finding: fix-in-pr\n- T6: the gap — in scope (purpose): \"I want the demo to keep working.\"\n- T7: the earlier decision — in scope: \"A failed read reaches no caller.\"\n- T8: the break — fix (regression): the demo starts\n- T9: the need — fix (purpose): \"I want the demo to keep working.\"\n- T10: the rule — fix (settled): \"Every reply is signed.\"; sign it in the helper\n- T11: the text — no fix (settled): \"The banner reads Beta.\"\n- T12: the outsider — fix\n  (config): outside-criteria-finding=fix-in-pr\n- T13: the choice — no fix (human): keep it? → yes' \
   >"$CASE/timeline.json"
 cat >"$CASE/bin/gh" <<STUB
 #!/usr/bin/env bash
@@ -1211,16 +1211,20 @@ check_contains "$OUT" "Accepted into the fixer brief posted 2026-01-01T00:05:00Z
   "analysis: the brief's finding is listed as a ruling"
 check_contains "$OUT" "Settled by the repo with a fix, per the fixer brief posted 2026-01-01T00:05:00Z:" \
   "analysis: a finding ruled in scope on a settling sentence is listed as settled by the repo"
-check "$(printf '%s\n' "$OUT" | grep -c 'Settled by the repo with a fix')" "2" \
-  "analysis: a settling sentence opening with a quotation mark is still settled by the repo, and a purpose ruling is not"
-check "$(printf '%s\n' "$OUT" | grep -c "In scope because the issue's purpose needs the fix, per the fixer brief posted 2026-01-01T00:05:00Z:")" "1" \
-  "analysis: only the finding ruled in scope (purpose) names the purpose as its basis"
-check_contains "$OUT" "Settled by the repo with no fix, per the fixer brief posted 2026-01-01T00:05:00Z:" \
-  "analysis: a finding ruled settled with no fix is listed as settled by the repo with no fix"
+check "$(printf '%s\n' "$OUT" | grep -c 'Settled by the repo with a fix')" "3" \
+  "analysis: a settling sentence opening with a quotation mark is still settled by the repo, in either wording, and a purpose ruling is not"
+check "$(printf '%s\n' "$OUT" | grep -c "In scope because the issue's purpose needs the fix, per the fixer brief posted 2026-01-01T00:05:00Z:")" "2" \
+  "analysis: only the findings ruled on a purpose, in either wording, name the purpose as their basis"
+check "$(printf '%s\n' "$OUT" | grep -c "Settled by the repo with no fix, per the fixer brief posted 2026-01-01T00:05:00Z:")" "2" \
+  "analysis: a finding settled with no fix is listed as settled by the repo with no fix, in either wording"
 check_contains "$OUT" "Dropped on a scope ruling in the fixer brief posted 2026-01-01T00:05:00Z:" \
   "analysis: a finding an earlier brief dropped on a scope ruling keeps its lead"
-check_contains "$OUT" "Resolved by a standing ruling, per the fixer brief posted 2026-01-01T00:05:00Z:" \
-  "analysis: a finding a standing ruling resolved is listed as resolved by it"
+check "$(printf '%s\n' "$OUT" | grep -c "Resolved by a standing ruling, per the fixer brief posted 2026-01-01T00:05:00Z:")" "2" \
+  "analysis: a finding a standing ruling resolved is listed as resolved by it, in either wording, its ending wrapped or not"
+check_contains "$OUT" "Fixed as a regression the PR introduces, per the fixer brief posted 2026-01-01T00:05:00Z:" \
+  "analysis: a finding ruled a fix at the regression step is listed as a regression"
+check_contains "$OUT" "Put to the human, per the fixer brief posted 2026-01-01T00:05:00Z:" \
+  "analysis: a finding the human ruled with no fix is listed as put to the human"
 
 # A documentation round after a code round: each round's rows name its type.
 new_case analysis-round-types

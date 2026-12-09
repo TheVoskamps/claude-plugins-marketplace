@@ -292,12 +292,12 @@ the fix loop", marker, finding-line rulings and owner rulings included
 — carrying every finding of the round: the review's, `style-checker`'s
 when the style-fix loop posts one, and each criterion the round's
 `docs-writer` report graded `not met`, quoted, tagged to its member and
-ruled `— in scope`. A `not met` criterion is a finding even when the
-review approved, so it alone makes a fixer round. Sign the brief file as
-`orchestrate` with `sdlc-posted-by` immediately before you post it, as
-that section says, posting nothing when signing fails. Post the brief,
-post nothing else on the PR, then spawn `docs-writer` with this address
-and nothing more:
+ruled a fix resting on that criterion. A `not met` criterion is a
+finding even when the review approved, so it alone makes a fixer
+round. Sign the brief file as `orchestrate` with `sdlc-posted-by`
+immediately before you post it, as that section says, posting nothing
+when signing fails. Post the brief, post nothing else on the PR, then
+spawn `docs-writer` with this address and nothing more:
 
 ```text
 PR #<n> has a fixer brief waiting on it.

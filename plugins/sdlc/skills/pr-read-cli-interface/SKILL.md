@@ -1,6 +1,6 @@
 ---
 name: pr-read-cli-interface
-description: The contract for sdlc's PR-read CLIs — sdlc-pr-round, sdlc-pr-adjustments, sdlc-fixer-brief and sdlc-records-chain — their arguments, exit codes and output grammar. Preloaded into sdlc:theorem-based-pr-reviewer, sdlc:issue-fixer, sdlc:docs-writer and sdlc:pr-finalizer via their skills frontmatter; not invoked from the user's slash menu.
+description: The contract for sdlc's PR-read CLIs — sdlc-pr-round, sdlc-pr-adjustments, sdlc-fixer-brief and sdlc-records-chain — their arguments, exit codes and output grammar, and the ending a fixer brief's finding line carries. Preloaded into sdlc:theorem-based-pr-reviewer, sdlc:issue-fixer, sdlc:docs-writer and sdlc:pr-finalizer via their skills frontmatter; not invoked from the user's slash menu.
 user-invocable: false
 ---
 
@@ -124,6 +124,30 @@ line, and exits 0 — with nothing printed when the PR carries no brief.
 
 A marker line ending in a carriage return, as a body posted from
 GitHub's web form carries, still counts.
+
+#### A finding line's ending
+
+Each finding line of a brief ends in the ruling the orchestrator's
+ruling order gave it, derived from that order alone:
+
+```text
+— <fix | no fix> (<step>): <basis>[; <remedy>]
+```
+
+- **`fix` or `no fix`** — whether the ruling asks for a fix.
+- **`<step>`** — the step of the order that gave the ruling, named by
+  what that step rules on: `regression`, a regression the PR's diff
+  introduces; `purpose`, a fix an issue's purpose needs; `settled`, a
+  sentence of the issue body or the repo; `config`, a standing ruling
+  from sdlc config; `human`, the human's answer.
+- **`<basis>`** — what the ruling rested on: under `regression`, the
+  working behavior the PR breaks; under `purpose`, the purpose, quoted;
+  under `settled`, the sentence that settles it, quoted — an issue
+  sentence, an acceptance criterion, or the rule a style finding quotes;
+  under `config`, the key and its value, as `<key>=<value>`; under
+  `human`, the question and the answer, as `<question> → <answer>`.
+- **`; <remedy>`** — present only when the finding offers more than one
+  remedy and the ruling picks one: the remedy to take.
 
 ### `sdlc-records-chain <PR_REF>`
 

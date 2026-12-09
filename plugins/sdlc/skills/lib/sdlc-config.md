@@ -64,6 +64,7 @@ merge-poll-interval-seconds: 300
 | `reload-after-compact-token-budget` | decimal integer, at least `64000` | `100000` |
 | `code-review-max-rounds` | positive integer \| `unlimited` | `10` |
 | `docs-review-max-rounds` | positive integer \| `unlimited` | `5` |
+| `unfixed-finding-max-rounds` | positive integer | `3` |
 | `loop-end` | `ask` \| `auto-when-clean` | `auto-when-clean` |
 | `docs-loop-end` | `ask` \| `auto-when-clean` | `auto-when-clean` |
 | `independent-review` | `off` \| `on` | `on` |
@@ -141,6 +142,12 @@ merge-poll-interval-seconds: 300
   loop starts or is reopened; no code-loop round counts against it.
   Its values are `code-review-max-rounds`'s, applied to the
   documentation loop.
+- **`unfixed-finding-max-rounds`** — how many consecutive rounds, in any
+  loop or stage, a loop's implementer may report one finding unfixed
+  before `/sdlc:orchestrate` puts that finding to the human, whatever
+  ruled it a fix. It counts the rounds whose brief carries the finding,
+  the style-fix loop's included, and it has no `unlimited`, so no
+  finding stays open with no path to the human.
 - **`loop-end`** — governs the code loop's end, before the
   documentation loop starts, and has no effect on the documentation
   loop's. `ask` waits for the human's confirmation, per PR, that the
@@ -298,8 +305,9 @@ Each writer owns one tier's file and runs these steps against it.
    every allowed value and **leave unchanged**. A positive-integer key
    takes a typed value, re-asked until it is within the key's allowed
    values; `code-review-max-rounds` and `docs-review-max-rounds` offer
-   `unlimited` beside it. A key that takes a name or a login offers its
-   fixed values and takes a typed name beside them.
+   `unlimited` beside it, and `unfixed-finding-max-rounds` offers none.
+   A key that takes a name or a login offers its fixed values and takes
+   a typed name beside them.
    `independent-review-reviewers` offers the entry forms its
    description gives and takes typed entries, re-asked until each is
    within its allowed values; an answer of none is re-asked. Every
