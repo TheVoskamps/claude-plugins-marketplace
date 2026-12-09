@@ -430,9 +430,12 @@ rule means for one.
   for that PR, or before the loop ends for that PR when no spawn
   follows, per "How a finding gets its ruling". When a fixer round
   follows, its ruling goes on the round's fixer brief — on its finding
-  line when the review filed it, as an owner ruling otherwise. One no
-  review filed, when no fixer round follows, goes into the round's
-  report and into the scope notes you hand `pr-finalizer`. One outside
+  line when the review filed it, as an owner ruling otherwise. A fix
+  ruling on one no review filed starts that fixer round in its loop, as
+  a regression does, so the count "A finding no loop closes" keeps
+  reaches it. One ruled with no fix, when no fixer round follows, goes
+  into the round's report and into the scope notes you hand
+  `pr-finalizer`. One outside
   the issue is a decision of class `outside-criteria-finding` while the
   PR is still open, with the consequence of each option stated in it,
   under the conditions a filed finding outside the issue is ruled on,
@@ -590,17 +593,22 @@ rule: each finding still open when the loop has run its cap goes to
 step 5, in that end's `loop-cap-reached` decision. No loop or stage
 holds a finding open with no path to the human.
 
-Read the count off the PR, never from what this session remembers, so
-a session resumed or compacted mid-loop counts as an unbroken one does.
-`sdlc-fixer-brief --all <PR_REF>` prints every fixer brief posted on
-the PR, oldest first. A brief carries a finding again only after the
-round before left it open, so the count is the run of briefs, back
-from the newest, whose finding lines carry the finding with a fix
-ending, once the newest one's round has left it open. A brief that
-carries none of the findings of the finding's own source — a code
-round's review, a documentation round's review, or `style-checker` in
-either loop — belongs to another loop and neither counts nor breaks the
-run; one that carries findings of that source but not this one ends it.
+The count is read off the PR, never from what this session remembers,
+so a session resumed or compacted mid-loop counts as an unbroken one
+does. Every brief line that asks for a fix — a finding line or an owner
+ruling, whatever step ruled it — carries an item tag, as the
+`sdlc:pr-read-cli-interface` skill gives under "An item tag". Its
+source is the check that filed the item, or, for one no check filed,
+the review of the loop whose brief carries it. Its key is the key the
+item carried on the previous brief of that source when that brief's
+round left the item open, and a key no brief has carried otherwise.
+Once a round has left an item open, the run `sdlc-fixer-brief --runs
+<PR_REF>` prints for it is the count; an item whose run has reached
+`unfixed-finding-max-rounds` goes to step 5 in place of another brief.
+A documentation regression on the writing brief's
+`Deferred to docs-writer:` list that the writing round leaves open goes
+on the documentation loop's first fixer brief, tagged as any
+regression is, and is counted from there.
 
 #### Sending an issue back to grooming
 
@@ -1246,14 +1254,16 @@ the fix proceed with no question.
    Findings to address — all of them, including Low, each tagged with
    the issue it belongs to and each ending in its scope ruling:
    <paste every finding from the round's review file, un-tiered,
-   keeping the review's per-issue tags, and end each line with the
-   ending its ruling takes, per "How a finding gets its ruling">
+   keeping the review's per-issue tags, open each line ruled a fix
+   with its item tag, and end each line with the ending its ruling
+   takes, per "How a finding gets its ruling">
 
    Owner rulings — in-scope work that is not itself a finding, and
    decisions, the orchestrator's or the human's, that belong to no
    single finding:
-   <every such ruling you made this round. Omit the whole section
-   when you made none.>
+   <every such ruling you made this round, each one asking for a fix
+   opening with its item tag. Omit the whole section when you made
+   none.>
 
    Address per your agent definition. Report back what you fixed and
    what you didn't.

@@ -3182,6 +3182,40 @@ check "$RC:$OUT" "0:" "fixer-brief --all: no brief prints nothing and exits 0"
 pr_case brief-usage '{"comments": []}'
 pr_read sdlc-fixer-brief --every 'h.example/o/r#7'
 check "$RC:$CALLS" "2:" "fixer-brief: an unknown flag is a usage error that reads nothing"
+pr_read sdlc-fixer-brief --all --runs 'h.example/o/r#7'
+check "$RC:$CALLS" "2:" "fixer-brief: --all with --runs is a usage error that reads nothing"
+
+# tagged_brief <day> <line>...: prints one fixer brief's JSON, created on
+# 2026-01-<day>, carrying each <line> under its findings header.
+tagged_brief() {
+  local day=$1 body='<!-- sdlc:fixer-brief -->\nFindings to address:'
+  shift
+  for l in "$@"; do body="$body\\n$l"; done
+  printf '{"createdAt": "2026-01-%02dT00:00:00Z", "body": "%s"}' "$day" "$body"
+}
+
+# Two code-review items run through three review briefs, a style brief
+# between them passed over; a third code-review item drops out of the
+# newest review brief, so its run is 0; a style item's run is broken by
+# the newer style brief that does not carry it; an owner ruling's tag
+# counts as a finding line's does; a brief with no tag, as a rebase
+# brief, breaks nothing; and a tag of an unknown source is no tag.
+pr_case brief-runs "{\"comments\": [
+  $(tagged_brief 1 '1. [item code-review a] [Medium] T1 — x — fix (settled): s' '2. [item code-review b] [Low] T2 — y — fix (settled): s' '3. [item code-review c] [Low] T3 — z — fix (settled): s'),
+  $(tagged_brief 2 '1. [item style s1] rule — fix (settled): r'),
+  $(tagged_brief 3 '1. [item code-review a] [Medium] T1 — x — fix (settled): s' '\nOwner rulings:\n- [item code-review b] the regression — fix (regression): w'),
+  $(tagged_brief 4 '1. [item style s2] rule — fix (settled): r'),
+  {\"createdAt\": \"2026-01-05T00:00:00Z\", \"body\": \"<!-- sdlc:fixer-brief -->\\nThis round is a rebase round.\"},
+  $(tagged_brief 6 '1. [item code-review a] [Medium] T1 — x — fix (settled): s' '- [item code-review b] the regression — fix (regression): w' '- [item lint q] other — fix (settled): s'),
+  {\"createdAt\": \"2026-01-07T00:00:00Z\", \"body\": \"A human remark [item code-review a]\"}]}"
+pr_read sdlc-fixer-brief --runs 'h.example/o/r#7'
+check "$RC" "0" "fixer-brief --runs: exit 0"
+check "$OUT" "$(printf '3\tcode-review\ta\n3\tcode-review\tb\n1\tstyle\ts2')" \
+  "fixer-brief --runs: each tagged item's run back from the newest brief, other sources passed over"
+
+pr_case brief-runs-none "{\"comments\": [$(tagged_brief 1 '1. [Low] T1 — x — fix (settled): s')]}"
+pr_read sdlc-fixer-brief --runs 'h.example/o/r#7'
+check "$RC:$OUT" "0:" "fixer-brief --runs: no tagged item prints nothing and exits 0"
 
 # chunk <day> <marker>: prints one comment's JSON, created on 2026-01-0<day>,
 # whose first line is the records marker carrying <marker>, as

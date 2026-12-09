@@ -288,7 +288,7 @@ you hand `pr-finalizer`.
 
 **A round's fixer brief** is posted on the PR in the shape the code
 loop's is — `skills/orchestrate/SKILL.md` → "Handling review findings —
-the fix loop", marker, finding-line rulings and owner rulings included
+the fix loop", marker, item tags, finding-line rulings and owner rulings included
 — carrying every finding of the round: the review's, `style-checker`'s
 when the style-fix loop posts one, and each criterion the round's
 `docs-writer` report graded `not met`, quoted, tagged to its member and
