@@ -477,12 +477,10 @@ on the PR rather than added to the summary — a discrepancy your re-read
 could not settle, and the rows the independent pass holds per
 `skills/orchestrate/lib/independent-review.md`. Write it with the Write
 tool to `<session-scratchpad>/pr<n>-attention.md`, reading the file
-first when it exists: a first line `stage: <stage>`, `<stage>` the
-stage that raised it as one token with no whitespace, its words joined
-by hyphens, such as `independent-review`, since
-`attention-hold` refuses a stage carrying whitespace; then the problem
-as the summary row would state it, then the remedy the
-stage names for acting on it now, when it names one. Store it:
+first when it exists, as the payload `attention-hold` takes, the stage
+that raised it spelled with its words joined by hyphens, such as
+`independent-review`, and the remedy the stage names for acting on it
+now, when it names one, after the problem. Store it:
 
 ```bash
 sdlc-agent-result-persist --mode attention-hold --pr <PR_REF> \

@@ -131,9 +131,9 @@ run print-pass --pr 'h.example/o/r#8'
 check "$RC" 3 "print-pass: exits 3 on a PR with no pass"
 
 # --- print-head ------------------------------------------------------------
-# PR 9 opens with a full pass on HEAD_A and one on HEAD_B, then gains
-# passes on HEAD_A each naming one reviewer of the full pass, then passes
-# on HEAD_B naming one entry twice and then once.
+# PR 9 opens with a three-reviewer pass on HEAD_A and a one-reviewer pass
+# on HEAD_B, then gains passes on HEAD_A each naming one reviewer of the
+# first pass, then passes on HEAD_B naming one entry twice and then once.
 
 PR9='h.example/o/r#9'
 run begin --pr "$PR9" --head-sha "$HEAD_A" --reviewers code-review:high,security-review,skill:lint
