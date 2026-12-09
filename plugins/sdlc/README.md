@@ -105,8 +105,9 @@ In order, `/sdlc:orchestrate`:
    reviews, per "A regression the PR introduces".
 8. Runs the documentation loop on each PR in the same way.
 9. Takes each PR through merge readiness and, unless
-   `independent-review` is `off`, an independent pass, then marks it
-   ready for review and sets its issues to In Review.
+   `independent-review` is `off`, an independent pass, puts to you
+   whatever still needs your attention on it, per "The attention gate",
+   then marks it ready for review and sets its issues to In Review.
 10. Watches each PR until it merges.
 11. Cleans up after every PR it saw merge, and prints a summary.
 
@@ -249,6 +250,15 @@ parallel; a batch that depends on an earlier one waits for it. A batch
 none of whose issues carries code or instruction Markdown criteria
 skips the seed and the code loop: `docs-writer` creates its branch and
 opens its PR, and the documentation loop runs from there.
+
+`issue-developer` can drop an issue from its batch: one that needs a
+design decision its body does not answer, or that turned out materially
+larger than scoped. The drop is put to you as soon as the developer
+reports it, and the PR's review waits for your answer. Agree, and the
+PR closes the issues that landed, while the dropped one stays In
+Progress until you give it a branch of its own. Take it back, and
+`issue-fixer` implements it on the same PR, with your answer, before
+the first review round.
 
 ### The seed theorem list
 
@@ -448,10 +458,14 @@ rather than asking:
 - `recurring-finding-class: fix-class` has the next fix cover every
   instance of a class of finding once that class has been filed on two
   consecutive rounds. A class that recurs after that is put to you.
+- `attention-item: proceed` answers every question of the attention
+  gate with proceed, so the gate asks nothing and the PR goes on to be
+  marked ready.
 
-Set to `ask`, either key puts every decision of its class to you. A
-decision a standing ruling settled is named in the round's report and
-recorded in the PR's final section as that key's ruling.
+Set to `ask`, each key puts every decision of its class to you. A
+decision a standing ruling settled is recorded in the PR's final
+section as that key's ruling, and one settled during a round is named
+in that round's report too.
 
 ### The documentation loop
 
@@ -505,12 +519,15 @@ ready. One PR at a time then goes through these stages:
    the gate does not name included.
 2. Unless `independent-review` is `off`, the independent pass runs on
    the PR's head, per "The independent pass" below.
-3. `pr-finalizer` posts the review detail on the PR and writes the
-   run's final section into the PR body, which lists the latest
-   independent pass's reviewers with their verdicts.
-4. The PR's issues are set to In Review and the PR is marked ready for
+3. The attention gate puts each thing that still needs your attention
+   on the PR to you, per "The attention gate" below. With nothing held
+   for the PR it asks nothing.
+4. `pr-finalizer` posts the review detail on the PR and writes the
+   run's final section into the PR body, which lists each independent
+   reviewer's latest verdict on the PR's head.
+5. The PR's issues are set to In Review and the PR is marked ready for
    review.
-5. Unless `merge-wait` is `skip`, `pr-monitor` polls the PR until it
+6. Unless `merge-wait` is `skip`, `pr-monitor` polls the PR until it
    merges or closes. A PR that falls behind its base or into conflict
    while it waits, or on which a required check fails or a review
    requests changes, goes back to draft, then to the merge-readiness
@@ -589,6 +606,7 @@ error it cannot recover from:
 - an earlier ruling on a conflict that lapsed because the gate's next
   report or the fixer's rebase no longer called for it, named beside
   the question or the state that followed;
+- each thing held for the attention gate, as a question of its own;
 - any other stop by an agent that neither the issue nor the repository
   settles, with the agent's report whole;
 - a watched PR that sits unchanged for `merge-max-unchanged-polls`
@@ -599,8 +617,9 @@ The rest reach you in the summary, as needing your attention:
 - a branch held by another worktree that the run could not free for an
   agent it spawned itself, with the agent's report, after which nothing
   more runs for the PR;
-- a step of the independent pass that failed, with its error, after
-  which the PR goes on to `pr-finalizer`;
+- something that could not be stored for the attention gate, with the
+  error, and anything stored for it that was still unanswered when the
+  PR's stages ended;
 - a correction to the PR body's closing lines that `pr-finalizer` did
   not apply, quoted;
 - a PR closed without merging, or one you chose to stop waiting on,
@@ -655,18 +674,25 @@ Each posts one comment review on the PR, opening with its verdict:
 The pass is `PASS` only when every reviewer reported `PASS`. A reviewer
 that left no result shows as `MISSING` and makes the pass `FAIL`.
 
-The pass's verdict decides nothing. On a `PASS` or a `FAIL` alike, no
-fixer runs, no question is asked, and the PR goes on to be marked
-ready: the findings are on the posted reviews, and what to do about
-them before you merge is yours. A pass's review never requests changes
-or approves. The exception is a regression the PR introduces: a
-reviewer that reports one sends the PR back to the loop that fixes it,
-per "A regression the PR introduces" below.
+The pass fixes nothing itself, and its reviews never request changes or
+approve. Each reviewer that is `FAIL` or `MISSING` is held for the
+attention gate, with its findings or the reason it failed, and what to
+do about it is put to you there, per "The attention gate" below. The
+exception is a regression the PR introduces: a reviewer that reports
+one sends the PR back to the loop that fixes it with no question, per
+"A regression the PR introduces" below, and nothing of that pass is
+held.
 
 A pass belongs to one head. A PR that comes back through merge
 readiness on the same head reuses its pass and runs no reviewer again;
 one whose head moved, as after a rebase, gets a fresh pass. Any pass on
 the head counts, one `/sdlc:git-review-pr --skill` started included.
+
+A head can carry more than one pass, since a reviewer whose skill
+failed can be run again alone on the same head. The verdict reported
+for a PR is therefore the head's, not one pass's: each reviewer's
+latest result across the passes on the head, a re-run replacing the
+result it re-ran, and `PASS` only when every one of those is `PASS`.
 
 A pass's reviews are not review rounds. None counts toward a loop's
 round number, and none is read as the start of a round when the next
@@ -678,6 +704,65 @@ relays its verdict and detail. `--skill` takes the skill's name,
 `code-review`, `security-review` or another, and `--level` goes with
 `code-review` alone, which requires it. A brief that breaks either rule
 is refused with nothing posted.
+
+### The attention gate
+
+The summary's **Needs Your Attention** table lists what you must act on
+to merge, unblock or trust a PR of the run and that never reached you
+as a decision. Anything already put to you as a question gets no row
+there, whether you answered it or a standing ruling did.
+
+The summary is printed after a PR is marked ready, and under
+`merge-wait: monitor` after it merges, which is too late for a row you
+could have acted on before then. So a row raised for a PR before it is
+marked ready, about something you can still act on, is **held** on the
+PR instead, and the attention gate puts it to you between the
+independent pass and `pr-finalizer`. A held row is stored with the PR's
+review state, so it survives a compaction and a session's turns.
+
+The rows held are:
+
+- each independent reviewer that is `FAIL` or `MISSING` on the PR's
+  head, with its findings, or its reason when its skill failed;
+- a failure of the independent pass itself, with its error;
+- a disagreement between an agent's report and what the run itself
+  read that a second read could not settle.
+
+Each held row is a question of its own, of the decision class
+`attention-item`, one per turn. Its options include:
+
+- **Act now**, which runs the row's remedy:
+  - for a reviewer with findings, the findings go to the loop for the
+    class of file each is in, as a regression's does, on a fixer brief
+    that carries your pick. That loop runs to its end, and the PR then
+    goes through merge readiness and a fresh independent pass on its
+    new head;
+  - for a reviewer whose skill failed, that reviewer runs again, alone,
+    on the same head;
+  - for any other row, the remedy the stage that raised it names, or
+    what your reply asks for.
+- **Proceed**, which goes on past the row. It reaches no table of the
+  summary.
+- **Leave the PR draft**, which ends the PR's stages there. The summary
+  lists it under **Left Draft**, and its issues stay In Progress.
+
+The gate runs again after every remedy, on the rows the PR still holds
+and any the remedy raised, and the PR reaches `pr-finalizer` only once
+none is unanswered. A remedy that turns up a regression the PR
+introduces sends the PR to the loop that fixes it instead.
+
+`attention-item` is also a config key, a standing ruling: under
+`proceed` every held row is answered as proceed, nothing is asked, and
+each row is recorded in the PR's final section as that key's ruling.
+
+Rows that are never held, and reach you in the summary as before:
+
+- one that ends the PR's stages before it is marked ready, such as a
+  branch the run could not free. The PR stays draft and its issues In
+  Progress, so nothing merges before you see the row;
+- one you can no longer act on before the PR is marked ready, which is
+  a closing-line correction `pr-finalizer` did not apply;
+- one raised once the PR is ready, from the watch or from cleanup.
 
 ### A regression the PR introduces
 
@@ -739,13 +824,15 @@ the run did not see merge keeps all of them.
 
 The run closes with a summary: the PRs that merged, those marked ready
 and left unwatched under `merge-wait: skip`, those your pick at a loop
-end left as drafts, anything that needs your attention, and the
+end or at the attention gate left as drafts, anything that needs your
+attention, and the
 batches still waiting on an earlier one. For each PR that reached
 ready, its `In-loop Rebases` column counts the code loop's rebase
 rounds, apart from `Readiness Remedies`, which counts only the
 remedies the merge-readiness gate drove, and its `Independent Pass`
-column gives the PR's last pass: its verdict, then each reviewer with
-its own, or `off` when `independent-review` is `off`.
+column gives the independent pass's verdict on the PR's head, then each
+reviewer with its latest verdict there, or `off` when
+`independent-review` is `off`.
 
 `/sdlc:orchestrate-cleanup --all` is for clearing up after many runs.
 It lists every worktree under `.claude/worktrees/`, every agent
@@ -809,9 +896,12 @@ column of its own, never as a pick.
   test, no linter and no command an issue names.
 - **A review round writes nothing to the branch it reviews.** Every
   change to a branch is a commit by an implementing agent.
-- **The independent pass's verdict blocks nothing.** A `FAIL` is
-  reported on the PR and in the summary, and the PR is marked ready all
-  the same, unless a reviewer reported a regression the PR introduces.
+- **The independent pass fixes nothing unasked.** A `FAIL` is reported
+  on the PR and put to you at the attention gate, and its findings are
+  fixed only on your pick to act on them. Under
+  `attention-item: proceed` the PR is marked ready all the same. A
+  regression the PR introduces is the exception, and is fixed without a
+  question.
 - **Cleanup touches nothing on `origin`.** It deletes no remote branch
   and pushes nothing, never removes the default branch, and refuses a
   PR of another repository. Its per-PR form runs only for a merged or
@@ -862,7 +952,8 @@ A key set at no tier takes its default.
 | `decision-format` | `markdown`, `text` | `markdown` | The layout a decision question is printed in, under either `decision-detail` value. `markdown` uses headings, bold labels and nested bullets, to be rendered. `text` is indented, labelled lines, for where Markdown is not rendered. |
 | `outside-criteria-finding` | `ask`, `fix-in-pr` | `fix-in-pr` | The standing ruling on a finding whose fix lies outside the issue's acceptance criteria. |
 | `recurring-finding-class` | `ask`, `fix-class` | `fix-class` | The standing ruling on a class of finding filed on two consecutive rounds. |
-| `reload-after-compact-token-budget` | integer, at least `64000` | `100000` | How much text the `reload-after-compact` hook appends after a compaction. |
+| `attention-item` | `ask`, `proceed` | `ask` | The standing ruling on a Needs Your Attention row held for the attention gate. `ask` puts each to you; `proceed` answers each as proceed. |
+| `reload-after-compact-token-budget` | integer, at least `80000` | `100000` | How much text the `reload-after-compact` hook appends after a compaction. |
 
 - A round cap counts the rounds of one run of its loop. A run starts
   when the loop starts or is reopened, so a loop a PR is sent back to
@@ -1004,8 +1095,8 @@ issue's state, and an issue whose state is unread counts as open.
 
 | Executable | Purpose |
 | --- | --- |
-| `sdlc-agent-result-persist` | Writes and reads the review pipeline's state, and derives from it where a round stands, each theorem's disposition and severity, the verdicts and the posted review. |
-| `sdlc-final-review-persist` | Stores a PR's independent passes: `begin` starts a pass on a head with the reviewers it expects, `result` stores one reviewer's verdict and detail, `print-pass` prints the latest pass, or the latest on a given head, with its verdict and each reviewer's, and `print-detail` prints one reviewer's detail. |
+| `sdlc-agent-result-persist` | Writes and reads the review pipeline's state, and derives from it where a round stands, each theorem's disposition and severity, the verdicts and the posted review. It also stores a PR's held Needs Your Attention rows: `--mode attention-hold` stores one row, whose first line is `stage: <stage>` with the problem below it, and prints its id; `--mode attention-list` prints the PR's rows not yet answered, each with its id and stage, and with `--full` the answered ones too, marked `answered`; `--mode attention-answer --row <id>` marks one row answered. `attention-list` takes `--pr` and `--full` and refuses every other flag. |
+| `sdlc-final-review-persist` | Stores a PR's independent passes: `begin` starts a pass on a head with the reviewers it expects, or with `--rerun <position>:<entry>` a pass that runs one reviewer of that head again; `result` stores one reviewer's verdict and detail; `print-pass` prints the latest pass, or the latest on a given head, with its verdict and each reviewer's; `print-head` prints each reviewer's latest result across every pass on a head, and the verdict those results make; and `print-detail` prints one reviewer's detail, from a pass named with `--pass` or, with `--head-sha`, from the result `print-head` prints for that reviewer. `print-head` prints each reviewer under a `<position>:<entry>` label no other reviewer of the head shares, and that label is the name `--rerun` and `print-detail --head-sha` take. |
 | `sdlc-decision` | Checks and stores a decision record and prints its question, stores your answer, prints a record or its question again, and reports whether a design question still waits on you. `ask` requires `--detail <plain\|detailed>`, the view it prints the question in, and `--format <markdown\|text>`, the layout; without either, or with any other value, it exits 2 and stores nothing. Under either view it refuses a record with an option lacking evidence. Under `plain` it also refuses, with exit 3 and a message naming the slot and the form, a record whose problem, option text, cost or reason holds any of these, whatever quote marks surround it: a backticked literal; a `<path>:<line>`; a Markdown heading marker, two to six `#` and a space; or a placeholder, lowercase letters, digits, hyphens or underscores between `<` and `>`, such as `<url>`. A single `#` before a number, as in an issue reference, is no heading marker, and a placeholder holding an uppercase letter or a space, such as `<N>`, is not refused. The check keys on forms that are code wherever they appear, never on punctuation: whether a quote is worth showing is the writer's to judge. `question --detail <plain\|detailed> --format <markdown\|text>` prints any record in the view and layout named, whatever `ask` was given, and with neither flag prints the question as `ask` printed it. `question` takes the two flags together: either one without the other is a usage error, as is `--format` on `answer`, `print` or `pending`. The view and the layout change nothing else about a record: its option ids, its log, the files it stores, and what `answer`, `print` and `pending` do with it are the same under either. `ask --supersedes <n>` stores a record that stands in for record `<n>` and closes each problem still open on it as superseded, or does neither; it refuses when record `<n>` does not exist or has no open problem. A superseded problem is closed: `pending` does not report it, `answer` refuses it, and `print` shows it as `superseded by <m>`, `<m>` the record that replaced it. |
 | `sdlc-readiness-check` | Refuses an issue that is closed, closed by an open PR, named by a local branch or at a status not allowed; otherwise grades the mechanical acceptance bullets of its body against the tree and prints one line per gap. |
 | `sdlc-readiness-stamp` | `check` reads an issue's readiness stamp and prints whether a re-check can be skipped, narrowed to a diff, or has to run in full; `write` records a `ready` verdict as the stamp, refusing unless the working tree is clean and at the tip of the default branch; `write --fast-forward` brings the checkout to the tip of the default branch before stamping, and refuses when a file the stamp lists changed on the way there. |
@@ -1104,6 +1195,7 @@ Outside every repository, the review state. With `<repo-dir>` for
 | `<round-dir>/review` | The round's full review, of which the review posted on the PR is a summary. |
 | `<round-dir>.voided-<instant>/` | The whole directory of a round whose branch moved under it, set aside. |
 | `<repo-dir>/pr<pr>/agents` | One record per agent spawned for the PR, which is how the cleanup finds the PR's worktrees. |
+| `<repo-dir>/pr<pr>/attention/<id>/` | One Needs Your Attention row held for the PR's attention gate: the stage that raised it and the problem, and when it was answered. |
 | `<repo-dir>/pr<pr>/final-review/pass<k>/` | One independent pass of the PR: the head it ran on, the reviewers it expected, and each reviewer's verdict and detail. |
 | `<repo-dir>/pr<pr>/decisions/<n>/` | One decision put to you about the PR: the record, the question as printed, a log of what was asked, picked and superseded, and your replies verbatim. |
 | `<repo-dir>/issue<N>/decisions/<n>/` | The same, for a decision asked before a PR exists: a grooming session's, or a batch's before its PR is open. |
