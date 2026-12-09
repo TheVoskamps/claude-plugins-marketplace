@@ -1337,8 +1337,7 @@ fill() {
 # FILL_OWNER and FILL_REPO from the environment, and each branch one by
 # FILL_BRANCH, or as written when that is empty, followed by a newline and a
 # `.`, so that no trailing newline of the text is lost to $(...).
-# shellcheck disable=SC2016 # the $0 is awk's
-readonly FILL_AWK='
+IFS= read -r -d '' FILL_AWK <<'AWK' || :
 BEGIN {
   names[1] = "owner"; names[2] = "repo"; names[3] = "branch"
   value["owner"] = ENVIRON["FILL_OWNER"]
@@ -1387,7 +1386,9 @@ END {
   } else {
     printf "\n."
   }
-}'
+}
+AWK
+readonly FILL_AWK
 
 # field_string <flag> <value> -- set FIELD to the string gh sends for a
 # field's value: a --raw-field's as written; for a --field, the content of
