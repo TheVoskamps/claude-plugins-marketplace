@@ -65,8 +65,9 @@
 #     answered ones too, marked; --mode
 #     attention-answer marking one, a second answer writing nothing and a
 #     row the PR does not hold refused, and its refusal of a missing --row
-#     or one that is no positive number; and the refusals of --round,
-#     --from and --row where a mode does not take them.
+#     or one that is no positive number; the refusals of --round,
+#     --from and --row where a mode does not take them; and
+#     attention-list's refusal of every other flag but --pr and --full.
 #   - --mode enter naming the child's transcript under CLAUDE_CONFIG_DIR
 #     when it is set, and under $HOME/.claude when it is unset or empty.
 #
@@ -1369,6 +1370,15 @@ for bad in 0 x ''; do
 done
 run --mode attention-list --row 1
 assert_eq "attention-list: --row is refused" "2" "$RC"
+for flag in --head-sha --round-type --theorem --stage --agent --model --effort --agent-id \
+  --tokens --tools --ms --edits --deadline-minutes --issues --value --out; do
+  run --mode attention-list "$flag" x
+  assert_eq "attention-list: $flag is refused with no line printed" "2:" "$RC:$OUT"
+done
+for flag in --carry --loop-exited; do
+  run --mode attention-list "$flag"
+  assert_eq "attention-list: $flag is refused with no line printed" "2:" "$RC:$OUT"
+done
 run --mode attention-answer --row 1 --full
 assert_eq "attention-answer: --full is refused" "2" "$RC"
 

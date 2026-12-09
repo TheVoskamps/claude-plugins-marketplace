@@ -28,7 +28,9 @@ per "Hold the rows" below, with no reviewer just run.
 With no such pass, run the steps below. On a failure, hold its stderr
 verbatim as a row, per `skills/orchestrate/SKILL.md` → "Holding a Needs
 Your Attention row until the close-out", acting on which now runs this
-file again, and go on to the attention gate.
+file again, and go on to the attention gate — save once a reviewer just
+run has handed back a regression the PR's diff introduces: then hold no
+row, and the PR goes to the fix loop as "Hold the rows" step 1 says.
 
 ## Run the pass
 
@@ -93,18 +95,22 @@ The outcome is the `print-head` lines, and each reviewer is named by the
 `print-detail --head-sha` take. Reuse and a pass just run hold rows by
 the same steps:
 
-1. **Read each FAIL reviewer's detail:**
+1. **Look for a regression.** Read each FAIL reviewer's detail:
 
    ```bash
    sdlc-final-review-persist print-detail --pr <PR_REF> --head-sha <headRefOid> \
      --reviewer <position>:<entry>
    ```
 
-   When one reports a regression the PR's diff introduces, hold no row:
-   the regression paragraph of `skills/orchestrate/SKILL.md` → "Handling
-   review findings — the fix loop" returns the PR to the loop that fixes
-   it, and no attention gate runs before the independent pass that
-   loop's end leads back to.
+   and take each reviewer just run's hand-back as it stands, whatever
+   `print-head` prints for that reviewer. When a detail or a hand-back
+   reports a regression the PR's diff introduces, hold no row — not for
+   that reviewer, not for any other, and not for the later entries the
+   ended pass left MISSING — and run no step below: the regression
+   paragraph of `skills/orchestrate/SKILL.md` → "Handling review
+   findings — the fix loop" returns the PR to the loop that fixes it,
+   and no attention gate runs before the independent pass that loop's
+   end leads back to.
 
 2. **List every row the PR holds, answered or not:**
 

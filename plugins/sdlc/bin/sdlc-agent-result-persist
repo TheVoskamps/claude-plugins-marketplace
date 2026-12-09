@@ -230,6 +230,17 @@ if [ "$mode" = repos ]; then
   done
 fi
 
+# attention-list takes --pr and --full alone, and refuses every other
+# flag by its presence, as repos does.
+if [ "$mode" = attention-list ]; then
+  for given in $given_flags; do
+    case "$given" in
+      --pr | --full) ;;
+      *) usage_error "$given is not accepted in --mode attention-list" ;;
+    esac
+  done
+fi
+
 # --out is summary's alone: the caller's own file for the rendered body.
 # It is recognized by its presence, so an empty value is refused rather
 # than read as no --out. A directory at the path is refused because the

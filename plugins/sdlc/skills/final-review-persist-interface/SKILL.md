@@ -17,9 +17,12 @@ is keyed on that spelling, and it lives in the caller's own settings.
 
 ## Reviewers
 
-A reviewer is named by its 1-based position in the pass and its entry,
+A reviewer is named by a 1-based position and its entry,
 `<position>:<entry>`, such as `1:code-review:high` or
-`2:security-review`, so the same entry may appear twice in one pass.
+`2:security-review`, so the same entry may appear twice in one pass. In
+a pass `begin --reviewers` started, the position is the reviewer's place
+in that pass; in one `begin --rerun` started, it is the position of the
+label the pass re-runs.
 An entry is one of the strings `skills/lib/sdlc-config.md` allows in
 `independent-review-reviewers`; the script refuses only an entry that is
 empty or carries whitespace or a comma.

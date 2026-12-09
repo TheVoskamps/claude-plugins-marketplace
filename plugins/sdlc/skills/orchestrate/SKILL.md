@@ -1699,10 +1699,11 @@ are none.
    stage first arrives. A pass already on the PR's head is reused, so a
    PR back from `pr-merge-readiness` on the same head runs no reviewer
    again, and one whose head moved gets a fresh pass. Whatever its
-   outcome, the PR goes on to the attention gate, save one whose
-   findings report a regression the PR's diff introduces, reused or just
-   run, which the regression paragraph of "Handling review findings —
-   the fix loop" returns to the loop that fixes it. With `independent-review`
+   outcome, the PR goes on to the attention gate, save one a reviewer
+   reports a regression the PR's diff introduces on — in its stored
+   detail, reused or just run, or in the hand-back of one just run —
+   which the regression paragraph of "Handling review findings — the fix
+   loop" returns to the loop that fixes it. With `independent-review`
    `off`, the attention gate follows step 1 directly.
 
 3. **The attention gate**, per the PR-lifecycle file.
