@@ -25,13 +25,28 @@ sdlc-final-review-persist print-head --pr <PR_REF> --head-sha <headRefOid>
 A pass on that head is the outcome, and no reviewer runs: hold its rows
 per "Hold the rows" below, with no reviewer just run.
 
-With no such pass, run the steps below. On a failure, hold its stderr
-verbatim as a row, per `skills/orchestrate/SKILL.md` → "Holding a Needs
-Your Attention row until the close-out", acting on which now runs this
-file again, and go on to the attention gate — save once a reviewer just
-run has reported a regression the PR's diff introduces, in its
-hand-back or in the detail `print-detail` gives for it: then hold no
-row, and the PR goes to the fix loop as "Hold the rows" step 1 says.
+With no such pass, run the steps below.
+
+On a failure anywhere in this file, first look for the regression the
+failure would otherwise hide. Take each hand-back of a reviewer just
+run, and read each one's stored detail in the pass `begin` printed, by
+the label it was spawned under:
+
+```bash
+sdlc-final-review-persist print-detail --pr <PR_REF> --pass <k> \
+  --reviewer <position>:<entry>
+```
+
+and, once `print-head` lines were read, each FAIL reviewer's detail
+"Hold the rows" step 1 has not read yet, as that step reads it. An exit
+3 means the reviewer stored no detail, and its hand-back stands for it.
+When a hand-back or a detail reports a regression the PR's diff
+introduces, hold no row, and the PR goes to the fix loop as "Hold the
+rows" step 1 says. Otherwise — a read that itself fails reporting
+nothing — hold the failure's stderr verbatim as a row, with each failed
+read's stderr beside it, per `skills/orchestrate/SKILL.md` → "Holding a
+Needs Your Attention row until the close-out", acting on which now runs
+this file again, and go on to the attention gate.
 
 ## Run the pass
 

@@ -408,9 +408,10 @@ until the close-out", to the human, one row per turn.
    still holds and any the remedy held — save when a reviewer the
    remedy ran reports a regression the PR's diff introduces, in its
    hand-back or in its stored detail, as
-   `skills/orchestrate/lib/independent-review.md` → "Hold the rows"
-   step 1 reads them: then the gate does not run again, and the PR goes
-   to the loop that fixes it, as that step says, after the
+   `skills/orchestrate/lib/independent-review.md` reads them — in "Hold
+   the rows" step 1, or on a failure of the remedy: then the gate does
+   not run again, and the PR goes to the loop that fixes it, as that
+   file says, after the
    return-to-draft procedure below when the PR's close-out has started.
 
 The remedy acting now runs:
