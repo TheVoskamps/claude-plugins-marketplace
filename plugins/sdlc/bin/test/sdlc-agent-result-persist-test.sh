@@ -63,7 +63,8 @@
 #     problem, a stage of two words, or nothing; --mode attention-list
 #     printing exactly the rows not marked answered; --mode
 #     attention-answer marking one, a second answer writing nothing and a
-#     row the PR does not hold refused; and the refusals of --round,
+#     row the PR does not hold refused, and its refusal of a missing --row
+#     or one that is no positive number; and the refusals of --round,
 #     --from and --row where a mode does not take them.
 #   - --mode enter naming the child's transcript under CLAUDE_CONFIG_DIR
 #     when it is set, and under $HOME/.claude when it is unset or empty.
