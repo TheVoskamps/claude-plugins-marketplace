@@ -887,13 +887,13 @@ for w in $(printf '%s\n' "$waits" | awk -F'\t' '{print $1}') ""; do
     else
       # An ending is "— <fix | no fix> (<step>): <basis>", which the line
       # may wrap anywhere, so it is matched with its whitespace runs
-      # collapsed to one space. The arms below the new form's read the
-      # wordings a brief posted before it carries: a purpose ruling
-      # "— in scope (purpose): ", and a repo ruling "— in scope: "
-      # followed by the settling sentence, which may itself open with a
-      # quotation mark. Both stay above the bare "— in scope" arm, which
-      # matches all three, and "— outside the issue; dropped" is a ruling
-      # only a brief older still carries.
+      # collapsed to one space. A PR's timeline can still hold a brief in
+      # an earlier wording, which the arms below the "fix" and "no fix"
+      # ones read: a purpose ruling "— in scope (purpose): ", and a repo
+      # ruling "— in scope: " followed by the settling sentence, which may
+      # itself open with a quotation mark. Both stay above the bare
+      # "— in scope" arm, which matches all three, and "— outside the
+      # issue; dropped" is a ruling only the oldest briefs carry.
       flat=$(printf '%s' "$q" | tr -s ' \t\n' '   ')
       case "$flat" in
         *"— fix (regression)"*) lead="Fixed as a regression the PR introduces, per the fixer brief posted $t:" ;;
