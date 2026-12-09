@@ -42,9 +42,9 @@
 #        print-round-records or print-review with no such file, and
 #        summary with no records or no review file;
 #      - attention-answer naming a row the PR does not hold;
-#      - a refused payload: an empty one in leave or review, one in
-#        attention-hold with no stage: first line or no problem below it,
-#        and in leave
+#      - a refused payload: an empty one in leave, review or
+#        attention-hold, one in attention-hold with no stage: first line
+#        or no problem below it, and in leave
 #        a result-file path carrying whitespace, a THEOREM: line missing
 #        or naming another theorem, a generator's new id the sequence
 #        refuses, or a count line missing or wrong;
@@ -690,7 +690,7 @@ read_payload() {
 }
 
 # install_whole <source> <target>: the way every file written whole — a
-# result file, the records, the review, the body at summary's --out path —
+# result file, the records, the review, a held row, the body at summary's --out path —
 # reaches its name, unlike the log, which grows by appends. It lands in a staging name and is renamed
 # into place only once it is whole, because a stored file's mere
 # existence is what a reader takes as settled: a file streamed straight
@@ -708,7 +708,7 @@ install_whole() {
 }
 
 # refuse_empty_payload <file> <noun>: refuses the payload read into
-# <file> when it is empty. A review or a report with nothing in it is a
+# <file> when it is empty. A review, a report or a held row with nothing in it is a
 # broken call; the records are not, since a round whose generator
 # emitted no theorems has none.
 refuse_empty_payload() {
