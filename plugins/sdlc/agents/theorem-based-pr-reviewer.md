@@ -465,8 +465,9 @@ It never holds a commit the base gained, so a clean rebase yields an
 **empty delta**.
 
 **The adjustment comments.** The human's input on a round reaches later
-rounds only as a **PR comment the orchestrator posted**, and so does
-the orchestrator's own `dropped (scope ruling)` line.
+rounds only as a **PR comment the orchestrator posted**, and so do
+the orchestrator's own `dropped (scope ruling)` lines and the `new`
+lines it posts for an item it ruled a fix that no review filed.
 Read only those posted since the previous round — every comment would
 re-mint an adjustment already minted:
 
@@ -485,7 +486,7 @@ script prints:
 | a rejected finding | its theorem retires as *human-refuted*; a human who changes their mind posts a missed defect instead |
 | a scope-dropped finding (a `dropped (scope ruling)` line) | its theorem retires as *scope-dropped* — the orchestrator's ruling, not the human's, which the label keeps apart |
 | a severity override | `severity-override: <value>` on that theorem's record |
-| a missed defect | a **new** theorem, continuing the id sequence, live until it survives a round |
+| a missed defect, or an item the orchestrator ruled a fix (a `new` line) | a **new** theorem, continuing the id sequence, live until it survives a round |
 
 Every field of a minted record has a fixed source, none yours to
 invent:

@@ -1,32 +1,24 @@
 #!/usr/bin/env bash
 #
 # sdlc-fixer-brief -- print the fixer brief a PR carries: its most recent
-# comment, when that comment's first line is the fixer-brief marker; with
-# --all every comment whose first line is, oldest first; or with --runs
-# the run of consecutive briefs that carry each item tag. Read-only.
+# comment, when that comment's first line is the fixer-brief marker, or
+# with --all every comment whose first line is, oldest first. Read-only.
 #
 # The contract is plugins/sdlc/skills/pr-read-cli-interface/SKILL.md.
 set -euo pipefail
 # shellcheck source-path=SCRIPTDIR source=lib/sdlc-pr-common.sh
 . "${BASH_SOURCE[0]%/*}/lib/sdlc-pr-common.sh"
 
-# The item tag a brief line asking for a fix carries, [item <source>
-# <key>], as a jq regex capturing `source` and `key`.
-ITEM_TAG_RE='\[item (?<source>code-review|documentation-review|style) (?<key>[A-Za-z0-9._-]+)\]'
-
 usage() {
-  echo "usage: $SP_PROGRAM [--all | --runs] <PR_REF>"
+  echo "usage: $SP_PROGRAM [--all] <PR_REF>"
 }
 
-mode=
+all=
 ref=
 refs=0
 while [ "$#" -gt 0 ]; do
   case "$1" in
-    --all | --runs)
-      [ -z "$mode" ] || sp_usage_error "Pass at most one of \`--all\` and \`--runs\`."
-      mode=${1#--}
-      ;;
+    --all) all=yes ;;
     -*) sp_usage_error "\`$1\` is not an argument $SP_PROGRAM takes." ;;
     *)
       ref=$1
@@ -40,33 +32,11 @@ sp_parse_pr "$ref"
 
 json=$(sp_pr_view comments) || exit $?
 
-if [ "$mode" = all ]; then
+if [ -n "$all" ]; then
   jq -r "$(sp_jq_prelude)"'
     .comments | sort_by(.createdAt)[]
     | select((.body | first_line) == $brief)
     | "--- comment \(.createdAt) ---\n\(.body)"' <<<"$json"
-  exit 0
-fi
-
-# Each brief is reduced to the set of items its lines tag. Walking back
-# from the newest brief, one carrying an item extends its run; one that
-# carries no item of the item's source is another loop's and is passed
-# over; one that carries items of that source but not this one ends the
-# run.
-if [ "$mode" = runs ]; then
-  jq -r "$(sp_jq_prelude)$(sp_jq_string "$ITEM_TAG_RE") as \$item | "'
-    [.comments | sort_by(.createdAt)[]
-      | select((.body | first_line) == $brief)
-      | [body_lines[] | [match($item).captures[] | {(.name): .string}] | add // empty]
-      | unique] as $briefs
-    | [$briefs[][]] | unique[] as $it
-    | (reduce ($briefs | reverse)[] as $b ({n: 0, open: true};
-        if .open | not then .
-        elif any($b[]; . == $it) then .n += 1
-        elif any($b[]; .source == $it.source) then .open = false
-        else . end)).n
-    | select(. > 0)
-    | "\(.)\t\($it.source)\t\($it.key)"' <<<"$json"
   exit 0
 fi
 

@@ -142,12 +142,11 @@ merge-poll-interval-seconds: 300
   loop starts or is reopened; no code-loop round counts against it.
   Its values are `code-review-max-rounds`'s, applied to the
   documentation loop.
-- **`unfixed-finding-max-rounds`** — how many consecutive rounds, in any
-  loop or stage, may leave one finding unfixed before
-  `/sdlc:orchestrate` puts that finding to the human, whatever ruled it
-  a fix. It counts the rounds whose brief carries the finding,
-  the style-fix loop's included, and it has no `unlimited`, so no
-  finding stays open with no path to the human.
+- **`unfixed-finding-max-rounds`** — how many consecutive review rounds,
+  in either loop, may leave the theorem of one finding ruled a fix
+  disproved before `/sdlc:orchestrate` puts that finding to the human,
+  whatever ruled it a fix, a style finding included. It has no
+  `unlimited`, so no finding stays open with no path to the human.
 - **`loop-end`** — governs the code loop's end, before the
   documentation loop starts, and has no effect on the documentation
   loop's. `ask` waits for the human's confirmation, per PR, that the

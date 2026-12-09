@@ -432,8 +432,8 @@ rule means for one.
   follows, its ruling goes on the round's fixer brief — on its finding
   line when the review filed it, as an owner ruling otherwise. A fix
   ruling on one no review filed starts that fixer round in its loop, as
-  a regression does, so the count "A finding no loop closes" keeps
-  reaches it. One ruled with no fix, when no fixer round follows, goes
+  a regression does, and makes it a theorem, per "Every fix is a
+  theorem" below. One ruled with no fix, when no fixer round follows, goes
   into the round's report and into the scope notes you hand
   `pr-finalizer`. One outside
   the issue is a decision of class `outside-criteria-finding` while the
@@ -579,36 +579,44 @@ you write a run's first brief.
    leaving the defect — and neither the round count nor the size of the
    PR is a reason for any recommendation about it.
 
-**A finding no loop closes goes to the human.** When
-`unfixed-finding-max-rounds` consecutive rounds of a loop's
-implementer — `issue-fixer`, or `docs-writer` in the documentation
-loop — whose brief carries a finding leave it unfixed, in any loop or
-stage, the style-fix loop included, the finding goes to step 5, whatever step
-ruled it, a regression included: a decision of class `design-gap`,
-offered only the options the steps above leave open. A round leaves it
-unfixed when the implementer reports it unfixed, or when the loop's
-next check or review reports it again — the same claim, at the same
-place in the same file. A loop's cap end is one more case of this
+**Every fix is a theorem.** Every item the run rules a fix, whatever
+step ruled it, is a theorem the review tracks, and the run keeps no
+identity for an item beside its theorem id. A review finding is one
+already. Any other item ruled a fix — a style finding, an observation
+no review filed, a regression no review filed, a criterion
+`docs-writer` graded `not met` — is posted as a `new` line of the
+round's review adjustments comment, per "Posting the human's review
+adjustments as a PR comment", before the brief that carries it, so the
+loop's next review round mints it as a new theorem. It is posted once:
+a later report of the same item — the same claim, at the same place in
+the same file — is that theorem's, and is not posted again. A
+documentation regression on the writing brief's
+`Deferred to docs-writer:` list is posted so before the writing brief.
+No loop ends while a theorem ruled a fix is open, one posted this round
+included, which stays open until a review round settles it.
+
+**A finding no loop closes goes to the human.** A theorem's count is
+the number of consecutive review rounds of its loop that left it
+disproved. It is derived from the round records, never from what this
+session remembers, so a session resumed or compacted mid-loop counts
+as an unbroken one does:
+
+```bash
+sdlc-agent-result-persist --mode unfixed --pr <PR_REF>
+```
+
+When the count of a theorem ruled a fix reaches
+`unfixed-finding-max-rounds`, in either loop, a style finding's
+included, its finding goes to step 5 in place of another brief,
+whatever step ruled it, a regression included: a decision of class
+`design-gap`, offered only the options the steps above leave open. A
+fix the human picks there goes on the next briefs as a fix resting on
+the human's answer, and the count runs on, so the finding goes to step 5
+again each time its count reaches a further multiple of
+`unfixed-finding-max-rounds`. A loop's cap end is one more case of this
 rule: each finding still open when the loop has run its cap goes to
 step 5, in that end's `loop-cap-reached` decision. No loop or stage
 holds a finding open with no path to the human.
-
-The count is read off the PR, never from what this session remembers,
-so a session resumed or compacted mid-loop counts as an unbroken one
-does. Every brief line that asks for a fix — a finding line or an owner
-ruling, whatever step ruled it — carries an item tag, as the
-`sdlc:pr-read-cli-interface` skill gives under "An item tag". Its
-source is the check that filed the item, or, for one no check filed,
-the review of the loop whose brief carries it. Its key is the key the
-item carried on the previous brief of that source when that brief's
-round left the item open, and a key no brief has carried otherwise.
-Once a round has left an item open, the run `sdlc-fixer-brief --runs
-<PR_REF>` prints for it is the count; an item whose run has reached
-`unfixed-finding-max-rounds` goes to step 5 in place of another brief.
-A documentation regression on the writing brief's
-`Deferred to docs-writer:` list that the writing round leaves open goes
-on the documentation loop's first fixer brief, tagged as any
-regression is, and is counted from there.
 
 #### Sending an issue back to grooming
 
@@ -991,9 +999,11 @@ On **findings**, rule each per "How a finding gets its ruling". A
 finding quotes the rule the diff violates, so at step 3 that rule is
 the repo's ruling, a fix resting on that rule: do not ask. An issue
 sentence that requires the text the finding is against is the issue
-body's ruling instead: no fix, resting on that sentence, quoted. A rule
-keeps ruling its finding a fix however many style-fix rounds leave it
-open, until "A finding no loop closes" sends it to step 5.
+body's ruling instead: no fix, resting on that sentence, quoted. A
+finding ruled a fix becomes a theorem, per "Every fix is a theorem",
+and from then on is the review's: the style-fix loop neither posts nor
+briefs it again when `style-checker` reports it again, and its count
+reaches the human per "A finding no loop closes".
 
 A finding step 5 rules is paused: a decision, per "Putting a decision
 to the human", one problem per finding, its problem the finding as
@@ -1002,12 +1012,15 @@ with the condition that paused it, and its options fix and ignore, or,
 for a fix step 1 or 2 rules, the options step 5 leaves open. Only
 the paused findings go to the human, and the decision ends your turn.
 
-Post one fixer brief on the PR — at once when nothing paused, after
-the human's answer otherwise — in the shape "Handling review
+Post the round's review adjustments comment, carrying a `new` line for
+each finding ruled a fix, then one fixer brief on the PR — at once when
+nothing paused, after the human's answer otherwise — in the shape
+"Handling review
 findings — the fix loop" defines, the `<!-- sdlc:fixer-brief -->`
-marker included, carrying every finding of the round, each with its
-quoted rule and offending lines and each line ending in its ruling,
-the answer to a paused one being the human's fix or ignore.
+marker included, carrying every finding of the round but one already
+posted as a theorem, each with its quoted rule and offending lines and
+each line ending in its ruling, the answer to a paused one being the
+human's fix or ignore.
 Then spawn `issue-fixer` with the standard spawn prompt, so a round
 spawns one fixer however its findings split. That round puts commits on
 the branch, so the in-loop mergeability check, `code-documenter` and
@@ -1023,13 +1036,14 @@ An issue-body ruling binds the same way: a finding it settled carries
 that ruling again whenever `style-checker` reports it.
 
 The loop exits when `style-checker` reports no findings, or when the
-rulings leave nothing to fix — every finding of the round ruled ignore
-or settled by the issue body — and then proceeds to the review with no
-brief posted.
+rulings leave nothing to fix — every finding of the round ruled ignore,
+settled by the issue body, or already posted as a theorem — and then
+proceeds to the review with no brief posted.
 
-The style-fix loop keeps its own round count and has no cap, so a finding
-its rounds leave unfixed reaches the human per "A finding no loop
-closes", never by a cap end. A style-fix
+The style-fix loop keeps its own round count and has no cap: a finding
+gets one style-fix round before the review tracks it, so a finding its
+rounds leave unfixed reaches the human per "A finding no loop closes",
+never by a cap end. A style-fix
 round is one `issue-fixer` spawned from a style-findings brief; it does
 not count against `code-review-max-rounds`. Track the number per PR and
 report it in the Final Report summary.
@@ -1254,16 +1268,14 @@ the fix proceed with no question.
    Findings to address — all of them, including Low, each tagged with
    the issue it belongs to and each ending in its scope ruling:
    <paste every finding from the round's review file, un-tiered,
-   keeping the review's per-issue tags, open each line ruled a fix
-   with its item tag, and end each line with the ending its ruling
-   takes, per "How a finding gets its ruling">
+   keeping the review's per-issue tags, and end each line with the
+   ending its ruling takes, per "How a finding gets its ruling">
 
    Owner rulings — in-scope work that is not itself a finding, and
    decisions, the orchestrator's or the human's, that belong to no
    single finding:
-   <every such ruling you made this round, each one asking for a fix
-   opening with its item tag. Omit the whole section when you made
-   none.>
+   <every such ruling you made this round. Omit the whole section when
+   you made none.>
 
    Address per your agent definition. Report back what you fixed and
    what you didn't.
@@ -1365,7 +1377,8 @@ the fix proceed with no question.
 5. Spawn `theorem-based-pr-reviewer` again over the new changes, with
    the same parameters. The reviewer re-picks the tier itself from the
    new round's delta.
-6. Repeat this loop until a round is APPROVED with no findings or
+6. Repeat this loop until a round is APPROVED with no findings while
+   no theorem ruled a fix is open, per "Every fix is a theorem", or
    until the code loop has run `code-review-max-rounds` rounds (see
    "Your own boundary" below); under `unlimited`, until the first.
 7. If findings of any severity persist when `code-review-max-rounds`
@@ -1470,8 +1483,8 @@ Review adjustments for round <N>:
 - T7 — rejected. <the human's reason>
 - T11 — severity override: High → Low. <the human's reason>
 - T13 — dropped (scope ruling). <the sentence that settles it>
-- new — <the defect the human says the round missed>, in
-  <file-or-location>.
+- new — <the defect the human says the round missed, or an item
+  ruled a fix that no review filed>, in <file-or-location>.
 ```
 
 Write the comment to a file under
@@ -1510,13 +1523,16 @@ theorem replaces it.
 Each line carries only what the human said. This is a relay, not a
 judgment: an adjustment you author yourself would put your own reading
 of the diff into the next round's theorem list, which is exactly what
-"Spawn-prompt principle" forbids. The one line that is yours to author
-is the `dropped (scope ruling)` line — a ruling read off the repo, not
-a reading of the diff. Post one, keyed to the theorem and quoting the
-sentence that settles it, for every finding a review filed that the
+"Spawn-prompt principle" forbids. Two lines are yours to author, each a
+ruling rather than a reading of the diff. The `dropped (scope ruling)`
+line is read off the repo: post one, keyed to the theorem and quoting
+the sentence that settles it, for every finding a review filed that the
 repo settles with no fix. Without it the next round files the theorem
 again rather than retiring it as scope-dropped. Its shape names you as
 the actor, so nothing downstream records it as the human's rejection.
+The `new` line for an item "Every fix is a theorem" posts carries the
+item as the check or teammate that reported it stated it, with its
+location, so the review tracks the fix that ruling asks for.
 A finding the repo settles with a fix takes no such line, in any round:
 its theorem stays live until a fix makes it hold.
 

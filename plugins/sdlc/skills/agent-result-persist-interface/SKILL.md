@@ -1,6 +1,6 @@
 ---
 name: agent-result-persist-interface
-description: The contract for the sdlc-agent-result-persist CLI — its modes, its flags, the paths it composes, the line grammar of the round log and the agents log it writes, the per-round records and review files it stores, and the derivation modes — next, dispose and summary — that derive a round's arm and outstanding work, its dispositions, severities and verdicts, and its review body. Preloaded into sdlc:theorem-based-pr-reviewer, sdlc:theorem-generator, sdlc:theorem-assessor, sdlc:theorem-disprover, sdlc:counterexample-verifier, sdlc:pr-finalizer, and sdlc:pr-merge-readiness via their skills frontmatter; not invoked from the user's slash menu.
+description: The contract for the sdlc-agent-result-persist CLI — its modes, its flags, the paths it composes, the line grammar of the round log and the agents log it writes, the per-round records and review files it stores, the count of rounds each open theorem stayed disproved, and the derivation modes — next, dispose and summary — that derive a round's arm and outstanding work, its dispositions, severities and verdicts, and its review body. Preloaded into sdlc:theorem-based-pr-reviewer, sdlc:theorem-generator, sdlc:theorem-assessor, sdlc:theorem-disprover, sdlc:counterexample-verifier, sdlc:pr-finalizer, and sdlc:pr-merge-readiness via their skills frontmatter; not invoked from the user's slash menu.
 user-invocable: false
 ---
 
@@ -113,8 +113,8 @@ These two go on **every** call, and "The paths" below says what they
 compose, except where a mode acts above the level a flag names and
 refuses it: `delete` removes the whole PR's directory, `print-root`
 names it, `agent` and `print-agents` write and read the PR's agents
-log beside its rounds, and `rounds` and `progress` select from the
-rounds themselves, so each refuses `--round`, `list` reads across
+log beside its rounds, and `rounds`, `progress` and `unfixed` select
+from the rounds themselves, so each refuses `--round`, `list` reads across
 every PR of a repository, so it refuses `--pr` and `--round` alike and takes the
 repository instead, and
 `repos` reads across every repository, so it refuses both and takes no
@@ -254,7 +254,8 @@ One word, one meaning: **every mode is named for what it writes** — the
 record, or the file — the `print` modes for the ones that read one
 round, `print-root` for the PR directory it names, `print-agents` for
 the agent ids it reads across the PR's logs, `rounds` for the rounds it
-lists, `progress` for the one it reports on, `list` and `delete`
+lists, `progress` for the one it reports on, `unfixed` for the
+theorems it counts, `list` and `delete`
 for what they do across a repo's PR directories, `repos` for what
 it lists across the state root, `wait` for what it does, and `next`,
 `dispose` and `summary`, under "The derivation modes", for what they
@@ -590,6 +591,22 @@ derive.
   It takes **no `--round`, `--from` or `--edits`** and refuses each,
   printing no line. It creates nothing, and prints nothing and exits
   zero for a PR with no round log.
+- **`unfixed`** — writes to stdout one line per theorem whose `state`
+  is `disproved` in the highest-numbered round of its type holding a
+  records file, in id order, `\t` standing for the one tab:
+
+  ```text
+  <theorem>\t<count>
+  ```
+
+  `<count>` is the number of consecutive rounds of that type holding a
+  records file, back from that round, whose records hold the theorem
+  `disproved`; the first such round whose records hold it in any other
+  state, or not at all, ends the count. A round of the other type
+  neither adds to a count nor ends it. Round 0 and the
+  `.voided-<instant>` rounds are not read. It takes **no `--round`,
+  `--from` or `--edits`** and refuses each, creates nothing, and prints
+  nothing and exits zero for a PR with no records.
 - **`list`** — writes to stdout one PR per line, as its canonical
   `<host>/<owner>/<repo>#<n>` reference, in ascending
   order of `<n>`, one per `pr<n>/` directory under the repository's

@@ -1,6 +1,6 @@
 ---
 name: pr-read-cli-interface
-description: The contract for sdlc's PR-read CLIs — sdlc-pr-round, sdlc-pr-adjustments, sdlc-fixer-brief and sdlc-records-chain — their arguments, exit codes and output grammar, the ending a fixer brief's finding line carries, and the item tag a brief line asking for a fix carries. Preloaded into sdlc:theorem-based-pr-reviewer, sdlc:issue-fixer, sdlc:docs-writer and sdlc:pr-finalizer via their skills frontmatter; not invoked from the user's slash menu.
+description: The contract for sdlc's PR-read CLIs — sdlc-pr-round, sdlc-pr-adjustments, sdlc-fixer-brief and sdlc-records-chain — their arguments, exit codes and output grammar, and the ending a fixer brief's finding line carries. Preloaded into sdlc:theorem-based-pr-reviewer, sdlc:issue-fixer, sdlc:docs-writer and sdlc:pr-finalizer via their skills frontmatter; not invoked from the user's slash menu.
 user-invocable: false
 ---
 
@@ -8,8 +8,7 @@ user-invocable: false
 
 Four scripts read what an sdlc run needs off a PR's reviews and
 comments: the round under way, the comments posted since the last
-round, the fixer brief and how many briefs in a row carried each fix,
-and the chain of review-detail chunks. Each
+round, the fixer brief, and the chain of review-detail chunks. Each
 reads and cuts; none of them decides what a comment means — whether an
 adjustment is a rejection, an override, a scope drop or a missed defect
 stays the caller's judgment. The markers they recognize a comment by
@@ -21,7 +20,7 @@ no marker of its own.
 ```text
 sdlc-pr-round <PR_REF>
 sdlc-pr-adjustments --pr <PR_REF> --round <n>
-sdlc-fixer-brief [--all | --runs] <PR_REF>
+sdlc-fixer-brief [--all] <PR_REF>
 sdlc-records-chain <PR_REF>
 ```
 
@@ -111,9 +110,9 @@ is sdlc's own output, not an adjustment.
 Nothing printed means no comment was posted since the cut. Never exits
 3.
 
-### `sdlc-fixer-brief [--all | --runs] <PR_REF>`
+### `sdlc-fixer-brief [--all] <PR_REF>`
 
-With neither flag, reads the PR's **most recent** comment. When its first
+Without `--all`, reads the PR's **most recent** comment. When its first
 line is the fixer-brief marker, prints its body verbatim and exits 0.
 Otherwise it prints nothing on stdout and **exits 3**, with stderr
 quoting that comment's first line — or saying the PR has no comment at
@@ -123,42 +122,8 @@ With `--all`, prints every comment whose first line is the fixer-brief
 marker, oldest first, each preceded by a `--- comment <createdAt> ---`
 line, and exits 0 — with nothing printed when the PR carries no brief.
 
-With `--runs`, reads the item tags of every brief and prints, for each
-item whose run is at least 1, one line, and exits 0 — with nothing
-printed when no item has one:
-
-```text
-<run>\t<source>\t<key>
-```
-
-An item is a source and a key. Its run is counted back from the newest
-brief: a brief whose lines tag the item adds 1; one that tags no item of
-the item's source is passed over; one that tags items of that source but
-not this one ends the run. `--all` and `--runs` together are a usage
-error.
-
 A marker line ending in a carriage return, as a body posted from
 GitHub's web form carries, still counts.
-
-#### An item tag
-
-A brief line that asks the implementer for a fix — a finding line with
-a `fix` ending, or an owner ruling asking for one — opens, after its
-list marker, with the tag:
-
-```text
-[item <source> <key>]
-```
-
-- **`<source>`** — the check whose briefs carry the item: `code-review`,
-  a code round's review; `documentation-review`, a documentation
-  round's review or `docs-writer`'s criterion grades; `style`,
-  `style-checker` in either loop.
-- **`<key>`** — letters, digits, `.`, `_` and `-`, naming the item
-  across briefs.
-
-A line asking for no fix carries no tag. Only the first tag on a line
-counts.
 
 #### A finding line's ending
 
