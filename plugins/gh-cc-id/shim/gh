@@ -104,13 +104,14 @@
 # SIGHUP, SIGINT or SIGTERM ends the shim; or, with no gh run and the cause
 # on stderr:
 #   1  GH_CC_ID_REAL_GH or GH_CC_ID_SESSION is unset or unusable, the shim
-#      can read a protected key, GH_CC_ID_GRANT names no grant, a part of
-#      the target cannot be resolved, a `gh api` endpoint holding :// is a
-#      URL gh sends no request to or one with no hostname, two remotes
-#      gh may order either way name different repositories, the origin cache
-#      or its lock cannot be written or a temporary directory made, awk
-#      fails on an argument's placeholders, or yq, github-ref or openssl is
-#      missing
+#      can read a protected key, GH_CC_ID_GRANT names no grant, the shim is
+#      reached from the github-ref of an origin lookup, a part of the target
+#      cannot be resolved, the target's host is not ASCII, a --field
+#      @<file> names no file gh can read, a `gh api` endpoint holding :// is
+#      a URL gh sends no request to or one with no hostname, two remotes gh
+#      may order either way name different repositories, the origin cache or
+#      its lock cannot be written or a temporary directory made, awk fails on
+#      an argument's placeholders, or yq, github-ref or openssl is missing
 #   any other status, and 1 too: the mint command's, when its --dry-run exits
 #      with neither 0 nor 3, or the mint after it does not exit 0
 
