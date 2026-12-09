@@ -23,8 +23,10 @@
 #                                          --reviewer <position>:<entry>
 #
 # <ref> is the PR in any form `github-ref item --type pr` accepts. A
-# reviewer is named by its 1-based position in the pass and its entry,
-# so the same entry may appear twice in one pass. A PR's passes are
+# reviewer is named by a 1-based position and its entry, so the same
+# entry may appear twice in one pass: its position in a pass --reviewers
+# began, and in one --rerun began the position of the label it re-runs,
+# which need not be 1. A PR's passes are
 # stored under
 # ${XDG_STATE_HOME:-$HOME/.local/state}/sdlc/<host>/<owner>/<repo>/pr<n>/final-review/,
 # one directory per pass, pass<k>, numbered from 1. Each holds `pass`,
@@ -317,7 +319,7 @@ if [ "$mode" = result ]; then
 fi
 
 # ---------------------------------------------------------------------------
-# print-detail
+# print-detail --pass
 
 if [ "$mode" = print-detail ] && [ -n "$pass" ]; then
   at="$dir/pass$pass/reviewer$position"
