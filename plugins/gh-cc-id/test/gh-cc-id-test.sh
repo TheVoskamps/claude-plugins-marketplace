@@ -591,7 +591,8 @@ config "$GOOD_CONFIG"
 
 # --- roles ------------------------------------------------------------------
 fresh
-# A file such as the markers an earlier version read chooses no role.
+# A file under the state directory that names a live role for a pull request
+# chooses no role.
 mkdir -p "$STATE/markers/github.com/acme/widgets"
 printf 'role: approver\nexpires-at: %s\n' $((NOW + 3600)) >"$STATE/markers/github.com/acme/widgets/pr7"
 mint github.com acme widgets
@@ -1914,6 +1915,7 @@ guard() {
     '{"hook_event_name": "PreToolUse", "tool_name": strenv(T), "tool_input": {}, "cwd": strenv(C)}
       | with(select(strenv(F) != ""); .tool_input[strenv(F)] = strenv(P))')"
 }
+# denied -- print `denied` when OUT holds a deny decision, else OUT itself.
 denied() {
   case "$OUT" in
     *'"permissionDecision":"deny"'*) echo denied ;;
