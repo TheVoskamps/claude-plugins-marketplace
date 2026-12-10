@@ -769,9 +769,9 @@ prohibition() {
       "matches in a file the files-affected section does not list as update or delete: $uncovered"
 }
 
-# Grade the purpose: a `## Purpose` section is present and carries a
-# text line, as the split above defines one, and no fenced block is still
-# open at the end of the body. No gap is labelled `mechanical:`, since
+# Grade the purpose: a `## Purpose` section is present and holds a block
+# that holds text, as the split above defines one, and no fenced block is
+# still open at the end of the body. No gap is labelled `mechanical:`, since
 # only the owner can say what the purpose is or where a block ends.
 while IFS=$'\t' read -r kind present prose; do
   [ "$kind" = P ] || continue
