@@ -17,7 +17,9 @@
 # out, a closed fence holding a `## ` line, a fence left open that a
 # later section's fence line closes, a fence or an HTML comment left
 # open at the end of the body, before any section too, a `## ` line
-# inside an HTML block, a setext level-2 heading, and one whose
+# inside an HTML block, a setext level-2 heading, link reference
+# definitions alone and over a setext-shaped line, `<!-->` and `<!--->`
+# as whole comments, and one whose
 # section carries text beside an outside-facts section that lists a
 # path, each check key passing and failing, an unkeyed bullet, an
 # unknown key, malformed arguments, paths that leave the repo root,
@@ -35,13 +37,16 @@
 # heading the grammar does not name, whatever its text, a negated files
 # heading included, over any list item that lists a path and never read
 # as the files-affected list, no gap for a section mixing path and
-# non-path items, a prose section, backticked tokens that are not paths
+# non-path items, items holding a setext heading, opening with an HTML
+# tag or holding an HTML block among them, a prose section, backticked
+# tokens that are not paths
 # or a section with no list item, a files heading below level 2 inside
 # the files-affected section and inside an acceptance section, a body
 # with neither acceptance section, beside an `## Acceptance` holding
-# bullets, `*`, numbered or indented items, and one holding none outside
-# a fence, sections with no bullet, issue-view or git-issue-branch
-# missing from PATH, an issue-view printing no `closed-by:` row, a call
+# bullets, `*`, numbered, task, HTML-opening, indented or nested items,
+# and one holding none outside
+# a fence, sections with no bullet, issue-view, git-issue-branch or
+# cmark-gfm missing from PATH, an issue-view printing no `closed-by:` row, a call
 # with no --allow-status, the issue's short, full and URL forms, and an
 # issue in another repository.
 # A bullet that would write into the sandbox if anything ran it leaves a
@@ -49,7 +54,7 @@
 # stub `gh` leaves one too, so a case also shows nothing was written to
 # the tracker.
 #
-# Needs bash, git, perl, the POSIX utilities,
+# Needs bash, git, perl, cmark-gfm, the POSIX utilities,
 # plugins/git-tools/bin/git-issue-branch and
 # plugins/github-tools/bin/github-ref in the same checkout. Reaches no
 # network.
@@ -824,7 +829,12 @@ Acceptance criteria: the body carries neither "## Code and instruction Markdown 
   "neither section beside an empty ## Acceptance: the forbidden section is mechanical, the missing headings are not, with no bullet to move"
 
 for item in "* the guide names the flag" "1. the guide names the flag" "2) the guide names the flag" \
-  "  - the guide names the flag"; do
+  "  - the guide names the flag" "3. the guide names the flag" "- [ ] the guide names the flag" \
+  "- <b>the guide</b> names the flag" "- <div>the guide names the flag</div>" \
+  "Criteria:
+
+- the guide
+    - names the flag"; do
   run "## Acceptance
 
 $item
@@ -1018,6 +1028,16 @@ purpose "a fence line with an info string inside a fence is content, not its clo
 I want it.
 ```text
 ```'
+purpose "a link reference definition is not text" empty '[a]: https://example.com
+  "a title"'
+purpose "a line of - under a link reference definition is text, as cmark-gfm renders it" text '[a]: https://example.com
+---'
+purpose "a line of = under a link reference definition is text, as cmark-gfm renders it" text '[a]: https://example.com
+==='
+purpose "<!--> is a whole comment, and text after it counts" text '<!--> I want it.'
+purpose "<!---> is a whole comment, and text after it counts" text '<!---> I want it.'
+purpose "a paragraph after a line holding <!--> is text" text '<!-->
+I want it.'
 
 # unclosed <heading>: the gap line for a fenced block opened under the
 # heading and still open at the end of the body.
@@ -1316,6 +1336,19 @@ under "## Files affected" "- \`src/a.sh\` (update)
 - the design is prose only"
 check "$RC:$OUT" "0:" "a section mixing path and non-path items: not reported"
 
+under "## Notes" "- \`src/a.sh\` (update)
+- Title
+  -----"
+check "$RC:$OUT" "0:" "an item holding a level-2 setext heading stays an item of its section: a mixed section, not reported"
+
+under "## Notes" "- \`src/a.sh\` (update)
+- <span>prose</span> only"
+check "$RC:$OUT" "0:" "an item opening with an HTML tag is an item: a mixed section, not reported"
+
+under "## Notes" "- \`src/a.sh\` (update)
+- <div>prose only</div>"
+check "$RC:$OUT" "0:" "an item holding an HTML block is an item: a mixed section, not reported"
+
 under "## Why no files are affected" "Nothing in the tree changes.
 
 - the design is prose only
@@ -1389,6 +1422,15 @@ OUT=$(cd "$REPO" && PATH="$SANDBOX/viewonly:/usr/bin:/bin" "$CHECK" 7 "${ALLOW[@
 RC=$?
 check "$RC" 1 "no git-issue-branch: exit 1"
 check_contains "$(cat "$SANDBOX/err")" "git-issue-branch is not on PATH" "no git-issue-branch: the message names git-issue-branch"
+
+# The stubs alone on PATH, so no cmark-gfm is found wherever it is
+# installed; bash is named by path, since env cannot find it here.
+rm -f "$SANDBOX/viewed"
+OUT=$(cd "$REPO" && PATH="$SANDBOX/bin" /bin/bash "$CHECK" 7 "${ALLOW[@]}" 2>"$SANDBOX/err")
+RC=$?
+check "$RC:$OUT" "1:" "no cmark-gfm: exit 1 and no gap line"
+check_contains "$(cat "$SANDBOX/err")" "cmark-gfm is not on PATH" "no cmark-gfm: the message names cmark-gfm"
+check "$([ -e "$SANDBOX/viewed" ] && echo read)" "" "no cmark-gfm: nothing is read or graded"
 
 # usage <label> <arg>...: the call exits 2 without reading the issue.
 usage() {
