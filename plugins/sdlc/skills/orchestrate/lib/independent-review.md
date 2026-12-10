@@ -27,7 +27,10 @@ per "Hold the rows" below, with no reviewer just run.
 
 With no such pass, run the steps below.
 
-On a failure anywhere in this file, first look for the regression the
+On a failure anywhere in this file, first, in a "Re-run one reviewer"
+pass, mark the held row the re-run acts on answered, as that section
+marks it, so the attention gate puts the failure to the human rather
+than running the re-run again. Then look for the regression the
 failure would otherwise hide. Take each hand-back of a reviewer just
 run, and read each one's stored detail in the pass `begin` printed, by
 the label it was spawned under:
@@ -130,19 +133,29 @@ hold rows by the same steps:
    and take each reviewer just run's hand-back as it stands, whatever
    `print-head` prints for that reviewer. For each reviewer whose detail
    or hand-back reports a regression the PR's diff introduces, mark the
-   result that detail is read from as sent to a fix loop:
+   result that detail is read from as sent to a fix loop — for a
+   reviewer just run, the result the pass `begin` printed stored for it,
+   by `--pass <k>`, and for any other reviewer the one `print-head`
+   prints, by `--head-sha <headRefOid>`:
 
    ```bash
-   sdlc-final-review-persist route --pr <PR_REF> --head-sha <headRefOid> \
-     --reviewer <position>:<entry>
+   sdlc-final-review-persist route --pr <PR_REF> \
+     (--pass <k> | --head-sha <headRefOid>) --reviewer <position>:<entry>
    ```
 
-   Exit 0, or exit 3 for a reviewer just run that stored no result,
-   sends its regression to the fix loop. Exit 4 means that result
-   already sent the PR to a fix loop, which ended without moving the
-   head: a round of that loop closed the regression the reviewer still
-   reports, a discrepancy your re-read of the two cannot settle, so it
-   goes to no fix loop again and is held in step 3.
+   Exit 0, or exit 3 for a reviewer just run that stored no result in
+   its pass, sends its regression to the fix loop. Exit 4 means that
+   result already sent the PR to a fix loop, which ended without moving
+   the head: a round of that loop closed the regression the reviewer
+   still reports, a discrepancy your re-read of the two cannot settle,
+   so it goes to no fix loop again and is held in step 3.
+
+   A `route` call that fails with any other exit ends this step: when an
+   earlier call of it exited 0, or 3 for a reviewer just run, every
+   regression this step found goes to the fix loop as below, the
+   failure's stderr with it, and this step is not run again, since a
+   second run would read its own marks as exit 4. Otherwise the failure
+   goes as "On a failure anywhere in this file" above says.
 
    When a regression goes to the fix loop, hold no row — not for its
    reviewer, not for any other, and not for the later entries the ended
@@ -166,8 +179,10 @@ hold rows by the same steps:
    row's act-now remedy has run, so a reviewer still failing on this head
    is put to the human again by a new row. The row's
    problem opens
-   `Independent reviewer <position>:<entry> on <headRefOid>`, then
-   carries:
+   `Independent reviewer <position>:<entry> on <headRefOid>` — for a
+   reviewer whose `route` exited 4 in step 1,
+   `Independent reviewer <position>:<entry> on <headRefOid> still reports a regression`
+   — then carries:
 
    - for a reviewer just run that stored no result in the pass, its
      hand-back's report, quoted, whatever `print-head` prints for it;

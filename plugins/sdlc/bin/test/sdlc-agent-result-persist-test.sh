@@ -69,8 +69,8 @@
 #     row acting that attention-list still prints, marked, an answer to it
 #     marking it acted under --full, a second act and an act on an answered
 #     row writing nothing, a row the PR does not hold refused, and its
-#     refusal of a missing --row; the refusals of --round,
-#     --from and --row where a mode does not take them; and
+#     refusal of a missing --row and of an empty --from; the refusals of
+#     --round, --from and --row where a mode does not take them; and
 #     attention-list's refusal of every other flag but --pr and --full.
 #   - --mode enter naming the child's transcript under CLAUDE_CONFIG_DIR
 #     when it is set, and under $HOME/.claude when it is unset or empty.
@@ -1353,6 +1353,10 @@ printf 'stage: independent-review\nReviewer 1:code-review:high reported findings
 printf 'stage: report-consumption\nThe re-read could not settle the pushed SHA.\n' >"$CASE/row2"
 must --mode attention-hold --from "$CASE/row1"
 must --mode attention-hold --from "$CASE/row2"
+run --mode attention-act --row 2 --from ""
+assert_eq "attention-act: an empty --from is refused" "2" "$RC"
+assert_eq "attention-act: a refused empty --from writes nothing" "none" \
+  "$([ -e "$PR_DIR/attention/2/acting" ] && echo present || echo none)"
 run --mode attention-act --row 1
 assert_eq "attention-act: marks a held row acting" "0:" "$RC:$OUT"
 run --mode attention-list

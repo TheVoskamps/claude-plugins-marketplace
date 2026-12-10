@@ -521,14 +521,17 @@ fi
 # --from names the file a writing mode reads its payload from in place
 # of stdin, and the file next and dispose read the round's new records
 # from. A mode that reads no such file refuses it rather than ignore a
-# file the caller expected to be read.
-if [ -n "$from" ]; then
-  case "$mode" in
-    leave | records | review | next | dispose | attention-hold) ;;
-    *) usage_error "--from is not accepted in --mode $mode: $from" ;;
-  esac
-  [ -f "$from" ] || usage_error "--from names no file: $from"
-fi
+# file the caller expected to be read. It is recognized by its presence,
+# so an empty value is refused rather than read as no --from.
+case "$given_flags " in
+  *' --from '*)
+    case "$mode" in
+      leave | records | review | next | dispose | attention-hold) ;;
+      *) usage_error "--from is not accepted in --mode $mode: $from" ;;
+    esac
+    [ -f "$from" ] || usage_error "--from names no file: $from"
+    ;;
+esac
 
 # --carry is the records form that builds the round's file itself.
 # --edits is that form's input, and next's and dispose's adjustments to

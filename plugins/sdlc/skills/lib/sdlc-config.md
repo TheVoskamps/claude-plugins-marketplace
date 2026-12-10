@@ -251,7 +251,8 @@ conditions for: the skill passes no `--ruling` for it.
   instance of the class rather than the reported ones.
 - **`attention-item`** — a Needs Your Attention row held on a PR until
   the gate before its close-out. `proceed` resolves every such record
-  as proceed.
+  as proceed, save one for a row reporting a regression the PR's diff
+  introduces, which is always put to the human.
 
 ## Reading
 

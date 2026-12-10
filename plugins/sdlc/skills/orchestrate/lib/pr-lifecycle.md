@@ -382,6 +382,14 @@ until the close-out", to the human, one row per turn.
 
    With none listed, go on to the close-out.
 
+   A listed `independent-review` row not listed `acting` whose problem
+   opens `Independent reviewer <position>:<entry> on <sha>` naming a
+   head other than the PR's, read with
+   `/github-prs:pr-view <PR_REF> --json headRefOid`, is put to no one:
+   the pass on the PR's head held its own row for any reviewer still
+   failing there. Mark each such row answered, per step 3, and leave it
+   out of step 2; with no other row listed, go on to the close-out.
+
 2. **Put the first listed row to the human**, per
    `skills/orchestrate/SKILL.md` → "Putting a decision to the human", as
    a record holding that row alone, of class `attention-item`, its
@@ -394,6 +402,13 @@ until the close-out", to the human, one row per turn.
      summary lists it under **Left Draft**.
 
    A record `ask` printed as resolved by `attention-item` is a proceed.
+
+   A row whose problem opens
+   `Independent reviewer <position>:<entry> on <sha>`, that line ending
+   `still reports a regression`, reports a regression the PR's diff
+   introduces, over which the PR is not flipped ready: its record offers
+   no **Proceed**, and its `ask` call carries no
+   `--ruling attention-item`.
 
    A row listed `acting` is put to no one: act now was already picked
    for it and its remedy has not finished, so run that remedy, per step
@@ -417,14 +432,22 @@ until the close-out", to the human, one row per turn.
 
    Then run the remedy below, which marks the row answered once it has
    run. When it has run, the gate runs again from step 1, on the rows
-   the PR still holds and any the remedy held — save when "Hold the
-   rows" step 1 of `skills/orchestrate/lib/independent-review.md` sends
-   a regression a reviewer the remedy ran reports to the fix loop, or on
-   a failure of the remedy: then the gate does not run again, and the PR
-   goes to the loop that fixes it, as that file says, after the
-   return-to-draft procedure below when the PR's close-out has started.
+   the PR still holds and any the remedy held — save when
+   `skills/orchestrate/lib/independent-review.md` sends a regression a
+   reviewer the remedy ran reports to the fix loop, by "Hold the rows"
+   step 1 or by its paragraph on a failure: then the gate does not run
+   again, and the PR goes to the loop that fixes it, as that file says,
+   after the return-to-draft procedure below when the PR's close-out has
+   started. A "Re-run one
+   reviewer" remedy that fails otherwise has marked its row answered and
+   held the failure as a row of its own, which the gate, run again, puts
+   to the human.
 
-The remedy acting now runs:
+The remedy acting now runs, for a row listed `acting` reading the pick
+and the human's reply back with `sdlc-decision print --pr <PR_REF>`,
+and the record's problem with
+`sdlc-decision question --pr <PR_REF> --decision <n>`, `<n>` the
+record `print` names:
 
 - **For an independent reviewer with findings** — its findings go on a
   fixer brief, in the shape `skills/orchestrate/SKILL.md` → "Handling
@@ -446,9 +469,8 @@ The remedy acting now runs:
   reviewer alone, per `skills/orchestrate/lib/independent-review.md` →
   "Re-run one reviewer", which marks the row answered.
 - **For any other row** — the remedy the stage that raised it names, or,
-  where it names none, what the human's reply asks for, read back with
-  `sdlc-decision print` for a row listed `acting`; mark the row answered
-  once it has run.
+  where it names none, what the human's reply asks for; mark the row
+  answered once it has run.
 
 ## The close-out
 

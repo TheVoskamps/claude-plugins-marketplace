@@ -18,7 +18,8 @@
 # --head-sha the detail of each line print-head prints, and exiting 3 when
 # it holds none; route marking a result, exiting 4 on one already marked,
 # leaving a re-run's result unmarked, and exiting 3 where print-detail
-# does; and the usage errors.
+# does, with --pass for a re-run that stored no result over an earlier
+# result already marked; and the usage errors.
 #
 # Needs bash, the POSIX utilities and plugins/github-tools/bin/github-ref
 # in the same checkout. Reaches no network.
@@ -306,6 +307,21 @@ run begin --pr "$PR14" --head-sha "$HEAD_A" --rerun 1:skill:x
 run result --pr "$PR14" --pass 2 --reviewer 1:skill:x --verdict FAIL --from "$SANDBOX/fail-detail"
 run route --pr "$PR14" --head-sha "$HEAD_A" --reviewer 1:skill:x
 check "$RC" 0 "route: a re-run's result is unmarked until route marks it"
+run route --pr "$PR14" --pass 2 --reviewer 1:skill:x
+check "$RC:$ERR" "4:sdlc-final-review-persist: the result of 1:skill:x in pass 2 of h.example/o/r#14 was already routed to a fix loop" \
+  "route --pass: exits 4 on a result of that pass already marked"
+run begin --pr "$PR14" --head-sha "$HEAD_A" --rerun 1:skill:x
+run route --pr "$PR14" --pass 3 --reviewer 1:skill:x
+check "$RC" 3 "route --pass: exits 3 for a re-run that stored no result, over an earlier result already marked"
+check "$([ -e "$DIR14/pass3/reviewer1" ] && echo stored || echo none)" none \
+  "route --pass: a refused route stores nothing"
+run result --pr "$PR14" --pass 3 --reviewer 1:skill:x --verdict FAIL --from "$SANDBOX/fail-detail"
+run route --pr "$PR14" --pass 3 --reviewer 1:skill:x
+check "$RC:$OUT" "0:" "route --pass: marks the result the pass stored and exits 0"
+check "$([ -e "$DIR14/pass3/reviewer1/routed" ] && echo marked || echo none)" marked \
+  "route --pass: the mark sits beside the pass's result"
+run route --pr "$PR14" --head-sha "$HEAD_A" --reviewer 1:skill:x
+check "$RC" 4 "route --head-sha: reads the mark route --pass left on the latest result"
 run route --pr "$PR14" --head-sha "$HEAD_A" --reviewer 2:skill:y
 check "$RC" 3 "route: exits 3 for a reviewer with no result"
 check "$([ -e "$DIR14/pass1/reviewer2" ] && echo stored || echo none)" none "route: a refused route stores nothing"
@@ -314,7 +330,9 @@ check "$RC" 3 "route: exits 3 on a head with no pass"
 run route --pr "$PR14" --head-sha "$HEAD_A"
 check "$RC" 2 "usage: route without --reviewer exits 2"
 run route --pr "$PR14" --pass 1 --head-sha "$HEAD_A" --reviewer 1:skill:x
-check "$RC" 2 "usage: route with --pass exits 2"
+check "$RC" 2 "usage: route with both --pass and --head-sha exits 2"
+run route --pr "$PR14" --reviewer 1:skill:x
+check "$RC" 2 "usage: route with neither --pass nor --head-sha exits 2"
 
 # --- print-detail ----------------------------------------------------------
 

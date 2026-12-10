@@ -491,7 +491,8 @@ A held row lives in the PR's state alone, so it survives a turn and a
 compaction; it is put to the human at the attention gate before the
 close-out, per `skills/orchestrate/lib/pr-lifecycle.md` → "The
 attention gate". Pass `--ruling attention-item=<its value>` to every
-`attention-item` record. A row whose `attention-hold` call exits
+`attention-item` record but one for a row reporting a regression, which
+that section names. A row whose `attention-hold` call exits
 non-zero goes to the summary's table, with the call's stderr quoted
 beside it.
 
