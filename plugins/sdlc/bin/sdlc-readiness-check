@@ -15,8 +15,8 @@
 # `## Acceptance` section gets a gap line opening `mechanical: `, as does
 # the neither-section line when an `## Acceptance` section holds at least
 # one list item as CommonMark reads one, whatever its marker.
-# Every heading is recognized by its exact text alone. Each `## ` section
-# under a heading the grammar does not name, whatever its text, gets one
+# Every heading is recognized by its exact text alone. Each level-2
+# section under a heading the grammar does not name, whatever its text, gets one
 # unlabelled "Files affected" gap line when it holds a list item and
 # every list item in it lists a path: its first token is in backticks
 # and holds a slash or ends in a file extension, or the item ends in a
@@ -238,7 +238,7 @@ fi
 # files-affected bullets (`F<TAB><path><TAB><tag>`), and the headings the
 # section gaps key on: `## Acceptance` (`A<TAB><heading>`), the list-item
 # count of every `## Acceptance` section together (`B<TAB><count>`), and
-# each `## ` heading the grammar does not name over a section holding a
+# each level-2 heading the grammar does not name over a section holding a
 # list item, every one of which lists a path (`N<TAB><heading>`); whether
 # a `## Purpose` heading is present, with the count of its section's text
 # lines (`P<TAB><0|1><TAB><count>`); and, for a fenced block still open at
@@ -326,9 +326,12 @@ records=$(printf '%s\n' "$view" | awk '
   # line type -- blank, para, hc and hu (the content and underline of a
   # setext heading), atx, fopen, fcode, fclose, icode, html or hr -- X[i] to
   # the text after the container markers, PS[i] on the first line of a
-  # paragraph or HTML block, HS[i], HL[i] and HN[i] on the first line of
-  # a heading to its start, level and name, and LI[i] and LT[i] on a line where
-  # a list item with text opens, LT[i] the text from its marker on.
+  # paragraph or HTML block, HL[i] on every line of a heading to its
+  # level, HS[i] and HN[i] on its first line to its start and name, and
+  # LI[i] and LT[i] on a line where a list item with text opens, LT[i] the
+  # text from its marker on. It also keeps pst, the first line of the open
+  # paragraph, htype, the type of the open HTML block, and fo, the line the
+  # last fenced block opened on.
   function detab(s,   o, i, c) {
     if (!index(s, "\t")) return s
     o = ""
