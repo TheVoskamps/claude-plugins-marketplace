@@ -35,10 +35,9 @@
 # fits; it holds two to four options, and its recommendation is one of
 # its own option ids with nothing attached. Every option holds at least
 # one evidence, and its cost is `none` when it costs the human nothing.
-# Every option of a problem of a class in PURPOSE_CLASSES below carries
-# `purpose`, one of PURPOSES: `holds`, `unmet` or `not-applicable`; an
-# option of any other class may carry it, and when it does it holds one of
-# those too. A recommendation naming an `unmet` option is refused while
+# Every option of a problem of any class carries `purpose`, one of
+# PURPOSES below: `holds`, `unmet` or `not-applicable`. A recommendation
+# naming an `unmet` option is refused while
 # another option of its problem is `holds`. The question shows each
 # option's purpose value beside its id, as `(purpose: <value>)`.
 # A relative evidence path is read against the top level of the working
@@ -128,9 +127,7 @@ set -uo pipefail
 # The closed class list. A record's class is one of these, and no other
 # file restates the list.
 readonly CLASSES='outside-criteria-finding recurring-finding-class loop-cap-reached merge-state rebase-conflict design-gap unclassified'
-# The classes whose every option carries a `purpose` slot, and the values
-# the slot takes.
-readonly PURPOSE_CLASSES='design-gap outside-criteria-finding loop-cap-reached'
+# The values an option's `purpose` slot takes.
 readonly PURPOSES='holds unmet not-applicable'
 
 usage() {
@@ -707,7 +704,6 @@ then "problems: is missing or holds no problem"
 else .[0].problems | to_entries[] | ("P\(.key + 1)") as $p | .value as $q
   | if ($q | type) != "object" then "\($p): is not a mapping"
     else ($q.options | items) as $opts | ($opts | length) as $n
-      | (($purpose_classes | index($q.class | text)) != null) as $needs
       | (if ($q.class | text) == null then "\($p) class: is missing"
          elif ($classes | index($q.class | text)) == null then "\($p) class: is outside the class list: \($q.class | text)"
          else empty end),
@@ -726,8 +722,7 @@ else .[0].problems | to_entries[] | ("P\(.key + 1)") as $p | .value as $q
              ($x.does | plain("\($o) does")),
              (if ($x.cost | blank) then "\($o) cost: is missing; write none when the option costs the human nothing" else empty end),
              ($x.cost | plain("\($o) cost")),
-             (if $x.purpose == null then
-                (if $needs then "\($o) purpose: is missing; a \($q.class | text) option carries holds, unmet or not-applicable" else empty end)
+             (if $x.purpose == null then "\($o) purpose: is missing; every option carries holds, unmet or not-applicable"
               elif ($purposes | index($x | purpose)) == null then "\($o) purpose: is not holds, unmet or not-applicable: \($x.purpose | tojson)"
               else empty end),
              (if ($x.evidence | items | length) == 0 then "\($o) evidence: is missing" else empty end),
@@ -758,7 +753,6 @@ EOF
 
 errors=$(printf '%s' "$docs" | jq -r --arg detail "$detail" \
   --argjson classes "$(printf '%s' "$CLASSES" | jq -R -c 'split(" ")')" \
-  --argjson purpose_classes "$(printf '%s' "$PURPOSE_CLASSES" | jq -R -c 'split(" ")')" \
   --argjson purposes "$(printf '%s' "$PURPOSES" | jq -R -c 'split(" ")')" "$CHECK_JQ")
 
 # A `file:` evidence names a file that exists, and its quote is on the

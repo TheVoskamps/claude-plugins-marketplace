@@ -1522,8 +1522,9 @@ refused "a recommendation with a condition" "P1 recommendation: is one option id
   design-gap - - - 'P1.1 unless the cap is near'
 refused "a class outside the class list" "P1 class: is outside the class list: scope-question" scope-question
 refused "a design gap with no existing pattern" "P1 existing-pattern: is empty" design-gap - - - - ''
-for class in design-gap outside-criteria-finding loop-cap-reached; do
-  refused "a $class option with no purpose" "P1.2 purpose: is missing; a $class option carries holds, unmet or not-applicable" \
+for class in outside-criteria-finding recurring-finding-class loop-cap-reached merge-state rebase-conflict design-gap \
+  unclassified; do
+  refused "a $class option with no purpose" "P1.2 purpose: is missing; every option carries holds, unmet or not-applicable" \
     "$class" - - - - - - ''
 done
 refused "a purpose outside its values" 'P1.1 purpose: is not holds, unmet or not-applicable: "met"' \
@@ -1552,9 +1553,9 @@ check_contains "$OUT" "- **P1.1** (purpose: unmet) — Fix it in this PR.
   - Cost to you: none
 - **P1.2** (purpose: not-applicable) — File a follow-up issue." \
   "decision question: prints each option's purpose beside its id in the Markdown layout too"
-accepted "a merge-state problem with no purpose" merge-state - - - - - '' ''
-check "$(printf '%s\n' "$OUT" | grep -c '(purpose:')" "0" "decision ask: an option with no purpose prints none"
-accepted "an unmet recommendation of another class with no purpose beside it" merge-state - - - - - unmet ''
+accepted "a merge-state problem whose options carry a purpose" merge-state
+refused "an unmet recommendation of another class beside an option that holds" \
+  "P1 recommendation: names P1.1, whose purpose is unmet, while P1.2 holds" merge-state - - - - - unmet holds
 
 decision_case decision-pattern-other-class
 record merge-state - - - - ''
@@ -1582,9 +1583,11 @@ problems:
       - does: Read it.
         evidence: {file: "plugins/sdlc/test/sdlc-test.sh:1", quote: "#!/usr/bin/env bash"}
         cost: none
+        purpose: holds
       - does: Do not.
         evidence: {command: "true", output: ""}
         cost: none
+        purpose: holds
     recommendation: P1.1
     why: It exists.
 EOF
@@ -1606,8 +1609,8 @@ problems:
   - class: unclassified
     problem: Second.
     options:
-      - {does: D, evidence: {command: "true", output: ""}, cost: none}
-      - {does: E, evidence: {command: "true", output: ""}, cost: none}
+      - {does: D, evidence: {command: "true", output: ""}, cost: none, purpose: holds}
+      - {does: E, evidence: {command: "true", output: ""}, cost: none, purpose: holds}
     recommendation: P2.1
     why: D.
 EOF
@@ -2213,11 +2216,13 @@ problems:
       - does: Quote it.
         evidence: [{file: "$CASE/ticks.txt:2", quote: "the \`\`\`x\`\` line"}]
         cost: none
+        purpose: holds
       - does: Run it.
         evidence:
           - command: "\`echo\` it"
             output: "a \`\`\` b\nc"
         cost: none
+        purpose: holds
     recommendation: P1.1
     why: Quoting is enough.
   - class: merge-state
@@ -2226,9 +2231,11 @@ problems:
       - does: Rebase.
         evidence: [{command: "true", output: ""}]
         cost: none
+        purpose: holds
       - does: Merge.
         evidence: [{command: "true", output: ""}]
         cost: none
+        purpose: holds
     recommendation: P2.1
     why: Linear history.
 EOF
@@ -2243,10 +2250,10 @@ Pick one.
 
 **Options**
 
-- **P1.1** — Quote it.
+- **P1.1** (purpose: holds) — Quote it.
   - Evidence: \`$CASE/ticks.txt:2\`: \`\`\`\`the \`\`\`x\`\` line\`\`\`\`
   - Cost to you: none
-- **P1.2** — Run it.
+- **P1.2** (purpose: holds) — Run it.
   - Evidence: \`\` \`echo\` it \`\`, which printed:
     \`\`\`\`
     a \`\`\` b
@@ -2279,9 +2286,11 @@ problems:
           - command: "printf c\n# d"
             output: "c"
         cost: Rename <name> later.
+        purpose: holds
       - does: Refuse it.
         evidence: [{command: "true", output: ""}]
         cost: none
+        purpose: holds
     recommendation: P1.1
     why: Use <name> everywhere.
 EOF
@@ -2296,7 +2305,7 @@ The flag takes \\<name> and nothing else, not \`<other>\`.
 
 **Options**
 
-- **P1.1** — Take \\<name> as given.
+- **P1.1** (purpose: holds) — Take \\<name> as given.
   - Evidence:
     \`\`\`
     printf a
@@ -2314,7 +2323,7 @@ The flag takes \\<name> and nothing else, not \`<other>\`.
     c
     \`\`\`
   - Cost to you: Rename \\<name> later.
-- **P1.2** — Refuse it.
+- **P1.2** (purpose: holds) — Refuse it.
   - Evidence: \`true\`, which printed nothing.
   - Cost to you: none
 
@@ -2336,9 +2345,11 @@ problems:
       - does: Keep &#60; and &#x3C; as typed.
         evidence: [{command: "true", output: ""}]
         cost: R&D &copy; later.
+        purpose: holds
       - does: Refuse it.
         evidence: [{command: "true", output: ""}]
         cost: none
+        purpose: holds
     recommendation: P1.1
     why: Write &amp;; once.
 EOF
@@ -2353,10 +2364,10 @@ It prints \\&lt;name\\&gt; for a & b, not \`&amp;\`.
 
 **Options**
 
-- **P1.1** — Keep \\&#60; and \\&#x3C; as typed.
+- **P1.1** (purpose: holds) — Keep \\&#60; and \\&#x3C; as typed.
   - Evidence: \`true\`, which printed nothing.
   - Cost to you: R&D \\&copy; later.
-- **P1.2** — Refuse it.
+- **P1.2** (purpose: holds) — Refuse it.
   - Evidence: \`true\`, which printed nothing.
   - Cost to you: none
 
@@ -2380,9 +2391,11 @@ problems:
       - does: "Take it.\n- not a list\n  indented"
         evidence: [{command: "true", output: ""}]
         cost: " Read it."
+        purpose: holds
       - does: Refuse it.
         evidence: [{command: "true", output: ""}]
         cost: none
+        purpose: holds
     recommendation: P1.1
     why: "1. It is safe."
 EOF
@@ -2442,7 +2455,7 @@ md_literal "takes a CR and a CRLF for a line break, and escapes a - opening a li
 end
 EOF
 md_literal "keeps an option's text lines inside its bullet, none opening a list or losing its indent" <<'EOF'
-- **P1.1** — Take it.\
+- **P1.1** (purpose: holds) — Take it.\
   \- not a list\
   &#32;&#32;indented
 EOF
@@ -2467,9 +2480,11 @@ problems:
       - does: "Take it.\n|-|"
         evidence: [{command: "true", output: ""}]
         cost: none
+        purpose: holds
       - does: Refuse it.
         evidence: [{command: "true", output: ""}]
         cost: none
+        purpose: holds
     recommendation: P1.1
     why: Quoting is enough.
 EOF
@@ -2490,7 +2505,7 @@ md_literal "escapes the . after www in either letter case, the : before //, and 
 see www\.example.com, WWW\.example.com, https\://example.com/x, ftp\://example.com and a\@b.com
 EOF
 md_literal "escapes a | opening a line of an option's text" <<'EOF'
-- **P1.1** — Take it.\
+- **P1.1** (purpose: holds) — Take it.\
   \|-\|
 EOF
 
@@ -2510,12 +2525,14 @@ problems:
           - {file: "$CASE/cr.txt:2", quote: "a\rb"}
           - {file: "$CASE/cr.txt:3", quote: " x "}
         cost: none
+        purpose: holds
       - does: Run it.
         evidence:
           - {command: "printf a\r- b", output: "x\ry"}
           - {command: "printf c\r\n# d", output: ""}
           - {command: "\`echo\` x", output: ""}
         cost: none
+        purpose: holds
     recommendation: P1.1
     why: Quoting is enough.
 EOF
@@ -2586,8 +2603,8 @@ problems:
   - class: unclassified
     problem: A plain problem.
     options:
-      - {does: "$does", evidence: {command: "true", output: ""}, cost: none}
-      - {does: Leave it., evidence: {command: "true", output: ""}, cost: none}
+      - {does: "$does", evidence: {command: "true", output: ""}, cost: none, purpose: holds}
+      - {does: Leave it., evidence: {command: "true", output: ""}, cost: none, purpose: holds}
     recommendation: P1.1
     why: "$why"
 EOF
@@ -2703,8 +2720,8 @@ problems:
   - class: unclassified
     problem: First.
     options:
-      - {does: A, evidence: {command: "true", output: ""}, cost: none}
-      - {does: B, evidence: {command: "true", output: ""}, cost: none}
+      - {does: A, evidence: {command: "true", output: ""}, cost: none, purpose: holds}
+      - {does: B, evidence: {command: "true", output: ""}, cost: none, purpose: holds}
     recommendation: P1.1
     why: A.
   - class: design-gap

@@ -95,8 +95,9 @@ states it:
   for a missing purpose, and an option that asks the human to name what
   to do.
 
-`ask` refuses a problem of a class that needs the slot when an option
-lacks it. Build a problem's options by these rules:
+`ask` refuses a problem of any class when an option lacks the slot,
+because any way forward the human is offered can leave the issue
+achieving nothing. Build a problem's options by these rules:
 
 - An option that files a follow-up issue, or leaves a finding unfixed,
   is listed only when its `purpose` is `holds`.
