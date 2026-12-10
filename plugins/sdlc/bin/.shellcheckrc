@@ -1,0 +1,3 @@
+# Follow each script's `source=lib/sdlc-pr-common.sh` directive without `-x`,
+# so a plain `shellcheck` sees the functions and variables the helper defines.
+external-sources=true
