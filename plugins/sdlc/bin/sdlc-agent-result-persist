@@ -236,29 +236,15 @@ if [ "$mode" = repos ]; then
   done
 fi
 
-# attention-list takes --pr and --head-sha alone, and refuses every other
-# flag by its presence, as repos does.
+# attention-list takes --pr alone, and refuses every other flag by its
+# presence, as repos does.
 if [ "$mode" = attention-list ]; then
   for given in $given_flags; do
-    case "$given" in
-      --pr | --head-sha) ;;
-      *) usage_error "$given is not accepted in --mode attention-list" ;;
-    esac
+    [ "$given" = --pr ] || usage_error "$given is not accepted in --mode attention-list"
   done
 fi
 
-# attention-hold records --head-sha with the row, and attention-list
-# leaves out an independent-review row held on a head other than the
-# --head-sha it is given, so each requires it. --no-proceed is
-# attention-hold's alone.
-case "$mode" in
-  attention-hold | attention-list)
-    [ -n "$head_sha" ] || usage_error "--head-sha is required in --mode $mode"
-    case "$head_sha" in
-      *[!A-Za-z0-9._:-]*) usage_error "--head-sha must be a single token: $head_sha" ;;
-    esac
-    ;;
-esac
+# --no-proceed is attention-hold's alone.
 if [ -n "$no_proceed" ] && [ "$mode" != attention-hold ]; then
   usage_error "--no-proceed is not accepted in --mode $mode"
 fi
@@ -1811,11 +1797,10 @@ case "$mode" in
     ;;
   attention-hold)
     # A held row is a directory of its own under the PR's attention/,
-    # numbered from 1, holding `held`, the head the row was raised on and
-    # whether it offers proceed, `row`, the payload as given, written
-    # last, and, once the row is answered, `answered`. The payload is
-    # checked before anything is created, so a refused row leaves no
-    # directory behind.
+    # numbered from 1, holding `held`, whether the row offers proceed,
+    # `row`, the payload as given, written last, and, once the row is
+    # answered, `answered`. The payload is checked before anything is
+    # created, so a refused row leaves no directory behind.
     make_work
     read_payload "$work/payload" row
     refuse_empty_payload "$work/payload" row
@@ -1833,7 +1818,7 @@ case "$mode" in
       [ -e "$attention_dir/$id" ] || die "cannot create $attention_dir/$id"
       id=$((id + 1))
     done
-    printf 'head %s\nproceed %s\n' "$head_sha" "$([ -n "$no_proceed" ] && echo no || echo yes)" >"$work/held"
+    printf 'proceed %s\n' "$([ -n "$no_proceed" ] && echo no || echo yes)" >"$work/held"
     install_whole "$work/held" "$attention_dir/$id/held"
     install_whole "$work/payload" "$attention_dir/$id/row"
     printf '%s\n' "$id"
@@ -1841,22 +1826,13 @@ case "$mode" in
   attention-list)
     # Every row not yet answered, ascending by id: a `row <id> <stage>`
     # line, ending ` no-proceed` for a row held with --no-proceed, then
-    # each line of its problem indented by two spaces. A row at the stage
-    # independent-review is printed only when it was held on --head-sha,
-    # since each head gets a pass of its own, which holds a new row for a
-    # reviewer still failing; no other stage raises its row again, so its
-    # row is printed whatever head it was held on. A row whose directory
-    # holds no `row` file was never stored whole.
+    # each line of its problem indented by two spaces. A row whose
+    # directory holds no `row` file was never stored whole.
     [ -d "$attention_dir" ] || exit 0
     for found in "$attention_dir"/*; do
       if [ -f "$found/row" ]; then printf '%s\n' "${found##*/}"; fi
     done | awk '/^[1-9][0-9]*$/' | sort -n | while IFS= read -r id; do
       [ ! -e "$attention_dir/$id/answered" ] || continue
-      stage_line=$(awk '{ print; exit }' "$attention_dir/$id/row")
-      if [ "$stage_line" = 'stage: independent-review' ]; then
-        held_head=$(awk '$1 == "head" { print $2; exit }' "$attention_dir/$id/held")
-        [ "$held_head" = "$head_sha" ] || continue
-      fi
       mark=
       if grep -qx 'proceed no' "$attention_dir/$id/held"; then mark=' no-proceed'; fi
       awk -v id="$id" -v mark="$mark" 'NR == 1 { sub(/^stage: /, ""); print "row " id " " $0 mark; next }

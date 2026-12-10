@@ -93,12 +93,14 @@ turn on work that was yours.
 The summary lists no Low finding, and asks nothing about one.
 The rows are the ones `skills/orchestrate/SKILL.md` → "Holding a Needs
 Your Attention row until the close-out" sends to the summary, and each
-row `attention-list` still prints for a PR once its stages have ended,
-`<headRefOid>` read with `/github-prs:pr-view <PR_REF> --json headRefOid`:
+row the first call below still prints for a PR once its stages have
+ended, save one already put to the human: acting on a row leaves it
+listed, and the `attention-item` records the second call names quote the
+`row <id>` line of each row put to the human:
 
 ```bash
-sdlc-agent-result-persist --mode attention-list --pr <PR_REF> \
-  --head-sha <headRefOid>
+sdlc-agent-result-persist --mode attention-list --pr <PR_REF>
+sdlc-decision print --pr <PR_REF>
 ```
 
 A row a stage names for a pick that ended the PR's stages — a failing

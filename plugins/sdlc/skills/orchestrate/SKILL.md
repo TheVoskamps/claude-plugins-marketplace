@@ -479,18 +479,14 @@ could not settle, and the rows the independent pass holds per
 tool to `<session-scratchpad>/pr<n>-attention.md`, reading the file
 first when it exists, as the payload `attention-hold` takes, the stage
 that raised it spelled with its words joined by hyphens —
-`independent-review` for every row the independent pass holds and for no
-other, since `attention-list` drops a row of that stage once the head
-moves — and the remedy the stage names for acting on it now, when it
-names one, after the problem. Store it on the PR's head
-when the row is raised, read with
-`/github-prs:pr-view <PR_REF> --json headRefOid`, with `--no-proceed`
-when the stage holds it so:
+`independent-review` for an independent reviewer's row and for no
+other — and the remedy the stage names for acting on it now, when it
+names one, after the problem. Store it with `--no-proceed` when the
+stage holds it so:
 
 ```bash
 sdlc-agent-result-persist --mode attention-hold --pr <PR_REF> \
-  --head-sha <headRefOid> [--no-proceed] \
-  --from <session-scratchpad>/pr<n>-attention.md
+  [--no-proceed] --from <session-scratchpad>/pr<n>-attention.md
 ```
 
 A held row lives in the PR's state alone, so it survives a turn and a
@@ -509,9 +505,10 @@ never held:
 - **A row that ends a PR's stages before its close-out** — a reviewer
   line ending `— raise it`, a reviewer re-spawned past its limit, a
   branch `reclaim` could not free, a failed approved install, a pick to
-  leave a failing required check, a failed `/github-prs:pr-draft`. The
-  PR is left draft and its issues In Progress, so nothing merges before
-  the human sees the row.
+  leave a failing required check, a failed `/github-prs:pr-draft`, a
+  failed `attention-list` at the attention gate. The PR is left draft
+  and its issues In Progress, so nothing merges before the human sees
+  the row.
 - **A row the human can no longer act on before the close-out** — a
   closing-line correction `pr-finalizer` reports as not applied.
 - **A row raised after the close-out** — from `pr-monitor`, or from the
@@ -1136,9 +1133,9 @@ suggestion goes on the brief as an owner ruling. It
 reaches the human in two cases only: when its fix conflicts with an
 issue sentence, put it to the human before the next fixer round, as a
 decision of class `design-gap` whose every option carries the issue
-edit it needs; and when only a result an earlier independent pass on
-the PR's head stored reports it, held with no proceed per
-`skills/orchestrate/lib/independent-review.md` → "Hold the rows". A
+edit it needs; and when an independent reviewer's row still holds it
+once the PR is back at the attention gate, per
+`skills/orchestrate/lib/independent-review.md`. A
 regression is never carried as a scope note and never
 deferred to the close-out. While one is unfixed, the loop that fixes
 it does not end, at its cap or otherwise, and the PR is not flipped
@@ -1707,11 +1704,11 @@ are none.
    `skills/orchestrate/lib/independent-review.md`: read it when this
    stage first arrives. A pass already on the PR's head is reused, so a
    PR back from `pr-merge-readiness` on the same head runs no reviewer
-   again, and one whose head moved gets a fresh pass. Whatever its
-   outcome, the PR goes on to the attention gate, save when that file's
-   "Hold the rows" step 2 sends a regression the PR's diff introduces to
-   the fix loop: the regression paragraph of "Handling review findings —
-   the fix loop" then returns the PR to the loop that fixes it. With
+   that already ran there, and one whose head moved gets a fresh pass.
+   Whatever its outcome, the PR goes on to the attention gate, save when
+   that file sends a regression the PR's diff introduces to the fix
+   loop: the regression paragraph of "Handling review findings — the fix
+   loop" then returns the PR to the loop that fixes it. With
    `independent-review` `off`, the attention gate follows step 1
    directly.
 

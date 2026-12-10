@@ -374,20 +374,21 @@ PR's head. It puts each row held on the PR, per
 `skills/orchestrate/SKILL.md` → "Holding a Needs Your Attention row
 until the close-out", to the human, one row per turn.
 
-1. **List the PR's rows not yet answered**, the head read with
-   `/github-prs:pr-view <PR_REF> --json headRefOid`:
+1. **List the PR's rows not yet answered**:
 
    ```bash
-   sdlc-agent-result-persist --mode attention-list --pr <PR_REF> \
-     --head-sha <headRefOid>
+   sdlc-agent-result-persist --mode attention-list --pr <PR_REF>
    ```
 
-   With none listed, go on to the close-out.
+   With none listed, go on to the close-out. A non-zero exit lists
+   nothing and is no empty list: it ends the PR's stages, left draft,
+   with a **Needs Your Attention** row quoting its stderr.
 
 2. **Put the first listed row to the human**, per
    `skills/orchestrate/SKILL.md` → "Putting a decision to the human", as
    a record holding that row alone, of class `attention-item`, its
-   problem the row's. Its options:
+   problem the row's, and the `row <id>` line `attention-list` printed
+   for it among its evidence. Its options:
 
    - **Act now** — the remedy below;
    - **Proceed** — the close-out goes on past this row, which reaches no
@@ -399,27 +400,30 @@ until the close-out", to the human, one row per turn.
    A row listed `no-proceed` offers no **Proceed**, and its `ask` call
    carries no `--ruling attention-item`.
 
-3. **Act on the pick.** Whatever the pick, first mark the row answered,
-   by the id `attention-list` printed for it:
+3. **Act on the pick.** On proceed or on leaving the PR draft, mark the
+   row answered, by the id `attention-list` printed for it:
 
    ```bash
    sdlc-agent-result-persist --mode attention-answer --pr <PR_REF> --row <id>
    ```
 
-   On proceed, run step 1 again; on leaving the PR draft, spawn nothing
-   more for the PR. On act now, start the remedy below. Every remedy
-   ends in the independent pass, per
-   `skills/orchestrate/lib/independent-review.md`, fresh on a new head
-   and reused on an unmoved one, which holds a row again for each
-   reviewer still failing; with `independent-review` `off`, it ends
-   where the remedy does. The gate then runs again from step 1 — save
-   when that pass sends a regression to the fix loop: then the PR goes
-   to the loop that fixes it, as that file says, after the
-   return-to-draft procedure below when the PR's close-out has started.
+   Then, on proceed, run step 1 again; on leaving the PR draft, spawn
+   nothing more for the PR.
+
+   On act now, run the remedy below with the row still listed. Never
+   mark a row at the stage `independent-review` answered for it: that
+   reviewer's next run retires the row. Mark any other row answered once
+   its remedy has ended, whatever came of it. The independent pass then
+   runs, when `independent-review` is `on`, per
+   `skills/orchestrate/lib/independent-review.md`, and the gate runs
+   again from step 1, unless that file sends a regression to the fix
+   loop.
 
 The remedy acting now starts:
 
-- **For an independent reviewer with findings, or with a regression** —
+- **For an independent reviewer whose latest run on the PR's head
+  reported findings, or a regression**, as
+  `sdlc-final-review-persist print-detail --head-sha` prints that run —
   its findings go on a fixer brief, in the shape
   `skills/orchestrate/SKILL.md` → "Handling review findings — the fix
   loop" gives one, each tagged with every issue the PR closes and
@@ -433,13 +437,13 @@ The remedy acting now starts:
   the findings span both classes, the code loop runs from a brief
   carrying its own, and each documentation finding goes among the
   documentation loop's deferred edits.
-- **For a reviewer whose skill failed, or that has no result on the
-  head** — a new pass on the same head that runs that reviewer alone,
-  per `skills/orchestrate/lib/independent-review.md` → "Re-run one
+- **For any other independent reviewer** — its skill failed on the PR's
+  head, or it has not run there, whatever an older row of its carries —
+  a new pass on the same head that runs that reviewer alone, per
+  `skills/orchestrate/lib/independent-review.md` → "Re-run one
   reviewer".
 - **For any other row** — the remedy the stage that raised it names, or,
-  where it names none, what the human's reply asks for, then the
-  independent pass.
+  where it names none, what the human's reply asks for.
 
 ## The close-out
 

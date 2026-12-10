@@ -58,20 +58,17 @@
 #     higher voided round, a round holding a review file, a log with no
 #     child record and one with no anchor, and its refusal of --round,
 #     --from and --edits.
-#   - --mode attention-hold storing a row from --from and from stdin on
-#     the head --head-sha names, with and without --no-proceed, and
-#     numbering the next, and refusing one with no stage: first line, no
-#     problem, a stage of two words, or nothing, and one with no
-#     --head-sha; --mode attention-list printing exactly the rows not
-#     marked answered, an independent-review row only on the head it was
-#     held on and any other stage's row across a head move, a
-#     --no-proceed row marked, and refusing a missing --head-sha;
+#   - --mode attention-hold storing a row from --from and from stdin,
+#     with and without --no-proceed, and numbering the next, and refusing
+#     one with no stage: first line, no problem, a stage of two words, or
+#     nothing; --mode attention-list printing exactly the rows not marked
+#     answered, two of one reviewer included, a --no-proceed row marked;
 #     --mode attention-answer marking one, a second answer writing nothing
 #     and a row the PR does not hold refused, and its refusal of a missing
 #     --row or one that is no positive number; the refusals of --round, --from, --row and
 #     --no-proceed where a mode does not take them, and of attention-act,
 #     which is no mode; and attention-list's refusal of every flag but
-#     --pr and --head-sha.
+#     --pr.
 #   - --mode enter naming the child's transcript under CLAUDE_CONFIG_DIR
 #     when it is set, and under $HOME/.claude when it is unset or empty.
 #
@@ -1305,25 +1302,25 @@ assert_eq "progress: --edits with --carry is refused with no line printed" "2:" 
 # --- the attention modes: held rows ------------------------------------------
 
 new_case attention
-run --mode attention-list --head-sha aaaa1111
+run --mode attention-list
 assert_eq "attention-list: a PR with no state lists no row" "0:" "$RC:$OUT"
 printf 'stage: independent-review\nReviewer 1:code-review:high reported findings:\n\n- a.sh:3 the defect\n' >"$CASE/row1"
 printf 'stage: report-consumption\nThe re-read could not settle the pushed SHA.\n' >"$CASE/row2"
 printf 'stage: independent-review\nReviewer 2:security-review reports a regression again.\n' >"$CASE/row3"
 printf 'stage: independent-review\nReviewer 1:code-review:high still fails on the new head.\n' >"$CASE/row4"
-run --mode attention-hold --head-sha aaaa1111 --from "$CASE/row1"
+run --mode attention-hold --from "$CASE/row1"
 assert_eq "attention-hold: stores a row and prints its id" "0:1" "$RC:$OUT"
 assert_eq "attention-hold: the row is stored as given" "$(cat "$CASE/row1")" "$(cat "$PR_DIR/attention/1/row")"
-OUT=$("$PERSIST" --pr "$PR" --mode attention-hold --head-sha aaaa1111 <"$CASE/row2" 2>"$CASE/err")
+OUT=$("$PERSIST" --pr "$PR" --mode attention-hold <"$CASE/row2" 2>"$CASE/err")
 assert_eq "attention-hold: takes the row on stdin and numbers it next" "0:2" "$?:$OUT"
 assert_eq "attention-hold: writes the repository's repo.yml" "repo: r" \
   "$(grep '^repo:' "$CASE/state/sdlc/h.example/o/r/repo.yml")"
-run --mode attention-hold --head-sha aaaa1111 --no-proceed --from "$CASE/row3"
+run --mode attention-hold --no-proceed --from "$CASE/row3"
 assert_eq "attention-hold: stores a --no-proceed row" "0:3" "$RC:$OUT"
-run --mode attention-hold --head-sha bbbb2222 --from "$CASE/row4"
-assert_eq "attention-hold: stores a row on another head" "0:4" "$RC:$OUT"
-run --mode attention-list --head-sha aaaa1111
-assert_eq "attention-list: prints every unanswered row on the head, its id and stage, its problem indented" \
+run --mode attention-hold --from "$CASE/row4"
+assert_eq "attention-hold: stores a second row for a reviewer, beside its earlier one" "0:4" "$RC:$OUT"
+run --mode attention-list
+assert_eq "attention-list: prints every unanswered row, its id and stage, its problem indented" \
   "0:row 1 independent-review
   Reviewer 1:code-review:high reported findings:
 
@@ -1331,34 +1328,27 @@ assert_eq "attention-list: prints every unanswered row on the head, its id and s
 row 2 report-consumption
   The re-read could not settle the pushed SHA.
 row 3 independent-review no-proceed
-  Reviewer 2:security-review reports a regression again." "$RC:$OUT"
-run --mode attention-list --head-sha bbbb2222
-assert_eq "attention-list: a moved head drops the old head's independent-review rows and keeps the other stage's" \
-  "0:row 2 report-consumption
-  The re-read could not settle the pushed SHA.
+  Reviewer 2:security-review reports a regression again.
 row 4 independent-review
   Reviewer 1:code-review:high still fails on the new head." "$RC:$OUT"
-run --mode attention-list --head-sha cccc3333
-assert_eq "attention-list: a head no row was held on lists the other stage's row alone" \
-  "0:row 2 report-consumption
-  The re-read could not settle the pushed SHA." "$RC:$OUT"
 run --mode attention-answer --row 1
 assert_eq "attention-answer: marks a held row answered" "0:" "$RC:$OUT"
-run --mode attention-list --head-sha aaaa1111
-assert_eq "attention-list: leaves out a row marked answered" "0:row 2 report-consumption
+run --mode attention-list
+assert_eq "attention-list: leaves out a row marked answered, and no other" "0:row 2 report-consumption
   The re-read could not settle the pushed SHA.
 row 3 independent-review no-proceed
-  Reviewer 2:security-review reports a regression again." "$RC:$OUT"
+  Reviewer 2:security-review reports a regression again.
+row 4 independent-review
+  Reviewer 1:code-review:high still fails on the new head." "$RC:$OUT"
 answered=$(cat "$PR_DIR/attention/1/answered")
 run --mode attention-answer --row 1
 assert_eq "attention-answer: a row already answered exits 0" "0:" "$RC:$OUT"
 assert_eq "attention-answer: a second answer writes nothing" "$answered" "$(cat "$PR_DIR/attention/1/answered")"
-must --mode attention-answer --row 2
-run --mode attention-list --head-sha cccc3333
-assert_eq "attention-list: the other stage's row, once answered, is listed on no later head" "0:" "$RC:$OUT"
-must --mode attention-answer --row 3
-run --mode attention-list --head-sha aaaa1111
-assert_eq "attention-list: an unanswered independent-review row on a later head is not listed on this one" "0:" "$RC:$OUT"
+for id in 2 3 4; do
+  must --mode attention-answer --row "$id"
+done
+run --mode attention-list
+assert_eq "attention-list: a PR whose every row is answered lists none" "0:" "$RC:$OUT"
 run --mode attention-answer --row 5
 assert_eq "attention-answer: a row the PR does not hold exits 3" "3" "$RC"
 assert_contains "attention-answer: the refusal names the row" "holds no row 5" "$ERR"
@@ -1371,25 +1361,17 @@ printf 'stage: independent-review\n\n' >"$CASE/no-problem"
 printf 'stage: two words\nA problem.\n' >"$CASE/spaced"
 : >"$CASE/empty"
 for payload in no-stage no-problem spaced empty; do
-  run --mode attention-hold --head-sha aaaa1111 --from "$CASE/$payload"
+  run --mode attention-hold --from "$CASE/$payload"
   assert_eq "attention-hold: refuses the $payload payload" "3:" "$RC:$OUT"
 done
 assert_eq "attention-hold: a refused row creates no state" "none" \
   "$([ -e "$PR_DIR" ] && echo present || echo none)"
 printf 'stage: x\nA problem.\n' >"$CASE/row"
-run --mode attention-hold --from "$CASE/row"
-assert_eq "attention-hold: --head-sha is required" "2" "$RC"
-run --mode attention-hold --head-sha 'two words' --from "$CASE/row"
-assert_eq "attention-hold: a --head-sha of two words is refused" "2" "$RC"
-assert_eq "attention-hold: a refused --head-sha creates no state" "none" \
-  "$([ -e "$PR_DIR" ] && echo present || echo none)"
-run --mode attention-hold --head-sha aaaa1111 --round 1 --from "$CASE/row"
+run --mode attention-hold --round 1 --from "$CASE/row"
 assert_eq "attention-hold: --round is refused" "2" "$RC"
-run --mode attention-list
-assert_eq "attention-list: --head-sha is required" "2:" "$RC:$OUT"
-run --mode attention-list --head-sha aaaa1111 --round 1
+run --mode attention-list --round 1
 assert_eq "attention-list: --round is refused" "2" "$RC"
-run --mode attention-list --head-sha aaaa1111 --from "$CASE/row"
+run --mode attention-list --from "$CASE/row"
 assert_eq "attention-list: --from is refused" "2" "$RC"
 run --mode attention-answer
 assert_eq "attention-answer: --row is required" "2" "$RC"
@@ -1397,15 +1379,15 @@ for bad in 0 x ''; do
   run --mode attention-answer --row "$bad"
   assert_eq "attention-answer: --row \`$bad\` is a usage error" "2" "$RC"
 done
-run --mode attention-list --head-sha aaaa1111 --row 1
+run --mode attention-list --row 1
 assert_eq "attention-list: --row is refused" "2" "$RC"
-for flag in --round-type --theorem --stage --agent --model --effort --agent-id \
+for flag in --head-sha --round-type --theorem --stage --agent --model --effort --agent-id \
   --tokens --tools --ms --edits --deadline-minutes --issues --value --out; do
-  run --mode attention-list --head-sha aaaa1111 "$flag" x
+  run --mode attention-list "$flag" x
   assert_eq "attention-list: $flag is refused with no line printed" "2:" "$RC:$OUT"
 done
 for flag in --carry --loop-exited --full --no-proceed; do
-  run --mode attention-list --head-sha aaaa1111 "$flag"
+  run --mode attention-list "$flag"
   assert_eq "attention-list: $flag is refused with no line printed" "2:" "$RC:$OUT"
 done
 run --mode attention-answer --row 1 --full
