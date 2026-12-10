@@ -277,8 +277,7 @@ expected() {
   awk '$1 == "reviewer" {print $2}' "$dir/pass$1/pass"
 }
 
-# expects <k> -- whether pass <k>'s begin named the reviewer --reviewer or
-# --rerun gives.
+# expects <k> -- whether pass <k>'s begin named --reviewer.
 expects() {
   local named
   named=$(expected "$1") || return 1
