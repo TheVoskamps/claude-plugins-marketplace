@@ -49,7 +49,7 @@ Your brief is one of three kinds, and its first line says which.
 - Branch name (`<branch-name>`) — you check this out before making changes
 - Optionally, the **deferred edits**: every `Deferred to docs-writer:`
   entry the implementing agents reported, verbatim, every
-  regression in documentation the code loop found, as `<path> — a
+  regression in documentation found before this loop, as `<path> — a
   regression this PR introduces: <the working behavior it breaks>`, and
   every documentation finding the human chose to act on before the
   close-out, as `<path> — <the finding> — put to the human: <question>
@@ -119,7 +119,7 @@ catch an edit of yours to one.
 
 Your brief can carry **deferred edits** — `Deferred to docs-writer:`
 entries an implementing agent reported, regressions in documentation
-the code loop found, and documentation findings put to the human, each
+found before this loop, and documentation findings put to the human, each
 a documentation path and what is wrong there. Each is a known starting
 point, not the whole of the work: repair every one, and still read the
 diff for what none of them names. An entry ending `— put to the human:

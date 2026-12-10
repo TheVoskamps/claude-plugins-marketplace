@@ -52,7 +52,9 @@ none answered but as step 1 says.
      --head-sha <headRefOid> --reviewer <position>:<entry>
    ```
 
-   Then run step 5 there for all of them together.
+   Then run step 5 there once, even when no row was missing: the run may
+   have been lost after a regression's row was held and before it was
+   sent.
 
 2. **Run each reviewer printed as MISSING**, in the order printed, per
    "Re-run one reviewer", unless step 1 sent a regression to the fix
@@ -140,8 +142,10 @@ or when a reused pass finds it was never written.
    ```
 
    The reviewer's **earlier rows** are those listed at the stage
-   `independent-review` that name its entry, and, when the config lists
-   that entry more than once, its position too.
+   `independent-review` that name `<headRefOid>` and its full
+   `<position>:<entry>` label, whatever the config lists now, and those
+   that name another head and its entry, and, when the config lists that
+   entry more than once, its position too.
 
 3. **Hold its row**, unless its verdict is PASS, per
    `skills/orchestrate/SKILL.md` → "Holding a Needs Your Attention row
@@ -166,13 +170,43 @@ or when a reused pass finds it was never written.
    reviewer stored no result itself: such a run has not checked the code
    again.
 
-5. **Send a regression to the fix loop** when step 3's row carries one,
-   unless step 2 listed a `no-proceed` row on `<headRefOid>` carrying the
-   same regression: the fix loop has had that one on this head, and its
-   row takes it to the human at the gate. Sending it ends the pass: the
-   regression paragraph of `skills/orchestrate/SKILL.md` → "Handling
-   review findings — the fix loop" returns the PR to the loop that fixes
-   it, whose end leads back to this file.
+5. **Send each held regression the fix loop has not had.** Run step 2's
+   list again and take every row listed `no-proceed` at the stage
+   `independent-review`, whatever head it names, save the earlier rows of
+   a reviewer still to run on `<headRefOid>`, whose run may retire them.
+   With none, this step is done. A row is held before its regression is
+   sent, so it never shows that the fix loop has had it; a posted fixer
+   brief does:
+
+   ```text
+   /github-prs:pr-view <PR_REF> --json reviews,commits
+   ```
+
+   ```bash
+   sdlc-fixer-brief --all <PR_REF>
+   ```
+
+   The fix loop has had a row's regression when a brief carrying it has a
+   `createdAt`, on the `--- comment <createdAt> ---` line above it, later
+   than the regression was first reported on the head the row names. That
+   is the earliest `submittedAt` among the reviews that carry an
+   `<!-- sdlc:independent-review <k> <position>:<entry> -->` line and
+   report the regression, and whose `commit` is that head or whose `<k>`
+   is the row's pass. When no such review was posted, it is that head's
+   `committedDate` among the commits; when the head is not among them
+   either, any brief carrying the regression counts.
+
+   One the fix loop has had stays on its row, which takes it to the human
+   at the gate. Send every other one, with no question. Sending ends the
+   pass: the regression paragraph of `skills/orchestrate/SKILL.md` →
+   "Handling review findings — the fix loop" returns the PR to the loop
+   that fixes it, whose end leads back to this file. When those sent are
+   in both loops' files, the code loop runs first, from a brief carrying
+   its own, and each one in documentation goes among the documentation
+   loop's deferred edits. When all are in documentation, they go on that
+   loop's posted fixer brief, never on its writing brief, so that one
+   first sent as a deferred edit is not sent without end on an unmoved
+   head.
 
 ## When a command fails
 
@@ -180,8 +214,8 @@ A failed `attention-hold` is handled as `skills/orchestrate/SKILL.md` →
 "Holding a Needs Your Attention row until the close-out" says. On any
 other failure in this file, still finish "Hold a reviewer's row" for a
 reviewer that handed back, from its hand-back where a read failed. When
-the list of step 2 is what failed, retire no row and send no regression
-to the fix loop.
+the list of step 2 is what failed, retire no row; when a read of step 5
+is, send no regression to the fix loop.
 
 For a reviewer of a reused pass, whose hand-back is gone, hold no row
 when a read of "Reuse a pass on the PR's head" failed: the next reuse
