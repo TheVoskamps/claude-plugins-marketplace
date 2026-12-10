@@ -6,8 +6,9 @@
 # and GitHub takes its installation token over HTTPS alone.
 # gh-cc-id-session-env puts this directory first on a session's PATH. Runs
 # under the bash 3.2 macOS ships. For a call that reaches an SSH URL it needs
-# openssl and what gh-cc-id-app-token-mint needs on PATH, and github-ref on
-# PATH or in the github-tools plugin installed beside this one.
+# openssl and what gh-cc-id-app-token-mint needs on PATH, and github-ref in a
+# directory of PATH that holds no shim, or in the github-tools plugin
+# installed beside this one.
 #
 # Usage: git <any git arguments>
 #
@@ -51,8 +52,9 @@
 # SIGHUP, SIGINT or SIGTERM ends the shim; or, with no git run and the cause
 # on stderr:
 #   1  GH_CC_ID_REAL_GIT or GH_CC_ID_SESSION is unset or unusable, a URL's
-#      result cannot be cached, a temporary directory cannot be made, or a
-#      tool is missing
+#      result cannot be cached, a temporary directory cannot be made,
+#      github-ref fails for a URL other than by refusing it, or a tool is
+#      missing
 #   any other status, and 1 too: the mint command's, when its --dry-run
 #      exits with neither 0 nor 3
 
@@ -82,10 +84,17 @@ esac
 [ "$GH_CC_ID_REAL_GIT" -ef "${BASH_SOURCE[0]}" ] && refuse "GH_CC_ID_REAL_GIT names this shim"
 
 # Only a call that reaches an SSH URL needs github-ref, so its absence is
-# refused there.
-have_github_ref=1
-find_github_ref "$shim_dir/.." || have_github_ref=0
+# refused there. It runs with clean_path, so it is looked for there, and
+# clean_path gains the github-tools bin/ when find_github_ref adds it; the
+# shim's own PATH, which the real git and what it runs inherit, is left as
+# it is.
 clean_path=$(path_without_shim "$shim_dir")
+have_github_ref=1
+full_path=$PATH
+PATH=$clean_path
+find_github_ref "$shim_dir/.." || have_github_ref=0
+clean_path=$PATH
+PATH=$full_path
 
 # The call's options that say which repository it runs in, for reading its
 # remotes.
@@ -219,7 +228,17 @@ for url in ${urls[@]+"${urls[@]}"}; do
       line=-
       case "$U_HOST" in
         *[!$LETTERS$DIGITS.-]*) ;;
-        *) PATH=$clean_path github-ref repo -- "$U_HOST/$U_OWNER/$U_REPO" >/dev/null 2>&1 && line='' ;;
+        *)
+          # github-ref refuses a host, owner or repository with exit 2; any
+          # other failure says nothing about the URL, so caches nothing.
+          PATH=$clean_path github-ref repo -- "$U_HOST/$U_OWNER/$U_REPO" >/dev/null 2>&1
+          rc=$?
+          case "$rc" in
+            0) line='' ;;
+            2) ;;
+            *) refuse "github-ref repo exited $rc for $url" ;;
+          esac
+          ;;
       esac
       if [ -n "$line" ]; then
         :

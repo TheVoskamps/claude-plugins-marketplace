@@ -24,9 +24,10 @@
 #     {repo}, :owner and :repo in the endpoint and in a --field, never in a
 #     --raw-field, from GH_REPO, else from the checkout's repository as gh
 #     takes it under the GH_HOST the shim was run with, whatever host the
-#     request goes to; else GH_REPO's, else the checkout's. The real gh gets
-#     those placeholders filled, since it runs with GH_HOST set to the
-#     target's host;
+#     request goes to; else GH_REPO's, else the checkout's. The real gh runs
+#     with GH_HOST set to the target's host, so it gets GH_REPO set to the
+#     repository it fills from, or, for a call holding a branch placeholder,
+#     which gh fails under GH_REPO, the placeholders filled; see fill_args;
 #   - `gh auth` takes the host as `gh api` does, and GH_REPO's owner and
 #     repository, else the checkout's;
 #   - `gh repo view`, `clone`, `edit`, `delete`, `archive`, `unarchive`,
@@ -73,13 +74,15 @@
 # --json url --jq .url`, the call `github-ref origin` makes, is answered from
 # that lookup when <url> is the checkout's origin URL as github-ref rewrites
 # it, so a session runs one real `gh repo view` per origin URL. A lookup runs
-# under a lock, the directory <file>.lock holding the PID of the shim that
-# took it, and shims that find the URL uncached while another holds the lock
-# wait for it and read the cache it wrote. A failed lookup caches nothing, so
-# a shim that waited on one runs its own. A lock whose PID is gone, or that
-# was made more than a minute ago, whatever PID it holds, is taken for left
-# behind, and a shim that has waited at least a minute for a lock, whatever
-# it holds, removes it and runs its own lookup without one.
+# under a lock, the directory <file>.lock, in which each shim that takes it
+# makes the next numbered generation, holding its PID; shims that find the
+# URL uncached while another holds the lock wait for it and read the cache it
+# wrote. A failed lookup caches nothing, so a shim that waited on one runs its
+# own. A generation whose PID is gone, or that was made more than a minute
+# ago, whatever PID it holds, is taken for left behind, and a shim that has
+# waited at least a minute on one generation, whatever it holds, takes the
+# next. Taking the lock over removes nothing; the lock is removed only once
+# the cache is written, which every shim reads before it looks up.
 #
 # When the real gh fails and its stderr names a transient cause, as
 # `transient` in lib/gh-cc-id-common.sh reads it, the shim retries after
@@ -111,7 +114,9 @@
 #      a URL gh sends no request to or one with no hostname, two remotes gh
 #      may order either way name different repositories, the origin cache or
 #      its lock cannot be written or a temporary directory made, awk fails on
-#      an argument's placeholders, or yq, github-ref or openssl is missing
+#      an argument's placeholders, a call holding a branch placeholder fills
+#      to what gh would not send for it, as fill_args reads it, or yq,
+#      github-ref or openssl is missing
 #   any other status, and 1 too: the mint command's, when its --dry-run exits
 #      with neither 0 nor 3, or the mint after it does not exit 0
 
@@ -179,13 +184,22 @@ readonly LOCK_WAITS=600
 # the checkout whose origin URL is <url>, from the session's cache when the
 # URL's lookup is in it, else from a lookup made under the URL's lock, or
 # from the cache another shim wrote while this one waited for the lock;
-# return 1 with WHY set when it cannot. The wait for the lock ends after
-# LOCK_WAITS waits of a tenth of a second, whatever the lock holds: the shim
-# then removes the lock and makes the lookup without it, so that no state of
-# the lock, a modification time in the future or a PID reused by a live
-# process included, keeps the shim waiting.
+# return 1 with WHY set when it cannot.
+#
+# The lock is the directory <cache>.lock, and each call that takes it makes
+# the next numbered directory in it, a generation, so that taking the lock
+# over never removes a generation another call holds: of two calls that
+# would take one over, mkdir lets exactly one make the next. A call holds
+# the lock while its generation is the highest; it marks the generation
+# done when its lookup fails, and removes the whole lock once the cache is
+# written, since every call reads the cache after it takes the lock. The
+# wait is counted per generation, starting again whenever a different call
+# holds the lock, and ends after LOCK_WAITS waits of a tenth of a second on
+# one generation, whatever it holds: the shim then takes the next one, so
+# that no state of a generation, a modification time in the future or a PID
+# reused by a live process included, keeps the shim waiting.
 lookup_origin() {
-  local line='' CACHE LOCK waits=0 held
+  local line='' CACHE LOCK gen seen='' waits=0
   need openssl
   CACHE=$(session_cache origin "$1") || {
     WHY="openssl could not hash the origin URL"
@@ -194,26 +208,29 @@ lookup_origin() {
   LOCK=$CACHE.lock
   while :; do
     cached_origin "$CACHE" && break
-    held=
-    take_lock "$LOCK"
+    top_lock "$LOCK"
+    if [ "$TOP" != "$seen" ]; then
+      seen=$TOP
+      waits=0
+    fi
+    if [ "$TOP" -gt 0 ] && [ "$waits" -lt "$LOCK_WAITS" ] && lock_live "$LOCK/$TOP"; then
+      waits=$((waits + 1))
+      sleep 0.1
+      continue
+    fi
+    gen=$LOCK/$((TOP + 1))
+    take_lock "$gen"
     case $? in
-      0) held=1 ;;
-      1)
-        if [ "$waits" -lt "$LOCK_WAITS" ]; then
-          waits=$((waits + 1))
-          sleep 0.1
-          continue
-        fi
-        rm -rf "$LOCK"
-        ;;
+      0) ;;
+      1) continue ;;
       2)
-        WHY="could not make the origin cache's lock $LOCK"
+        WHY="could not make the origin cache's lock $gen"
         return 1
         ;;
     esac
     # Another shim may have written the cache since it was read above.
     if cached_origin "$CACHE"; then
-      [ -z "$held" ] || rm -rf "$LOCK"
+      rm -rf "$LOCK"
       break
     fi
     # The lookup runs with the shim off PATH, since github-ref calls gh, and
@@ -224,20 +241,50 @@ lookup_origin() {
       need github-ref
       GH_CC_ID_LOOKUP=1 github-ref origin </dev/null
     ) || {
-      [ -z "$held" ] || rm -rf "$LOCK"
+      : >"$gen/done" 2>/dev/null
       WHY="github-ref could not resolve the checkout's origin $1${line:+: $line}"
       return 1
     }
     cache_write "$CACHE" "$line" || {
-      [ -z "$held" ] || rm -rf "$LOCK"
+      : >"$gen/done" 2>/dev/null
       WHY="could not write the origin cache $CACHE"
       return 1
     }
-    [ -z "$held" ] || rm -rf "$LOCK"
+    rm -rf "$LOCK"
     CACHED=$line
     break
   done
   IFS='|' read -r o_host o_owner o_repo <<<"$CACHED"
+}
+
+# top_lock <lock> -- set TOP to the highest generation in the lock directory
+# <lock>, or 0 when it holds none.
+top_lock() {
+  local entry n
+  TOP=0
+  for entry in "$1"/*; do
+    n=${entry##*/}
+    case "$n" in
+      '' | *[!$DIGITS]*) continue ;;
+    esac
+    [ "$n" -le "$TOP" ] || TOP=$n
+  done
+}
+
+# lock_live <generation> -- return 0 when the lock generation <generation>
+# may still be held: it is not marked done, was made less than a minute ago,
+# and holds no PID yet or the PID of a running process. A PID can be reused,
+# so a running process is no proof the generation's shim still holds it.
+lock_live() {
+  local holder=''
+  [ ! -e "$1/done" ] || return 1
+  [ -z "$(find "$1" -maxdepth 0 -mmin +1 2>/dev/null)" ] || return 1
+  [ ! -f "$1/pid" ] || IFS= read -r holder <"$1/pid"
+  case "$holder" in
+    '') return 0 ;;
+    *[!$DIGITS]*) return 1 ;;
+  esac
+  kill -0 "$holder" 2>/dev/null
 }
 
 # cached_origin <file> -- set CACHED to the host|owner|repo line the origin
@@ -251,29 +298,17 @@ cached_origin() {
   return 1
 }
 
-# take_lock <dir> -- make the lock directory <dir>, holding this shim's PID;
-# return 1 when another shim holds it, and 2 when <dir> can be neither made
-# nor found. A lock made more than a minute ago, or whose PID is no running
-# process, is removed, and 1 returned: a PID can be reused, so a running
-# process is no proof the lock's shim still holds it.
+# take_lock <generation> -- make the lock generation directory <generation>,
+# holding this shim's PID; return 1 when another shim made it first, or the
+# lock was removed meanwhile, and 2 when it can be neither made nor found.
 take_lock() {
-  local holder=''
-  (umask 077 && mkdir -p "${1%/*}") 2>/dev/null
+  (umask 077 && mkdir -p "${1%/*}") 2>/dev/null || return 2
   if mkdir "$1" 2>/dev/null; then
     printf '%s\n' "$$" >"$1/pid" 2>/dev/null && return 0
     rm -rf "$1"
     return 2
   fi
-  [ -d "$1" ] || return 2
-  if [ -z "$(find "$1" -maxdepth 0 -mmin +1 2>/dev/null)" ]; then
-    [ ! -f "$1/pid" ] || IFS= read -r holder <"$1/pid"
-    case "$holder" in
-      '') return 1 ;;
-      *[!$DIGITS]*) ;;
-      *) kill -0 "$holder" 2>/dev/null && return 1 ;;
-    esac
-  fi
-  rm -rf "$1"
+  [ -d "$1" ] || [ ! -d "${1%/*}" ] || return 2
   return 1
 }
 
@@ -1279,8 +1314,8 @@ need_checkout() {
 # stays as written with GH_REPO set or HEAD detached, where gh fails the call.
 # An owner or repository placeholder refuses the call, as repo_arg and
 # need_checkout do, when GH_REPO names no repository or no checkout gives one.
-# With fill_keep_branch set, a branch placeholder stays as written. The text
-# is read by FILL_AWK, in time linear in its length.
+# The branch read is kept in fill_branch, empty when HEAD is detached or
+# GH_REPO is set. The text is read by FILL_AWK, in time linear in its length.
 fill() {
   local kinds out ref branch
   FILLED=$1
@@ -1306,15 +1341,13 @@ fill() {
   branch=
   case "$kinds" in
     *branch*)
-      if [ -z "${fill_keep_branch-}" ]; then
-        if [ -z "${fill_branch_read-}" ]; then
-          fill_branch_read=1 fill_branch=''
-          if [ -z "${GH_REPO-}" ] && ref=$(PATH=$clean_path git symbolic-ref --quiet HEAD 2>/dev/null); then
-            fill_branch=${ref#refs/heads/}
-          fi
+      if [ -z "${fill_branch_read-}" ]; then
+        fill_branch_read=1 fill_branch=''
+        if [ -z "${GH_REPO-}" ] && ref=$(PATH=$clean_path git symbolic-ref --quiet HEAD 2>/dev/null); then
+          fill_branch=${ref#refs/heads/}
         fi
-        branch=$fill_branch
       fi
+      branch=$fill_branch
       ;;
   esac
   case "$kinds" in
@@ -1577,60 +1610,95 @@ repo_positional() {
   [ -n "${words[2]-}" ] && parse_repo "${words[2]}"
 }
 
-# fill_args -- set ARGS to the call's arguments with each {owner}, {repo},
-# :owner and :repo in `gh api`'s endpoint and in each --field value gh fills
-# filled, as fill fills them, and each {branch} and :branch left for gh,
-# which fills those from the checkout's HEAD under any GH_HOST. gh decides a
-# --field value's type before it fills it, so a filled value gh would read as
-# a number, true, false or null goes as a --raw-field, which gh sends as the
-# string it is; such a value holds no placeholder left for gh to fill.
-fill_args() {
-  local entry at skip value flag
-  ARGS=(${args[@]+"${args[@]}"})
-  fill_keep_branch=1
-  if [ -n "${word_at[1]-}" ]; then
-    at=${word_at[1]}
-    fill "${args[at]}"
-    ARGS[at]=$FILLED
+# fill_text <entry> -- for a field_at entry, or an index into args followed
+# by a colon for the endpoint, set TEXT to the text gh fills placeholders in,
+# and TEXT_AT to the index of its argument; return 1 for a --field value gh
+# fills none in: one with no =, or one that is @<file>, true, false, null or
+# a number, which gh reads as that before it would fill it.
+fill_text() {
+  local skip
+  TEXT_AT=${1%%:*}
+  skip=${1#*:}
+  [ "$TEXT_AT" -lt "${#args[@]}" ] || return 1
+  if [ -z "$skip" ]; then
+    TEXT=${args[TEXT_AT]}
+    return 0
   fi
-  for entry in ${field_at[@]+"${field_at[@]}"}; do
-    at=${entry%%:*}
-    skip=${entry#*:}
-    [ "$at" -lt "${#args[@]}" ] || continue
-    value=${args[at]:skip}
-    case "$value" in *=*) ;; *) continue ;; esac
-    case "${value#*=}" in @* | true | false | null) continue ;; esac
-    ! atoi "${value#*=}" || continue
-    fill "${value#*=}"
-    ARGS[at]=${args[at]:0:skip}${value%%=*}=$FILLED
-    case "$FILLED" in
-      true | false | null) ;;
-      *) atoi "$FILLED" || continue ;;
-    esac
-    # The flag is written against the value, as --field=, -F, -F= or the
-    # last of a cluster of one-letter flags, or is the argument before it.
-    if [ "$skip" -gt 0 ]; then
-      flag=${args[at]:0:skip}
-    else
-      flag=${args[at - 1]}
-    fi
-    case "$flag" in
-      --field=) flag=--raw-field= ;;
-      --field) flag=--raw-field ;;
-      *F=) flag=${flag%F=}f= ;;
-      *F) flag=${flag%F}f ;;
-    esac
-    if [ "$skip" -gt 0 ]; then
-      ARGS[at]=$flag${value%%=*}=$FILLED
-    else
-      ARGS[at - 1]=$flag
-    fi
-  done
-  fill_keep_branch=
+  TEXT=${args[TEXT_AT]:skip}
+  case "$TEXT" in *=*) ;; *) return 1 ;; esac
+  TEXT=${TEXT#*=}
+  case "$TEXT" in @* | true | false | null) return 1 ;; esac
+  ! atoi "$TEXT"
 }
 
-# The call's arguments as the real gh gets them.
+# fill_args -- set ARGS and gh_repo so that the real gh, run with the
+# target's host in GH_HOST and gh_repo, when set, in GH_REPO, fills the
+# placeholders of `gh api`'s endpoint and --field values as gh run as the
+# caller ran it would. gh fills them from the repository it takes under
+# GH_HOST, and decides a --field value's type before it fills it, so the
+# shim fills nothing that gh can fill itself:
+#
+# - With GH_REPO set by the caller, gh fills from it whatever GH_HOST holds,
+#   and ARGS is the call's arguments.
+# - With no branch placeholder, ARGS is the call's arguments, and for a call
+#   holding an owner or repository placeholder gh_repo is the repository fill
+#   fills from, the checkout's, from which gh fills it as fill does.
+# - With a branch placeholder, which gh fails under GH_REPO, each text is
+#   filled, branch included, as fill fills it, unless HEAD is detached, where
+#   gh fails the call on the branch placeholder whatever else it holds. The
+#   call is refused where gh would not send what it sends for the caller's
+#   arguments: a --field value filled to a number, true, false or null, which
+#   gh sends as a string only when it fills the value itself, and a filled
+#   text that holds a placeholder, which gh would fill a second time.
+fill_args() {
+  local entry kinds all=''
+  ARGS=(${args[@]+"${args[@]}"})
+  gh_repo=''
+  [ -z "${GH_REPO-}" ] || return 0
+  for entry in ${word_at[1]+"${word_at[1]}:"} ${field_at[@]+"${field_at[@]}"}; do
+    fill_text "$entry" || continue
+    case "$TEXT" in
+      *['{:']*) ;;
+      *) continue ;;
+    esac
+    kinds=$(printf '%s\n' "$TEXT" | LC_ALL=C awk -v scan=1 "$FILL_AWK") ||
+      refuse "awk could not read the placeholders of an argument"
+    all+=$kinds$'\n'
+  done
+  case "$all" in
+    *branch*) ;;
+    *owner* | *repo*)
+      fill '{owner}'
+      gh_repo=$fill_owner/$fill_repo
+      return 0
+      ;;
+    *) return 0 ;;
+  esac
+  fill '{branch}'
+  [ -n "$fill_branch" ] || return 0
+  for entry in ${word_at[1]+"${word_at[1]}:"} ${field_at[@]+"${field_at[@]}"}; do
+    fill_text "$entry" || continue
+    fill "$TEXT"
+    [ "$FILLED" != "$TEXT" ] || continue
+    kinds=$(printf '%s\n' "$FILLED" | LC_ALL=C awk -v scan=1 "$FILL_AWK") ||
+      refuse "awk could not read the placeholders of an argument"
+    [ -z "$kinds" ] ||
+      refuse "$TEXT fills to $FILLED, whose placeholders gh would fill a second time"
+    if [ "$entry" != "$TEXT_AT:" ]; then
+      case "$FILLED" in
+        true | false | null) refuse "the --field value $TEXT fills to $FILLED, which gh sends as a string only when it fills the value itself, and it cannot while the call holds a branch placeholder" ;;
+      esac
+      ! atoi "$FILLED" ||
+        refuse "the --field value $TEXT fills to $FILLED, which gh sends as a string only when it fills the value itself, and it cannot while the call holds a branch placeholder"
+    fi
+    ARGS[TEXT_AT]=${args[TEXT_AT]:0:${#args[TEXT_AT]}-${#TEXT}}$FILLED
+  done
+}
+
+# The call's arguments as the real gh gets them, and the GH_REPO it gets,
+# set by fill_args, when it fills the --field values itself.
 ARGS=(${args[@]+"${args[@]}"})
+gh_repo=''
 
 # The target's parts each command names, by the rules at the top.
 endpoint=''
@@ -1773,12 +1841,14 @@ case "$rc" in
     ;;
   3)
     unset GH_TOKEN GH_ENTERPRISE_TOKEN
-    # gh api runs with the target's host in GH_HOST, as under a token; it
-    # gets its placeholders filled, so GH_HOST changes no repository.
+    # gh api runs with the target's host in GH_HOST, as under a token;
+    # fill_args set GH_REPO or filled its placeholders, so GH_HOST changes no
+    # repository.
     [ "$cmd" != api ] || export GH_HOST=$host
     ;;
   *) exit "$rc" ;;
 esac
+[ -z "$gh_repo" ] || export GH_REPO=$gh_repo
 
 # gh auth verbs can print a credential on stderr, as `auth status
 # --show-token` does, so their stderr goes straight to the caller, never

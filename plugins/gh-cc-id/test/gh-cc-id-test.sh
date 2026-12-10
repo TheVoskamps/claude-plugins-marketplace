@@ -825,12 +825,15 @@ config "$GOOD_CONFIG"
 # GH_TOKEN, a `view` asking for a number with 7, a read of a create's items,
 # which a --jq ending in @base64 marks, from $STUB_DIR/gh/items, and `auth
 # git-credential get` with a user's login, followed by GH_TOKEN and
-# GH_ENTERPRISE_TOKEN.
+# GH_ENTERPRISE_TOKEN. It writes the GH_REPO it was run with to
+# $STUB_DIR/gh.repo, in place of the last run's.
 # When the first line of $STUB_DIR/gh/fail is `<glob>|<stderr>|<status>` and
 # the glob matches its arguments, it takes that line off, prints <stderr> and
 # exits <status>. While $STUB_DIR/gh/hold exists, it prints `held stderr` on
 # stderr and waits 2 seconds first. The stub sleep logs its argument to
-# $STUB_DIR/sleeps and returns at once.
+# $STUB_DIR/sleeps and returns at once; when $STUB_DIR/sleep.hook exists and
+# its first line is the number of sleeps logged so far, it runs the rest of
+# the file with sh.
 export GIT_CONFIG_GLOBAL="$SANDBOX/gitconfig" GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0
 # No git finds a repository above the sandbox, wherever TMPDIR puts it.
 export GIT_CEILING_DIRECTORIES="${SANDBOX%/*}"
@@ -841,6 +844,7 @@ mkdir -p "$SANDBOX/real"
 cat >"$SANDBOX/real/gh" <<'EOF'
 #!/bin/bash
 printf '%s|%s|%s\n' "${GH_TOKEN-}" "${GH_HOST-}" "$*" >>"$STUB_DIR/gh.calls"
+printf '%s\n' "${GH_REPO-}" >"$STUB_DIR/gh.repo"
 if [ -s "$STUB_DIR/gh/fail" ]; then
   IFS= read -r first <"$STUB_DIR/gh/fail"
   pattern=${first%%|*}
@@ -874,6 +878,10 @@ printf '#!/bin/sh\nexit 1\n' >"$SANDBOX/real/ssh"
 cat >"$SANDBOX/real/sleep" <<'EOF'
 #!/bin/sh
 printf '%s\n' "$1" >>"$STUB_DIR/sleeps"
+if [ -f "$STUB_DIR/sleep.hook" ]; then
+  read -r at <"$STUB_DIR/sleep.hook"
+  [ "$at" != "$(wc -l <"$STUB_DIR/sleeps" | tr -d ' ')" ] || tail -n +2 "$STUB_DIR/sleep.hook" | sh
+fi
 EOF
 chmod +x "$SANDBOX/real/gh" "$SANDBOX/real/ssh" "$SANDBOX/real/sleep"
 : >"$SANDBOX/gh/items"
@@ -900,18 +908,19 @@ checkout() {
 }
 
 # shim <arg>... -- run the gh shim first on PATH, in $SANDBOX/repo, with `in`
-# on stdin; leaves OUT, ERR, RC, CALLS, GHCALLS (the real gh's calls) and
-# SLEEPS (the waits, on one line).
+# on stdin; leaves OUT, ERR, RC, CALLS, GHCALLS (the real gh's calls),
+# GHREPO (the GH_REPO of its last run) and SLEEPS (the waits, on one line).
 GH_CC_ID_REAL_GIT=$(type -P git)
 export GH_CC_ID_REAL_GH="$SANDBOX/real/gh" GH_CC_ID_SESSION=s1 GH_CC_ID_REAL_GIT
 shim() {
-  rm -f "$SANDBOX/curl.calls" "$SANDBOX/gh.calls" "$SANDBOX/sleeps"
+  rm -f "$SANDBOX/curl.calls" "$SANDBOX/gh.calls" "$SANDBOX/gh.repo" "$SANDBOX/sleeps"
   OUT=$(cd "${SHIM_CWD:-$SANDBOX/repo}" && printf in | PATH="$SHIM:$REAL_PATH" /bin/bash "$SHIM/gh" "$@" 2>"$SANDBOX/stderr")
   RC=$?
   ERR=$(cat "$SANDBOX/stderr")
   printf '%s\n' "$ERR" >>"$SANDBOX/all.stderr"
   CALLS=$(cat "$SANDBOX/curl.calls" 2>/dev/null)
   GHCALLS=$(cat "$SANDBOX/gh.calls" 2>/dev/null)
+  GHREPO=$(cat "$SANDBOX/gh.repo" 2>/dev/null)
   SLEEPS=$(tr '\n' ' ' 2>/dev/null <"$SANDBOX/sleeps")
 }
 
@@ -946,33 +955,63 @@ ORIGIN_KEY=$(printf 'https://github.com/acme/widgets.git' | openssl dgst -sha256
 /bin/sleep 0 &
 GONE=$!
 wait "$GONE"
-mkdir -p "$STATE/origin/c2/$ORIGIN_KEY.lock"
-printf '%s\n' "$GONE" >"$STATE/origin/c2/$ORIGIN_KEY.lock/pid"
+# gen <session> <n> [<pid>] [<touch -t time>] -- make generation <n> of the
+# origin lock of session <session>, holding <pid> when given, and made at the
+# time given.
+gen() {
+  local dir="$STATE/origin/$1/$ORIGIN_KEY.lock/$2"
+  mkdir -p "$dir"
+  [ -z "${3-}" ] || printf '%s\n' "$3" >"$dir/pid"
+  [ -z "${4-}" ] || touch -t "$4" "$dir"
+}
+# lookups <session> -- print the lookups the last shim ran, the waits it
+# made, and what the session's origin directory holds.
+lookups() {
+  printf '%s|%s|%s' "$(printf '%s\n' "$GHCALLS" | grep -c 'repo view')" \
+    "$(cat "$SANDBOX/sleeps" 2>/dev/null | grep -c '^0.1$')" "$(ls -A "$STATE/origin/$1")"
+}
+gen c2 1 "$GONE"
 GH_CC_ID_SESSION=c2 shim issue list
-check "$RC|$(printf '%s\n' "$GHCALLS" | grep -c 'repo view')|$(ls -A "$STATE/origin/c2")" "0|1|$ORIGIN_KEY" \
-  "a lock left by a shim that is gone is taken over"
+check "$RC|$(lookups c2)" "0|1|0|$ORIGIN_KEY" "a lock left by a shim that is gone is taken over at once, and removed"
 # A lock whose PID was reused by a live process unrelated to it.
 /bin/sleep 600 &
 REUSED=$!
-mkdir -p "$STATE/origin/c3/$ORIGIN_KEY.lock"
-printf '%s\n' "$REUSED" >"$STATE/origin/c3/$ORIGIN_KEY.lock/pid"
-touch -t 202001010000 "$STATE/origin/c3/$ORIGIN_KEY.lock"
+gen c3 1 "$REUSED" 202001010000
 GH_CC_ID_SESSION=c3 shim issue list
-check "$RC|$(printf '%s\n' "$GHCALLS" | grep -c 'repo view')|$(ls -A "$STATE/origin/c3")" "0|1|$ORIGIN_KEY" \
-  "a lock made over a minute ago is taken over, though its PID names a running process"
+check "$RC|$(lookups c3)" "0|1|0|$ORIGIN_KEY" \
+  "a lock made over a minute ago is taken over at once, though its PID names a running process"
 # Locks no age or PID shows to be left behind: the wait for one ends after
-# 600 waits of a tenth of a second, and the shim removes it and looks up.
-mkdir -p "$STATE/origin/c4/$ORIGIN_KEY.lock"
-printf '%s\n' "$REUSED" >"$STATE/origin/c4/$ORIGIN_KEY.lock/pid"
-touch -t 209901010000 "$STATE/origin/c4/$ORIGIN_KEY.lock"
+# 600 waits of a tenth of a second, and the shim takes the next generation.
+gen c4 1 "$REUSED" 209901010000
 GH_CC_ID_SESSION=c4 shim issue list
-check "$RC|$(printf '%s\n' "$GHCALLS" | grep -c 'repo view')|$(grep -c '^0.1$' "$SANDBOX/sleeps")|$(ls -A "$STATE/origin/c4")" \
-  "0|1|600|$ORIGIN_KEY" "the wait for a lock made in the future whose PID names a running process ends"
-mkdir -p "$STATE/origin/c5/$ORIGIN_KEY.lock"
-touch -t 209901010000 "$STATE/origin/c5/$ORIGIN_KEY.lock"
+check "$RC|$(lookups c4)" "0|1|600|$ORIGIN_KEY" "the wait for a lock made in the future whose PID names a running process ends"
+gen c5 1 '' 209901010000
 GH_CC_ID_SESSION=c5 shim issue list
-check "$RC|$(printf '%s\n' "$GHCALLS" | grep -c 'repo view')|$(grep -c '^0.1$' "$SANDBOX/sleeps")|$(ls -A "$STATE/origin/c5")" \
-  "0|1|600|$ORIGIN_KEY" "the wait for a lock made in the future holding no PID ends"
+check "$RC|$(lookups c5)" "0|1|600|$ORIGIN_KEY" "the wait for a lock made in the future holding no PID ends"
+# The wait is counted per holder: when another call takes the lock over
+# during the wait, the wait starts again, and the shim takes no generation
+# a live call holds until it has waited on that one alone.
+gen c6 1 "$REUSED" 209901010000
+printf '%s\n' 300 "mkdir -p '$STATE/origin/c6/$ORIGIN_KEY.lock/2'" \
+  "printf '%s\n' $REUSED >'$STATE/origin/c6/$ORIGIN_KEY.lock/2/pid'" \
+  "touch -t 209901010000 '$STATE/origin/c6/$ORIGIN_KEY.lock/2'" >"$SANDBOX/sleep.hook"
+GH_CC_ID_SESSION=c6 shim issue list
+rm -f "$SANDBOX/sleep.hook"
+check "$RC|$(lookups c6)" "0|1|900|$ORIGIN_KEY" \
+  "a lock another call takes over during the wait is waited on afresh"
+printf '%s\n' 300 ": >'$STATE/origin/c7/$ORIGIN_KEY.lock/1/done'" \
+  "mkdir -p '$STATE/origin/c7/$ORIGIN_KEY.lock/2'" \
+  "printf '%s\n' $REUSED >'$STATE/origin/c7/$ORIGIN_KEY.lock/2/pid'" >"$SANDBOX/sleep.hook"
+gen c7 1 "$REUSED" 209901010000
+GH_CC_ID_SESSION=c7 shim issue list
+rm -f "$SANDBOX/sleep.hook"
+check "$RC|$(lookups c7)" "0|1|900|$ORIGIN_KEY" \
+  "a call that takes the lock after its holder's lookup failed is waited on afresh"
+gen c8 1 "$REUSED" 209901010000
+: >"$STATE/origin/c8/$ORIGIN_KEY.lock/1/done"
+gen c8 2 "$REUSED" 209901010000
+GH_CC_ID_SESSION=c8 shim issue list
+check "$RC|$(lookups c8)" "0|1|600|$ORIGIN_KEY" "the lock is held by its highest generation, not by one marked done"
 kill "$REUSED"
 wait "$REUSED" 2>/dev/null
 shim auth token --hostname github.com
@@ -1012,12 +1051,14 @@ checkout https://github.com/acme/widgets.git
 
 # target <token|host> <label> <arg>... -- the shim runs gh with that GH_TOKEN
 # and GH_HOST, looking nothing up, and with the arguments given, or with SENT
-# when it is set, for a call whose placeholders the shim fills.
+# when it is set, for a call whose placeholders the shim fills; and with the
+# caller's GH_REPO, or SENT_REPO when it is set, for a call whose
+# placeholders gh fills from the GH_REPO the shim sets.
 target() {
   local want=$1 label=$2
   shift 2
   shim "$@"
-  check "$RC|$ERR|$GHCALLS" "0||$want|${SENT-$*}" "$label"
+  check "$RC|$ERR|$GHCALLS|$GHREPO" "0||$want|${SENT-$*}|${SENT_REPO-${GH_REPO-}}" "$label"
 }
 target "ghs_4444444_54|github.com" "--repo <host/owner/repo>" pr view 7 --repo github.com/acme/special
 target "ghs_4444444_54|github.com" "-R against its value" pr view -Rgithub.com/acme/special 7
@@ -1043,7 +1084,7 @@ target "|github.com" "gh api orgs/<org> of an org with no entry runs as the user
   api orgs/nobody/teams
 SHIM_CWD=$SANDBOX target "ghs_3333333_53|tenant.ghe.com" "an owner and a host need no checkout" \
   api --hostname tenant.ghe.com orgs/mobilize/teams
-SENT="api repos/acme/widgets/issues" target "ghs_1111111_51|github.com" "{owner} and {repo} are the checkout's, and gh gets them filled" \
+SENT_REPO=acme/widgets target "ghs_1111111_51|github.com" "{owner} and {repo} are the checkout's, and gh fills them from GH_REPO" \
   api "repos/{owner}/{repo}/issues"
 target "ghs_3333333_53|tenant.ghe.com" "--hostname is read as gh reads a request's host for its token" \
   api --hostname API.Tenant.GHE.com orgs/mobilize/teams
@@ -1051,7 +1092,7 @@ target "ghs_4444444_54|github.com" "a full-URL endpoint names its host, owner an
   api https://api.github.com/repos/acme/special/issues
 target "ghs_3333333_53|tenant.ghe.com" "a full-URL endpoint on a ghe.com tenant names that tenant" \
   api --hostname github.com "https://api.tenant.ghe.com/repos/mobilize/app/issues?x=1"
-SENT="api https://api.github.com/repos/acme/widgets/pulls/3 -X PATCH -f title=x" target "ghs_1111111_51|github.com" \
+SENT_REPO=acme/widgets target "ghs_1111111_51|github.com" \
   "a full-URL endpoint's placeholders are filled before it is read" \
   api "https://api.github.com/repos/acme/{repo}/pulls/3" -X PATCH -f title=x
 target "ghs_3333333_53|tenant.ghe.com" "a GHES-shaped full-URL endpoint loses its api/v3/" \
@@ -1074,17 +1115,17 @@ GH_HOST=tenant.ghe.com target "ghs_3333333_53|tenant.ghe.com" "--repo takes a mi
 GH_REPO=github.com/acme/special target "ghs_4444444_54|github.com" "GH_REPO" pr list
 GH_REPO=github.com/acme/special target "ghs_1111111_51|github.com" "--repo beats GH_REPO" pr list -R github.com/acme/widgets
 GH_HOST=tenant.ghe.com target "ghs_3333333_53|tenant.ghe.com" "GH_HOST gives the host" api repos/mobilize/app
-SENT="api repos/acme/widgets/issues" target "ghs_1111111_51|github.com" ":owner and :repo are the checkout's" \
+SENT_REPO=acme/widgets target "ghs_1111111_51|github.com" ":owner and :repo are the checkout's" \
   api repos/:owner/:repo/issues
-GH_REPO=github.com/nobody/widgets SENT="api repos/acme/widgets/issues" target "ghs_1111111_51|github.com" \
+GH_REPO=github.com/nobody/widgets target "ghs_1111111_51|github.com" \
   "an endpoint's owner beats GH_REPO's, and {repo} is GH_REPO's name" api "repos/acme/{repo}/issues"
 GH_REPO=github.com/nobody/x target "ghs_1111111_51|github.com" "an endpoint's owner and repository beat GH_REPO's" \
   api repos/acme/widgets/issues
 GH_REPO=github.com/nobody/x target "ghs_4444444_54|github.com" "GraphQL's owner= and repo= beat GH_REPO's" \
   api graphql -f owner=acme -f repo=special
-GH_REPO=github.com/mobilize/app GH_HOST=tenant.ghe.com SENT="api repos/mobilize/app/issues" \
+GH_REPO=github.com/mobilize/app GH_HOST=tenant.ghe.com \
   target "ghs_3333333_53|tenant.ghe.com" "gh api takes GH_HOST over GH_REPO's host" api "repos/{owner}/{repo}/issues"
-SHIM_CWD=$SANDBOX GH_REPO=github.com/acme/special SENT="api repos/acme/special/issues" target "ghs_4444444_54|github.com" \
+SHIM_CWD=$SANDBOX GH_REPO=github.com/acme/special target "ghs_4444444_54|github.com" \
   "gh api fills {owner} and {repo} from GH_REPO with no checkout" api "repos/{owner}/{repo}/issues"
 target "ghs_4444444_54|github.com" "a pull-request URL names its repository for a gh issue verb" \
   issue comment https://github.com/acme/special/pull/3 -b x
@@ -1122,7 +1163,7 @@ target "ghs_1111111_51|github.com" "gh repo create's argument names no target" r
 # gh api, for an endpoint that is no URL, and gh auth take the host
 # --hostname names, else gh's default host: GH_HOST, else the one host gh's
 # config lists, else github.com.
-GH_REPO=tenant.ghe.com/acme/special SENT="api repos/acme/special/issues" target "ghs_4444444_54|github.com" \
+GH_REPO=tenant.ghe.com/acme/special target "ghs_4444444_54|github.com" \
   "gh api sends to gh's default host, never GH_REPO's" api "repos/{owner}/{repo}/issues"
 GH_REPO=tenant.ghe.com/mobilize/app target "|" "gh auth takes gh's default host, never GH_REPO's" auth token
 mkdir -p "$XDG_CONFIG_HOME/gh"
@@ -1137,11 +1178,12 @@ target "|github.com" "a config.yml whose hosts is null lists no host, hiding hos
 rm -f "$XDG_CONFIG_HOME/gh/config.yml"
 # gh api fills placeholders from the checkout's repository as gh takes it
 # under the caller's GH_HOST, whatever host the request goes to, and the
-# real gh, run with GH_HOST set to that host, gets them filled.
+# real gh, run with GH_HOST set to that host, gets that repository in
+# GH_REPO, or, beside a branch placeholder, the placeholders filled.
 checkout https://github.com/mobilize/app.git
 shim api "repos/{owner}/{repo}/issues"
-check "$RC|$ERR|$GHCALLS" "0||||repo view https://github.com/mobilize/app.git --json url --jq .url
-ghs_3333333_53|tenant.ghe.com|api repos/mobilize/app/issues" \
+check "$RC|$ERR|$GHCALLS|$GHREPO" "0||||repo view https://github.com/mobilize/app.git --json url --jq .url
+ghs_3333333_53|tenant.ghe.com|api repos/{owner}/{repo}/issues|mobilize/app" \
   "gh api fills {owner} and {repo} from a remote off the host its request goes to"
 shim api user
 check "$RC|$ERR|$GHCALLS" "0||ghs_3333333_53|tenant.ghe.com|api user" \
@@ -1149,12 +1191,13 @@ check "$RC|$ERR|$GHCALLS" "0||ghs_3333333_53|tenant.ghe.com|api user" \
 rm -f "$XDG_CONFIG_HOME/gh/hosts.yml"
 checkout https://tenant.ghe.com/mobilize/app.git
 git config --file "$SANDBOX/repo/.git/config" remote.upstream.url https://github.com/acme/special.git
+BRANCH=$(git -C "$SANDBOX/repo" symbolic-ref --short HEAD)
 shim api --hostname tenant.ghe.com "repos/{owner}/{repo}/issues" -F title=:repo -F 'n={owner}' -f 'raw={repo}' -F 'b={branch}'
-check "$RC|$ERR|$GHCALLS" \
-  "0|||tenant.ghe.com|api --hostname tenant.ghe.com repos/acme/special/issues -F title=special -F n=acme -f raw={repo} -F b={branch}" \
+check "$RC|$ERR|$GHCALLS|$GHREPO" \
+  "0|||tenant.ghe.com|api --hostname tenant.ghe.com repos/acme/special/issues -F title=special -F n=acme -f raw={repo} -F b=$BRANCH|" \
   "gh api --hostname fills {owner} and {repo} from the checkout's repository, not a remote on that host, in the endpoint and each --field"
 shim api "https://api.tenant.ghe.com/repos/{owner}/{repo}/issues" '--field=x={repo}'
-check "$RC|$ERR|$GHCALLS" "0|||tenant.ghe.com|api https://api.tenant.ghe.com/repos/acme/special/issues --field=x=special" \
+check "$RC|$ERR|$GHCALLS|$GHREPO" "0|||tenant.ghe.com|api https://api.tenant.ghe.com/repos/{owner}/{repo}/issues --field=x={repo}|acme/special" \
   "  and so does a URL endpoint on that host"
 checkout https://github.com/acme/widgets.git
 
@@ -1168,18 +1211,18 @@ remote() {
   git config --file "$SANDBOX/repo/.git/config" "$@"
 }
 remote remote.upstream.url https://github.com/acme/special.git
-SENT="api repos/acme/special/issues" target "ghs_4444444_54|github.com" \
+SENT_REPO=acme/special target "ghs_4444444_54|github.com" \
   "{repo} is the upstream remote's, the first in gh's order" api "repos/acme/{repo}/issues"
 target "ghs_4444444_54|github.com" "a gh pr verb with no --repo acts on the upstream remote's repository" pr view 7
 check "$(printf '%s\n' "$GHCALLS" | grep -c 'repo view')" 0 "  and looks no repository up through gh"
 remote remote.origin.gh-resolved base
-SENT="api repos/acme/widgets/issues" target "ghs_1111111_51|github.com" \
+SENT_REPO=acme/widgets target "ghs_1111111_51|github.com" \
   "a remote whose gh-resolved is base comes before the order" api "repos/{owner}/{repo}/issues"
 remote remote.origin.gh-resolved acme/special
 target "ghs_4444444_54|github.com" "a gh-resolved <owner>/<repo> names the repository" pr view 7
 remote --unset remote.origin.gh-resolved
 remote remote.upstream.url https://tenant.ghe.com/acme/special.git
-SENT="api repos/acme/widgets/issues" target "ghs_1111111_51|github.com" \
+SENT_REPO=acme/widgets target "ghs_1111111_51|github.com" \
   "a remote on a host gh does not know is passed over" api "repos/{owner}/{repo}/issues"
 GH_HOST=github.com target "ghs_1111111_51|github.com" "with GH_HOST set, only a remote on that host counts" pr view 7
 remote remote.upstream.url https://tenant.ghé.com/acme/special.git
@@ -1248,7 +1291,7 @@ check "$RC|$ERR|$GHCALLS" "2|gh-cc-id-app-token-mint: github-ref refuses the rep
   "an IPv6 host is read without its brackets and port, and handed to the mint command"
 
 # gh fills placeholders in a --field, never in a --raw-field.
-GH_REPO=github.com/acme/special SENT="api graphql -f query=q -F owner=acme -F repo=special" \
+GH_REPO=github.com/acme/special \
   target "ghs_4444444_54|github.com" "a --field's :owner and {repo} are GH_REPO's" \
   api graphql -f query=q -F owner=:owner -F 'repo={repo}'
 printf 'acme' >"$SANDBOX/owner"
@@ -1256,20 +1299,49 @@ target "ghs_4444444_54|github.com" "a --field's @<file> owner is the file's cont
   api graphql -f query=q -F "owner=@$SANDBOX/owner" -f repo=special
 target "ghs_1111111_51|github.com" "a --field gh sends as a number names no owner" api graphql -f query=q -F owner=12
 # gh decides a --field's type before it fills it, so a value filled to a
-# number or a literal is a string, which the real gh gets as a --raw-field.
-GH_REPO=github.com/nobody/2048 SENT="api repos/nobody/2048/issues -f n=2048 -ifm=2048 --field o=nobody --raw-field=t=2048 -F k=7" \
-  target "|github.com" "a --field filled to a number goes as a --raw-field, in each way the flag is written" \
+# number or a literal is a string, and reads every --raw-field before any
+# --field, so the real gh fills them itself, with the fields as given.
+GH_REPO=github.com/nobody/2048 \
+  target "|github.com" "a --field filled to a number is left for gh, under the caller's GH_REPO" \
   api "repos/{owner}/{repo}/issues" -F 'n={repo}' -iFm=:repo --field 'o={owner}' --field='t={repo}' -F k=7
-GH_REPO=github.com/null/true SENT="api repos/null/true/issues -f o=null -f=r=true" \
-  target "|github.com" "a --field filled to null or true goes as a --raw-field" \
+# looked_up <url> -- make $SANDBOX/repo a checkout whose origin is <url>,
+# and look its repository up, so that no call below makes the lookup.
+looked_up() {
+  checkout "$1"
+  shim api user
+}
+looked_up https://github.com/nobody/2048.git
+SENT_REPO=nobody/2048 target "|github.com" \
+  "an array --field filled to a number is left for gh, in its place among the others of its key, with GH_REPO the checkout's" \
+  api repos/nobody/2048/issues -F 'k[]=a' -F 'k[]={repo}' -F 'k[]=:repo' -f 'k[]=b'
+looked_up https://github.com/null/true.git
+SENT_REPO=null/true target "|github.com" "a --field filled to null or true is left for gh" \
   api "repos/{owner}/{repo}/issues" -F 'o={owner}' -F=r=:repo
+# A call holding a branch placeholder, which gh fails under GH_REPO, has
+# every placeholder filled in one pass, and is refused where gh would send
+# something else.
+looked_up https://github.com/nobody/2048.git
+BRANCH=$(git -C "$SANDBOX/repo" symbolic-ref --short HEAD)
+SENT="api repos/nobody/2048/issues -F b=${BRANCH}nobody -F c=$BRANCH" target "|github.com" \
+  "a branch placeholder is filled by the shim, and :branch followed by a placeholder as gh fills it in one pass" \
+  api repos/nobody/2048/issues -F 'b=:branch{owner}' -F 'c={branch}'
+shim api repos/nobody/2048/issues -F 'k[]=a' -F 'k[]={repo}' -F 'b={branch}'
+check "$RC|$ERR|$GHCALLS" "1|gh-cc-id gh shim: the --field value {repo} fills to 2048, which gh sends as a string only when it fills the value itself, and it cannot while the call holds a branch placeholder; gh was not run|" \
+  "a --field filled to a number beside a branch placeholder is refused"
+looked_up https://github.com/nobody/owner.git
+shim api repos/nobody/owner/issues -F 'x=:{repo}' -F 'b={branch}'
+check "$RC|$ERR|$GHCALLS" "1|gh-cc-id gh shim: :{repo} fills to :owner, whose placeholders gh would fill a second time; gh was not run|" \
+  "a --field whose filled text holds a placeholder, beside a branch placeholder, is refused"
+SENT_REPO=nobody/owner target "|github.com" "  while without a branch placeholder gh fills it once, from GH_REPO" \
+  api repos/nobody/owner/issues -F 'x=:{repo}'
+checkout https://github.com/acme/widgets.git
 # A 64 KiB --field value holding a : every other character is filled in
 # time linear in its length.
 BIG=:o
 while [ "${#BIG}" -lt 65536 ]; do BIG=$BIG$BIG; done
 START=$SECONDS
-GH_REPO=github.com/nobody/x shim api repos/nobody/x/issues -F "body=$BIG:repo"
-WANT="|github.com|api repos/nobody/x/issues -F body=${BIG}x"
+shim api repos/nobody/x/issues -F "body=$BIG:repo" -F 'b={branch}'
+WANT="|github.com|api repos/nobody/x/issues -F body=${BIG}widgets -F b=$BRANCH"
 check "$RC|$((SECONDS - START < 10))|$([ "$GHCALLS" = "$WANT" ] && echo filled)" "0|1|filled" \
   "a 64 KiB --field value full of : has its placeholder filled within 10 seconds"
 
@@ -1307,7 +1379,7 @@ for args in "pr review 7 --approve" "pr review --approve #7" "pr review -ab 9 7"
   read -ra argv <<<"$args"
   GH_CC_ID_GRANT=g1 target "ghs_granted|github.com" "'$args' under its pull request's grant runs with the grant's token and no mint" "${argv[@]}"
 done
-GH_CC_ID_GRANT=g1 SENT="api repos/acme/widgets/pulls/7" target "ghs_granted|github.com" \
+GH_CC_ID_GRANT=g1 SENT_REPO=acme/widgets target "ghs_granted|github.com" \
   "'api repos/{owner}/{repo}/pulls/7' under its pull request's grant runs with the grant's token and no mint" \
   api "repos/{owner}/{repo}/pulls/7"
 mv "$SANDBOX/config.aside" "$CONFIG"
@@ -1806,6 +1878,42 @@ for args in "show HEAD:docs/file" "show v1.2:docs/file" "push origin HEAD:releas
   check "$?|$(cat "$SANDBOX/stderr")|$(cat "$SANDBOX/git.calls" 2>/dev/null)" "0||$args" \
     "'git $args' runs as it is, with no openssl on PATH"
 done
+
+# The git shim runs github-ref with the shim's directories off PATH, so a
+# github-ref only such a directory holds is none. A copy of the plugin with
+# no github-tools beside it, on a PATH of the tools the shim needs.
+mkdir -p "$SANDBOX/plug/gh-cc-id" "$SANDBOX/minpath" "$SANDBOX/shimref" "$SANDBOX/badref"
+cp -R "$TEST_DIR/../shim" "$TEST_DIR/../lib" "$TEST_DIR/../bin" "$SANDBOX/plug/gh-cc-id/"
+for tool in bash sh env cat mktemp rm mkdir mv grep tr date openssl; do
+  ln -sf "$(PATH=$REAL_PATH type -P "$tool")" "$SANDBOX/minpath/$tool"
+done
+ln -sf "$SANDBOX/plug/gh-cc-id/shim/git" "$SANDBOX/shimref/git"
+ln -sf "$GITHUB_TOOLS_BIN/github-ref" "$SANDBOX/shimref/github-ref"
+printf '#!/bin/sh\nexit 1\n' >"$SANDBOX/badref/github-ref"
+chmod +x "$SANDBOX/badref/github-ref"
+# noref <dir> <arg>... -- run the copy's git shim with <dir> ahead of the
+# tools on PATH; leaves RC, ERR and GITCALLS.
+noref() {
+  local dir=$1
+  shift
+  rm -f "$SANDBOX/git.calls"
+  (cd "$SANDBOX/repo" && PATH="$dir:$SANDBOX/minpath" GH_CC_ID_REAL_GIT="$SANDBOX/fakegit/git" \
+    GH_CC_ID_SESSION=noref /bin/bash "$SANDBOX/plug/gh-cc-id/shim/git" "$@" >/dev/null 2>"$SANDBOX/stderr")
+  RC=$?
+  ERR=$(cat "$SANDBOX/stderr")
+  GITCALLS=$(cat "$SANDBOX/git.calls" 2>/dev/null)
+}
+checkout https://github.com/acme/widgets.git
+noref "$SANDBOX/shimref" ls-remote git@github.com:acme/widgets.git
+check "$RC|$ERR|$GITCALLS" "1|gh-cc-id git shim: github-ref is not on PATH; enable the github-tools plugin; git was not run|" \
+  "an SSH URL is refused, and no git runs, when the only github-ref on PATH is in a directory holding the shim"
+noref "$SANDBOX/shimref" ls-remote git@github.com:acme/widgets.git
+check "$RC|$GITCALLS" "1|" "  and is refused again, having cached nothing"
+noref "$SANDBOX/shimref" status
+check "$RC|$ERR|$GITCALLS" "0||status" "  while a call that reaches no SSH URL runs"
+noref "$SANDBOX/badref" ls-remote git@github.com:acme/widgets.git
+check "$RC|$ERR|$GITCALLS" "1|gh-cc-id git shim: github-ref repo exited 1 for git@github.com:acme/widgets.git; git was not run|" \
+  "an SSH URL is refused, and no git runs, when github-ref fails other than by refusing it"
 
 # credential <path> [<host>] -- ask git for a credential for <host>, by
 # default github.com, in the session, with GH_TOKEN and GH_ENTERPRISE_TOKEN
