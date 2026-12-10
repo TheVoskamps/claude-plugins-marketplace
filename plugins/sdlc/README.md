@@ -866,8 +866,9 @@ more than the PR's own commits, and its review says so.
 
 The reviewers run one at a time, in list order, each as one
 `skill-pr-reviewer`, and every one runs whatever an earlier one
-reported, unless that was a regression the PR introduces, which ends
-the pass with the later reviewers unrun. A reviewer is named by its
+reported, unless that was a regression the PR introduces or a finding
+whose fix an issue's purpose needs, either of which ends the pass with
+the later reviewers unrun. A reviewer is named by its
 position in the list and its entry, such as `1:code-review:high`, so
 one entry can appear twice.
 Each posts one comment review on the PR, opening with its verdict:
@@ -1033,9 +1034,10 @@ column of its own, never as a pick.
 - **It changes no other repository.** A fix that belongs in another
   repository is put to you. So is the fix for a finding outside the
   issue's acceptance criteria on a PR that has left draft. A regression
-  the PR introduces is never such a finding: its PR goes back to draft
-  and to the loop that fixes it without a question, per "A regression
-  the PR introduces".
+  the PR introduces is never such a finding, and neither is one whose
+  fix an issue's purpose needs: the PR goes back to draft and to the
+  loop that fixes it without a question, per "A regression the PR
+  introduces" and "How a finding gets its ruling".
 - **The readiness check runs nothing from an issue body.** It runs no
   test, no linter and no command an issue names. A test it runs of a
   statement the body makes is a read-only command it chose itself, and
