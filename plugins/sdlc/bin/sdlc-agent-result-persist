@@ -1841,8 +1841,9 @@ case "$mode" in
     # Every row not yet answered, or with --all every row, ascending by
     # id: a `row <id> <stage>` line, followed by ` no-proceed` for a row
     # held with --no-proceed and then ` answered` for an answered one,
-    # then each line of its problem indented by two spaces. A row whose
-    # directory holds no `row` file was never stored whole.
+    # then each line of its problem indented by two spaces, an empty line
+    # left empty. A row whose directory holds no `row` file was never
+    # stored whole.
     [ -d "$attention_dir" ] || exit 0
     for found in "$attention_dir"/*; do
       if [ -f "$found/row" ]; then printf '%s\n' "${found##*/}"; fi
