@@ -26,9 +26,9 @@
 #
 # The record file is YAML, one document holding a `problems:` list. Each
 # problem carries `class`, `problem`, `options`, `recommendation` and
-# `why`; each option carries `does`, `evidence`, `cost` and `purpose`, in
-# a problem of any class; each piece of
-# evidence is `file: <path>:<line>` with `quote:`, the text found on that
+# `why`; each option carries `does`, `evidence`, `cost` and `purpose`,
+# whatever the problem's class; each piece of evidence is
+# `file: <path>:<line>` with `quote:`, the text found on that
 # line, or `command: <command>` with `output:`. A `design-gap` problem
 # also carries `existing-pattern`: the <path>:<line> in this repository
 # that already does the thing, or the exact search that found none. A
@@ -36,11 +36,10 @@
 # fits; it holds two to four options, and its recommendation is one of
 # its own option ids with nothing attached. Every option holds at least
 # one evidence, and its cost is `none` when it costs the human nothing.
-# An option's `purpose` is one of PURPOSES below: `holds`, `unmet` or
-# `not-applicable`. A recommendation
-# naming an `unmet` option is refused while
-# another option of its problem is `holds`. The question shows each
-# option's purpose value beside its id, as `(purpose: <value>)`.
+# An option's `purpose` is one of PURPOSES below, and a recommendation
+# naming an `unmet` option is refused while another option of its
+# problem is `holds`. The question shows each option's purpose value
+# beside its id, as `(purpose: <value>)`.
 # A relative evidence path is read against the top level of the working
 # tree the script runs in, or against the current directory outside a
 # working tree. `ask` never runs a `command:` evidence: it checks only

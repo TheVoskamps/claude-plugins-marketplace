@@ -238,7 +238,7 @@ fi
 # section gaps key on: `## Acceptance` (`A<TAB><heading>`), the list-item
 # count of every `## Acceptance` section together (`B<TAB><count>`), and
 # each `## ` heading the grammar does not name over a section holding a
-# list item, every one of which lists a path (`N<TAB><heading>`), and
+# list item, every one of which lists a path (`N<TAB><heading>`); and
 # whether a `## Purpose` heading is present with the count of its
 # section's text lines and whether it left a fenced block open
 # (`P<TAB><0|1><TAB><count><TAB><0|1>`). The `## Purpose`
@@ -374,9 +374,9 @@ records=$(printf '%s\n' "$view" | awk '
     para = box ? 0 : para + 1
     next
   }
-  # The first fence line after a `## ` heading ended the purpose section
-  # inside an open fence is the closing line of that fence when it can be:
-  # it closes the fence the section left open rather than opening another.
+  # The first fence line after a `## ` heading that ended the purpose
+  # section inside an open fence closes that fence when it can, rather
+  # than opening another.
   !fence && orphan && /^[ \t]*(```+|~~~+)/ {
     orphan = 0
     if (closes($0, ofch, oflen)) next
