@@ -257,7 +257,8 @@ fi
 # most three spaces -- directly under such lines makes them a heading,
 # so they stop counting, unless they open with a list item or a `>`
 # block quote or continue one; with no such lines over it, a line of
-# `-` is a thematic break and a line of `=` is text. A fence line never
+# three or more `-` is a thematic break, and a shorter line of `-` or a
+# line of `=` is text. A fence line never
 # counts, so an empty or blank-only fence holds
 # no text, and a heading's own text never counts, though its `<!--` and
 # `-->` open and close a comment as on any other line. A `## ` heading
