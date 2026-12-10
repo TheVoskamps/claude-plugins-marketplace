@@ -30,7 +30,8 @@
 # newline unless the regex sets (?s), a pattern grep or perl rejects
 # under each pattern key, a Perl code group, a file the executed keys
 # cannot read,
-# fenced blocks and a wrapped bullet, every malformed line under
+# fenced blocks, a wrapped bullet and one a nested list item continues,
+# every malformed line under
 # `### Mechanical`, a failing bullet under each of the two acceptance
 # sections and one under an ungraded `## Acceptance`, the mechanical gap
 # for `## Acceptance`, the unlabelled gap for a list of paths under a
@@ -737,6 +738,21 @@ check_contains "$OUT" 'Mechanical line "  [exists] src/indented-after-blank.sh" 
 check_contains "$OUT" 'Mechanical line "#### Deeper" is not a "- " bullet' "malformed lines: a deeper heading"
 check_contains "$OUT" 'Mechanical line "```" is not a "- " bullet' "malformed lines: a fence opening under Mechanical, its content unread"
 no_marker "malformed lines"
+
+# --- a nested list item continues the bullet above it -----------------
+
+run "## Code and instruction Markdown acceptance
+
+### Mechanical
+
+- [exists] src/a.sh
+  - nested
+- [exists] src/a.sh
+
+$FILES_ALL"
+check "$RC" 3 "nested item: exit 3"
+check_lines "$OUT" 1 "nested item: one gap, for the bullet it continues"
+check_contains "$OUT" '"- [exists] src/a.sh - nested" is malformed for [exists]' "nested item: an indented nested item continues the bullet above it"
 
 # --- a section with only Semantic bullets has no Mechanical line ------
 

@@ -303,7 +303,8 @@ tree=$(printf '%s\n\n%s\n' "$body" "$SENTINEL" |
 # source line of its first child block from that block's column. A
 # bullet is such an item opening in the first column of a source line
 # that opens with `- ` followed by text, and continues onto the indented
-# lines below it that belong to the block its own line opens; a
+# lines below it, up to the first blank line, that belong to that item
+# or to a block nested in it, a nested list item included; a
 # section's count is its bullets under `### Mechanical` and
 # `### Semantic`, and a files-affected bullet is such an item under
 # `## Files affected (floor)`. Under `### Mechanical`, every other
@@ -355,6 +356,11 @@ records=$({
     return s
   }
   function trail(s) { sub(/[ \t]+$/, "", s); return s }
+  # Whether node k is node a or lies inside it.
+  function within(k, a) {
+    for (; k; k = PAR[k]) if (k == a) return 1
+    return 0
+  }
   # One literal read to its end: a code or HTML block node lk keeps it,
   # and a text or code span marks the block lb holding it as holding text
   # when it holds a non-blank character.
@@ -393,7 +399,7 @@ records=$({
     }
     if ((ty != "item" && ty != "tasklist") || !FC[k]) return
     if (SC[k] == 1 && raw[SL[k]] ~ /^- [ \t]*[^ \t]/) {
-      if (sec == "acc" && sub_ != "") { count[acc]++; if (sub_ == "mech") BSTART[SL[k]] = 1 }
+      if (sec == "acc" && sub_ != "") { count[acc]++; if (sub_ == "mech") BSTART[SL[k]] = k }
       if (sec == "files" && raw[SL[k]] ~ /^- `[^`]+` \((new|update|delete)\)[ \t]*$/) print "F\t" entry(raw[SL[k]])
     }
     if (sec == "forbidden") forbidden++
@@ -425,7 +431,7 @@ records=$({
     gt = index(l, ">"); attrs = substr(l, 1, gt); rest = substr(l, gt + 1)
     self = (substr(attrs, gt - 1, 1) == "/")
     if (index(BLOCKS, " " t " ")) {
-      k = ++nn; T[k] = t; p = stack[depth]
+      k = ++nn; T[k] = t; p = stack[depth]; PAR[k] = p
       if (!FC[p]) FC[p] = k
       if (match(attrs, /sourcepos="[0-9]+:[0-9]+/)) {
         split(substr(attrs, RSTART + 11, RLENGTH - 11), a, ":")
@@ -463,8 +469,8 @@ records=$({
       if (headed || sec != "acc" || sub_ != "mech") continue
       if (FENCE[own] && SL[own] != L) continue
       if (ln !~ /[^ \t]/) { flush(); continue }
-      if (BSTART[L]) { flush(); open = 1; bullet = substr(ln, 3); bpara = own; continue }
-      if (open && own == bpara && ln ~ /^[ \t]+[^ \t]/) { sub(/^[ \t]+/, "", ln); bullet = bullet " " ln; continue }
+      if (BSTART[L]) { flush(); open = 1; bullet = substr(ln, 3); bitem = BSTART[L]; continue }
+      if (open && within(own, bitem) && ln ~ /^[ \t]+[^ \t]/) { sub(/^[ \t]+/, "", ln); bullet = bullet " " ln; continue }
       flush()
       print "X\t" ln
     }
