@@ -3,7 +3,8 @@
 # sdlc-readiness-check -- refuse an issue that is closed, that an open
 # pull request closes, that a local branch names, or whose status is not
 # allowed; otherwise print one unlabelled "Purpose" gap line when the
-# body carries no `## Purpose` section or one with no text, and grade the
+# body carries no `## Purpose` section, one when the section has no text,
+# and one when it leaves a fenced block open, and grade the
 # `### Mechanical` bullets of an issue's two acceptance sections,
 # `## Code and instruction Markdown acceptance` and
 # `## Documentation acceptance`, against the tree, and
@@ -239,22 +240,27 @@ fi
 # each `## ` heading the grammar does not name over a section holding a
 # list item, every one of which lists a path (`N<TAB><heading>`), and
 # whether a `## Purpose` heading is present with the count of its
-# section's text lines (`P<TAB><0|1><TAB><count>`). The `## Purpose`
+# section's text lines and whether it left a fenced block open
+# (`P<TAB><0|1><TAB><count><TAB><0|1>`). The `## Purpose`
 # section is read left to right, and whichever of an HTML comment's
 # `<!--` and a fence line comes first holds until it closes: a comment
 # at the next `-->`, on whatever line that falls, and a fence at its
-# closing line. A line starting inside a comment is never a fence line or
-# a `### ` heading: it is comment up to its first `-->`, and what follows
-# that is read for comments and text as on any other line. A `<!--` or
-# `-->` on a fenced content line is only content. A text line is a fenced
-# content line holding a non-blank character, or a line outside a fence,
-# not a fence line and not a `### ` heading, that keeps a non-blank
-# character once the comments on it are taken out, text before a `<!--`
-# and after a `-->` kept. A fence line never counts, so an empty or
-# blank-only fence holds no text, and a `### ` heading's own text never
-# counts, though its `<!--` and `-->` open and close a comment as on any
-# other line. A `## ` heading outside a fence ends the section and any
-# comment open in it. A section runs to the next `## ` heading; no
+# closing line. A line starting inside a comment is never a fence line,
+# a heading or a thematic break: it is comment up to its first `-->`, and
+# what follows that is read for comments and text as on any other line.
+# A `<!--` or `-->` on a fenced content line is only content. A text line
+# is a content line holding a non-blank character in a fenced block that
+# closes, or a line outside a fence, not a fence line, a heading of any
+# level or a thematic break, that keeps a non-blank character once the
+# comments on it are taken out, text before a `<!--` and after a `-->`
+# kept. A fence line never counts, so an empty or blank-only fence holds
+# no text, and a heading's own text never counts, though its `<!--` and
+# `-->` open and close a comment as on any other line. A `## ` heading
+# ends the `## Purpose` section and any comment open in it, inside a
+# fence too: a
+# fence still open there, or at the end of the body, is left open, its
+# content counts as no text, and the heading is read as if the fence had
+# closed. A section runs to the next `## ` heading; no
 # heading at another level ends one. A section under a heading the
 # grammar does not name is read only for its list items, an
 # `## Acceptance` section only for its list-item count, under any
@@ -306,20 +312,31 @@ records=$(printf '%s\n' "$view" | awk '
     }
     return t
   }
+  # Whether a line is a heading of any level or a thematic break.
+  function nonprose(l) {
+    return l ~ /^ ? ? ?(#|##|###|####|#####|######)([ \t]|$)/ ||
+      l ~ /^ ? ? ?(\*[ \t]*)(\*[ \t]*)(\*[ \t]*)+$/ ||
+      l ~ /^ ? ? ?(-[ \t]*)(-[ \t]*)(-[ \t]*)+$/ ||
+      l ~ /^ ? ? ?(_[ \t]*)(_[ \t]*)(_[ \t]*)+$/
+  }
   { sub(/\r$/, "") }
   !inbody { if ($0 == "Body:") inbody = 1; next }
-  sec == "purpose" && (fence || !/^## /) {
+  sec == "purpose" && /^## / {
+    if (fence) unclosed = 1
+    fence = 0; fpend = 0; pcom = 0
+  }
+  sec == "purpose" && !/^## / {
     fl = match($0, /^[ \t]*(```+|~~~+)/)
     if (fl) { m = substr($0, RSTART, RLENGTH); sub(/^[ \t]*/, "", m) }
     if (fence) {
-      if (fl && substr(m, 1, 1) == fch && length(m) >= flen) fence = 0
-      else if (/[^ \t]/) prose++
+      if (fl && substr(m, 1, 1) == fch && length(m) >= flen) { fence = 0; prose += fpend; fpend = 0 }
+      else if (/[^ \t]/) fpend++
       next
     }
     if (pcom) { if (uncommented($0) ~ /[^ \t]/) prose++; next }
-    if (fl) { fence = 1; fch = substr(m, 1, 1); flen = length(m); next }
+    if (fl) { fence = 1; fpend = 0; fch = substr(m, 1, 1); flen = length(m); next }
     t = uncommented($0)
-    if (!/^### / && t ~ /[^ \t]/) prose++
+    if (!nonprose($0) && t ~ /[^ \t]/) prose++
     next
   }
   match($0, /^[ \t]*(```+|~~~+)/) {
@@ -365,9 +382,10 @@ records=$(printf '%s\n' "$view" | awk '
   }
   END {
     flush()
+    if (sec == "purpose" && fence) unclosed = 1
     for (i = 1; i <= n; i++) print "S\t" count[order[i]] "\t" order[i]
     print "B\t" (forbidden + 0)
-    print "P\t" (purpose + 0) "\t" (prose + 0)
+    print "P\t" (purpose + 0) "\t" (prose + 0) "\t" (unclosed + 0)
     for (i = 1; i <= nn; i++) if (items[i] && paths[i] == items[i]) print "N\t" other[i]
   }
 ') || fail 1 "could not split the body of issue $issue"
@@ -664,16 +682,23 @@ prohibition() {
       "matches in a file the files-affected section does not list as update or delete: $uncovered"
 }
 
-# Grade the purpose: a `## Purpose` section is present and carries a
-# text line, as the split above defines one. Neither gap is labelled
-# `mechanical:`, since only the owner can say what the purpose is.
-while IFS=$'\t' read -r kind present prose; do
+# Grade the purpose: a `## Purpose` section is present, carries a text
+# line, as the split above defines one, and closes every fenced block it
+# opens. No gap is labelled `mechanical:`, since only the owner can say
+# what the purpose is.
+while IFS=$'\t' read -r kind present prose unclosed; do
   [ "$kind" = P ] || continue
   if [ "$present" -eq 0 ]; then
     printf 'Purpose: the body carries no "## Purpose" section\n'
     GAPS=$((GAPS + 1))
-  elif [ "$prose" -eq 0 ]; then
+    continue
+  fi
+  if [ "$prose" -eq 0 ]; then
     printf 'Purpose: the "## Purpose" section carries no text\n'
+    GAPS=$((GAPS + 1))
+  fi
+  if [ "$unclosed" -ne 0 ]; then
+    printf 'Purpose: the "## Purpose" section opens a fenced block it does not close before the next "## " heading\n'
     GAPS=$((GAPS + 1))
   fi
 done <<<"$records"

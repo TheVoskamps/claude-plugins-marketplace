@@ -957,10 +957,61 @@ note --> I want it.'
 purpose "text between two comments on one line counts" text '<!-- a --> I want it. <!-- b -->'
 purpose "only comments on one line hold no text" empty '<!-- a --><!-- b -->'
 purpose "a comment still open at the next ## heading ends with the section, which is still read" empty '<!-- never closed'
-purpose "a ## heading inside a purpose fence does not end the section" text '```
-## Not a heading
-```
-I want it.'
+purpose "a heading of each level is not text" empty '# Title
+#### Notes
+##### More
+###### Most
+##'
+purpose "a thematic break of each character is not text" empty '---
+***
+_ _ _
+ - - - -'
+purpose "a section holding only headings and thematic breaks carries no text" empty '### Notes
+
+---
+
+#### Details
+***'
+purpose "a line of two dashes is text, not a thematic break" text '--'
+purpose "a # with no space after it opens no heading, and is text" text '#hashtag'
+
+UNCLOSED='Purpose: the "## Purpose" section opens a fenced block it does not close before the next "## " heading'
+run "## Purpose
+
+I want the demo to keep working.
+
+\`\`\`
+never closed
+
+$ACCEPTANCE_AND_FILES"
+check "$RC:$OUT" "3:$UNCLOSED" \
+  "a fence the purpose leaves open is a gap of its own, and the later sections are graded as if it had closed"
+
+run "## Purpose
+
+\`\`\`
+I want it.
+
+$ACCEPTANCE_AND_FILES"
+check "$RC:$OUT" "3:Purpose: the \"## Purpose\" section carries no text
+$UNCLOSED" "a fence the purpose leaves open holds no text, and is a gap of its own"
+
+run "## Purpose
+
+I want it.
+
+\`\`\`
+## Code and instruction Markdown acceptance
+
+### Mechanical
+
+- [bogus] x
+
+$FILES_ALL"
+check "$RC" 3 "a ## heading inside an open purpose fence: exit 3"
+check_contains "$OUT" "$UNCLOSED" "a ## heading inside an open purpose fence ends the section with the fence open"
+check_contains "$OUT" 'Acceptance criteria: Mechanical bullet "- [bogus] x" opens with an unrecognised check key [bogus]; nothing was run' \
+  "a ## heading inside an open purpose fence is read as the next section's heading"
 
 # run serves PURPOSE before a body with no `## Purpose` heading, so this
 # case writes the body and runs the check itself.

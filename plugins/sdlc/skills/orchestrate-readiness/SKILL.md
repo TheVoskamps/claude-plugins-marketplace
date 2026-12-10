@@ -50,6 +50,14 @@ criteria gives the owner what its purpose says. The items:
     defines both; the gap line quotes the statement, the test and its
     output.
 
+  The section carries text when it holds a line of prose. A heading of
+  any level, a thematic break, a fence line, a blank line and an HTML
+  comment are not prose; a non-blank line inside a closed fenced block
+  is. A fenced block the section opens and does not close before the
+  next level-2 heading is a failure of its own, and the section still
+  ends at that heading, so every later section is read as if the fence
+  had closed.
+
   This item alone grades the `## Purpose` and `## Outside facts`
   sections: "Spec quality", "Outcome, not method", "Acceptance
   criteria" and "Coverage" do not read them, because the purpose is
@@ -368,7 +376,8 @@ field.
 4. In a full check, grade the rest of each bar item but "Coverage" and
    "No contradicted repo statement", in the order listed above, by
    reading the body; the script's lines are the whole grading of
-   whether the `## Purpose` section is present and carries text, of each
+   whether the `## Purpose` section is present, carries text and closes
+   every fenced block it opens, of each
    `### Mechanical` line's shape and check key, of whether each
    acceptance section is present and carries a bullet under
    `### Mechanical` or `### Semantic`, of an `## Acceptance` section,
