@@ -5,9 +5,9 @@
 # gh-cc-id-session-env puts this directory first on a session's PATH. Runs
 # under the bash 3.2 macOS ships, and needs openssl, awk and what
 # gh-cc-id-app-token-mint needs on PATH, and github-ref (the github-tools
-# plugin) where ref_path in lib/gh-cc-id-common.sh finds it: in a directory of
-# PATH that holds no shim, or in the github-tools plugin installed beside
-# this one.
+# plugin) where ref_path in lib/gh-cc-id-common.sh finds it: in the directory
+# GH_CC_ID_GITHUB_REF_DIR names, else in a directory of PATH that holds no
+# shim, or in the github-tools plugin installed beside this one.
 #
 # Usage: gh <any gh arguments>
 #
@@ -76,16 +76,11 @@
 # in a file of mode 600 named by the SHA-256 of the URL. `gh repo view <url>
 # --json url --jq .url`, the call `github-ref origin` makes, is answered from
 # that lookup when <url> is the checkout's origin URL as github-ref rewrites
-# it, so a session runs one real `gh repo view` per origin URL. A lookup runs
-# under a lock, the directory <file>.lock, in which each shim that takes it
-# makes the next numbered generation, holding its PID; shims that find the
-# URL uncached while another holds the lock wait for it and read the cache it
-# wrote. A failed lookup caches nothing, so a shim that waited on one runs its
-# own. A generation whose PID is gone, or that was made more than a minute
-# ago, whatever PID it holds, is taken for left behind, and a shim that has
-# waited at least a minute on one generation, whatever it holds, takes the
-# next. Taking the lock over removes nothing; the lock is removed only once
-# the cache is written, which every shim reads before it looks up.
+# it, so calls run one after another make one real `gh repo view` per origin
+# URL. No lock serializes the lookup: shims that find the URL uncached at
+# once may each run one. The cache file is written whole under a temporary
+# name and renamed into place, so no shim reads a partial one, and a failed
+# lookup caches nothing.
 #
 # When the real gh fails and its stderr names a transient cause, as
 # `transient` in lib/gh-cc-id-common.sh reads it, the shim retries after
@@ -103,8 +98,10 @@
 # auth verb. The stderr of every failed run reaches the caller, and so does
 # that of a run under way when a SIGHUP, SIGINT or SIGTERM ends the shim.
 #
-# Environment: GH_CC_ID_REAL_GH, the real gh's path, GH_CC_ID_SESSION, and
-# GH_CC_ID_GRANT when a grant hook set it.
+# Environment: GH_CC_ID_REAL_GH, the real gh's path, GH_CC_ID_SESSION,
+# GH_CC_ID_GRANT when a grant hook set it, and GH_CC_ID_GITHUB_REF_DIR when a
+# shim that started this one set it. The shim exports
+# GH_CC_ID_GITHUB_REF_DIR, as ref_path sets it, to every program it starts.
 #
 # Exit status: the real gh's last run's; 128 plus the signal's number when a
 # SIGHUP, SIGINT or SIGTERM ends the shim; or, with no gh run and the cause
@@ -115,8 +112,8 @@
 #      cannot be resolved, the target's host is not ASCII, a --field
 #      @<file> names no file gh can read, a `gh api` endpoint holding :// is
 #      a URL gh sends no request to or one with no hostname, two remotes gh
-#      may order either way name different repositories, the origin cache or
-#      its lock cannot be written or a temporary directory made, awk fails on
+#      may order either way name different repositories, the origin cache
+#      cannot be written or a temporary directory made, awk fails on
 #      an argument's placeholders, a call holding a branch placeholder fills
 #      to what gh would not send for it, as fill_args reads it, or yq,
 #      github-ref or openssl is missing
@@ -172,8 +169,9 @@ if [ -n "${GH_CC_ID_GRANT-}" ]; then
 fi
 
 # github-ref, git, ssh and the mint command run with clean_path, the PATH
-# ref_path sets, so github-ref is looked for there, as the git shim looks for
-# it; an origin lookup refuses when it finds none.
+# ref_path sets, as the git shim sets its own; ref_path exports the directory
+# it found github-ref in, so each of them that needs github-ref uses that one
+# rather than finding its own. An origin lookup refuses when there is none.
 full_path=$PATH
 ref_path "$shim_dir/.." || :
 clean_path=$PATH
@@ -187,72 +185,20 @@ origin_url() {
   printf '%s\n' "$url"
 }
 
-readonly LOCK_WAITS=600 LOCK_TRIES=10
-
 # lookup_origin <url> -- set o_host, o_owner and o_repo to the repository of
 # the checkout whose origin URL is <url>, from the session's cache when the
-# URL's lookup is in it, else from a lookup made under the URL's lock, or
-# from the cache another shim wrote while this one waited for the lock;
-# return 1 with WHY set when it cannot.
-#
-# The lock is the directory <cache>.lock, and each call that takes it makes
-# the next numbered directory in it, a generation, so that taking the lock
-# over never removes a generation another call holds: of two calls that
-# would take one over, mkdir lets exactly one make the next. A call holds
-# the lock while its generation is the highest; it marks the generation
-# done when its lookup fails, and removes the whole lock once the cache is
-# written, since every call reads the cache after it takes the lock. The
-# wait is counted per generation, starting again whenever a different call
-# holds the lock, and ends after LOCK_WAITS waits of a tenth of a second on
-# one generation, whatever it holds: the shim then takes the next one, so
-# that no state of a generation, a modification time in the future or a PID
-# reused by a live process included, keeps the shim waiting.
-#
-# A lock another call changes while this one takes it never refuses the
-# call: each attempt starts by reading the cache, which a call writes before
-# it removes the lock, and a generation another call made, or that was
-# removed under this one, is tried again at once. A generation that could not
-# be made for a cause the lock's state does not show is tried again too, and
-# the call is refused only once LOCK_TRIES attempts in a row fail so while
-# the lock's highest generation stays the same.
+# URL's lookup is in it, else from a lookup it then writes there; return 1
+# with WHY set when it cannot. Nothing serializes the lookup, so calls that
+# find the URL uncached at once may each run one; cache_write renames a whole
+# file into place, so each reads either no cache or a complete one.
 lookup_origin() {
-  local line='' CACHE LOCK gen seen='' waits=0 tries=0
+  local line='' CACHE
   need openssl
   CACHE=$(session_cache origin "$1") || {
     WHY="openssl could not hash the origin URL"
     return 1
   }
-  LOCK=$CACHE.lock
-  while :; do
-    cached_origin "$CACHE" && break
-    top_lock "$LOCK"
-    if [ "$TOP" != "$seen" ]; then
-      seen=$TOP
-      waits=0
-      tries=0
-    fi
-    if [ "$TOP" -gt 0 ] && [ "$waits" -lt "$LOCK_WAITS" ] && lock_live "$LOCK/$TOP"; then
-      waits=$((waits + 1))
-      sleep 0.1
-      continue
-    fi
-    gen=$LOCK/$((TOP + 1))
-    take_lock "$gen"
-    case $? in
-      0) ;;
-      1) continue ;;
-      2)
-        tries=$((tries + 1))
-        [ "$tries" -ge "$LOCK_TRIES" ] || continue
-        WHY="could not make the origin cache's lock $gen"
-        return 1
-        ;;
-    esac
-    # Another shim may have written the cache since it was read above.
-    if cached_origin "$CACHE"; then
-      rm -rf "$LOCK"
-      break
-    fi
+  if ! cached_origin "$CACHE"; then
     # The lookup runs with the shim off PATH, since github-ref calls gh, and
     # as the user, as every call no App covers does.
     line=$(
@@ -261,50 +207,16 @@ lookup_origin() {
       need github-ref
       GH_CC_ID_LOOKUP=1 github-ref origin </dev/null
     ) || {
-      : >"$gen/done" 2>/dev/null
       WHY="github-ref could not resolve the checkout's origin $1${line:+: $line}"
       return 1
     }
     cache_write "$CACHE" "$line" || {
-      : >"$gen/done" 2>/dev/null
       WHY="could not write the origin cache $CACHE"
       return 1
     }
-    rm -rf "$LOCK"
     CACHED=$line
-    break
-  done
+  fi
   IFS='|' read -r o_host o_owner o_repo <<<"$CACHED"
-}
-
-# top_lock <lock> -- set TOP to the highest generation in the lock directory
-# <lock>, or 0 when it holds none.
-top_lock() {
-  local entry n
-  TOP=0
-  for entry in "$1"/*; do
-    n=${entry##*/}
-    case "$n" in
-      '' | *[!$DIGITS]*) continue ;;
-    esac
-    [ "$n" -le "$TOP" ] || TOP=$n
-  done
-}
-
-# lock_live <generation> -- return 0 when the lock generation <generation>
-# may still be held: it is not marked done, was made less than a minute ago,
-# and holds no PID yet or the PID of a running process. A PID can be reused,
-# so a running process is no proof the generation's shim still holds it.
-lock_live() {
-  local holder=''
-  [ ! -e "$1/done" ] || return 1
-  [ -z "$(find "$1" -maxdepth 0 -mmin +1 2>/dev/null)" ] || return 1
-  [ ! -f "$1/pid" ] || IFS= read -r holder <"$1/pid"
-  case "$holder" in
-    '') return 0 ;;
-    *[!$DIGITS]*) return 1 ;;
-  esac
-  kill -0 "$holder" 2>/dev/null
 }
 
 # cached_origin <file> -- set CACHED to the host|owner|repo line the origin
@@ -315,24 +227,6 @@ cached_origin() {
   case "$CACHED" in
     ?*'|'?*'|'?*) return 0 ;;
   esac
-  return 1
-}
-
-# take_lock <generation> -- make the lock generation directory <generation>,
-# holding this shim's PID; return 1 when another shim made it first, or the
-# lock or the generation was removed meanwhile, and 2 when it was not made for
-# a cause the lock's state does not show, such as a directory that cannot be
-# written, or a generation another shim made and removed between this shim's
-# mkdir and its look.
-take_lock() {
-  (umask 077 && mkdir -p "${1%/*}") 2>/dev/null || return 2
-  if mkdir "$1" 2>/dev/null; then
-    printf '%s\n' "$$" >"$1/pid" 2>/dev/null && return 0
-    [ -d "$1" ] || return 1
-    rm -rf "$1"
-    return 2
-  fi
-  [ -d "$1" ] || [ ! -d "${1%/*}" ] || return 2
   return 1
 }
 

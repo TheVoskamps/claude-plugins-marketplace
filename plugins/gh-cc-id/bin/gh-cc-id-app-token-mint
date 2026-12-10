@@ -5,8 +5,9 @@
 # its org or an enterprise on its host, and role. Runs under the bash 3.2
 # macOS ships. Needs mikefarah yq v4 or higher, openssl and curl on PATH, and
 # github-ref (the github-tools plugin) where ref_path in
-# lib/gh-cc-id-common.sh finds it: on PATH outside the shim directories, or
-# installed beside this plugin.
+# lib/gh-cc-id-common.sh finds it: in the directory GH_CC_ID_GITHUB_REF_DIR
+# names, as a shim that started this command set it, else on PATH outside
+# the shim directories, or installed beside this plugin.
 #
 # Usage: gh-cc-id-app-token-mint [--dry-run] [--role <role>] <host> <owner> <repo>
 #
@@ -123,8 +124,10 @@ target=$host/$owner${repo:+/$repo}
 target_kind=repository
 [ -n "$repo" ] || target_kind=owner
 
-# github-ref is looked up as the shims look it up, since a credential helper
-# git runs under the git shim inherits the shim's PATH, which may lack it.
+# When a shim started this command, directly or through the credential
+# helper git runs, github-ref is the one that shim found: the helper inherits
+# the shim's PATH, which may lack github-ref, and runs in git's working
+# directory, where a lookup could find another or none.
 ref_path "$bin_dir/.." || die 1 "github-ref is not on PATH; enable the github-tools plugin"
 
 # Each argument is one part, so a / inside one would shift the parts

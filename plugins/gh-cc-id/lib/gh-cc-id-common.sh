@@ -167,14 +167,32 @@ find_github_ref() {
 }
 
 # ref_path <plugin-root> -- set PATH to PATH without the directories
-# path_without_shim drops for the shim/ of <plugin-root>, then look github-ref
-# up there as find_github_ref does, which appends the github-tools bin/ when
-# it finds github-ref only there; return 1 when it finds none. This is how the
-# shims and the mint command look github-ref up, so a program either shim
-# starts, directly or through git, finds github-ref where the shim finds it.
+# path_without_shim drops for the shim/ of <plugin-root>, and put github-ref
+# on it; return 1 when there is none. With GH_CC_ID_GITHUB_REF_DIR set, the
+# github-ref is the one in that directory, which goes first on PATH unless
+# github-ref already resolves to it. Otherwise github-ref is looked up as
+# find_github_ref does, and GH_CC_ID_GITHUB_REF_DIR is exported as the
+# absolute directory it was found in. The shims and the mint command each
+# call this, so a program either shim starts, directly or through git, uses
+# the github-ref the shim found, whatever its working directory, rather than
+# running find_github_ref again.
 ref_path() {
+  local found
   PATH=$(path_without_shim "$1/shim")
-  find_github_ref "$1"
+  if [ -n "${GH_CC_ID_GITHUB_REF_DIR-}" ]; then
+    [ -x "$GH_CC_ID_GITHUB_REF_DIR/github-ref" ] || return 1
+    [ "$(command -v github-ref)" -ef "$GH_CC_ID_GITHUB_REF_DIR/github-ref" ] ||
+      PATH=$GH_CC_ID_GITHUB_REF_DIR:$PATH
+    return 0
+  fi
+  find_github_ref "$1" || return 1
+  found=$(command -v github-ref)
+  case "$found" in
+    */*) found=${found%/*} ;;
+    *) found=. ;;
+  esac
+  GH_CC_ID_GITHUB_REF_DIR=$(CDPATH='' cd -- "$found" 2>/dev/null && pwd) || return 1
+  export GH_CC_ID_GITHUB_REF_DIR
 }
 
 # retry_wait <n> -- sleep before the <n>th retry, from 1, of a call that
