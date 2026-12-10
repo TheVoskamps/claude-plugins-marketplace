@@ -382,8 +382,8 @@ until the close-out", to the human, one row per turn.
    ```
 
    With none listed, go on to the close-out. A non-zero exit lists
-   nothing and is no empty list: it ends the PR's stages, left draft,
-   with a **Needs Your Attention** row quoting its stderr.
+   nothing and is no empty list: it ends the PR's stages with a **Needs
+   Your Attention** row quoting its stderr.
 
 2. **Put the first listed row to the human**, per
    `skills/orchestrate/SKILL.md` → "Putting a decision to the human", as
@@ -399,8 +399,7 @@ until the close-out", to the human, one row per turn.
      summary lists it under **Left Draft**.
 
    A record `ask` printed as resolved by `attention-item` is a proceed.
-   A row listed `no-proceed` offers no **Proceed**, and its `ask` call
-   carries no `--ruling attention-item`.
+   A row listed `no-proceed` offers no **Proceed**.
 
 3. **Act on the pick.** On proceed or on leaving the PR draft, mark the
    row answered, by the id `attention-list` printed for it:

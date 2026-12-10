@@ -505,10 +505,9 @@ never held:
 - **A row that ends a PR's stages before its close-out** — a reviewer
   line ending `— raise it`, a reviewer re-spawned past its limit, a
   branch `reclaim` could not free, a failed approved install, a pick to
-  leave a failing required check, a failed `/github-prs:pr-draft`, a
-  failed `attention-list` at the attention gate. The PR is left draft
-  and its issues In Progress, so nothing merges before the human sees
-  the row.
+  leave a failing required check, a failed `/github-prs:pr-draft`. The
+  PR is left draft and its issues In Progress, so nothing merges before
+  the human sees the row.
 - **A row the human can no longer act on before the close-out** — a
   closing-line correction `pr-finalizer` reports as not applied.
 - **A row raised after the close-out** — from `pr-monitor`, or from the
