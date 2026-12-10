@@ -35,14 +35,13 @@
 # pending until answered, the existing pattern ask prints for a design
 # gap only, and ask's refusal of an empty problem, an option with no
 # evidence or cost, a malformed recommendation, a class outside the
-# class list, a design gap with no existing pattern, a design-gap,
-# outside-criteria-finding or loop-cap-reached option with no purpose, a
-# purpose outside its values, a recommendation naming an unmet option
-# beside one that holds, and a file: evidence that does not check out,
-# beside its acceptance of an unmet recommendation when no option holds,
-# of an option of another class with no purpose, and of an unmet
-# recommendation of another class, and the purpose value it and question
-# print beside each option's id; ask's plain and detailed views and
+# class list, a design gap with no existing pattern, an option of any
+# class with no purpose, a purpose outside its values, a recommendation
+# of any class naming an unmet option beside one that holds, and a file:
+# evidence that does not check out, beside its acceptance of an unmet
+# recommendation when no option holds and of a merge-state problem whose
+# options carry a purpose, and the purpose value it and question print
+# beside each option's id; ask's plain and detailed views and
 # its text and Markdown layouts, their reprint by question --detail
 # --format, the Markdown layout's code delimiting and escaping of free
 # text, plain's refusal of a code term, heading marker or placeholder in
