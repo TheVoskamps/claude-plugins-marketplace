@@ -1612,9 +1612,10 @@ repo_positional() {
 
 # fill_text <entry> -- for a field_at entry, or an index into args followed
 # by a colon for the endpoint, set TEXT to the text gh fills placeholders in,
-# and TEXT_AT to the index of its argument; return 1 for a --field value gh
-# fills none in: one with no =, or one that is @<file>, true, false, null or
-# a number, which gh reads as that before it would fill it.
+# and TEXT_AT to the index of its argument; return 1 for an index past the
+# arguments, and for a --field value gh fills none in: one with no =, or one
+# that is @<file>, true, false, null or a number, which gh reads as that
+# before it would fill it.
 fill_text() {
   local skip
   TEXT_AT=${1%%:*}
@@ -1696,7 +1697,7 @@ fill_args() {
 }
 
 # The call's arguments as the real gh gets them, and the GH_REPO it gets,
-# set by fill_args, when it fills the --field values itself.
+# set by fill_args, when it fills the placeholders itself.
 ARGS=(${args[@]+"${args[@]}"})
 gh_repo=''
 
@@ -1705,9 +1706,10 @@ endpoint=''
 case "$cmd" in
   api)
     # gh fills placeholders from the checkout's repository as it takes it
-    # under the caller's GH_HOST, whatever host the request goes to, so they
-    # are filled here so. The real gh runs with GH_HOST set to the target's
-    # host, under which it would take another remote, so it gets them filled.
+    # under the caller's GH_HOST, whatever host the request goes to. The real
+    # gh runs with GH_HOST set to the target's host, under which it would take
+    # another remote, so fill_args gives it that repository in GH_REPO, or the
+    # placeholders filled.
     default_host
     host=$(auth_host "${hostname:-$DEFAULT_HOST}")
     api_target
