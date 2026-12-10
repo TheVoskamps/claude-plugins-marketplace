@@ -378,7 +378,9 @@ EOF
 # "<k> <position>:<entry>", the pass and reviewer under which the latest
 # result of the reviewer print-head prints as <want> is stored, "none"
 # when that reviewer has no result, or nothing when print-head prints no
-# such reviewer.
+# such reviewer. It reads the rows and latest collect_head set, and the
+# caller checks first that latest is not empty: with no pass on the head,
+# an empty <want> would print a PASS line.
 #
 # A pass --reviewers began names the reviewer its entry's occurrence makes
 # it, and one --rerun began the reviewer print-head printed under the

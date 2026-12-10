@@ -65,10 +65,10 @@
 #     answered, two of one reviewer included, a --no-proceed row marked;
 #     --mode attention-answer marking one, a second answer writing nothing
 #     and a row the PR does not hold refused, and its refusal of a missing
-#     --row or one that is no positive number; the refusals of --round, --from, --row and
-#     --no-proceed where a mode does not take them, and of attention-act,
-#     which is no mode; and attention-list's refusal of every flag but
-#     --pr.
+#     --row or one that is no positive number; the refusals of --round,
+#     --from, --row, --full and --no-proceed where a mode does not take
+#     them, and of attention-act, which is no mode; and attention-list's
+#     refusal of every flag but --pr.
 #   - --mode enter naming the child's transcript under CLAUDE_CONFIG_DIR
 #     when it is set, and under $HOME/.claude when it is unset or empty.
 #
