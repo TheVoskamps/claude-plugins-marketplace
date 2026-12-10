@@ -82,9 +82,16 @@ ${XDG_STATE_HOME:-$HOME/.local/state}/memory-tools/<host>/<owner>/<repo>/<captur
 holding the memory file for the `agent-project` and `agent-local`
 kinds, and of the session's working directory for the other two.
 Records are therefore filed by repository and not by checkout, and a
-memory written in a worktree outlives it. `<captured-at>` is the UTC
-capture time as `YYYYMMDDTHHMMSSZ`, so a directory listing is in
-capture order.
+memory written in a worktree outlives it.
+
+An SSH URL's host is folded as `github-ref` folds it: it is the
+hostname `ssh -G` reports, with `ssh.github.com` as `github.com`, and
+the host as written when `ssh` is missing or reports none. A
+repository reached through an SSH alias and the same one reached over
+HTTPS therefore share a directory.
+
+`<captured-at>` is the UTC capture time as `YYYYMMDDTHHMMSSZ`, so a
+directory listing is in capture order.
 
 A record holds these keys, in this order:
 
@@ -121,7 +128,9 @@ yourself when you no longer want them.
 you want graded, and the current directory when omitted. The skill
 finds the repository's records through the checkout's `origin`, reads
 them all, and judges each memory against the code and rules in that
-checkout.
+checkout. For an SSH `origin` it reads the directory under the folded
+host and the one under the host as written, where a record captured
+before the fold was filed.
 
 A memory is one `source-path`. Only its latest record is graded, and
 the report says how many records it has. The record's `content` is what
@@ -147,7 +156,7 @@ on-demand `docs/rules/*.md`, else the root `CLAUDE.md`, and never a
 README — and the constraint worded as it would be written there.
 
 With no records for the repository, the skill says so and names the
-directory it looked in.
+directories it looked in.
 
 ## What it deliberately does not do
 

@@ -1,5 +1,13 @@
 # github-prs changelog
 
+## 0.14.1 — 2026-12-09
+
+The `gh auth token` call behind a PR-body read now names the
+repository it is for, in `GH_REPO`. `gh` itself ignores `GH_REPO`
+there, so nothing changes without a `gh` wrapper. A wrapper that picks
+a credential per repository now gets the PR's repository, where it had
+to assume the checkout's and was wrong for a PR in another org.
+
 ## 0.14.0 — 2026-12-04
 
 A new verb, `/pr-abandon <PR>`, closes a pull request without merging
