@@ -200,8 +200,8 @@ ${XDG_STATE_HOME:-$HOME/.local/state}/sdlc/<host>/<owner>/<repo>/pr<pr>/round<ro
 <the same directory>/records
 <the same directory>/review
 ${XDG_STATE_HOME:-$HOME/.local/state}/sdlc/<host>/<owner>/<repo>/pr<pr>/agents
-${XDG_STATE_HOME:-$HOME/.local/state}/sdlc/<host>/<owner>/<repo>/pr<pr>/attention/<id>/row
-<the same directory>/acting
+${XDG_STATE_HOME:-$HOME/.local/state}/sdlc/<host>/<owner>/<repo>/pr<pr>/attention/<id>/held
+<the same directory>/row
 <the same directory>/answered
 ${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects/<project>/<session>/subagents/agent-<agent-id>.jsonl
 ```
@@ -211,9 +211,10 @@ ${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects/<project>/<session>/subagents/agent
 review; `agents` is the PR's agents log, beside its rounds rather than
 in one, since an agent spawned for the PR belongs to no round and a
 voided round's rename must not carry it away. `attention/<id>/` is one
-held row, numbered from 1: `row` its payload as given, `acting` the
-instant it was marked acting, once it is, and `answered` the instant it
-was answered, once it is; it sits beside the rounds for
+held row, numbered from 1: `held` the head it was held on, as a
+`head <sha>` line, and whether it offers proceed, as `proceed yes` or
+`proceed no`, `row` its payload as given, written last, and `answered`
+the instant it was answered, once it is; it sits beside the rounds for
 the same reason. The `.jsonl` is the
 harness's own transcript of a child, under Claude Code's config
 directory, which `--mode enter` records. The records and
@@ -266,8 +267,7 @@ One word, one meaning: **every mode is named for what it writes** — the
 record, or the file — the `print` modes for the ones that read one
 round, `print-root` for the PR directory it names, `print-agents` for
 the agent ids it reads across the PR's logs, `attention-hold`,
-`attention-list`, `attention-act` and `attention-answer` for what they
-do to a held row,
+`attention-list` and `attention-answer` for what they do to a held row,
 `rounds` for the rounds it lists, `progress` for the one it reports on,
 `list` and `delete` for what they do across a repo's PR directories,
 `repos` for what it lists across the state root, `wait` for what it
@@ -575,32 +575,27 @@ modes", for what they derive.
   `.voided-<instant>` rounds included, since a voided round's children
   left worktrees too. It takes **no `--round`** and refuses one, creates
   nothing, and prints nothing for a PR with no state.
-- **`attention-hold`** — stores one held row, read as its payload, and
-  prints its id, one above the highest the PR holds, from 1. The row's
-  first line is `stage: <stage>`, `<stage>` one token naming the stage
-  that raised it, and the problem follows on the lines below, as the
-  summary row would state it. A payload that is empty, whose first line
-  is not of that shape, or with no non-blank line below it is refused,
-  exit 3, creating nothing. It takes **no `--round`** and refuses one.
-- **`attention-list`** — writes to stdout every held row of the PR not
-  yet answered, ascending by id, each as a `row <id> <stage>` line
-  followed by its problem's lines, each indented by two spaces and a
-  blank one left blank; the `row` line of a row `attention-act` marked
-  ends in a space and `acting`. With `--full`, the only flag it takes
-  beyond `--pr`, it prints the answered rows too, in the same order,
-  each `row` line ending in a space and `answered`, or `acted` for a row
-  that was acting when it was answered. It takes **no `--round`** and
-  refuses one, creates nothing, and prints nothing for a PR holding no
-  row it would print.
-- **`attention-act`** — marks the held row `--row <id>` names, which is
-  required, acting: a pick to act on it now was made, and its remedy has
-  yet to finish. `attention-list` still prints it. A row already acting
-  or already answered stays as it is, and the call exits zero. A row the
-  PR does not hold is refused, exit 3. It takes **no `--round`** and
+- **`attention-hold`** — stores one held row, read as its payload, on
+  the head `--head-sha <sha>` names, which is required, and prints its
+  id, one above the highest the PR holds, from 1. The row's first line
+  is `stage: <stage>`, `<stage>` one token naming the stage that raised
+  it, and the problem follows on the lines below, as the summary row
+  would state it. `--no-proceed`, which no other mode takes, holds a row
+  whose gate record offers no proceed. A payload that is empty, whose
+  first line is not of that shape, or with no non-blank line below it is
+  refused, exit 3, creating nothing. It takes **no `--round`** and
   refuses one.
+- **`attention-list`** — writes to stdout every row of the PR held on
+  the head `--head-sha <sha>` names, which is required, and not yet
+  answered, ascending by id, each as a `row <id> <stage>` line followed
+  by its problem's lines, each indented by two spaces and a blank one
+  left blank; the `row` line of a row held with `--no-proceed` ends in a
+  space and `no-proceed`. A row held on any other head is never printed.
+  It takes no flag but `--pr` and `--head-sha`, refusing every other by
+  its presence, creates nothing, and prints nothing for a PR holding no
+  row it would print.
 - **`attention-answer`** — marks the held row `--row <id>` names, which
-  is required, answered, so `attention-list` prints it only with
-  `--full`. A row
+  is required, answered, so `attention-list` no longer prints it. A row
   already answered stays as it is, and the call exits zero. A row the
   PR does not hold is refused, exit 3. It takes **no `--round`** and
   refuses one.

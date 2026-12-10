@@ -41,8 +41,7 @@
 #        round log, print-records with no round holding records,
 #        print-round-records or print-review with no such file, and
 #        summary with no records or no review file;
-#      - attention-act or attention-answer naming a row the PR does not
-#        hold;
+#      - attention-answer naming a row the PR does not hold;
 #      - a refused payload: an empty one in leave, review or
 #        attention-hold, one in attention-hold with no stage: first line
 #        or no problem below it, and in leave
@@ -102,8 +101,8 @@ usage: $PROGRAM --mode anchor|spawn|enter|leave|return|stopped|print
                        |print-round-records|print-review|print-root|agent
                        |print-agents|rounds|progress|delete|next|dispose
                        |summary|seed-review|attention-hold
-                       |attention-list|attention-act|attention-answer
-                --pr <PR> [--round <n>] [--row <id>]
+                       |attention-list|attention-answer
+                --pr <PR> [--round <n>] [--row <id>] [--no-proceed]
                 [--head-sha <sha>] [--round-type <type>] [--theorem <id>]
                 [--stage generate|assess|disprove|verify] [--agent <name>]
                 [--model <name>] [--effort <name>] [--agent-id <id>]
@@ -138,6 +137,7 @@ carry=
 edits=
 full=
 loop_exited=
+no_proceed=
 deadline_minutes=
 issues=
 value_flag=
@@ -170,6 +170,11 @@ while [ "$#" -gt 0 ]; do
       ;;
     --loop-exited)
       loop_exited=1
+      shift
+      continue
+      ;;
+    --no-proceed)
+      no_proceed=1
       shift
       continue
       ;;
@@ -216,7 +221,7 @@ case "$mode" in
   anchor | spawn | enter | leave | return | stopped | print | print-in-flight | wait) ;;
   records | review | print-records | print-round-records | print-review | print-root) ;;
   agent | print-agents | rounds | progress | list | delete | repos | next | dispose | summary | seed-review) ;;
-  attention-hold | attention-list | attention-act | attention-answer) ;;
+  attention-hold | attention-list | attention-answer) ;;
   '') usage_error "--mode is required" ;;
   *) usage_error "unknown --mode: $mode" ;;
 esac
@@ -231,15 +236,31 @@ if [ "$mode" = repos ]; then
   done
 fi
 
-# attention-list takes --pr and --full alone, and refuses every other
+# attention-list takes --pr and --head-sha alone, and refuses every other
 # flag by its presence, as repos does.
 if [ "$mode" = attention-list ]; then
   for given in $given_flags; do
     case "$given" in
-      --pr | --full) ;;
+      --pr | --head-sha) ;;
       *) usage_error "$given is not accepted in --mode attention-list" ;;
     esac
   done
+fi
+
+# A held row is tied to the head it was raised on: attention-hold records
+# --head-sha with the row, and attention-list prints only the rows held on
+# the --head-sha it is given, so each requires it. --no-proceed is
+# attention-hold's alone.
+case "$mode" in
+  attention-hold | attention-list)
+    [ -n "$head_sha" ] || usage_error "--head-sha is required in --mode $mode"
+    case "$head_sha" in
+      *[!A-Za-z0-9._:-]*) usage_error "--head-sha must be a single token: $head_sha" ;;
+    esac
+    ;;
+esac
+if [ -n "$no_proceed" ] && [ "$mode" != attention-hold ]; then
+  usage_error "--no-proceed is not accepted in --mode $mode"
 fi
 
 # --out is summary's alone: the caller's own file for the rendered body.
@@ -255,22 +276,17 @@ case "$given_flags " in
     ;;
 esac
 
-# --row is attention-act's and attention-answer's alone, and required in
-# each: the id attention-hold printed for the row it marks.
+# --row is attention-answer's alone, and required there: the id
+# attention-hold printed for the row it marks.
 case "$given_flags " in
   *' --row '*)
-    case "$mode" in
-      attention-act | attention-answer) ;;
-      *) usage_error "--row is not accepted in --mode $mode: $row" ;;
-    esac
+    [ "$mode" = attention-answer ] || usage_error "--row is not accepted in --mode $mode: $row"
     case "$row" in
       '' | 0* | *[!0-9]*) usage_error "--row takes a held row's id, a positive number: $row" ;;
     esac
     ;;
   *)
-    case "$mode" in
-      attention-act | attention-answer) usage_error "--row is required in --mode $mode" ;;
-    esac
+    [ "$mode" != attention-answer ] || usage_error "--row is required in --mode $mode"
     ;;
 esac
 
@@ -279,13 +295,12 @@ esac
 readonly state_root="${XDG_STATE_HOME:-$HOME/.local/state}/sdlc"
 readonly state_root_form="\${XDG_STATE_HOME:-\$HOME/.local/state}/sdlc"
 
-# --full widens the live list next and dispose derive, and attention-list's
-# rows to the answered ones; --deadline-minutes
+# --full widens the live list next and dispose derive; --deadline-minutes
 # is next's and wait's, and required by wait, where it is the only bound
 # on a child that never leaves, and --loop-exited dispose's.
 if [ -n "$full" ]; then
   case "$mode" in
-    next | dispose | attention-list) ;;
+    next | dispose) ;;
     *) usage_error "--full is not accepted in --mode $mode" ;;
   esac
 fi
@@ -400,7 +415,7 @@ fi
 # round itself, so a --round given to it bounds that selection from above
 # rather than naming the round.
 case "$mode" in
-  delete | list | print-root | agent | print-agents | rounds | progress | repos | attention-hold | attention-list | attention-act | attention-answer)
+  delete | list | print-root | agent | print-agents | rounds | progress | repos | attention-hold | attention-list | attention-answer)
     [ -z "$round" ] || usage_error "--round is not accepted in --mode $mode: $round"
     ;;
   print-records)
@@ -1702,8 +1717,7 @@ migrate_old_layout
 # the repository's repo.yml with it: the round's directory, the PR's for
 # agent, which writes no round, and the row's for attention-hold, which
 # creates it in its own arm only once its payload is checked.
-# attention-act and attention-answer write only into a row that already
-# exists. Past
+# attention-answer writes only into a row that already exists. Past
 # migrate_old_layout's move, the reading modes and delete create nothing
 # but summary's --out file, and neither does a refused carry, which
 # creates the directory only once its file is built.
@@ -1713,7 +1727,7 @@ make_dir() {
 }
 case "$mode" in
   print | print-in-flight | wait | print-records | print-round-records | print-review | print-root | print-agents | rounds | progress | list | delete) ;;
-  next | dispose | summary | attention-list | attention-act | attention-answer) ;;
+  next | dispose | summary | attention-list | attention-answer) ;;
   records) [ -n "$carry" ] || make_dir ;;
   agent)
     mkdir -p "$pr_dir"
@@ -1797,9 +1811,11 @@ case "$mode" in
     ;;
   attention-hold)
     # A held row is a directory of its own under the PR's attention/,
-    # numbered from 1, holding `row`, the payload as given, and, once the
-    # row is answered, `answered`. The payload is checked before anything
-    # is created, so a refused row leaves no directory behind.
+    # numbered from 1, holding `held`, the head the row was raised on and
+    # whether it offers proceed, `row`, the payload as given, written
+    # last, and, once the row is answered, `answered`. The payload is
+    # checked before anything is created, so a refused row leaves no
+    # directory behind.
     make_work
     read_payload "$work/payload" row
     refuse_empty_payload "$work/payload" row
@@ -1817,39 +1833,29 @@ case "$mode" in
       [ -e "$attention_dir/$id" ] || die "cannot create $attention_dir/$id"
       id=$((id + 1))
     done
+    printf 'head %s\nproceed %s\n' "$head_sha" "$([ -n "$no_proceed" ] && echo no || echo yes)" >"$work/held"
+    install_whole "$work/held" "$attention_dir/$id/held"
     install_whole "$work/payload" "$attention_dir/$id/row"
     printf '%s\n' "$id"
     ;;
   attention-list)
-    # Every held row not yet answered, ascending by id: a `row <id>
-    # <stage>` line, ending ` acting` once attention-act marked it, then
-    # each line of its problem indented by two spaces. With --full, the
-    # answered rows too, each `row` line ending ` answered`, or ` acted`
-    # when the row was acting when it was answered. A row whose directory
-    # holds no `row` file was never stored whole.
+    # Every row held on --head-sha and not yet answered, ascending by id:
+    # a `row <id> <stage>` line, ending ` no-proceed` for a row held with
+    # --no-proceed, then each line of its problem indented by two spaces.
+    # A row held on any other head is never printed. A row whose
+    # directory holds no `row` file was never stored whole.
     [ -d "$attention_dir" ] || exit 0
     for found in "$attention_dir"/*; do
       if [ -f "$found/row" ]; then printf '%s\n' "${found##*/}"; fi
     done | awk '/^[1-9][0-9]*$/' | sort -n | while IFS= read -r id; do
+      [ ! -e "$attention_dir/$id/answered" ] || continue
+      held_head=$(awk '$1 == "head" { print $2; exit }' "$attention_dir/$id/held")
+      [ "$held_head" = "$head_sha" ] || continue
       mark=
-      if [ -e "$attention_dir/$id/acting" ]; then mark=' acting'; fi
-      if [ -e "$attention_dir/$id/answered" ]; then
-        [ -n "$full" ] || continue
-        if [ -n "$mark" ]; then mark=' acted'; else mark=' answered'; fi
-      fi
+      if grep -qx 'proceed no' "$attention_dir/$id/held"; then mark=' no-proceed'; fi
       awk -v id="$id" -v mark="$mark" 'NR == 1 { sub(/^stage: /, ""); print "row " id " " $0 mark; next }
         { print ($0 == "" ? "" : "  " $0) }' "$attention_dir/$id/row"
     done
-    ;;
-  attention-act)
-    # Marking a row already acting, or one already answered, leaves it as
-    # it is and succeeds: an answered row is past acting on.
-    at="$attention_dir/$row"
-    [ -f "$at/row" ] || refuse "--mode attention-act: $repo_ref#$pr holds no row $row"
-    if [ ! -e "$at/acting" ] && [ ! -e "$at/answered" ]; then
-      printf '%s\n' "$(now)" >"$at/acting.partial-$$"
-      mv -- "$at/acting.partial-$$" "$at/acting"
-    fi
     ;;
   attention-answer)
     # Answering a row already answered is the state the call asks for, so

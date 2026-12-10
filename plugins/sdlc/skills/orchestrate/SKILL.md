@@ -480,21 +480,27 @@ tool to `<session-scratchpad>/pr<n>-attention.md`, reading the file
 first when it exists, as the payload `attention-hold` takes, the stage
 that raised it spelled with its words joined by hyphens, such as
 `independent-review`, and the remedy the stage names for acting on it
-now, when it names one, after the problem. Store it:
+now, when it names one, after the problem. Store it on the PR's head
+when the row is raised, read with
+`/github-prs:pr-view <PR_REF> --json headRefOid`, with `--no-proceed`
+when the stage holds it so:
 
 ```bash
 sdlc-agent-result-persist --mode attention-hold --pr <PR_REF> \
+  --head-sha <headRefOid> [--no-proceed] \
   --from <session-scratchpad>/pr<n>-attention.md
 ```
 
 A held row lives in the PR's state alone, so it survives a turn and a
 compaction; it is put to the human at the attention gate before the
 close-out, per `skills/orchestrate/lib/pr-lifecycle.md` → "The
-attention gate". Pass `--ruling attention-item=<its value>` to every
-`attention-item` record but one for a row reporting a regression, which
-that section names. A row whose `attention-hold` call exits
-non-zero goes to the summary's table, with the call's stderr quoted
-beside it.
+attention gate", only while the PR's head is the one it was held on.
+Pass `--ruling attention-item=<its value>` to every `attention-item`
+record but one for a row held with `--no-proceed`. A row whose
+`attention-hold` call exits non-zero goes to the summary's table, with
+the call's stderr quoted beside it; one that call was to hold with
+`--no-proceed` also ends the PR's stages there, leaving it draft, so the
+PR is never flipped ready over it.
 
 These rows go to the summary's **Needs Your Attention** table and are
 never held:
@@ -1129,9 +1135,8 @@ suggestion goes on the brief as an owner ruling. It
 reaches the human in two cases only: when its fix conflicts with an
 issue sentence, put it to the human before the next fixer round, as a
 decision of class `design-gap` whose every option carries the issue
-edit it needs; and when an independent reviewer's result reports one
-that already sent the PR to the loop, which ended without moving the
-head, held as a discrepancy per
+edit it needs; and when only a result an earlier independent pass on
+the PR's head stored reports it, held with no proceed per
 `skills/orchestrate/lib/independent-review.md` → "Hold the rows". A
 regression is never carried as a scope note and never
 deferred to the close-out. While one is unfixed, the loop that fixes
@@ -1703,7 +1708,7 @@ are none.
    PR back from `pr-merge-readiness` on the same head runs no reviewer
    again, and one whose head moved gets a fresh pass. Whatever its
    outcome, the PR goes on to the attention gate, save when that file's
-   "Hold the rows" step 1 sends a regression the PR's diff introduces to
+   "Hold the rows" step 2 sends a regression the PR's diff introduces to
    the fix loop: the regression paragraph of "Handling review findings —
    the fix loop" then returns the PR to the loop that fixes it. With
    `independent-review` `off`, the attention gate follows step 1

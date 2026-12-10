@@ -93,12 +93,19 @@ turn on work that was yours.
 The summary lists no Low finding, and asks nothing about one.
 The rows are the ones `skills/orchestrate/SKILL.md` → "Holding a Needs
 Your Attention row until the close-out" sends to the summary, and each
-row a PR still holds unanswered, as
-`sdlc-agent-result-persist --mode attention-list --pr <PR_REF>` prints
-them once its stages have ended. A row a stage names for a pick that
-ended the PR's stages — a failing required check left as it is, a
-monitor loop the human stopped waiting on — states what that pick left
-the PR in, which the human still has to act on, and qualifies.
+row a PR still holds unanswered on its head, as `attention-list` prints
+them once its stages have ended, `<headRefOid>` read with
+`/github-prs:pr-view <PR_REF> --json headRefOid`:
+
+```bash
+sdlc-agent-result-persist --mode attention-list --pr <PR_REF> \
+  --head-sha <headRefOid>
+```
+
+A row a stage names for a pick that ended the PR's stages — a failing
+required check left as it is, a monitor loop the human stopped waiting
+on — states what that pick left the PR in, which the human still has to
+act on, and qualifies.
 A row for a PR closed without merging or for a declined wait names
 which it was and the state the last poll found, so the human reading
 the summary knows whether the PR is gone or still open, ready, and

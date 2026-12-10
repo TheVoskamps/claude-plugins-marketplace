@@ -38,8 +38,6 @@ sdlc-final-review-persist print-pass   --pr <ref> [--head-sha <sha>]
 sdlc-final-review-persist print-head   --pr <ref> --head-sha <sha>
 sdlc-final-review-persist print-detail --pr <ref> (--pass <k> | --head-sha <sha>) \
                                        --reviewer <position>:<entry>
-sdlc-final-review-persist route        --pr <ref> (--pass <k> | --head-sha <sha>) \
-                                       --reviewer <position>:<entry>
 ```
 
 `<ref>` is the PR, in any form `github-ref item --type pr` accepts.
@@ -71,8 +69,8 @@ sdlc-final-review-persist route        --pr <ref> (--pass <k> | --head-sha <sha>
   other line of the head prints: `<position>:<entry>`, the position the
   earliest pass naming it gave it, or, when another reviewer of the same
   entry already prints there, the next position above it none prints at.
-  A label never changes once printed, and it is the name `--rerun`,
-  `print-detail --head-sha` and `route --head-sha` take. The first line
+  A label never changes once printed, and it is the name `--rerun` and
+  `print-detail --head-sha` take. The first line
   names the highest-numbered pass on the head, and the verdict is derived from
   those results as "The pass verdict" below derives one. With no pass on
   the head it exits 3, as `print-pass` does.
@@ -81,14 +79,6 @@ sdlc-final-review-persist route        --pr <ref> (--pass <k> | --head-sha <sha>
   `<k>` stored for it; with `--head-sha`, the detail of the result
   `print-head` prints on the line naming `--reviewer`, whichever pass
   stored it.
-- **`route`** marks the result `print-detail` reads for the same
-  `--pass` or `--head-sha` and `--reviewer` as one whose regression a
-  fix loop was sent, and exits 0. It exits 4, storing nothing, when that
-  result is already marked, and 3 when there is no such result, as
-  `print-detail` does — with `--pass`, when pass `<k>` stored no result
-  for the reviewer, whatever an earlier pass on its head stored. A
-  reviewer's later result, from a re-run, is unmarked until `route`
-  marks it.
 
 Each mode refuses a flag it does not read.
 
@@ -127,4 +117,3 @@ Reach it only through the modes above.
 | 1 | a command the script ran failed, with a line naming the command; or, in `begin`, laying out the repository's state directory failed, with that step's own line, such as the refusal when the repository's state is at both its old-layout and its current path |
 | 2 | a usage error; nothing was stored |
 | 3 | the mode's own negative outcome, as each mode above names it; nothing was stored |
-| 4 | `route` found the result already marked; nothing was stored |

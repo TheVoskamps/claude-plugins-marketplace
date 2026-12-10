@@ -374,21 +374,16 @@ PR's head. It puts each row held on the PR, per
 `skills/orchestrate/SKILL.md` → "Holding a Needs Your Attention row
 until the close-out", to the human, one row per turn.
 
-1. **List the rows the PR holds unanswered:**
+1. **List the rows held on the PR's head and not yet answered**, the
+   head read with `/github-prs:pr-view <PR_REF> --json headRefOid`:
 
    ```bash
-   sdlc-agent-result-persist --mode attention-list --pr <PR_REF>
+   sdlc-agent-result-persist --mode attention-list --pr <PR_REF> \
+     --head-sha <headRefOid>
    ```
 
-   With none listed, go on to the close-out.
-
-   A listed `independent-review` row not listed `acting` whose problem
-   opens `Independent reviewer <position>:<entry> on <sha>` naming a
-   head other than the PR's, read with
-   `/github-prs:pr-view <PR_REF> --json headRefOid`, is put to no one:
-   the pass on the PR's head held its own row for any reviewer still
-   failing there. Mark each such row answered, per step 3, and leave it
-   out of step 2; with no other row listed, go on to the close-out.
+   With none listed, go on to the close-out. A row held on another head
+   is never listed, so it is put to no one.
 
 2. **Put the first listed row to the human**, per
    `skills/orchestrate/SKILL.md` → "Putting a decision to the human", as
@@ -402,75 +397,50 @@ until the close-out", to the human, one row per turn.
      summary lists it under **Left Draft**.
 
    A record `ask` printed as resolved by `attention-item` is a proceed.
+   A row listed `no-proceed` offers no **Proceed**, and its `ask` call
+   carries no `--ruling attention-item`.
 
-   A row whose problem opens
-   `Independent reviewer <position>:<entry> on <sha>`, that line ending
-   `still reports a regression`, reports a regression the PR's diff
-   introduces, over which the PR is not flipped ready: its record offers
-   no **Proceed**, and its `ask` call carries no
-   `--ruling attention-item`.
-
-   A row listed `acting` is put to no one: act now was already picked
-   for it and its remedy has not finished, so run that remedy, per step
-   3, as on a fresh pick.
-
-3. **Act on the pick**, naming the row by the id `attention-list`
-   printed for it. On proceed, mark the row answered, then run step 1
-   again; on leaving the PR draft, mark it answered and spawn nothing
-   more for the PR:
+3. **Act on the pick.** Whatever the pick, first mark the row answered,
+   by the id `attention-list` printed for it:
 
    ```bash
    sdlc-agent-result-persist --mode attention-answer --pr <PR_REF> --row <id>
    ```
 
-   On act now, mark the row acting before the remedy starts, so a
-   compaction before the remedy ends leaves the pick listed:
+   On proceed, run step 1 again; on leaving the PR draft, spawn nothing
+   more for the PR. On act now, start the remedy below. Every remedy
+   ends in the independent pass, per
+   `skills/orchestrate/lib/independent-review.md`, fresh on a new head
+   and reused on an unmoved one, which holds a row again for each
+   reviewer still failing; with `independent-review` `off`, it ends
+   where the remedy does. The gate then runs again from step 1 — save
+   when that pass sends a regression to the fix loop: then the PR goes
+   to the loop that fixes it, as that file says, after the
+   return-to-draft procedure below when the PR's close-out has started.
 
-   ```bash
-   sdlc-agent-result-persist --mode attention-act --pr <PR_REF> --row <id>
-   ```
+The remedy acting now starts:
 
-   Then run the remedy below, which marks the row answered once it has
-   run. When it has run, the gate runs again from step 1, on the rows
-   the PR still holds and any the remedy held — save when
-   `skills/orchestrate/lib/independent-review.md` sends a regression a
-   reviewer the remedy ran reports to the fix loop, by "Hold the rows"
-   step 1 or by its paragraph on a failure: then the gate does not run
-   again, and the PR goes to the loop that fixes it, as that file says,
-   after the return-to-draft procedure below when the PR's close-out has
-   started. A "Re-run one
-   reviewer" remedy that fails otherwise has marked its row answered and
-   held the failure as a row of its own, which the gate, run again, puts
-   to the human.
-
-The remedy acting now runs, for a row listed `acting` reading the pick
-and the human's reply back with `sdlc-decision print --pr <PR_REF>`,
-and the record's problem with
-`sdlc-decision question --pr <PR_REF> --decision <n>`, `<n>` the
-record `print` names:
-
-- **For an independent reviewer with findings** — its findings go on a
-  fixer brief, in the shape `skills/orchestrate/SKILL.md` → "Handling
-  review findings — the fix loop" gives one, each tagged with every
-  issue the PR closes and ending `— put to the human: <question> →
-  <answer>`, the record's problem and the human's pick. The class of a
-  finding's file names its loop, as for a regression the PR's diff
-  introduces: run the return-to-draft procedure below first when the
-  PR's close-out has started, then run the loop from the brief to its
-  end. At that end mark the row answered, then resume the run as any
-  end of that loop does — the stages from the `pr-merge-readiness`
-  spawn on, the independent pass among them, fresh on a new head and
-  reused on a head the loop left unmoved. When the findings span both
-  classes, the code loop runs from a brief carrying its own, and each
-  documentation finding goes among the documentation loop's deferred
-  edits.
-- **For a reviewer whose skill failed, or whose regression a fix loop
-  closed on the head** — a new pass on the same head that runs that
-  reviewer alone, per `skills/orchestrate/lib/independent-review.md` →
-  "Re-run one reviewer", which marks the row answered.
+- **For an independent reviewer with findings, or with a regression** —
+  its findings go on a fixer brief, in the shape
+  `skills/orchestrate/SKILL.md` → "Handling review findings — the fix
+  loop" gives one, each tagged with every issue the PR closes and
+  ending `— put to the human: <question> → <answer>`, the record's
+  problem and the human's pick. The class of a finding's file names its
+  loop, as for a regression the PR's diff introduces: run the
+  return-to-draft procedure below first when the PR's close-out has
+  started, then run the loop from the brief to its end, and resume the
+  run as any end of that loop does — the stages from the
+  `pr-merge-readiness` spawn on, the independent pass among them. When
+  the findings span both classes, the code loop runs from a brief
+  carrying its own, and each documentation finding goes among the
+  documentation loop's deferred edits.
+- **For a reviewer whose skill failed, or that has no result on the
+  head** — a new pass on the same head that runs that reviewer alone,
+  per `skills/orchestrate/lib/independent-review.md` → "Re-run one
+  reviewer".
 - **For any other row** — the remedy the stage that raised it names, or,
-  where it names none, what the human's reply asks for; mark the row
-  answered once it has run.
+  where it names none, what the human's reply asks for, then the
+  independent pass.
 
 ## The close-out
 
