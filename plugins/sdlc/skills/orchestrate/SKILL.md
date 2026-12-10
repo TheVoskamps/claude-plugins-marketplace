@@ -478,9 +478,11 @@ could not settle, and the rows the independent pass holds per
 `skills/orchestrate/lib/independent-review.md`. Write it with the Write
 tool to `<session-scratchpad>/pr<n>-attention.md`, reading the file
 first when it exists, as the payload `attention-hold` takes, the stage
-that raised it spelled with its words joined by hyphens, such as
-`independent-review`, and the remedy the stage names for acting on it
-now, when it names one, after the problem. Store it on the PR's head
+that raised it spelled with its words joined by hyphens —
+`independent-review` for every row the independent pass holds and for no
+other, since `attention-list` drops a row of that stage once the head
+moves — and the remedy the stage names for acting on it now, when it
+names one, after the problem. Store it on the PR's head
 when the row is raised, read with
 `/github-prs:pr-view <PR_REF> --json headRefOid`, with `--no-proceed`
 when the stage holds it so:
@@ -494,13 +496,12 @@ sdlc-agent-result-persist --mode attention-hold --pr <PR_REF> \
 A held row lives in the PR's state alone, so it survives a turn and a
 compaction; it is put to the human at the attention gate before the
 close-out, per `skills/orchestrate/lib/pr-lifecycle.md` → "The
-attention gate", only while the PR's head is the one it was held on.
-Pass `--ruling attention-item=<its value>` to every `attention-item`
-record but one for a row held with `--no-proceed`. A row whose
-`attention-hold` call exits non-zero goes to the summary's table, with
-the call's stderr quoted beside it; one that call was to hold with
-`--no-proceed` also ends the PR's stages there, leaving it draft, so the
-PR is never flipped ready over it.
+attention gate". Pass `--ruling attention-item=<its value>` to every
+`attention-item` record but one for a row held with `--no-proceed`. A
+row whose `attention-hold` call exits non-zero goes to the summary's
+table, with the call's stderr quoted beside it; one that call was to
+hold with `--no-proceed` also ends the PR's stages there, leaving it
+draft, so the PR is never flipped ready over it.
 
 These rows go to the summary's **Needs Your Attention** table and are
 never held:

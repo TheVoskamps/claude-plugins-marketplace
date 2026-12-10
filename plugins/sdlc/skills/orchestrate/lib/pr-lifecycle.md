@@ -374,16 +374,15 @@ PR's head. It puts each row held on the PR, per
 `skills/orchestrate/SKILL.md` → "Holding a Needs Your Attention row
 until the close-out", to the human, one row per turn.
 
-1. **List the rows held on the PR's head and not yet answered**, the
-   head read with `/github-prs:pr-view <PR_REF> --json headRefOid`:
+1. **List the PR's rows not yet answered**, the head read with
+   `/github-prs:pr-view <PR_REF> --json headRefOid`:
 
    ```bash
    sdlc-agent-result-persist --mode attention-list --pr <PR_REF> \
      --head-sha <headRefOid>
    ```
 
-   With none listed, go on to the close-out. A row held on another head
-   is never listed, so it is put to no one.
+   With none listed, go on to the close-out.
 
 2. **Put the first listed row to the human**, per
    `skills/orchestrate/SKILL.md` → "Putting a decision to the human", as
@@ -444,8 +443,7 @@ The remedy acting now starts:
 
 ## The close-out
 
-Reached from the attention gate once the PR holds no unanswered row;
-linear:
+Reached from the attention gate once it lists no row; linear:
 
 1. **Spawn `pr-finalizer` to post the run's detail and amend the PR
    body.** The PR carries none of a round's argued detail while the

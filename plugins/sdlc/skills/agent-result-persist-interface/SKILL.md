@@ -585,15 +585,16 @@ modes", for what they derive.
   first line is not of that shape, or with no non-blank line below it is
   refused, exit 3, creating nothing. It takes **no `--round`** and
   refuses one.
-- **`attention-list`** — writes to stdout every row of the PR held on
-  the head `--head-sha <sha>` names, which is required, and not yet
+- **`attention-list`** — writes to stdout every row of the PR not yet
   answered, ascending by id, each as a `row <id> <stage>` line followed
   by its problem's lines, each indented by two spaces and a blank one
   left blank; the `row` line of a row held with `--no-proceed` ends in a
-  space and `no-proceed`. A row held on any other head is never printed.
-  It takes no flag but `--pr` and `--head-sha`, refusing every other by
-  its presence, creates nothing, and prints nothing for a PR holding no
-  row it would print.
+  space and `no-proceed`. `--head-sha <sha>`, which is required, names
+  the PR's current head: a row whose stage is `independent-review` is
+  printed only when it was held on that head, and a row of any other
+  stage whatever head it was held on. It takes no flag but `--pr` and
+  `--head-sha`, refusing every other by its presence, creates nothing,
+  and prints nothing for a PR holding no row it would print.
 - **`attention-answer`** — marks the held row `--row <id>` names, which
   is required, answered, so `attention-list` no longer prints it. A row
   already answered stays as it is, and the call exits zero. A row the

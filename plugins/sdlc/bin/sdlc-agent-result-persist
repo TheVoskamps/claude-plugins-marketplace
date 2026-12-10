@@ -247,9 +247,9 @@ if [ "$mode" = attention-list ]; then
   done
 fi
 
-# A held row is tied to the head it was raised on: attention-hold records
-# --head-sha with the row, and attention-list prints only the rows held on
-# the --head-sha it is given, so each requires it. --no-proceed is
+# attention-hold records --head-sha with the row, and attention-list
+# leaves out an independent-review row held on a head other than the
+# --head-sha it is given, so each requires it. --no-proceed is
 # attention-hold's alone.
 case "$mode" in
   attention-hold | attention-list)
@@ -1839,18 +1839,24 @@ case "$mode" in
     printf '%s\n' "$id"
     ;;
   attention-list)
-    # Every row held on --head-sha and not yet answered, ascending by id:
-    # a `row <id> <stage>` line, ending ` no-proceed` for a row held with
-    # --no-proceed, then each line of its problem indented by two spaces.
-    # A row held on any other head is never printed. A row whose
-    # directory holds no `row` file was never stored whole.
+    # Every row not yet answered, ascending by id: a `row <id> <stage>`
+    # line, ending ` no-proceed` for a row held with --no-proceed, then
+    # each line of its problem indented by two spaces. A row at the stage
+    # independent-review is printed only when it was held on --head-sha,
+    # since each head gets a pass of its own, which holds a new row for a
+    # reviewer still failing; no other stage raises its row again, so its
+    # row is printed whatever head it was held on. A row whose directory
+    # holds no `row` file was never stored whole.
     [ -d "$attention_dir" ] || exit 0
     for found in "$attention_dir"/*; do
       if [ -f "$found/row" ]; then printf '%s\n' "${found##*/}"; fi
     done | awk '/^[1-9][0-9]*$/' | sort -n | while IFS= read -r id; do
       [ ! -e "$attention_dir/$id/answered" ] || continue
-      held_head=$(awk '$1 == "head" { print $2; exit }' "$attention_dir/$id/held")
-      [ "$held_head" = "$head_sha" ] || continue
+      stage_line=$(awk '{ print; exit }' "$attention_dir/$id/row")
+      if [ "$stage_line" = 'stage: independent-review' ]; then
+        held_head=$(awk '$1 == "head" { print $2; exit }' "$attention_dir/$id/held")
+        [ "$held_head" = "$head_sha" ] || continue
+      fi
       mark=
       if grep -qx 'proceed no' "$attention_dir/$id/held"; then mark=' no-proceed'; fi
       awk -v id="$id" -v mark="$mark" 'NR == 1 { sub(/^stage: /, ""); print "row " id " " $0 mark; next }

@@ -41,10 +41,11 @@ An exit 3 means the reviewer stored no detail, and its hand-back stands
 for it. When a hand-back or a detail reports a regression the PR's diff
 introduces, it goes to the fix loop as "Hold the rows" step 2 says.
 Otherwise — a read that itself fails reporting nothing — hold the
-failure's stderr verbatim as a row on `<headRefOid>`, with each failed
-read's stderr beside it, per `skills/orchestrate/SKILL.md` → "Holding a
-Needs Your Attention row until the close-out", acting on which now runs
-this file again, and go on to the attention gate.
+failure's stderr verbatim as a row at the stage `independent-review`, on
+`<headRefOid>`, with each failed read's stderr beside it, per
+`skills/orchestrate/SKILL.md` → "Holding a Needs Your Attention row
+until the close-out", acting on which now runs this file again, and go
+on to the attention gate.
 
 ## Run the pass
 
@@ -110,16 +111,16 @@ The outcome is the `print-head` lines, and each reviewer is named by the
 `print-detail --head-sha` take. Reuse and a pass just run hold rows by
 the same steps:
 
-1. **Retire the head's earlier rows.** List the rows held on the head:
+1. **Retire the pass's earlier rows on the head.** List the PR's rows:
 
    ```bash
    sdlc-agent-result-persist --mode attention-list --pr <PR_REF> \
      --head-sha <headRefOid>
    ```
 
-   and mark each listed at the stage `independent-review` answered, by
-   its id, since the rows step 3 holds state this head's outcome in
-   full:
+   and mark each listed at the stage `independent-review`, and no other,
+   answered, by its id, since the rows step 3 holds state this head's
+   outcome in full:
 
    ```bash
    sdlc-agent-result-persist --mode attention-answer --pr <PR_REF> --row <id>

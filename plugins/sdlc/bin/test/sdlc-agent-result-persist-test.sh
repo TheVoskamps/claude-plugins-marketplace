@@ -62,12 +62,13 @@
 #     the head --head-sha names, with and without --no-proceed, and
 #     numbering the next, and refusing one with no stage: first line, no
 #     problem, a stage of two words, or nothing, and one with no
-#     --head-sha; --mode attention-list printing exactly the rows held on
-#     its --head-sha and not marked answered, a --no-proceed row marked,
-#     and refusing a missing --head-sha; --mode attention-answer marking
-#     one, a second answer writing nothing and a row the PR does not hold
-#     refused, and its refusal of a missing --row or one that is no
-#     positive number; the refusals of --round, --from, --row and
+#     --head-sha; --mode attention-list printing exactly the rows not
+#     marked answered, an independent-review row only on the head it was
+#     held on and any other stage's row across a head move, a
+#     --no-proceed row marked, and refusing a missing --head-sha;
+#     --mode attention-answer marking one, a second answer writing nothing
+#     and a row the PR does not hold refused, and its refusal of a missing
+#     --row or one that is no positive number; the refusals of --round, --from, --row and
 #     --no-proceed where a mode does not take them, and of the retired
 #     attention-act mode; and attention-list's refusal of every other
 #     flag but --pr and --head-sha.
@@ -1309,7 +1310,7 @@ assert_eq "attention-list: a PR with no state lists no row" "0:" "$RC:$OUT"
 printf 'stage: independent-review\nReviewer 1:code-review:high reported findings:\n\n- a.sh:3 the defect\n' >"$CASE/row1"
 printf 'stage: report-consumption\nThe re-read could not settle the pushed SHA.\n' >"$CASE/row2"
 printf 'stage: independent-review\nReviewer 2:security-review reports a regression again.\n' >"$CASE/row3"
-printf 'stage: report-consumption\nA row raised on the earlier head.\n' >"$CASE/row4"
+printf 'stage: independent-review\nReviewer 1:code-review:high still fails on the new head.\n' >"$CASE/row4"
 run --mode attention-hold --head-sha aaaa1111 --from "$CASE/row1"
 assert_eq "attention-hold: stores a row and prints its id" "0:1" "$RC:$OUT"
 assert_eq "attention-hold: the row is stored as given" "$(cat "$CASE/row1")" "$(cat "$PR_DIR/attention/1/row")"
@@ -1332,11 +1333,15 @@ row 2 report-consumption
 row 3 independent-review no-proceed
   Reviewer 2:security-review reports a regression again." "$RC:$OUT"
 run --mode attention-list --head-sha bbbb2222
-assert_eq "attention-list: prints only the rows held on the head it names" \
-  "0:row 4 report-consumption
-  A row raised on the earlier head." "$RC:$OUT"
+assert_eq "attention-list: a moved head drops the old head's independent-review rows and keeps the other stage's" \
+  "0:row 2 report-consumption
+  The re-read could not settle the pushed SHA.
+row 4 independent-review
+  Reviewer 1:code-review:high still fails on the new head." "$RC:$OUT"
 run --mode attention-list --head-sha cccc3333
-assert_eq "attention-list: a head no row was held on lists no row" "0:" "$RC:$OUT"
+assert_eq "attention-list: a head no row was held on lists the other stage's row alone" \
+  "0:row 2 report-consumption
+  The re-read could not settle the pushed SHA." "$RC:$OUT"
 run --mode attention-answer --row 1
 assert_eq "attention-answer: marks a held row answered" "0:" "$RC:$OUT"
 run --mode attention-list --head-sha aaaa1111
@@ -1349,9 +1354,11 @@ run --mode attention-answer --row 1
 assert_eq "attention-answer: a row already answered exits 0" "0:" "$RC:$OUT"
 assert_eq "attention-answer: a second answer writes nothing" "$answered" "$(cat "$PR_DIR/attention/1/answered")"
 must --mode attention-answer --row 2
+run --mode attention-list --head-sha cccc3333
+assert_eq "attention-list: the other stage's row, once answered, is listed on no later head" "0:" "$RC:$OUT"
 must --mode attention-answer --row 3
 run --mode attention-list --head-sha aaaa1111
-assert_eq "attention-list: lists nothing once every row on the head is answered" "0:" "$RC:$OUT"
+assert_eq "attention-list: an unanswered independent-review row on a later head is not listed on this one" "0:" "$RC:$OUT"
 run --mode attention-answer --row 5
 assert_eq "attention-answer: a row the PR does not hold exits 3" "3" "$RC"
 assert_contains "attention-answer: the refusal names the row" "holds no row 5" "$ERR"
