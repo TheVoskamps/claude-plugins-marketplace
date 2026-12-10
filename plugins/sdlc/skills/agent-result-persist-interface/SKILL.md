@@ -584,14 +584,17 @@ modes", for what they derive.
   line below it is refused, exit 3, creating nothing. It takes
   **no `--round`** and refuses one.
 - **`attention-list`** — writes to stdout every row of the PR not yet
-  answered, ascending by id, each as a `row <id> <stage>` line followed
-  by its problem's lines, each indented by two spaces and a blank one
-  left blank; the `row` line of a row held with `--no-proceed` ends in a
-  space and `no-proceed`. It takes no flag but `--pr`, refusing every
-  other by its presence, creates nothing, and prints nothing for a PR
-  holding no unanswered row.
+  answered, or with `--all`, which no other mode takes, every row it
+  holds, ascending by id, each as a `row <id> <stage>` line followed by
+  its problem's lines, each indented by two spaces and a blank one left
+  blank. The `row` line of a row held with `--no-proceed` goes on with a
+  space and `no-proceed`, and that of an answered row then ends in a
+  space and `answered`. It takes no flag but `--pr` and `--all`,
+  refusing every other by its presence, creates nothing, and prints
+  nothing for a PR holding no row it would list.
 - **`attention-answer`** — marks the held row `--row <id>` names, which
-  is required, answered, so `attention-list` no longer prints it. A row
+  is required, answered, so `attention-list` prints it only under
+  `--all`. A row
   already answered stays as it is, and the call exits zero. A row the
   PR does not hold is refused, exit 3. It takes **no `--round`** and
   refuses one.

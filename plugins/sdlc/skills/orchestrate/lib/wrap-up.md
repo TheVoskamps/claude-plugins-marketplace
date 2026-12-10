@@ -65,7 +65,10 @@ The `Independent Pass` cell is the PR's head as
 prints it, `<headRefOid>` read with
 `/github-prs:pr-view <PR_REF> --json headRefOid`: the verdict, then
 each reviewer with its latest verdict, a reviewer with no result
-included. It reads `off` when `independent-review` is `off`.
+included. It reads `off` when `independent-review` is `off`. It then
+names each regression an independent reviewer reported that the fix loop
+found nothing to fix, per `skills/orchestrate/lib/independent-review.md`
+→ "When a regression's fix loop ends", as such.
 
 Under `merge-wait: skip`, every PR the run flipped ready goes under
 **Ready, not monitored** rather than **Merged**: it is ready and

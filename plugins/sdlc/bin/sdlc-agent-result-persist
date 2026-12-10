@@ -102,7 +102,7 @@ usage: $PROGRAM --mode anchor|spawn|enter|leave|return|stopped|print
                        |print-agents|rounds|progress|delete|next|dispose
                        |summary|seed-review|attention-hold
                        |attention-list|attention-answer
-                --pr <PR> [--round <n>] [--row <id>] [--no-proceed]
+                --pr <PR> [--round <n>] [--row <id>] [--no-proceed] [--all]
                 [--head-sha <sha>] [--round-type <type>] [--theorem <id>]
                 [--stage generate|assess|disprove|verify] [--agent <name>]
                 [--model <name>] [--effort <name>] [--agent-id <id>]
@@ -138,6 +138,7 @@ edits=
 full=
 loop_exited=
 no_proceed=
+all=
 deadline_minutes=
 issues=
 value_flag=
@@ -175,6 +176,11 @@ while [ "$#" -gt 0 ]; do
       ;;
     --no-proceed)
       no_proceed=1
+      shift
+      continue
+      ;;
+    --all)
+      all=1
       shift
       continue
       ;;
@@ -236,12 +242,20 @@ if [ "$mode" = repos ]; then
   done
 fi
 
-# attention-list takes --pr alone, and refuses every other flag by its
-# presence, as repos does.
+# attention-list takes --pr and --all alone, and refuses every other flag
+# by its presence, as repos does.
 if [ "$mode" = attention-list ]; then
   for given in $given_flags; do
-    [ "$given" = --pr ] || usage_error "$given is not accepted in --mode attention-list"
+    case "$given" in
+      --pr | --all) ;;
+      *) usage_error "$given is not accepted in --mode attention-list" ;;
+    esac
   done
+fi
+
+# --all is attention-list's alone.
+if [ -n "$all" ] && [ "$mode" != attention-list ]; then
+  usage_error "--all is not accepted in --mode $mode"
 fi
 
 # --no-proceed is attention-hold's alone.
@@ -1824,17 +1838,23 @@ case "$mode" in
     printf '%s\n' "$id"
     ;;
   attention-list)
-    # Every row not yet answered, ascending by id: a `row <id> <stage>`
-    # line, ending ` no-proceed` for a row held with --no-proceed, then
-    # each line of its problem indented by two spaces. A row whose
+    # Every row not yet answered, or with --all every row, ascending by
+    # id: a `row <id> <stage>` line, followed by ` no-proceed` for a row
+    # held with --no-proceed and then ` answered` for an answered one,
+    # then each line of its problem indented by two spaces. A row whose
     # directory holds no `row` file was never stored whole.
     [ -d "$attention_dir" ] || exit 0
     for found in "$attention_dir"/*; do
       if [ -f "$found/row" ]; then printf '%s\n' "${found##*/}"; fi
     done | awk '/^[1-9][0-9]*$/' | sort -n | while IFS= read -r id; do
-      [ ! -e "$attention_dir/$id/answered" ] || continue
+      answered=
+      if [ -e "$attention_dir/$id/answered" ]; then
+        [ -n "$all" ] || continue
+        answered=' answered'
+      fi
       mark=
       if grep -qx 'proceed no' "$attention_dir/$id/held"; then mark=' no-proceed'; fi
+      mark=$mark$answered
       awk -v id="$id" -v mark="$mark" 'NR == 1 { sub(/^stage: /, ""); print "row " id " " $0 mark; next }
         { print ($0 == "" ? "" : "  " $0) }' "$attention_dir/$id/row"
     done

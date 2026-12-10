@@ -423,9 +423,9 @@ until the close-out", to the human, one row per turn.
 The remedy acting now starts:
 
 - **For an independent reviewer whose latest run on the PR's head
-  reported findings, or a regression**, as
+  reported findings**, as
   `sdlc-final-review-persist print-detail --head-sha` prints that run —
-  its findings go on a fixer brief, in the shape
+  the findings its row carries go on a fixer brief, in the shape
   `skills/orchestrate/SKILL.md` → "Handling review findings — the fix
   loop" gives one, each tagged with every issue the PR closes and
   ending `— put to the human: <question> → <answer>`, the record's

@@ -1129,12 +1129,10 @@ entry on a reviewer's `Regression follow-ups:` line, and on an
 `issue-fixer` report's `Regressions:` line, is such a regression, open
 whatever the review's verdict; one a review left as a follow-up
 suggestion goes on the brief as an owner ruling. It
-reaches the human in two cases only: when its fix conflicts with an
+reaches the human in one case only: when its fix conflicts with an
 issue sentence, put it to the human before the next fixer round, as a
 decision of class `design-gap` whose every option carries the issue
-edit it needs; and when an independent reviewer's row still holds it
-once the PR is back at the attention gate, per
-`skills/orchestrate/lib/independent-review.md`. A
+edit it needs. An open
 regression is never carried as a scope note and never
 deferred to the close-out. While one is unfixed, the loop that fixes
 it does not end, at its cap or otherwise, and the PR is not flipped
@@ -1161,7 +1159,9 @@ from the brief that carries it, until a round closes it. That loop's
 end resumes the run as any end of that loop does — a code loop's with
 the documentation loop and then the stages from the
 `pr-merge-readiness` spawn on, a documentation loop's with those
-stages. A regression is never carried in a ruling for
+stages — after `skills/orchestrate/lib/independent-review.md` → "When a
+regression's fix loop ends" for one the independent pass sent. A
+regression is never carried in a ruling for
 `pr-merge-readiness`, and never left on a posted review for the
 close-out to pass over.
 
@@ -1707,7 +1707,8 @@ are none.
    Whatever its outcome, the PR goes on to the attention gate, save when
    that file sends a regression the PR's diff introduces to the fix
    loop: the regression paragraph of "Handling review findings — the fix
-   loop" then returns the PR to the loop that fixes it. With
+   loop" then returns the PR to the loop that fixes it — or when a
+   failure there ends the PR's stages. With
    `independent-review` `off`, the attention gate follows step 1
    directly.
 

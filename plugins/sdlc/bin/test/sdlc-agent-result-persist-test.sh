@@ -62,13 +62,14 @@
 #     with and without --no-proceed, and numbering the next, and refusing
 #     one with no stage: first line, no problem, a stage of two words, or
 #     nothing; --mode attention-list printing exactly the rows not marked
-#     answered, two of one reviewer included, a --no-proceed row marked;
+#     answered, two of one reviewer included, a --no-proceed row marked,
+#     and under --all every row, each answered one marked answered;
 #     --mode attention-answer marking one, a second answer writing nothing
 #     and a row the PR does not hold refused, and its refusal of a missing
 #     --row or one that is no positive number; the refusals of --round,
-#     --from, --row, --full and --no-proceed where a mode does not take
-#     them, and of attention-act, which is no mode; and attention-list's
-#     refusal of every flag but --pr.
+#     --from, --row, --full, --no-proceed and --all where a mode does not
+#     take them, and of attention-act, which is no mode; and
+#     attention-list's refusal of every flag but --pr and --all.
 #   - --mode enter naming the child's transcript under CLAUDE_CONFIG_DIR
 #     when it is set, and under $HOME/.claude when it is unset or empty.
 #
@@ -1340,6 +1341,17 @@ row 3 independent-review no-proceed
   Reviewer 2:security-review reports a regression again.
 row 4 independent-review
   Reviewer 1:code-review:high still fails on the new head." "$RC:$OUT"
+run --mode attention-list --all
+assert_eq "attention-list --all: prints the answered row too, marked answered" "0:row 1 independent-review answered
+  Reviewer 1:code-review:high reported findings:
+
+  - a.sh:3 the defect
+row 2 report-consumption
+  The re-read could not settle the pushed SHA.
+row 3 independent-review no-proceed
+  Reviewer 2:security-review reports a regression again.
+row 4 independent-review
+  Reviewer 1:code-review:high still fails on the new head." "$RC:$OUT"
 answered=$(cat "$PR_DIR/attention/1/answered")
 run --mode attention-answer --row 1
 assert_eq "attention-answer: a row already answered exits 0" "0:" "$RC:$OUT"
@@ -1349,6 +1361,10 @@ for id in 2 3 4; do
 done
 run --mode attention-list
 assert_eq "attention-list: a PR whose every row is answered lists none" "0:" "$RC:$OUT"
+run --mode attention-list --all
+assert_eq "attention-list --all: marks an answered --no-proceed row both ways" "row 3 independent-review no-proceed answered" \
+  "$(grep '^row 3 ' <<<"$OUT")"
+assert_eq "attention-list --all: lists every row the PR holds" "0:4" "$RC:$(grep -c '^row ' <<<"$OUT")"
 run --mode attention-answer --row 5
 assert_eq "attention-answer: a row the PR does not hold exits 3" "3" "$RC"
 assert_contains "attention-answer: the refusal names the row" "holds no row 5" "$ERR"
@@ -1394,6 +1410,11 @@ run --mode attention-answer --row 1 --full
 assert_eq "attention-answer: --full is refused" "2" "$RC"
 run --mode attention-answer --row 1 --no-proceed
 assert_eq "attention-answer: --no-proceed is refused" "2" "$RC"
+run --mode attention-answer --row 1 --all
+assert_eq "attention-answer: --all is refused" "2" "$RC"
+run --mode attention-hold --all --from "$CASE/row"
+assert_eq "attention-hold: --all is refused, creating nothing" "2:none" \
+  "$RC:$([ -e "$PR_DIR" ] && echo present || echo none)"
 
 # --- enter: the transcript path under the config directory -------------------
 
