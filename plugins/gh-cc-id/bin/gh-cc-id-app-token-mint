@@ -3,8 +3,10 @@
 # gh-cc-id-app-token-mint -- print a GitHub App installation token for a
 # repository, from the App the per-machine config names for the repository,
 # its org or an enterprise on its host, and role. Runs under the bash 3.2
-# macOS ships. Needs mikefarah yq v4 or higher, github-ref (the
-# github-tools plugin), openssl and curl on PATH.
+# macOS ships. Needs mikefarah yq v4 or higher, openssl and curl on PATH, and
+# github-ref (the github-tools plugin) where ref_path in
+# lib/gh-cc-id-common.sh finds it: on PATH outside the shim directories, or
+# installed beside this plugin.
 #
 # Usage: gh-cc-id-app-token-mint [--dry-run] [--role <role>] <host> <owner> <repo>
 #
@@ -121,7 +123,9 @@ target=$host/$owner${repo:+/$repo}
 target_kind=repository
 [ -n "$repo" ] || target_kind=owner
 
-command -v github-ref >/dev/null 2>&1 || die 1 "github-ref is not on PATH; enable the github-tools plugin"
+# github-ref is looked up as the shims look it up, since a credential helper
+# git runs under the git shim inherits the shim's PATH, which may lack it.
+ref_path "$bin_dir/.." || die 1 "github-ref is not on PATH; enable the github-tools plugin"
 
 # Each argument is one part, so a / inside one would shift the parts
 # github-ref sees.

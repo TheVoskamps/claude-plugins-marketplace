@@ -1012,6 +1012,59 @@ gen c8 1 "$REUSED" 209901010000
 gen c8 2 "$REUSED" 209901010000
 GH_CC_ID_SESSION=c8 shim issue list
 check "$RC|$(lookups c8)" "0|1|600|$ORIGIN_KEY" "the lock is held by its highest generation, not by one marked done"
+# A mkdir stand-in that runs $STUB_DIR/mkdir.before before, and
+# $STUB_DIR/mkdir.after after, the mkdir of a lock generation, each once, so
+# that another call can change the lock between a shim's steps.
+mkdir -p "$SANDBOX/mkdirhook"
+cat >"$SANDBOX/mkdirhook/mkdir" <<'EOF'
+#!/bin/bash
+# hook <name> -- run $STUB_DIR/mkdir.<name> once, when it exists.
+hook() {
+  [ -f "$STUB_DIR/mkdir.$1" ] || return 0
+  mv "$STUB_DIR/mkdir.$1" "$STUB_DIR/mkdir.$1.run"
+  sh "$STUB_DIR/mkdir.$1.run"
+  rm -f "$STUB_DIR/mkdir.$1.run"
+}
+gen=
+case "$#:$1" in
+  1:*.lock/[0-9]*) gen=1 ;;
+esac
+[ -z "$gen" ] || hook before
+/bin/mkdir "$@"
+rc=$?
+[ -z "$gen" ] || hook after
+exit "$rc"
+EOF
+chmod +x "$SANDBOX/mkdirhook/mkdir"
+# raced <session> <before> <after> -- run the shim in <session> with the
+# mkdir stand-in, <before> and <after> as its hooks.
+raced() {
+  printf '%s\n' "$2" >"$SANDBOX/mkdir.before"
+  printf '%s\n' "$3" >"$SANDBOX/mkdir.after"
+  REAL_PATH="$SANDBOX/mkdirhook:$REAL_PATH" GH_CC_ID_SESSION=$1 shim issue list
+  rm -f "$SANDBOX/mkdir.before" "$SANDBOX/mkdir.after"
+}
+# written <session> -- the shell commands that write the session's origin
+# cache and remove its lock, as a call whose lookup succeeded does.
+written() {
+  printf "printf 'github.com|acme|widgets\\\\n' >'%s'; rm -rf '%s'" \
+    "$STATE/origin/$1/$ORIGIN_KEY" "$STATE/origin/$1/$ORIGIN_KEY.lock"
+}
+raced d1 : "$(written d1)"
+check "$RC|$(lookups d1)" "0|0|0|$ORIGIN_KEY" \
+  "a lock removed, its cache written, between a generation's mkdir and its PID is read from the cache"
+raced d2 "$(written d2)" "/bin/mkdir -p '$STATE/origin/d2/$ORIGIN_KEY.lock'"
+check "$RC|$(lookups d2)" "0|0|0|$ORIGIN_KEY
+$ORIGIN_KEY.lock" "a lock removed, its cache written, and made again before a generation's mkdir is read from the cache"
+raced d3 "/bin/mkdir -p '$STATE/origin/d3/$ORIGIN_KEY.lock/1'" "rm -rf '$STATE/origin/d3/$ORIGIN_KEY.lock/1'"
+check "$RC|$(lookups d3)" "0|1|0|$ORIGIN_KEY" \
+  "a generation another call makes and removes around a shim's mkdir of it is made again, and the lookup run"
+mkdir -p "$STATE/origin/d4"
+chmod 500 "$STATE/origin/d4"
+GH_CC_ID_SESSION=d4 shim issue list
+chmod 700 "$STATE/origin/d4"
+check "$RC|$ERR|$GHCALLS" "1|gh-cc-id gh shim: could not make the origin cache's lock $STATE/origin/d4/$ORIGIN_KEY.lock/1; gh was not run|" \
+  "a lock that cannot be made while nothing changes it refuses the call, after its tries"
 kill "$REUSED"
 wait "$REUSED" 2>/dev/null
 shim auth token --hostname github.com
@@ -1334,6 +1387,18 @@ check "$RC|$ERR|$GHCALLS" "1|gh-cc-id gh shim: :{repo} fills to :owner, whose pl
   "a --field whose filled text holds a placeholder, beside a branch placeholder, is refused"
 SENT_REPO=nobody/owner target "|github.com" "  while without a branch placeholder gh fills it once, from GH_REPO" \
   api repos/nobody/owner/issues -F 'x=:{repo}'
+# Each kind of value gh reads as other than text before it fills one: a
+# branch filled into a --field as @<file>, a number, true, false or null.
+looked_up https://github.com/nobody/x.git
+for b in @x 12 true false null; do
+  git -C "$SANDBOX/repo" symbolic-ref HEAD "refs/heads/$b"
+  shim api repos/nobody/x/issues -F 'b={branch}'
+  check "$RC|$ERR|$GHCALLS" "1|gh-cc-id gh shim: the --field value {branch} fills to $b, which gh sends as a string only when it fills the value itself, and it cannot while the call holds a branch placeholder; gh was not run|" \
+    "a --field whose branch placeholder fills to $b is refused"
+done
+git -C "$SANDBOX/repo" symbolic-ref HEAD refs/heads/x@
+SENT="api repos/nobody/x/issues -F b=x@" target "|github.com" "  while one that fills to x@ is filled" \
+  api repos/nobody/x/issues -F 'b={branch}'
 checkout https://github.com/acme/widgets.git
 # A 64 KiB --field value holding a : every other character is filled in
 # time linear in its length.
@@ -1940,6 +2005,52 @@ check "$RC|$OUT|$OTHER" "0|rui|login||not asked" \
 credential acme/notinstalled.git
 check "$OUT|$OTHER|$(cat "$SANDBOX/gh.calls" 2>/dev/null)|$([ "$RC" -ne 0 ] && echo failed)" "|not asked||failed" \
   "after a failed mint git stops and asks no later helper"
+
+# A copy of the plugin with the github-tools plugin installed beside it, in a
+# session launched on a PATH that holds no github-ref: every program the git
+# shim starts, directly or through git, finds github-ref beside the plugin,
+# as the shim does.
+mkdir -p "$SANDBOX/beside/gh-cc-id" "$SANDBOX/beside/github-tools/bin"
+cp -R "$TEST_DIR/../shim" "$TEST_DIR/../lib" "$TEST_DIR/../bin" "$SANDBOX/beside/gh-cc-id/"
+ln -sf "$GITHUB_TOOLS_BIN/github-ref" "$SANDBOX/beside/github-tools/bin/github-ref"
+NOREF_PATH=
+rest=$REAL_PATH:
+while [ -n "$rest" ]; do
+  dir=${rest%%:*}
+  rest=${rest#*:}
+  [ -x "$dir/github-ref" ] || NOREF_PATH=$NOREF_PATH:$dir
+done
+NOREF_PATH=${NOREF_PATH#:}
+BESIDE_ENV=$(PATH=$NOREF_PATH /bin/bash "$SANDBOX/beside/gh-cc-id/bin/gh-cc-id-session-env" 2>>"$SANDBOX/all.stderr")
+# in_beside <command>... -- run a command in the copy's session environment,
+# in $SANDBOX/repo; leaves OUT, RC and ERR.
+in_beside() {
+  local line vars=()
+  while IFS= read -r line; do
+    vars+=("$line")
+  done <<<"$BESIDE_ENV"
+  OUT=$(cd "$SANDBOX/repo" && env "${vars[@]}" "$@" 2>"$SANDBOX/stderr")
+  RC=$?
+  ERR=$(cat "$SANDBOX/stderr")
+}
+check "$(PATH=$NOREF_PATH type -P github-ref)|$(printf '%s\n' "$BESIDE_ENV" | grep -c '^PATH=')" "|1" \
+  "the copy's session is launched on a PATH holding no github-ref"
+checkout git@github.com:acme/widgets.git
+fresh
+rm -f "$SANDBOX/git.calls"
+in_beside GH_CC_ID_REAL_GIT="$SANDBOX/fakegit/git" git ls-remote git@github.com:acme/widgets.git
+check "$RC|$ERR|$(cat "$SANDBOX/git.calls" 2>/dev/null)" \
+  "0||-c url.https://github.com/acme/widgets.git.insteadOf=git@github.com:acme/widgets.git ls-remote git@github.com:acme/widgets.git" \
+  "the git shim's github-ref and --dry-run find github-ref beside the plugin"
+in_beside git credential fill <<<"$(printf 'protocol=https\nhost=github.com\npath=acme/widgets.git\n')"
+check "$RC|$ERR|$(printf '%s\n' "$OUT" | grep -E '^(username|password)=' | cut -d= -f2- | tr '\n' '|')" \
+  "0||x-access-token|ghs_1111111_51|" \
+  "the credential helper git runs under the git shim mints with github-ref found beside the plugin"
+checkout https://github.com/acme/widgets.git
+rm -f "$SANDBOX/gh.calls"
+in_beside git -c 'alias.issues=!gh issue list' issues </dev/null
+check "$RC|$ERR|$(grep -c 'repo view' "$SANDBOX/gh.calls")|$(grep -c '^ghs_1111111_51|github.com|issue list$' "$SANDBOX/gh.calls")" \
+  "0||1|1" "the gh shim git runs under the git shim looks the origin up with github-ref found beside the plugin"
 
 GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=user.name GIT_CONFIG_VALUE_0=Rui session
 check "$(printf '%s\n' "$OUT" | grep -c 'GIT_CONFIG_KEY_0=')|$(printf '%s\n' "$OUT" | grep -c 'GIT_CONFIG_KEY_1=')|$(printf '%s\n' "$OUT" | grep '^GIT_CONFIG_COUNT=')" \

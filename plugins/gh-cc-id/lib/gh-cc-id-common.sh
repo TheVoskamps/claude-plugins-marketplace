@@ -166,6 +166,17 @@ find_github_ref() {
   PATH=$PATH:$1/../../github-tools/$best/bin
 }
 
+# ref_path <plugin-root> -- set PATH to PATH without the directories
+# path_without_shim drops for the shim/ of <plugin-root>, then look github-ref
+# up there as find_github_ref does, which appends the github-tools bin/ when
+# it finds github-ref only there; return 1 when it finds none. This is how the
+# shims and the mint command look github-ref up, so a program either shim
+# starts, directly or through git, finds github-ref where the shim finds it.
+ref_path() {
+  PATH=$(path_without_shim "$1/shim")
+  find_github_ref "$1"
+}
+
 # retry_wait <n> -- sleep before the <n>th retry, from 1, of a call that
 # failed for a transient cause: 2, 4 and 8 seconds. Return 1 with no wait
 # when <n> is past the last retry.

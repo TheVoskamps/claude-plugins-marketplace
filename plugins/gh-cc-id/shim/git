@@ -6,9 +6,9 @@
 # and GitHub takes its installation token over HTTPS alone.
 # gh-cc-id-session-env puts this directory first on a session's PATH. Runs
 # under the bash 3.2 macOS ships. For a call that reaches an SSH URL it needs
-# openssl and what gh-cc-id-app-token-mint needs on PATH, and github-ref in a
-# directory of PATH that holds no shim, or in the github-tools plugin
-# installed beside this one.
+# openssl and what gh-cc-id-app-token-mint needs on PATH, and github-ref
+# where ref_path in lib/gh-cc-id-common.sh finds it: in a directory of PATH
+# that holds no shim, or in the github-tools plugin installed beside this one.
 #
 # Usage: git <any git arguments>
 #
@@ -84,15 +84,13 @@ esac
 [ "$GH_CC_ID_REAL_GIT" -ef "${BASH_SOURCE[0]}" ] && refuse "GH_CC_ID_REAL_GIT names this shim"
 
 # Only a call that reaches an SSH URL needs github-ref, so its absence is
-# refused there. It runs with clean_path, so it is looked for there, and
-# clean_path gains the github-tools bin/ when find_github_ref adds it; the
-# shim's own PATH, which the real git and what it runs inherit, is left as
-# it is.
-clean_path=$(path_without_shim "$shim_dir")
+# refused there. It runs with clean_path, the PATH ref_path sets, so it is
+# looked for there; the shim's own PATH, which the real git and what it runs
+# inherit, is left as it is, and the mint command a credential helper runs
+# under it looks github-ref up through ref_path itself.
 have_github_ref=1
 full_path=$PATH
-PATH=$clean_path
-find_github_ref "$shim_dir/.." || have_github_ref=0
+ref_path "$shim_dir/.." || have_github_ref=0
 clean_path=$PATH
 PATH=$full_path
 
