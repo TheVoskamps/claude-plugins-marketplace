@@ -993,10 +993,8 @@ purpose "a list item over a line of - is text beside a thematic break" text '- I
 ---'
 purpose "a block quote over a line of = is text" text '> I want it.
 ==='
-# shellcheck disable=SC2016 # the backticks are the Markdown under test
-purpose "a line opening with inline code opens no fence, and is text" text '```code``` is what I want.'
-# shellcheck disable=SC2016 # the backticks are the Markdown under test
-purpose "a backtick fence whose info string holds a backtick opens none" text '``` a `b` c'
+purpose "a line opening with inline code opens no fence, and is text" text "\`\`\`code\`\`\` is what I want."
+purpose "a backtick fence whose info string holds a backtick opens none" text "\`\`\` a \`b\` c"
 purpose "a fence line with an info string inside a fence is content, not its close" text '```
 I want it.
 ```text
