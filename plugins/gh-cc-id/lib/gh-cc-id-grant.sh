@@ -169,7 +169,10 @@ revoke() {
 # ended, whose claude process no longer exists, or that the hook event
 # <event> ends: a PostToolUse or PostToolUseFailure carrying the grant's
 # tool-use-id, a SubagentStop carrying its agent-id, or a SessionEnd whose
-# hook's parent process is the grant's claude process.
+# hook's parent process is the grant's claude process. A file in GRANTS that
+# holds no grant is deleted, as revoke deletes one, unless its name begins
+# with ., as that of the temporary file grant-write.sh writes a grant to
+# before renaming it into place does.
 sweep() {
   local file name ends
   [ -d "$GRANTS" ] || return 0
