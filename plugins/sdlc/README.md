@@ -101,8 +101,10 @@ In order, `/sdlc:orchestrate`:
 7. Runs the code loop on each PR: review rounds over its code and
    instruction Markdown, each followed by fixes, until a round approves
    with no findings or the loop reaches its round cap. While a
-   regression the PR introduces is open in what the loop reviews, the
-   loop ends only on your pick, per "A regression the PR introduces".
+   regression the PR introduces, or a finding whose fix an issue's
+   purpose needs, is open in what the loop reviews, the loop ends only
+   on your pick, per "A regression the PR introduces" and "How a
+   finding gets its ruling".
 8. Runs the documentation loop on each PR in the same way.
 9. Takes each PR through merge readiness and, unless
    `independent-review` is `off`, an independent pass, then marks it
@@ -417,9 +419,10 @@ A loop ends when a round approves with no findings, or at its round
 cap, where every finding still open reaches you as one decision.
 Whether a clean end waits for you is set by `loop-end` for the code
 loop and `docs-loop-end` for the documentation loop. While a
-regression the PR introduces is open in what the loop reviews, the
-loop ends only on your pick, per "A regression the PR introduces"
-below.
+regression the PR introduces, or a finding whose fix an issue's
+purpose needs, is open in what the loop reviews, the loop ends only on
+your pick, per "A regression the PR introduces" and "How a finding
+gets its ruling" below.
 
 ### A base that moves during the code loop
 
@@ -592,7 +595,8 @@ rather than asking:
   every file the fix touches is in this repository, the PR is still a
   draft, and the fix leaves no choice open. A finding that fails any of
   those is put to you. A regression the PR introduces is never such a
-  finding, whatever the criteria cover.
+  finding, and neither is one whose fix an issue's purpose needs,
+  whatever the criteria cover.
 - `recurring-finding-class: fix-class` has the next fix cover every
   instance of a class of finding once that class has been filed on two
   consecutive rounds. A class that recurs after that is put to you.
@@ -673,8 +677,9 @@ the change calls for, and the loop reviews it in rounds of its own:
 reviewer, working from the issues' `## Documentation acceptance`
 criteria and from each place documentation restates a fact the PR
 changed. `docs-writer` fixes what a round finds, except a regression
-the PR introduces in code or instruction Markdown, which sends the PR
-back to the code loop. Its report grades
+the PR introduces in code or instruction Markdown, or a finding there
+whose fix an issue's purpose needs, either of which sends the PR back
+to the code loop. Its report grades
 each documentation criterion met or not met, and a criterion it grades
 not met is fixed in the next round even when the review approved.
 
@@ -750,16 +755,18 @@ ready. One PR at a time then goes through these stages:
 
 A regression the PR introduces, found at any of these stages, sends
 the PR back to the loop that fixes it, per "A regression the PR
-introduces" below.
+introduces" below. So does a finding whose fix an issue's purpose
+needs, per "How a finding gets its ruling".
 
 **Going back to draft.** Once `pr-finalizer` has started on a PR, a
 return to the merge-readiness stage or to a review loop first converts
 the PR to a draft and sets its issues back to In Progress, before
 anything that can move its head runs. That covers a PR the monitor
-sends back, a regression the PR introduces, a review loop reopened on
-your order or for a failing check or a requested change, and the
-`pr-finalizer` and ready-for-review stages run again after one of them
-failed partway. A ready PR can be merged, by you or by the repository's
+sends back, a regression the PR introduces, a finding whose fix an
+issue's purpose needs, a review loop reopened on your order or for a
+failing check or a requested change, and the `pr-finalizer` and
+ready-for-review stages run again after one of them failed partway. A
+ready PR can be merged, by you or by the repository's
 auto-merge, before the gate and the independent pass have seen its new
 head, and In Review says the stages before it have run on that head,
 so neither holds while the branch is being changed. The ready-for-review
