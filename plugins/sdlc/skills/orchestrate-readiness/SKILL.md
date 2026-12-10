@@ -50,13 +50,20 @@ criteria gives the owner what its purpose says. The items:
     defines both; the gap line quotes the statement, the test and its
     output.
 
+  The body is read as CommonMark renders it. A section is what a
+  rendered level-2 heading starts, so a heading line inside a fenced
+  block is block content and starts nothing; a fenced block opens and
+  closes by CommonMark's rules, wherever its closing line falls; and a
+  heading of any level, setext and ATX alike and inside a list item or
+  a block quote alike, is a heading where CommonMark recognizes one.
+
   The section carries text when it holds a line of prose. A heading of
   any level, a thematic break, a fence line, a blank line and an HTML
-  comment are not prose; a non-blank line inside a closed fenced block
-  is. A fenced block the section opens and does not close before the
-  next level-2 heading is a failure of its own, and the section still
-  ends at that heading, so every later section is read as if the fence
-  had closed.
+  comment are not prose; a non-blank line inside a fenced block is. A
+  fenced block still open at the end of the body is a failure of its
+  own, wherever it opened, and its gap line names the section that
+  opened it. A section such a block swallows is not seen by the rendered
+  reader, so it is graded as absent.
 
   This item alone grades the `## Purpose` and `## Outside facts`
   sections: "Spec quality", "Outcome, not method", "Acceptance
@@ -376,8 +383,8 @@ field.
 4. In a full check, grade the rest of each bar item but "Coverage" and
    "No contradicted repo statement", in the order listed above, by
    reading the body; the script's lines are the whole grading of
-   whether the `## Purpose` section is present, carries text and closes
-   every fenced block it opens, of each
+   whether the `## Purpose` section is present and carries text, of
+   whether a fenced block is left open at the end of the body, of each
    `### Mechanical` line's shape and check key, of whether each
    acceptance section is present and carries a bullet under
    `### Mechanical` or `### Semantic`, of an `## Acceptance` section,

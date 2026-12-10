@@ -10,10 +10,14 @@
 # left ungraded on a refusal, a body with no purpose section, one with
 # an empty one, one holding only HTML comments, one whose text sits
 # beside an HTML comment, one whose only text is fenced, each way HTML
-# comments, fences and `### ` headings combine in it, setext headings
-# and the lines over a setext-shaped line that stay text, lines that
+# comments, fences and `### ` headings combine in it, setext and ATX
+# headings and thematic breaks, inside a list item and a block quote
+# too, and the lines over a setext-shaped line that stay text, lines that
 # look like fence lines and open or close none, inside the section and
-# out, a fence that closes after a `## ` line it holds, and one whose
+# out, a closed fence holding a `## ` line, a fence left open that a
+# later section's fence line closes, a fence or an HTML comment left
+# open at the end of the body, before any section too, a `## ` line
+# inside an HTML block, a setext level-2 heading, and one whose
 # section carries text beside an outside-facts section that lists a
 # path, each check key passing and failing, an unkeyed bullet, an
 # unknown key, malformed arguments, paths that leave the repo root,
@@ -935,7 +939,7 @@ purpose "a --> on a ### line inside a comment closes it" text '<!-- note
 Real text here'
 purpose "text after --> on a ### line inside a comment counts" text '<!-- note
 ### h --> I want it.'
-purpose "a <!-- on a ### heading opens a comment, and the heading text is not text" empty '### Notes <!-- a
+purpose "a <!-- on a ### heading opens no comment past the heading, so the next line is text" text '### Notes <!-- a
 placeholder -->'
 purpose "a ### heading's own text is not text" empty '### Notes'
 purpose "a comment opened on a ### heading closes on a later line, and text after it counts" text '### Notes <!-- a
@@ -959,7 +963,6 @@ purpose "text after --> on a line counts" text '<!-- a
 note --> I want it.'
 purpose "text between two comments on one line counts" text '<!-- a --> I want it. <!-- b -->'
 purpose "only comments on one line hold no text" empty '<!-- a --><!-- b -->'
-purpose "a comment still open at the next ## heading ends with the section, which is still read" empty '<!-- never closed'
 purpose "a heading of each level is not text" empty '# Title
 #### Notes
 ##### More
@@ -993,6 +996,22 @@ purpose "a list item over a line of - is text beside a thematic break" text '- I
 ---'
 purpose "a block quote over a line of = is text" text '> I want it.
 ==='
+purpose "a setext heading underlined with - inside a list item is not text" empty '- Title
+  ---'
+purpose "a setext heading underlined with = inside a list item is not text" empty '- Title
+  ==='
+purpose "a setext heading underlined with - inside a block quote is not text" empty '> Title
+> ---'
+purpose "a setext heading underlined with = inside a block quote is not text" empty '> Title
+> ==='
+purpose "an ATX heading inside a list item and a block quote is not text" empty '- ### Notes
+> #### More'
+purpose "a thematic break inside a block quote is not text" empty '> ***'
+purpose "a fenced block inside a list item holds text" text '- ```
+  I want it.
+  ```'
+purpose "an indented line under a paragraph continues it, and is text" text 'I want it.
+    still the same paragraph'
 purpose "a line opening with inline code opens no fence, and is text" text "\`\`\`code\`\`\` is what I want."
 purpose "a backtick fence whose info string holds a backtick opens none" text "\`\`\` a \`b\` c"
 purpose "a fence line with an info string inside a fence is content, not its close" text '```
@@ -1000,7 +1019,13 @@ I want it.
 ```text
 ```'
 
-UNCLOSED='Purpose: the "## Purpose" section opens a fenced block it does not close before the next "## " heading'
+# unclosed <heading>: the gap line for a fenced block opened under the
+# heading and still open at the end of the body.
+unclosed() {
+  printf 'Purpose: a fenced block opened under "%s" is still open at the end of the body, so nothing after its opening line is read' "$1"
+}
+NEITHER='Acceptance criteria: the body carries neither "## Code and instruction Markdown acceptance" nor "## Documentation acceptance"'
+
 run "## Purpose
 
 I want the demo to keep working.
@@ -1009,8 +1034,9 @@ I want the demo to keep working.
 never closed
 
 $ACCEPTANCE_AND_FILES"
-check "$RC:$OUT" "3:$UNCLOSED" \
-  "a fence the purpose leaves open is a gap of its own, and the later sections are graded as if it had closed"
+check "$RC:$OUT" "3:$(unclosed "## Purpose")
+$NEITHER" \
+  "a fence open at the end of the body is a gap of its own, and the sections it swallows are absent"
 
 run "## Purpose
 
@@ -1018,8 +1044,63 @@ run "## Purpose
 I want it.
 
 $ACCEPTANCE_AND_FILES"
+check "$RC:$OUT" "3:$(unclosed "## Purpose")
+$NEITHER" "the content of a fence open at the end of the body is text"
+
+run "## Purpose
+
+I want it.
+
+## Design
+
+\`\`\`
+never closed
+
+$ACCEPTANCE_AND_FILES"
+check "$RC:$OUT" "3:$(unclosed "## Design")
+$NEITHER" "a fence open at the end of the body names the section that opened it"
+
+printf '%s\n' "\`\`\`
+never closed
+
+$PURPOSE
+
+$ACCEPTANCE_AND_FILES" >"$SANDBOX/body.md"
+OUT=$(cd "$REPO" && PATH="$SANDBOX/bin:$PATH" "$CHECK" 7 "${ALLOW[@]}" 2>"$SANDBOX/err")
+check "$?:$OUT" '3:Purpose: the body carries no "## Purpose" section
+Purpose: a fenced block opened before the first level-2 heading is still open at the end of the body, so nothing after its opening line is read
+'"$NEITHER" "a fence opened before any section and left open swallows the purpose section"
+
+run "## Purpose
+
+<!-- never closed
+
+$ACCEPTANCE_AND_FILES"
 check "$RC:$OUT" "3:Purpose: the \"## Purpose\" section carries no text
-$UNCLOSED" "a fence the purpose leaves open holds no text, and is a gap of its own"
+$NEITHER" "an HTML comment left open swallows the sections after it"
+
+run "## Purpose
+
+I want it.
+
+\`\`\`markdown
+## Example
+\`\`\`
+
+$ACCEPTANCE_AND_FILES"
+check "$RC:$OUT" "0:" "a closed purpose fence holding a ## line is block content: no gap"
+
+run "## Purpose
+
+I want it.
+
+\`\`\`
+## Example
+~~~
+\`\`\`
+
+$ACCEPTANCE_AND_FILES"
+check "$RC:$OUT" "0:" "a fence line of the other character inside a closed purpose fence holding a ## line is content"
 
 run "## Purpose
 
@@ -1032,23 +1113,49 @@ I want it.
 
 - [bogus] x
 
-$FILES_ALL"
-check "$RC" 3 "a ## heading inside an open purpose fence: exit 3"
-check_contains "$OUT" "$UNCLOSED" "a ## heading inside an open purpose fence ends the section with the fence open"
-check_contains "$OUT" 'Acceptance criteria: Mechanical bullet "- [bogus] x" opens with an unrecognised check key [bogus]; nothing was run' \
-  "a ## heading inside an open purpose fence is read as the next section's heading"
+## Design
+
+\`\`\`
+
+$ACCEPTANCE_AND_FILES"
+check "$RC:$OUT" "0:" \
+  "a purpose fence left open closes at a later section's fence line, and the sections between are swallowed"
 
 run "## Purpose
 
 I want it.
 
-\`\`\`markdown
-## Example
+\`\`\`
+never closed
+
+## Design
+
+\`\`\`
+code
 \`\`\`
 
 $ACCEPTANCE_AND_FILES"
-check "$RC:$OUT" "3:$UNCLOSED" \
-  "a fence closing after a ## heading it holds opens no fence of its own, so the later sections are still graded"
+check "$RC:$OUT" "3:$(unclosed "## Purpose")
+$NEITHER" \
+  "a later section's bare fence line closes the purpose fence, and its closing line opens a fence left open"
+
+run "## Purpose
+
+I want it.
+
+\`\`\`
+never closed
+
+## Notes
+
+\`\`\`
+- \`src/a.sh\` (update)
+\`\`\`
+
+$ACCEPTANCE_AND_FILES"
+check "$RC:$OUT" "3:$(unclosed "## Purpose")
+$NEITHER" \
+  "a path list behind the fence line that closes the purpose fence is in the purpose section, with no Files affected gap"
 
 run "## Purpose
 
@@ -1059,8 +1166,9 @@ I want it.
 \`\`\`
 
 $ACCEPTANCE_AND_FILES"
-check "$RC:$OUT" "3:$UNCLOSED" \
-  "a fence line with an info string never closes a purpose fence, and a shorter run never closes a longer one"
+check "$RC:$OUT" "3:$(unclosed "## Purpose")
+$NEITHER" \
+  "a fence line with an info string never closes a fence, and a shorter run never closes a longer one"
 
 run "## Purpose
 
@@ -1073,8 +1181,42 @@ x
 \`\`\`
 
 $ACCEPTANCE_AND_FILES"
-check "$RC:$OUT" "3:$UNCLOSED" \
-  "a fence line after the heading that cannot close the purpose fence opens one, closed as usual"
+check "$RC:$OUT" "0:" "a fence closes at the first line that can close it, after content lines that look like fences"
+
+run "## Purpose
+
+I want it.
+
+- \`\`\`
+  open in a list item
+
+$ACCEPTANCE_AND_FILES"
+check "$RC:$OUT" "0:" "a fence inside a list item closes with the item"
+
+run "## Purpose
+
+I want it.
+
+<details>
+## Code and instruction Markdown acceptance
+- [bogus] x
+
+$ACCEPTANCE_AND_FILES"
+check "$RC:$OUT" "0:" "a ## line inside an HTML block is block content"
+
+run "## Purpose
+
+I want it.
+
+Documentation acceptance
+------------------------
+
+### Semantic
+
+- anything
+
+$FILES_ALL"
+check "$RC:$OUT" "3:$NEITHER" "a setext level-2 heading starts a section, and only its exact ATX text names an acceptance section"
 
 run "## Design
 

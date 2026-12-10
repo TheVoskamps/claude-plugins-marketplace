@@ -4,7 +4,8 @@
 # pull request closes, that a local branch names, or whose status is not
 # allowed; otherwise print one unlabelled "Purpose" gap line when the
 # body carries no `## Purpose` section, one when the section has no text,
-# and one when it leaves a fenced block open, and grade the
+# and one when a fenced block is still open at the end of the body,
+# reading the body as CommonMark renders it, and grade the
 # `### Mechanical` bullets of an issue's two acceptance sections,
 # `## Code and instruction Markdown acceptance` and
 # `## Documentation acceptance`, against the tree, and
@@ -13,7 +14,7 @@
 # with no bullet, and one when the body carries neither section. A
 # `## Acceptance` section gets a gap line opening `mechanical: `, as does
 # the neither-section line when an `## Acceptance` section holds at least
-# one list item outside a fenced block, whatever its marker or indent.
+# one list item as CommonMark reads one, whatever its marker.
 # Every heading is recognized by its exact text alone. Each `## ` section
 # under a heading the grammar does not name, whatever its text, gets one
 # unlabelled "Files affected" gap line when it holds a list item and
@@ -238,52 +239,45 @@ fi
 # section gaps key on: `## Acceptance` (`A<TAB><heading>`), the list-item
 # count of every `## Acceptance` section together (`B<TAB><count>`), and
 # each `## ` heading the grammar does not name over a section holding a
-# list item, every one of which lists a path (`N<TAB><heading>`); and
-# whether a `## Purpose` heading is present with the count of its
-# section's text lines and whether it left a fenced block open
-# (`P<TAB><0|1><TAB><count><TAB><0|1>`). The `## Purpose`
-# section is read left to right, and whichever of an HTML comment's
-# `<!--` and a fence line comes first holds until it closes: a comment
-# at the next `-->`, on whatever line that falls, and a fence at its
-# closing line. A line starting inside a comment is never a fence line,
-# a heading or a thematic break: it is comment up to its first `-->`, and
-# what follows that is read for comments and text as on any other line.
-# A `<!--` or `-->` on a fenced content line is only content. A text line
-# is a content line holding a non-blank character in a fenced block that
-# closes, or a line outside a fence, not a fence line, a heading of any
-# level or a thematic break, that keeps a non-blank character once the
-# comments on it are taken out, text before a `<!--` and after a `-->`
-# kept. A setext underline -- a line of `=` or of `-` alone, after at
-# most three spaces -- directly under such lines makes them a heading,
-# so they stop counting, unless they open with a list item or a `>`
-# block quote or continue one; with no such lines over it, a line of
-# three or more `-` is a thematic break, and a shorter line of `-` or a
-# line of `=` is text. A fence line never
-# counts, so an empty or blank-only fence holds
-# no text, and a heading's own text never counts, though its `<!--` and
-# `-->` open and close a comment as on any other line. A `## ` heading
-# ends the `## Purpose` section and any comment open in it, inside a
-# fence too: a
-# fence still open there, or at the end of the body, is left open, its
-# content counts as no text, and the heading is read as if the fence had
-# closed. The first fence line after that heading closes the fence the
-# section left open, when it could, and opens none; any other fence line
-# there opens a fence as usual. A section runs to the next `## ` heading; no
-# heading at another level ends one. A section under a heading the
-# grammar does not name is read only for its list items, an
-# `## Acceptance` section only for its list-item count, under any
-# heading inside it, and an `## Outside facts` section not at all. A
-# list item is a line opening, after any indent, with `-`, `*`, `+`, or
-# a number and `.` or `)`, then whitespace and text. A bullet is a line
-# opening with `- ` followed by text, and continues onto the indented
-# lines directly below it, with no blank line between; a section's count
-# is its bullets under `### Mechanical` and `### Semantic`. A fenced block
-# opens on a run of three or more backticks or tildes after any indent,
-# never a backtick run whose rest of line holds a backtick, and only a
-# line holding nothing but a run of its opening character at least as
-# long as its opening run, blanks aside, closes it. A fenced block is
-# never read as grammar; a fence opening under `### Mechanical` is
-# itself an `X` line.
+# list item, every one of which lists a path (`N<TAB><heading>`); whether
+# a `## Purpose` heading is present, with the count of its section's text
+# lines (`P<TAB><0|1><TAB><count>`); and, for a fenced block still open at
+# the end of the body, the heading of the section it opened in, empty
+# when it opened before the first level-2 heading (`U<TAB><heading>`).
+#
+# The body is first parsed into CommonMark's block structure, one type
+# per line: block quotes and list items as containers, with lazy
+# paragraph continuation, and fenced and indented code, HTML blocks, ATX
+# and setext headings, thematic breaks and paragraphs as leaves, each
+# opening, continuing and closing by CommonMark's rules, inside a
+# container as at the top level. Tabs are expanded to four-column stops
+# first. No rule of the script's own decides where a block or a section
+# ends. A section is what a rendered level-2 heading starts, whatever
+# container holds it, and runs to the next one, so a heading line inside
+# a fenced block or an HTML block starts nothing, and a
+# block left open at the end of the body swallows every heading after
+# it. A heading names a section of the grammar only when its source line,
+# trailing blanks aside, is that heading's exact text; any other
+# level-2 heading starts a section the grammar does not name. A level-3
+# heading's source line sets the sub-section the same way.
+#
+# A text line of the `## Purpose` section is a non-blank line of fenced
+# or indented code, or a paragraph or HTML-block line that keeps a
+# non-blank character once the HTML comments on it are taken out, a
+# comment running from `<!--` to the next `-->` across the lines of one
+# paragraph or HTML block. A heading of any level, a thematic break, a
+# fence line and a blank line are never text. A section under a heading
+# the grammar does not name is read only for its list items, an
+# `## Acceptance` section only for its list-item count, under any heading
+# inside it, and an `## Outside facts` section not at all; a list item is
+# a line on which a CommonMark list item opens with text after its
+# marker. Within the acceptance and files-affected sections, a line of
+# fenced code, or a fence line closing one, is never read as grammar,
+# and a fence opening under `### Mechanical` is itself an `X` line, as is
+# an HTML-block line there. A bullet is a source line opening with `- `
+# followed by text, and continues onto the indented lines directly below
+# it, with no blank line between; a section's count is its bullets under
+# `### Mechanical` and `### Semantic`.
 records=$(printf '%s\n' "$view" | awk '
   function flush() {
     if (open) print "M\t" bullet
@@ -323,109 +317,260 @@ records=$(printf '%s\n' "$view" | awk '
     }
     return t
   }
-  # Whether a line is a heading of any level or a thematic break.
-  function nonprose(l) {
-    return l ~ /^ ? ? ?(#|##|###|####|#####|######)([ \t]|$)/ ||
-      l ~ /^ ? ? ?(\*[ \t]*)(\*[ \t]*)(\*[ \t]*)+$/ ||
-      l ~ /^ ? ? ?(-[ \t]*)(-[ \t]*)(-[ \t]*)+$/ ||
-      l ~ /^ ? ? ?(_[ \t]*)(_[ \t]*)(_[ \t]*)+$/
+  # --- CommonMark block structure ---------------------------------------
+  #
+  # The parse keeps a stack of open containers, ct[d] "bq" or "li" for
+  # d = 1..depth, a list item with the content indent ci[d] and cempty[d]
+  # while it holds nothing yet, and the open leaf at the tip: "para",
+  # "fence", "icode", "html" or none. It sets, per line i, T[i] to the
+  # line type -- blank, para, hc and hu (the content and underline of a
+  # setext heading), atx, fopen, fcode, fclose, icode, html or hr -- X[i] to
+  # the text after the container markers, PS[i] on the first line of a
+  # paragraph or HTML block, HS[i], HL[i] and HN[i] on the first line of
+  # a heading to its start, level and name, and LI[i] and LT[i] on a line where
+  # a list item with text opens, LT[i] the text from its marker on.
+  function detab(s,   o, i, c) {
+    if (!index(s, "\t")) return s
+    o = ""
+    for (i = 1; i <= length(s); i++) {
+      c = substr(s, i, 1)
+      if (c != "\t") { o = o c; continue }
+      o = o " "
+      while (length(o) % 4) o = o " "
+    }
+    return o
   }
-  # Whether a line opens a fenced block: a run of three or more backticks
-  # or tildes after any indent, whose info string holds no backtick when
-  # the run is of backticks. On an opening line, sets fch and flen to the
-  # character and length of the run.
-  function opens(l,   m, r) {
-    if (!match(l, /^[ \t]*(```+|~~~+)/)) return 0
-    m = substr(l, RSTART, RLENGTH); r = substr(l, RSTART + RLENGTH)
-    sub(/^[ \t]*/, "", m)
+  function lead(r) { match(r, /^ */); return RLENGTH }
+  function trim(s) { sub(/^ +/, "", s); sub(/ +$/, "", s); return s }
+  # Close every container past m, and the open leaf.
+  function closeun(m) { if (depth > m) depth = m; leaf = "" }
+  # Whether t, with its indent taken off, opens a fenced block; sets fch
+  # and flen to the character and length of its run.
+  function fenceopen(t,   m, r) {
+    if (!match(t, /^(```+|~~~+)/)) return 0
+    m = substr(t, 1, RLENGTH); r = substr(t, RLENGTH + 1)
     if (substr(m, 1, 1) == "`" && index(r, "`")) return 0
     fch = substr(m, 1, 1); flen = length(m)
     return 1
   }
-  # Whether a line closes a fenced block whose opening run is n of the
-  # character c: a run of c at least n long after any indent, with
-  # nothing but blanks after it.
-  function closes(l, c, n,   m) {
-    if (!match(l, /^[ \t]*(```+|~~~+)[ \t]*$/)) return 0
-    m = l; gsub(/[ \t]/, "", m)
-    return substr(m, 1, 1) == c && length(m) >= n
+  # Whether r closes the open fenced block: at most three spaces, a run
+  # of its character at least as long as its opening run, then blanks.
+  function fenceclose(r,   ind, t) {
+    ind = lead(r)
+    if (ind > 3) return 0
+    t = substr(r, ind + 1)
+    if (!match(t, /^(```+|~~~+) *$/)) return 0
+    gsub(/ /, "", t)
+    return substr(t, 1, 1) == fch && length(t) >= flen
+  }
+  function thematic(t) {
+    return t ~ /^(\* *)(\* *)(\* *)+$/ || t ~ /^(- *)(- *)(- *)+$/ || t ~ /^(_ *)(_ *)(_ *)+$/
+  }
+  # The HTML block type, 1 to 7, that t opens, or 0; a type-7 block never
+  # interrupts a paragraph.
+  function htmlstart(t, para,   l) {
+    l = tolower(t)
+    if (l ~ /^<(script|pre|style|textarea)([ >]|$)/) return 1
+    if (substr(l, 1, 4) == "<!--") return 2
+    if (substr(l, 1, 2) == "<?") return 3
+    if (l ~ /^<![a-z]/) return 4
+    if (substr(t, 1, 9) == "<![CDATA[") return 5
+    if (l ~ ("^</?(" BLOCKTAGS ")([ >]|/>|$)")) return 6
+    if (!para && (l ~ OPENTAG || l ~ CLOSETAG)) return 7
+    return 0
+  }
+  # Whether t ends an HTML block of type k; types 6 and 7 end at a blank
+  # line instead.
+  function htmlend(t, k) {
+    if (k == 1) return tolower(t) ~ /<\/(script|pre|style|textarea)>/
+    if (k == 2) return index(t, "-->") > 0
+    if (k == 3) return index(t, "?>") > 0
+    if (k == 4) return index(t, ">") > 0
+    if (k == 5) return index(t, "]]>") > 0
+    return 0
+  }
+  # Whether t opens a list item here; sets W to the marker width, N to the
+  # spaces before the content, and emp when no text follows the marker.
+  # Under a paragraph that is not lazy, an empty item or an ordered one
+  # not starting at 1 opens none.
+  function marker(t,   after, ord, num) {
+    if (match(t, /^[-+*]/)) { W = 1; ord = 0 }
+    else if (match(t, /^[0-9]+[.)]/) && RLENGTH <= 10) { W = RLENGTH; ord = 1; num = substr(t, 1, W - 1) + 0 }
+    else return 0
+    after = substr(t, W + 1)
+    if (after != "" && substr(after, 1, 1) != " ") return 0
+    emp = (after !~ /[^ ]/)
+    if (contpara && (emp || (ord && num != 1))) return 0
+    N = lead(after)
+    if (emp || N >= 5) N = 1
+    return 1
+  }
+  # Turn the paragraph from pst up to line i into a setext heading.
+  function setext(i, lvl,   j, h) {
+    h = ""
+    for (j = pst; j < i; j++) { T[j] = "hc"; HL[j] = lvl; h = h (h == "" ? "" : " ") trim(X[j]) }
+    T[i] = "hu"; HL[i] = lvl; HS[pst] = 1; HN[pst] = h; leaf = ""
+  }
+  function parseline(i,   s, r, d, ind, t, matched, allm, started, tippara, k) {
+    s = detab(raw[i]); pos = 0; matched = 0
+    for (d = 1; d <= depth; d++) {
+      r = substr(s, pos + 1); ind = lead(r)
+      if (ct[d] == "bq") {
+        if (ind > 3 || substr(r, ind + 1, 1) != ">") break
+        pos += ind + 1
+        if (substr(s, pos + 1, 1) == " ") pos++
+      } else if (r !~ /[^ ]/) {
+        if (cempty[d]) break
+        pos += (ind < ci[d]) ? ind : ci[d]
+      } else {
+        if (ind < ci[d]) break
+        pos += ci[d]
+      }
+      matched = d
+    }
+    allm = (matched == depth); r = substr(s, pos + 1)
+    if (allm && leaf == "fence") {
+      if (fenceclose(r)) { T[i] = "fclose"; leaf = "" }
+      else { T[i] = "fcode"; X[i] = r }
+      return
+    }
+    if (allm && leaf == "html") {
+      if (htype >= 6 && r !~ /[^ ]/) { T[i] = "blank"; leaf = ""; return }
+      T[i] = "html"; X[i] = r
+      if (htmlend(r, htype)) leaf = ""
+      return
+    }
+    if (allm && leaf == "icode") {
+      if (r !~ /[^ ]/) { T[i] = "blank"; return }
+      if (lead(r) >= 4) { T[i] = "icode"; X[i] = r; return }
+      leaf = ""
+    }
+    started = 0; tippara = (leaf == "para"); contpara = (allm && tippara)
+    while (1) {
+      r = substr(s, pos + 1); ind = lead(r)
+      if (r !~ /[^ ]/) break
+      t = substr(r, ind + 1)
+      if (ind >= 4) {
+        if (tippara) break
+        closeun(matched); leaf = "icode"; T[i] = "icode"; X[i] = r
+        return
+      }
+      if (substr(t, 1, 1) == ">") {
+        closeun(matched); ct[++depth] = "bq"; matched = depth
+        pos += ind + 1
+        if (substr(s, pos + 1, 1) == " ") pos++
+        started = 1; tippara = 0; contpara = 0
+        continue
+      }
+      if (t ~ /^##?#?#?#?#?( |$)/) {
+        closeun(matched); match(t, /^#+/)
+        T[i] = "atx"; HS[i] = 1; HL[i] = RLENGTH; HN[i] = raw[i]
+        return
+      }
+      if (fenceopen(t)) { closeun(matched); leaf = "fence"; T[i] = "fopen"; fo = i; return }
+      if ((k = htmlstart(t, tippara))) {
+        closeun(matched); T[i] = "html"; X[i] = t; PS[i] = 1
+        leaf = htmlend(t, k) ? "" : "html"; htype = k
+        return
+      }
+      if (contpara && t ~ /^(=+|-+) *$/) { setext(i, substr(t, 1, 1) == "=" ? 1 : 2); return }
+      if (thematic(t)) { closeun(matched); T[i] = "hr"; return }
+      if (marker(t)) {
+        closeun(matched); ct[++depth] = "li"; matched = depth
+        if (emp) { ci[depth] = ind + W + 1; cempty[depth] = 1; pos = length(s) }
+        else {
+          ci[depth] = ind + W + N; cempty[depth] = 0; pos += ind + W + N
+          if (!LI[i]) { LI[i] = 1; LT[i] = t }
+        }
+        started = 1; tippara = 0; contpara = 0
+        continue
+      }
+      break
+    }
+    r = substr(s, pos + 1)
+    if (r !~ /[^ ]/) { closeun(matched); T[i] = "blank"; return }
+    for (d = 1; d <= depth; d++) cempty[d] = 0
+    # A paragraph continues, lazily when a container went unmatched.
+    if (leaf == "para" && !started) { T[i] = "para"; X[i] = r; return }
+    closeun(matched); leaf = "para"; pst = i
+    T[i] = "para"; X[i] = r; PS[i] = 1
+  }
+  BEGIN {
+    BLOCKTAGS = "address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h1|h2|h3|h4|h5|h6|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul"
+    q = "\047"
+    attr = "[ ]+[a-z_:][a-z0-9_.:-]*([ ]*=[ ]*([^ \"" q "=<>`]+|" q "[^" q "]*" q "|\"[^\"]*\"))?"
+    OPENTAG = "^<[a-z][a-z0-9-]*(" attr ")*[ ]*/?>[ ]*$"
+    CLOSETAG = "^</[a-z][a-z0-9-]*[ ]*>[ ]*$"
   }
   { sub(/\r$/, "") }
   !inbody { if ($0 == "Body:") inbody = 1; next }
-  sec == "purpose" && /^## / {
-    if (fence) { unclosed = 1; orphan = 1; ofch = fch; oflen = flen }
-    fence = 0; fpend = 0; pcom = 0; para = 0; box = 0
-  }
-  sec == "purpose" && !/^## / {
-    if (fence) {
-      if (closes($0, fch, flen)) { fence = 0; prose += fpend; fpend = 0 }
-      else if (/[^ \t]/) fpend++
-      next
-    }
-    if (pcom) { if (uncommented($0) ~ /[^ \t]/) prose++; para = 0; box = 0; next }
-    if (opens($0)) { fence = 1; fpend = 0; para = 0; box = 0; next }
-    t = uncommented($0)
-    # A setext underline turns the paragraph lines above it into a heading.
-    if (para && /^ ? ? ?(=+|-+)[ \t]*$/) { prose -= para; para = 0; next }
-    if (nonprose($0) || t !~ /[^ \t]/) { para = 0; box = 0; next }
-    prose++
-    # A list item or block quote, and its lazy continuation lines, cannot
-    # sit over a setext underline.
-    if (/^ ? ? ?([-*+]|[0-9]+[.)])([ \t]|$)/ || /^ ? ? ?>/) box = 1
-    para = box ? 0 : para + 1
-    next
-  }
-  # The first fence line after a `## ` heading that ended the purpose
-  # section inside an open fence closes that fence when it can, rather
-  # than opening another.
-  !fence && orphan && /^[ \t]*(```+|~~~+)/ {
-    orphan = 0
-    if (closes($0, ofch, oflen)) next
-  }
-  !fence && opens($0) {
-    flush()
-    if (sec == "acc" && sub_ == "mech") print "X\t" $0
-    fence = 1; next
-  }
-  fence && closes($0, fch, flen) { fence = 0; next }
-  fence { next }
-  /^## / {
-    flush()
-    h = $0; sub(/[ \t]+$/, "", h)
-    if (h == "## Acceptance") print "A\t" h
-    sec = (h == "## Code and instruction Markdown acceptance" || h == "## Documentation acceptance") ? "acc" : (h == "## Files affected (floor)") ? "files" : (h == "## Acceptance") ? "forbidden" : (h == "## Purpose") ? "purpose" : (h == "## Outside facts") ? "facts" : "other"
-    if (sec == "purpose") { purpose = 1; pcom = 0; para = 0; box = 0 }
-    if (sec == "acc") { acc = h; if (!(h in count)) { count[h] = 0; order[++n] = h } }
-    if (sec == "other") { nn++; other[nn] = h; items[nn] = 0; paths[nn] = 0 }
-    sub_ = ""
-    next
-  }
-  /^### / {
-    flush()
-    h = $0; sub(/[ \t]+$/, "", h)
-    sub_ = (h == "### Mechanical") ? "mech" : (h == "### Semantic") ? "sem" : ""
-    next
-  }
-  sec == "acc" && sub_ != "" && /^- [ \t]*[^ \t]/ { count[acc]++ }
-  sec == "acc" && sub_ == "mech" {
-    if (/^- [ \t]*[^ \t]/) { flush(); open = 1; bullet = substr($0, 3); next }
-    if (open && /^[ \t]+[^ \t]/) { l = $0; sub(/^[ \t]+/, "", l); bullet = bullet " " l; next }
-    flush()
-    if (/[^ \t]/) print "X\t" $0
-    next
-  }
-  sec == "forbidden" && /^[ \t]*([-*+]|[0-9]+[.)])[ \t]+[^ \t]/ { forbidden++ }
-  sec == "files" && /^- `[^`]+` \((new|update|delete)\)[ \t]*$/ { print "F\t" entry($0) }
-  sec == "other" && /^[ \t]*([-*+]|[0-9]+[.)])[ \t]+[^ \t]/ {
-    items[nn]++
-    if (lists_path($0)) paths[nn]++
-  }
+  { raw[++nl] = $0 }
   END {
+    for (i = 1; i <= nl; i++) parseline(i)
+    unclosed = (leaf == "fence") ? fo : 0
+    # --- the grammar, read off the line types -------------------------
+    for (i = 1; i <= nl; i++) {
+      L = raw[i]; ty = T[i]
+      if (HS[i] && HL[i] == 2) {
+        flush()
+        h = HN[i]; sub(/[ \t]+$/, "", h); cur = h
+        if (ty == "atx" && h == "## Acceptance") print "A\t" h
+        sec = (ty != "atx") ? "other" : (h == "## Code and instruction Markdown acceptance" || h == "## Documentation acceptance") ? "acc" : (h == "## Files affected (floor)") ? "files" : (h == "## Acceptance") ? "forbidden" : (h == "## Purpose") ? "purpose" : (h == "## Outside facts") ? "facts" : "other"
+        if (sec == "purpose") purpose = 1
+        if (sec == "acc") { acc = h; if (!(h in count)) { count[h] = 0; order[++n] = h } }
+        if (sec == "other") { nn++; other[nn] = h; items[nn] = 0; paths[nn] = 0 }
+        sub_ = ""
+        if (ty == "atx") continue
+      }
+      # The rest of a level-2 setext heading belongs to its heading.
+      if ((ty == "hc" || ty == "hu") && HL[i] == 2) {
+        if (sec == "other" && LI[i]) items[nn]++
+        continue
+      }
+      if (ty == "atx" && HL[i] == 3) {
+        flush()
+        h = L; sub(/[ \t]+$/, "", h)
+        sub_ = (h == "### Mechanical") ? "mech" : (h == "### Semantic") ? "sem" : ""
+        continue
+      }
+      if (ty == "fopen") {
+        fsec[i] = cur
+        flush()
+        if (sec == "acc" && sub_ == "mech") print "X\t" L
+        continue
+      }
+      if (sec == "purpose") {
+        if (PS[i]) pcom = 0
+        if ((ty == "fcode" || ty == "icode") && X[i] ~ /[^ ]/) prose++
+        if ((ty == "para" || ty == "html") && uncommented(X[i]) ~ /[^ \t]/) prose++
+        continue
+      }
+      if (ty == "fcode" || ty == "fclose") continue
+      if (sec == "acc" && ty == "html") {
+        flush()
+        if (sub_ == "mech" && L ~ /[^ \t]/) print "X\t" L
+        continue
+      }
+      if (sec == "acc" && sub_ != "" && L ~ /^- [ \t]*[^ \t]/) count[acc]++
+      if (sec == "acc" && sub_ == "mech") {
+        if (L ~ /^- [ \t]*[^ \t]/) { flush(); open = 1; bullet = substr(L, 3); continue }
+        if (open && L ~ /^[ \t]+[^ \t]/) { l = L; sub(/^[ \t]+/, "", l); bullet = bullet " " l; continue }
+        flush()
+        if (L ~ /[^ \t]/) print "X\t" L
+        continue
+      }
+      if (sec == "forbidden" && LI[i]) forbidden++
+      if (sec == "files" && ty != "html" && L ~ /^- `[^`]+` \((new|update|delete)\)[ \t]*$/) print "F\t" entry(L)
+      if (sec == "other" && LI[i]) {
+        items[nn]++
+        if (lists_path(LT[i])) paths[nn]++
+      }
+    }
     flush()
-    if (sec == "purpose" && fence) unclosed = 1
     for (i = 1; i <= n; i++) print "S\t" count[order[i]] "\t" order[i]
     print "B\t" (forbidden + 0)
-    print "P\t" (purpose + 0) "\t" (prose + 0) "\t" (unclosed + 0)
+    print "P\t" (purpose + 0) "\t" (prose + 0)
+    if (unclosed) print "U\t" fsec[unclosed]
     for (i = 1; i <= nn; i++) if (items[i] && paths[i] == items[i]) print "N\t" other[i]
   }
 ') || fail 1 "could not split the body of issue $issue"
@@ -722,25 +867,29 @@ prohibition() {
       "matches in a file the files-affected section does not list as update or delete: $uncovered"
 }
 
-# Grade the purpose: a `## Purpose` section is present, carries a text
-# line, as the split above defines one, and closes every fenced block it
-# opens. No gap is labelled `mechanical:`, since only the owner can say
-# what the purpose is.
-while IFS=$'\t' read -r kind present prose unclosed; do
+# Grade the purpose: a `## Purpose` section is present and carries a
+# text line, as the split above defines one, and no fenced block is still
+# open at the end of the body. No gap is labelled `mechanical:`, since
+# only the owner can say what the purpose is or where a block ends.
+while IFS=$'\t' read -r kind present prose; do
   [ "$kind" = P ] || continue
   if [ "$present" -eq 0 ]; then
     printf 'Purpose: the body carries no "## Purpose" section\n'
     GAPS=$((GAPS + 1))
-    continue
-  fi
-  if [ "$prose" -eq 0 ]; then
+  elif [ "$prose" -eq 0 ]; then
     printf 'Purpose: the "## Purpose" section carries no text\n'
     GAPS=$((GAPS + 1))
   fi
-  if [ "$unclosed" -ne 0 ]; then
-    printf 'Purpose: the "## Purpose" section opens a fenced block it does not close before the next "## " heading\n'
-    GAPS=$((GAPS + 1))
+done <<<"$records"
+while IFS=$'\t' read -r kind heading; do
+  [ "$kind" = U ] || continue
+  if [ -n "$heading" ]; then
+    where="under \"$heading\""
+  else
+    where='before the first level-2 heading'
   fi
+  printf 'Purpose: a fenced block opened %s is still open at the end of the body, so nothing after its opening line is read\n' "$where"
+  GAPS=$((GAPS + 1))
 done <<<"$records"
 
 # Grade each Mechanical line: one that is not a bullet is a gap as it
