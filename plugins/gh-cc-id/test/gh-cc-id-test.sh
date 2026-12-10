@@ -17,7 +17,8 @@
 #
 # Needs mikefarah yq v4 or higher, git, openssl, python3, curl and lsof on
 # PATH, and plugins/github-tools/bin/github-ref in the same checkout. Reaches
-# no network beyond 127.0.0.1.
+# no network beyond 127.0.0.1. One push case needs git 2.46 or later, and is
+# skipped under an older git.
 #
 # Usage: gh-cc-id-test.sh    (exit 0 when every case passes)
 
@@ -958,6 +959,15 @@ chmod 700 "$STATE/origin/d4"
 check "$RC|$ERR|$(printf '%s\n' "$GHCALLS" | grep -c 'issue list')|$(ls -A "$STATE/origin/d4")" \
   "1|gh-cc-id gh shim: could not write the origin cache $STATE/origin/d4/$ORIGIN_KEY; gh was not run|0|" \
   "an origin cache that cannot be written refuses the call, and leaves no file"
+# The cache path is a directory the rename cannot write into, so the
+# temporary file is made and the rename then fails.
+mkdir -p "$STATE/origin/d5/$ORIGIN_KEY"
+chmod 500 "$STATE/origin/d5/$ORIGIN_KEY"
+GH_CC_ID_SESSION=d5 shim issue list
+chmod 700 "$STATE/origin/d5/$ORIGIN_KEY"
+check "$RC|$ERR|$(printf '%s\n' "$GHCALLS" | grep -c 'issue list')|$(ls -A "$STATE/origin/d5")|$(ls -A "$STATE/origin/d5/$ORIGIN_KEY")" \
+  "1|gh-cc-id gh shim: could not write the origin cache $STATE/origin/d5/$ORIGIN_KEY; gh was not run|0|$ORIGIN_KEY|" \
+  "an origin cache whose rename fails refuses the call, and leaves no temporary file"
 shim auth token --hostname github.com
 check "$RC|$OUT" "0|ghs_1111111_51" "gh auth token prints the App's token for the checkout's org"
 GH_REPO=github.com/acme/special shim auth token --hostname github.com
@@ -1949,7 +1959,8 @@ check "$RC|$ERR|$(grep -c 'repo view' "$SANDBOX/gh.calls")|$(grep -c '^ghs_11111
 # helper, which git runs in that repository, for the App's token: the mint
 # there uses the github-ref the git shim found in the project. The push asks
 # before its first request, as http.proactiveAuth (git 2.46 or later) makes
-# it, and its proxy, a closed port on 127.0.0.1, then fails it.
+# it, and its proxy, a closed port on 127.0.0.1, then fails it. Under an
+# older git the case is skipped.
 CACHED_PLUGINS="$SANDBOX/cached/plugins"
 CACHED_COPY="$CACHED_PLUGINS/cache/mkt/gh-cc-id/1.0.0"
 mkdir -p "$CACHED_COPY" "$CACHED_PLUGINS/cache/mkt/github-tools/1.0.0/bin" "$SANDBOX/cachedproj"
@@ -1967,15 +1978,22 @@ vars=()
 while IFS= read -r line; do
   vars+=("$line")
 done <<<"$CACHED_ENV"
-fresh
-rm -f "$SANDBOX/curl.calls"
-OUT=$(cd "$SANDBOX/cachedproj" && env "${vars[@]}" git -C "$SANDBOX/outside" \
-  -c http.proactiveAuth=basic -c http.proxy=http://127.0.0.1:9 push origin HEAD:refs/heads/x 2>&1)
-RC=$?
-printf '%s\n' "$OUT" >>"$SANDBOX/all.stderr"
-check "$(printf '%s\n' "$CACHED_ENV" | grep -c '^PATH=')|$(printf '%s\n' "$OUT" | grep -c 'github-ref is not on PATH')|$(grep -c "^1111111 POST $GH/app/installations/51/access_tokens$" "$SANDBOX/curl.calls" 2>/dev/null)|$([ "$RC" -ne 0 ] && echo failed)" \
-  "1|0|1|failed" \
-  "a push from a project-scope install, with -C outside the project, has its credential helper mint the App's token"
+git_version=$(git --version)
+if ! [[ $git_version =~ ([0-9]+)\.([0-9]+) ]] ||
+  [ "${BASH_REMATCH[1]}" -lt 2 ] ||
+  { [ "${BASH_REMATCH[1]}" -eq 2 ] && [ "${BASH_REMATCH[2]}" -lt 46 ]; }; then
+  echo "SKIP  a push from a project-scope install, with -C outside the project (http.proactiveAuth needs git 2.46 or later: $git_version)"
+else
+  fresh
+  rm -f "$SANDBOX/curl.calls"
+  OUT=$(cd "$SANDBOX/cachedproj" && env "${vars[@]}" git -C "$SANDBOX/outside" \
+    -c http.proactiveAuth=basic -c http.proxy=http://127.0.0.1:9 push origin HEAD:refs/heads/x 2>&1)
+  RC=$?
+  printf '%s\n' "$OUT" >>"$SANDBOX/all.stderr"
+  check "$(printf '%s\n' "$CACHED_ENV" | grep -c '^PATH=')|$(printf '%s\n' "$OUT" | grep -c 'github-ref is not on PATH')|$(grep -c "^1111111 POST $GH/app/installations/51/access_tokens$" "$SANDBOX/curl.calls" 2>/dev/null)|$([ "$RC" -ne 0 ] && echo failed)" \
+    "1|0|1|failed" \
+    "a push from a project-scope install, with -C outside the project, has its credential helper mint the App's token"
+fi
 
 GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=user.name GIT_CONFIG_VALUE_0=Rui session
 check "$(printf '%s\n' "$OUT" | grep -c 'GIT_CONFIG_KEY_0=')|$(printf '%s\n' "$OUT" | grep -c 'GIT_CONFIG_KEY_1=')|$(printf '%s\n' "$OUT" | grep '^GIT_CONFIG_COUNT=')" \

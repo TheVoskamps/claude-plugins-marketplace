@@ -269,14 +269,17 @@ session_cache() {
 }
 
 # cache_write <file> <line> -- write <line> to <file>, mode 600, through a
-# temporary file renamed over it, so a reader never sees a partial one.
+# temporary file renamed over it, so a reader never sees a partial one. When
+# the write or the rename fails, the temporary file is removed.
 cache_write() {
   (
     umask 077
     mkdir -p "${1%/*}" &&
-      tmp=$(mktemp "${1%/*}/.cache.XXXXXX") &&
-      printf '%s\n' "$2" >"$tmp" &&
-      mv -f "$tmp" "$1"
+      tmp=$(mktemp "${1%/*}/.cache.XXXXXX") || exit 1
+    if ! { printf '%s\n' "$2" >"$tmp" && mv -f "$tmp" "$1"; }; then
+      rm -f "$tmp"
+      exit 1
+    fi
   ) 2>/dev/null
 }
 
