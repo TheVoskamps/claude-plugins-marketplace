@@ -387,8 +387,9 @@ until the close-out", to the human, one row per turn.
 2. **Put the first listed row to the human**, per
    `skills/orchestrate/SKILL.md` → "Putting a decision to the human", as
    a record holding that row alone, of class `attention-item`, its
-   problem the row's, and the `row <id>` line `attention-list` printed
-   for it among its evidence. Its options:
+   problem the row's, and the `row <id>` line and the problem's first
+   line, as `attention-list` printed them for it, verbatim among its
+   evidence. Its options:
 
    - **Act now** — the remedy below;
    - **Proceed** — the close-out goes on past this row, which reaches no

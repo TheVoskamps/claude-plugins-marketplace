@@ -106,18 +106,18 @@ check "$([ -e "$DIR/pass9" ] && echo stored || echo none)" none "result: a missi
 
 run print-pass --pr "$PR"
 check "$RC" 0 "print-pass: exits 0"
-check "$OUT" "$(printf 'pass 1\t%s\tFAIL\n1:code-review:high\tPASS\n2:security-review\tMISSING\n3:code-review:high\tFAIL' "$HEAD_A")" \
+check "$OUT" "$(printf 'pass 1\t%s\tFAIL\n1:code-review:high\tPASS\t1\n2:security-review\tMISSING\n3:code-review:high\tFAIL\t1' "$HEAD_A")" \
   "print-pass: a FAIL and a MISSING reviewer make the pass FAIL"
 
 run begin --pr "$PR" --head-sha "$HEAD_B" --reviewers code-review:high,skill:lint
 check "$OUT" 2 "begin: the next pass is pass 2"
 run result --pr "$PR" --pass 2 --reviewer 1:code-review:high --verdict PASS --from "$SANDBOX/pass-detail"
 run print-pass --pr "$PR"
-check "$OUT" "$(printf 'pass 2\t%s\tFAIL\n1:code-review:high\tPASS\n2:skill:lint\tMISSING' "$HEAD_B")" \
+check "$OUT" "$(printf 'pass 2\t%s\tFAIL\n1:code-review:high\tPASS\t2\n2:skill:lint\tMISSING' "$HEAD_B")" \
   "print-pass: a MISSING reviewer alone makes the pass FAIL"
 run result --pr "$PR" --pass 2 --reviewer 2:skill:lint --verdict PASS --from "$SANDBOX/pass-detail"
 run print-pass --pr "$PR"
-check "$OUT" "$(printf 'pass 2\t%s\tPASS\n1:code-review:high\tPASS\n2:skill:lint\tPASS' "$HEAD_B")" \
+check "$OUT" "$(printf 'pass 2\t%s\tPASS\n1:code-review:high\tPASS\t2\n2:skill:lint\tPASS\t2' "$HEAD_B")" \
   "print-pass: a pass whose every reviewer has a PASS result is PASS"
 
 run print-pass --pr "$PR" --head-sha "$HEAD_A"
@@ -142,30 +142,30 @@ run result --pr "$PR9" --pass 1 --reviewer 2:security-review --verdict FAIL --fr
 run begin --pr "$PR9" --head-sha "$HEAD_B" --reviewers security-review
 run result --pr "$PR9" --pass 2 --reviewer 1:security-review --verdict PASS --from "$SANDBOX/pass-detail"
 run print-head --pr "$PR9" --head-sha "$HEAD_A"
-check "$RC:$OUT" "0:$(printf 'pass 1\t%s\tFAIL\n1:code-review:high\tPASS\n2:security-review\tFAIL\n3:skill:lint\tMISSING' "$HEAD_A")" \
+check "$RC:$OUT" "0:$(printf 'pass 1\t%s\tFAIL\n1:code-review:high\tPASS\t1\n2:security-review\tFAIL\t1\n3:skill:lint\tMISSING' "$HEAD_A")" \
   "print-head: one pass on the head prints as print-pass does, a pass on another head left out"
 run begin --pr "$PR9" --head-sha "$HEAD_A" --reviewers security-review
 run print-head --pr "$PR9" --head-sha "$HEAD_A"
-check "$OUT" "$(printf 'pass 3\t%s\tFAIL\n1:code-review:high\tPASS\n2:security-review\tFAIL\n3:skill:lint\tMISSING' "$HEAD_A")" \
+check "$OUT" "$(printf 'pass 3\t%s\tFAIL\n1:code-review:high\tPASS\t1\n2:security-review\tFAIL\t1\n3:skill:lint\tMISSING' "$HEAD_A")" \
   "print-head: a re-run with no result yet leaves the reviewer's earlier result standing"
 run result --pr "$PR9" --pass 3 --reviewer 1:security-review --verdict PASS --from "$SANDBOX/pass-detail"
 run print-head --pr "$PR9" --head-sha "$HEAD_A"
-check "$OUT" "$(printf 'pass 3\t%s\tFAIL\n1:code-review:high\tPASS\n2:security-review\tPASS\n3:skill:lint\tMISSING' "$HEAD_A")" \
-  "print-head: a reviewer re-run in a later pass on the head replaces its earlier result, keeping its position"
+check "$OUT" "$(printf 'pass 3\t%s\tFAIL\n1:code-review:high\tPASS\t1\n2:security-review\tPASS\t3\n3:skill:lint\tMISSING' "$HEAD_A")" \
+  "print-head: a reviewer re-run in a later pass on the head replaces its earlier result, keeping its position and naming the later pass"
 run begin --pr "$PR9" --head-sha "$HEAD_A" --reviewers skill:lint
 run result --pr "$PR9" --pass 4 --reviewer 1:skill:lint --verdict PASS --from "$SANDBOX/pass-detail"
 run print-head --pr "$PR9" --head-sha "$HEAD_A"
-check "$OUT" "$(printf 'pass 4\t%s\tPASS\n1:code-review:high\tPASS\n2:security-review\tPASS\n3:skill:lint\tPASS' "$HEAD_A")" \
+check "$OUT" "$(printf 'pass 4\t%s\tPASS\n1:code-review:high\tPASS\t1\n2:security-review\tPASS\t3\n3:skill:lint\tPASS\t4' "$HEAD_A")" \
   "print-head: the head is PASS only when every reviewer's latest result is PASS"
 run print-pass --pr "$PR9" --head-sha "$HEAD_A"
-check "$OUT" "$(printf 'pass 4\t%s\tPASS\n1:skill:lint\tPASS' "$HEAD_A")" \
+check "$OUT" "$(printf 'pass 4\t%s\tPASS\n1:skill:lint\tPASS\t4' "$HEAD_A")" \
   "print-pass: still prints the latest pass alone"
 run begin --pr "$PR9" --head-sha "$HEAD_B" --reviewers code-review:high,code-review:high
 run result --pr "$PR9" --pass 5 --reviewer 2:code-review:high --verdict FAIL --from "$SANDBOX/fail-detail"
 run begin --pr "$PR9" --head-sha "$HEAD_B" --reviewers code-review:high
 run result --pr "$PR9" --pass 6 --reviewer 1:code-review:high --verdict PASS --from "$SANDBOX/pass-detail"
 run print-head --pr "$PR9" --head-sha "$HEAD_B"
-check "$OUT" "$(printf 'pass 6\t%s\tFAIL\n1:security-review\tPASS\n1:code-review:high\tPASS\n2:code-review:high\tFAIL' "$HEAD_B")" \
+check "$OUT" "$(printf 'pass 6\t%s\tFAIL\n1:security-review\tPASS\t2\n1:code-review:high\tPASS\t6\n2:code-review:high\tFAIL\t5' "$HEAD_B")" \
   "print-head: an entry's occurrence within its pass names the reviewer, and an entry new to the head keeps its own position"
 run print-head --pr "$PR9" --head-sha cccc3333
 check "$RC:$ERR" "3:sdlc-final-review-persist: no independent pass of h.example/o/r#9 is on head cccc3333" \
@@ -193,13 +193,13 @@ check "$RC:$OUT" 0:2 "begin --rerun: exits 0 and prints the pass number"
 check "$(cat "$DIR10/pass2/pass")" "$(printf 'head %s\nrerun\nreviewer 2:security-review' "$HEAD_A")" \
   "begin --rerun: the pass records the reviewer at the position it re-runs"
 run print-head --pr "$PR10" --head-sha "$HEAD_A"
-check "$OUT" "$(printf 'pass 2\t%s\tFAIL\n1:security-review\tPASS\n2:security-review\tFAIL' "$HEAD_A")" \
+check "$OUT" "$(printf 'pass 2\t%s\tFAIL\n1:security-review\tPASS\t1\n2:security-review\tFAIL\t1' "$HEAD_A")" \
   "print-head: a --rerun with no result yet leaves the occurrence it re-runs standing"
 printf 'rerun clean\n' >"$SANDBOX/rerun-detail"
 run result --pr "$PR10" --pass 2 --reviewer 2:security-review --verdict PASS --from "$SANDBOX/rerun-detail"
 check "$RC" 0 "result: stores the --rerun reviewer at its position"
 run print-head --pr "$PR10" --head-sha "$HEAD_A"
-check "$OUT" "$(printf 'pass 2\t%s\tPASS\n1:security-review\tPASS\n2:security-review\tPASS' "$HEAD_A")" \
+check "$OUT" "$(printf 'pass 2\t%s\tPASS\n1:security-review\tPASS\t1\n2:security-review\tPASS\t2' "$HEAD_A")" \
   "print-head: a --rerun of a repeated entry's second occurrence replaces that occurrence, not the first"
 
 # PR 11: passes `x`, `a,x` and `x,x` on one head, the second occurrence in
@@ -216,13 +216,13 @@ run begin --pr "$PR11" --head-sha "$HEAD_A" --reviewers skill:x,skill:x
 run result --pr "$PR11" --pass 3 --reviewer 1:skill:x --verdict PASS --from "$SANDBOX/pass-detail"
 run result --pr "$PR11" --pass 3 --reviewer 2:skill:x --verdict FAIL --from "$SANDBOX/fail-detail"
 run print-head --pr "$PR11" --head-sha "$HEAD_A"
-check "$OUT" "$(printf 'pass 3\t%s\tFAIL\n1:skill:x\tPASS\n1:skill:a\tPASS\n2:skill:x\tFAIL' "$HEAD_A")" \
+check "$OUT" "$(printf 'pass 3\t%s\tFAIL\n1:skill:x\tPASS\t3\n1:skill:a\tPASS\t2\n2:skill:x\tFAIL\t3' "$HEAD_A")" \
   "print-head: an entry's second occurrence, first named by a later pass, prints under the position that pass gave it"
 run begin --pr "$PR11" --head-sha "$HEAD_A" --rerun 2:skill:x
 check "$RC:$OUT" 0:4 "begin --rerun: re-runs a label first named by a later pass than the entry's first occurrence"
 run result --pr "$PR11" --pass 4 --reviewer 2:skill:x --verdict PASS --from "$SANDBOX/rerun-detail"
 run print-head --pr "$PR11" --head-sha "$HEAD_A"
-check "$OUT" "$(printf 'pass 4\t%s\tPASS\n1:skill:x\tPASS\n1:skill:a\tPASS\n2:skill:x\tPASS' "$HEAD_A")" \
+check "$OUT" "$(printf 'pass 4\t%s\tPASS\n1:skill:x\tPASS\t3\n1:skill:a\tPASS\t2\n2:skill:x\tPASS\t4' "$HEAD_A")" \
   "print-head: a --rerun replaces the result of the reviewer print-head printed under its label"
 run print-detail --pr "$PR11" --head-sha "$HEAD_A" --reviewer 2:skill:x
 check "$RC:$OUT" "0:rerun clean" "print-detail --head-sha: follows the label --rerun re-ran"
@@ -240,7 +240,7 @@ run result --pr "$PR12" --pass 1 --reviewer 2:skill:x --verdict PASS --from "$SA
 run begin --pr "$PR12" --head-sha "$HEAD_A" --reviewers skill:x,skill:x
 run result --pr "$PR12" --pass 2 --reviewer 2:skill:x --verdict FAIL --from "$SANDBOX/fail-detail"
 run print-head --pr "$PR12" --head-sha "$HEAD_A"
-check "$OUT" "$(printf 'pass 2\t%s\tFAIL\n1:skill:a\tPASS\n2:skill:x\tPASS\n3:skill:x\tFAIL' "$HEAD_A")" \
+check "$OUT" "$(printf 'pass 2\t%s\tFAIL\n1:skill:a\tPASS\t1\n2:skill:x\tPASS\t1\n3:skill:x\tFAIL\t2' "$HEAD_A")" \
   "print-head: a reviewer whose earliest position another of its entry holds prints under the next free position"
 run print-detail --pr "$PR12" --head-sha "$HEAD_A" --reviewer 3:skill:x
 check "$RC:$OUT" "0:src/a.sh:3 a bug" "print-detail --head-sha: follows a label above the position its pass stored it at"
@@ -249,13 +249,13 @@ check "$RC" 3 "begin --rerun: exits 3 for a label print-head does not print"
 run begin --pr "$PR12" --head-sha "$HEAD_A" --rerun 3:skill:x
 check "$RC:$OUT" 0:3 "begin --rerun: re-runs a reviewer under the label print-head prints it under"
 run print-head --pr "$PR12" --head-sha "$HEAD_A"
-check "$OUT" "$(printf 'pass 3\t%s\tFAIL\n1:skill:a\tPASS\n2:skill:x\tPASS\n3:skill:x\tFAIL' "$HEAD_A")" \
+check "$OUT" "$(printf 'pass 3\t%s\tFAIL\n1:skill:a\tPASS\t1\n2:skill:x\tPASS\t1\n3:skill:x\tFAIL\t2' "$HEAD_A")" \
   "print-head: a --rerun of a moved label adds no reviewer"
 run print-detail --pr "$PR12" --head-sha "$HEAD_A" --reviewer 3:skill:x
 check "$RC:$OUT" "0:src/a.sh:3 a bug" "print-detail --head-sha: a re-run with no result yet leaves the earlier detail standing"
 run result --pr "$PR12" --pass 3 --reviewer 3:skill:x --verdict PASS --from "$SANDBOX/rerun-detail"
 run print-head --pr "$PR12" --head-sha "$HEAD_A"
-check "$OUT" "$(printf 'pass 3\t%s\tPASS\n1:skill:a\tPASS\n2:skill:x\tPASS\n3:skill:x\tPASS' "$HEAD_A")" \
+check "$OUT" "$(printf 'pass 3\t%s\tPASS\n1:skill:a\tPASS\t1\n2:skill:x\tPASS\t1\n3:skill:x\tPASS\t3' "$HEAD_A")" \
   "print-head: the re-run's result replaces that of the reviewer under the moved label"
 run print-detail --pr "$PR12" --head-sha "$HEAD_A" --reviewer 3:skill:x
 check "$RC:$OUT" "0:rerun clean" "print-detail --head-sha: follows the re-run of a moved label"

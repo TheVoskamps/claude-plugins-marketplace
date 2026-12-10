@@ -24,10 +24,42 @@ sdlc-final-review-persist print-head --pr <PR_REF> --head-sha <headRefOid>
 An exit 3 means no pass is on that head: run one, per "Run the pass".
 
 Otherwise the pass is reused. A reviewer it prints as PASS or FAIL has
-run on the head: run it no second time, hold no row for it and mark none
-answered. One it prints as MISSING never finished there, since its pass
-ended early or was interrupted: run each, in the order printed, per
-"Re-run one reviewer". Then go on to the attention gate.
+run on the head: run it no second time, and hold no row for it and mark
+none answered but as step 1 says.
+
+1. **Write each FAIL reviewer's row that was never written**, as when
+   the run was lost before holding it, or a standalone review stored the
+   result. List the PR's rows and its decision records:
+
+   ```bash
+   sdlc-agent-result-persist --mode attention-list --pr <PR_REF>
+   sdlc-decision print --pr <PR_REF>
+   ```
+
+   A FAIL reviewer's row was written when the first line "Hold a
+   reviewer's row" gives it, with the label and the pass `<k>` its
+   `print-head` line carries, is in a listed row, or in the record file
+   of an `attention-item` record, whatever came of that record. A row or
+   a record naming another pass or another head is about another result.
+
+   For each FAIL reviewer with neither, in the order printed, run steps 1
+   to 4 of "Hold a reviewer's row" under that label and `<k>`, its detail
+   read by the label on the head, since a standalone pass may have stored
+   it at another position:
+
+   ```bash
+   sdlc-final-review-persist print-detail --pr <PR_REF> \
+     --head-sha <headRefOid> --reviewer <position>:<entry>
+   ```
+
+   Then run step 5 there for all of them together.
+
+2. **Run each reviewer printed as MISSING**, in the order printed, per
+   "Re-run one reviewer", unless step 1 sent a regression to the fix
+   loop. It never finished on the head, since its pass ended early or was
+   interrupted.
+
+3. **Go on to the attention gate.**
 
 ## Run the pass
 
@@ -78,7 +110,8 @@ drops it, begin with `--reviewers <entry>` and spawn it at position 1.
 
 ## Hold a reviewer's row
 
-A reviewer's row is written here, once, when the reviewer hands back.
+A reviewer's row is written here, once, when the reviewer hands back,
+or when a reused pass finds it was never written.
 
 1. **Read its result** off disk, `<position>:<entry>` as it was spawned:
 
@@ -87,9 +120,10 @@ A reviewer's row is written here, once, when the reviewer hands back.
      --reviewer <position>:<entry>
    ```
 
-   An exit 3 means it stored no result. Write its hand-back with the
-   Write tool to a file in the session scratchpad and store that as its
-   result, so that a reused pass reads the reviewer as having run:
+   An exit 3 means it stored no result. Write a line saying so, then its
+   hand-back, with the Write tool to a file in the session scratchpad and
+   store that as its result, so that a reused pass reads the reviewer as
+   having run, and step 4 can tell that it stored none itself:
 
    ```bash
    sdlc-final-review-persist result --pr <PR_REF> --pass <k> \
@@ -111,9 +145,11 @@ A reviewer's row is written here, once, when the reviewer hands back.
 
 3. **Hold its row**, unless its verdict is PASS, per
    `skills/orchestrate/SKILL.md` → "Holding a Needs Your Attention row
-   until the close-out", at the stage `independent-review`. The problem
-   opens `Independent reviewer <position>:<entry> on <headRefOid>`, then
-   carries the findings its detail or its hand-back reports, or, when
+   until the close-out", at the stage `independent-review`. The problem's
+   first line is exactly
+   `Independent reviewer <position>:<entry>, pass <k>, on <headRefOid>`,
+   which names the result the row is about. The lines below
+   carry the findings its detail or its hand-back reports, or, when
    its skill failed, reported something it could not read as findings,
    or stored no result, the reason either gives. Hold it with
    `--no-proceed` when either reports a regression the PR's diff
@@ -147,6 +183,13 @@ reviewer that handed back, from its hand-back where a read failed. When
 the list of step 2 is what failed, retire no row and send no regression
 to the fix loop.
 
+For a reviewer of a reused pass, whose hand-back is gone, hold no row
+when a read of "Reuse a pass on the PR's head" failed: the next reuse
+finds the row still unwritten.
+
 Then hold the failure's stderr verbatim as a row at the stage
 `independent-pass`, whose remedy is to run this file again, and, unless
 step 5 sent a regression to the fix loop, go on to the attention gate.
+Hold that row with `--no-proceed` when the failure left unsettled whether
+a FAIL reviewer's row was written, or left one unwritten: that row may
+carry a regression.

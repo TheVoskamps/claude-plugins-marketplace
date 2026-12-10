@@ -90,8 +90,12 @@ in `begin` order, and `print-head` the same lines in its own order, with
 
 ```text
 pass <k><TAB><head-sha><TAB><PASS|FAIL>
-<position>:<entry><TAB><PASS|FAIL|MISSING>
+<position>:<entry><TAB><PASS|FAIL><TAB><k>
+<position>:<entry><TAB>MISSING
 ```
+
+A reviewer's line takes the first form when it has a result, `<k>` there
+being the pass that stored it, and the second when it has none.
 
 ## The pass verdict
 

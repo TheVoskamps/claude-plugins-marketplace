@@ -337,8 +337,9 @@ fi
 # print-head prints, in print-pass's grammar, the first line naming the
 # highest-numbered pass on the head:
 #   pass <k>\t<head-sha>\t<PASS|FAIL>
-#   <label>\t<PASS|FAIL|MISSING>      (one per reviewer, in the order
-#                                     passes first name them)
+#   <label>\t<PASS|FAIL>\t<k>         (one per reviewer, in the order
+#   <label>\tMISSING                  passes first name them; <k> the pass
+#                                     that stored the result)
 # print-detail --head-sha prints the detail of the result print-head prints
 # on --reviewer's line, and begin --rerun re-runs the reviewer print-head
 # prints on --rerun's line.
@@ -413,7 +414,12 @@ head_view() {
       overall = "PASS"
       for (i = 1; i <= n; i++) if (verdict[order[i]] != "PASS") overall = "FAIL"
       printf "pass %s\t%s\t%s\n", k, head, overall
-      for (i = 1; i <= n; i++) printf "%s\t%s\n", label[order[i]], verdict[order[i]]
+      for (i = 1; i <= n; i++) {
+        key = order[i]
+        from = ""
+        if (key in stored) { from = stored[key]; sub(/ .*/, "", from); from = "\t" from }
+        printf "%s\t%s%s\n", label[key], verdict[key], from
+      }
     }'
 }
 
@@ -494,7 +500,8 @@ fi
 # print-pass
 #
 #   pass <k>\t<head-sha>\t<PASS|FAIL>
-#   <position>:<entry>\t<PASS|FAIL|MISSING>      (one per expected reviewer)
+#   <position>:<entry>\t<PASS|FAIL>\t<k>      (one per expected reviewer)
+#   <position>:<entry>\tMISSING
 
 found=
 for k in $(numbers | sort -rn); do
@@ -522,6 +529,7 @@ while IFS= read -r one; do
     got=$(head -n 1 -- "$file")
   fi
   [ "$got" = PASS ] || overall=FAIL
+  [ "$got" = MISSING ] || got="$got	$found"
   lines="$lines$one	$got
 "
 done <<EOF
