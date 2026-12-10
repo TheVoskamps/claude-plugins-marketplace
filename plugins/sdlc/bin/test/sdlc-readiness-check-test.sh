@@ -10,7 +10,10 @@
 # left ungraded on a refusal, a body with no purpose section, one with
 # an empty one, one holding only HTML comments, one whose text sits
 # beside an HTML comment, one whose only text is fenced, each way HTML
-# comments, fences and `### ` headings combine in it, and one whose
+# comments, fences and `### ` headings combine in it, setext headings
+# and the lines over a setext-shaped line that stay text, lines that
+# look like fence lines and open or close none, inside the section and
+# out, a fence that closes after a `## ` line it holds, and one whose
 # section carries text beside an outside-facts section that lists a
 # path, each check key passing and failing, an unkeyed bullet, an
 # unknown key, malformed arguments, paths that leave the repo root,
@@ -974,6 +977,30 @@ purpose "a section holding only headings and thematic breaks carries no text" em
 ***'
 purpose "a line of two dashes is text, not a thematic break" text '--'
 purpose "a # with no space after it opens no heading, and is text" text '#hashtag'
+purpose "a setext heading underlined with = is not text" empty 'Title
+==='
+purpose "a setext heading underlined with - is not text" empty 'Title
+---'
+purpose "a setext heading over two lines is not text" empty 'A long
+title
+  -'
+purpose "text above a blank line before a setext heading counts" text 'I want it.
+
+Title
+---'
+purpose "a line of = with no line above it is text" text '==='
+purpose "a list item over a line of - is text beside a thematic break" text '- I want it.
+---'
+purpose "a block quote over a line of = is text" text '> I want it.
+==='
+# shellcheck disable=SC2016 # the backticks are the Markdown under test
+purpose "a line opening with inline code opens no fence, and is text" text '```code``` is what I want.'
+# shellcheck disable=SC2016 # the backticks are the Markdown under test
+purpose "a backtick fence whose info string holds a backtick opens none" text '``` a `b` c'
+purpose "a fence line with an info string inside a fence is content, not its close" text '```
+I want it.
+```text
+```'
 
 UNCLOSED='Purpose: the "## Purpose" section opens a fenced block it does not close before the next "## " heading'
 run "## Purpose
@@ -1012,6 +1039,61 @@ check "$RC" 3 "a ## heading inside an open purpose fence: exit 3"
 check_contains "$OUT" "$UNCLOSED" "a ## heading inside an open purpose fence ends the section with the fence open"
 check_contains "$OUT" 'Acceptance criteria: Mechanical bullet "- [bogus] x" opens with an unrecognised check key [bogus]; nothing was run' \
   "a ## heading inside an open purpose fence is read as the next section's heading"
+
+run "## Purpose
+
+I want it.
+
+\`\`\`markdown
+## Example
+\`\`\`
+
+$ACCEPTANCE_AND_FILES"
+check "$RC:$OUT" "3:$UNCLOSED" \
+  "a fence closing after a ## heading it holds opens no fence of its own, so the later sections are still graded"
+
+run "## Purpose
+
+I want it.
+
+\`\`\`\`
+\`\`\`text
+\`\`\`
+
+$ACCEPTANCE_AND_FILES"
+check "$RC:$OUT" "3:$UNCLOSED" \
+  "a fence line with an info string never closes a purpose fence, and a shorter run never closes a longer one"
+
+run "## Purpose
+
+I want it.
+
+\`\`\`
+## Example
+\`\`\`text
+x
+\`\`\`
+
+$ACCEPTANCE_AND_FILES"
+check "$RC:$OUT" "3:$UNCLOSED" \
+  "a fence line after the heading that cannot close the purpose fence opens one, closed as usual"
+
+run "## Design
+
+\`\`\`foo\`\`\` is a word, not a fence.
+
+$ACCEPTANCE_AND_FILES"
+check "$RC:$OUT" "0:" "outside the purpose, a line opening with inline code opens no fence"
+
+run "## Design
+
+\`\`\`sh
+echo hi
+\`\`\`sh
+\`\`\`
+
+$ACCEPTANCE_AND_FILES"
+check "$RC:$OUT" "0:" "outside the purpose, a fence line with an info string closes no fence"
 
 # run serves PURPOSE before a body with no `## Purpose` heading, so this
 # case writes the body and runs the check itself.
