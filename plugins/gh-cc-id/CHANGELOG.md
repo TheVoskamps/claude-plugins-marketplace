@@ -14,8 +14,9 @@ without it behaves as before.
   and `GIT_CONFIG_*` pairs that, for each host with an entry naming
   Apps, clear the inherited credential helpers, then set
   `gh-cc-id-app-git-credential-helper` and the real
-  `gh auth git-credential`. It prints nothing and exits non-zero on an
-  absent, malformed, invalid or `schema-version: 1` config.
+  `gh auth git-credential`, and set `useHttpPath` for that host alone.
+  It prints nothing and exits non-zero on an absent, malformed,
+  invalid or `schema-version: 1` config.
 - A `gh` shim is new. It works out the host, owner and repository each
   call is about as `gh` itself would, runs the mint command with
   `--dry-run`, and runs the real `gh` as you when no App applies, with
@@ -31,6 +32,9 @@ without it behaves as before.
     repository their first argument names.
   - A call that names no owner, run where no checkout gives one, runs
     as you.
+  - `gh auth token` prints the App's token. Every other `gh auth` verb
+    runs as you, so `login`, `logout`, `refresh`, `switch` and
+    `status` act on your own login.
   - The checkout's repository is looked up once per origin URL per
     session and cached under the state directory.
 - A `git` shim is new. Where an App applies, it sends each SSH URL a
@@ -41,7 +45,9 @@ without it behaves as before.
   times, after waits of 2, 4 and 8 seconds. The `gh` shim first reads
   the target, and runs a write again only where that cannot duplicate
   it: a comment, review, issue or pull request GitHub already stored
-  is not sent twice, and a GraphQL mutation is never sent again.
+  is not sent twice, and a GraphQL mutation is never sent again. The
+  `git` shim retries only a call that reaches a remote, such as a
+  `fetch` or a `push`.
 - `gh-cc-id-app-token-mint` takes `--role <role>`, which is now the
   one way to mint in a role other than `default-role`, and
   `--dry-run`, which exits as a mint would and mints nothing. An empty
@@ -53,6 +59,10 @@ without it behaves as before.
   role is minted afresh each time and never written to disk by the
   mint command. A cached token is now served only once the App's
   `app-id` and key file check out.
+- A token of a role other than `default-role` is minted for the target
+  repository alone, with the `pull_requests` write permission and no
+  other, so GitHub refuses it for any other repository.
+- Every API call the plugin makes gives up after 30 seconds.
 - Grant hooks are new. For an agent `agent-roles` gives a role other
   than `default-role`, `grant-write.sh` mints in that role for the
   first pull request the agent's Bash command names as
@@ -61,9 +71,21 @@ without it behaves as before.
   revokes the token when the command ends, its agent stops, its
   session ends, or its `claude` process is gone. A missing grant
   refuses every `gh` call of the command.
+  - A grant for a command run in the background is not revoked when
+    its call reports back, which happens as the command starts. It
+    lasts until its agent stops, its session ends or its `claude`
+    process is gone.
+  - A `grant-write.sh` that mints a token and cannot hand the command
+    its grant revokes the token and leaves no grant. One killed
+    part-way leaves a temporary file whose token a later hook run
+    revokes.
+  - `grant-write.sh` revokes grants left by ended sessions in a
+    detached process, so a revoke that cannot reach GitHub holds up no
+    Bash command.
 - `file-guard.sh` is new. It denies Read, Edit, Write, Grep and
   NotebookEdit on the key of a role other than `default-role` and on
-  the grants directory.
+  the grants directory, through a symlink and under another spelling
+  of the same file, as a case-insensitive file system allows.
 - The `gh` shim refuses every call while the session can read the key
   of a role other than `default-role`. Each such key needs an entry
   `{"path": "<key file>", "mode": "mask"}` under

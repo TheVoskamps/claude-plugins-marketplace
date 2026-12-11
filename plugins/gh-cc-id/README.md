@@ -529,6 +529,18 @@ GitHub. The cache is a file every process of yours can read, so a
 cached approver token would hand the approver role to any command in
 the session.
 
+Such a token is also narrower than the App's installation. The mint
+asks for it with the `pull_requests` write permission and no other,
+and for the target repository alone, so GitHub refuses it for every
+other repository and every other kind of write. A mint about an owner
+alone names no repository and gets the permission limit only. The
+repository's name goes into the request as written, so a name holding
+anything but letters, digits, `.`, `_` and `-` fails the mint with
+exit 1. A `default-role` token keeps everything its installation
+grants.
+
+Every API call gives up after 30 seconds, and counts as failed.
+
 The command puts the token on stdout and, for `default-role`, in the
 cache, and nowhere else. No message on stderr carries a token or a JWT, and the
 JWT reaches `curl` on stdin, never in an argument list.
@@ -588,9 +600,11 @@ plugin's own `bin/` comes after your `PATH` entries, so a `gh` placed
 there would not shadow the real one; that is why the shims have a
 directory of their own and a launcher has to put it there.
 
-The git config sets `credential.useHttpPath=true` and, for each host
-with an `identities` entry that names Apps, that host's credential
-helpers, in this order:
+For each host with an `identities` entry that names Apps, the git
+config sets `credential.https://<host>.useHttpPath=true`, so git hands
+that host's helpers the repository's path, which is what the plugin's
+helper picks the App by. Every other host's credentials are looked up
+as before. It also sets that host's credential helpers, in this order:
 
 1. An empty value, which clears every helper configured before it.
    Git then neither asks your own helper first nor hands it an App
@@ -711,10 +725,13 @@ for the repository the request reaches:
   For `gh api graphql` they are the fields `owner=` and `repo=`, or
   `name=` where there is no `repo=`. Failing those, they are
   `GH_REPO`'s, then the checkout's.
-- **`gh auth`** takes its host as `gh api` does, and `GH_REPO`'s owner
-  and repository, else the checkout's. `gh` itself ignores `GH_REPO`
-  there, so a script that sets it on `gh auth token` gets the token
-  for the repository it names instead of the checkout's.
+- **`gh auth token`** takes its host as `gh api` does, and `GH_REPO`'s
+  owner and repository, else the checkout's. `gh` itself ignores
+  `GH_REPO` there, so a script that sets it on `gh auth token` gets
+  the token for the repository it names instead of the checkout's.
+- **Every other `gh auth` verb** runs as you and mints nothing. Such a
+  verb logs you in or out, or reports or changes your own login, which
+  a token in `GH_TOKEN` would refuse or stand in for.
 - **Any other command** takes `--repo` or `-R`, then `GH_REPO`, then
   the checkout's repository.
 
@@ -743,7 +760,10 @@ something other than what it sends for the call as written.
 The shim also refuses, with exit 1 and the cause on stderr, a call
 whose target it cannot settle as `gh` would: a target host that is not
 ASCII, or a checkout with more than 12 remotes of which two that `gh`
-may order either way name different repositories.
+may order either way name different repositories. A call that runs as
+you without a mint, as a `gh auth` verb other than `token` and a call
+with no owner outside a checkout do, has no App or grant to match its
+host against, so its host reaches `gh` as written, ASCII or not.
 
 ### The origin cache
 
@@ -836,10 +856,16 @@ named by the SHA-256 of the URL.
 A URL the call reaches that the shim does not collect, such as a
 submodule's, can still match a collected URL's rule by prefix.
 
-When the real `git` exits non-zero and its stderr names a transient
-cause, as the `gh` shim reads one, the shim runs the same call again,
-at most 3 times, after waits of 2, 4 and 8 seconds. The stderr of
-every failed run reaches the caller.
+When the real `git` exits non-zero on a call that reaches a remote,
+and its stderr names a transient cause, as the `gh` shim reads one,
+the shim runs the same call again, at most 3 times, after waits of 2,
+4 and 8 seconds. The stderr of every failed run reaches the caller.
+
+The calls that reach a remote are `clone`, `fetch`, `pull`, `push`,
+`ls-remote` and `archive`, `remote` with `add`, `update`, `prune`,
+`show` or `set-head`, and `submodule` with `add` or `update`. Any
+other call is never run again, because a transient cause on its stderr
+is not a remote's, as when a `commit`'s hook prints a timeout.
 
 ## The grant hooks
 
@@ -858,7 +884,12 @@ A **grant** is a file of mode 600 under
 random name. It is a YAML map holding the pull request's host, owner,
 repository and number, the role, the token, and whose it is: the
 process ID of the session's `claude` process, and the agent ID and
-tool-use ID of the hook event it was written for.
+tool-use ID of the hook event it was written for. It also records, as
+`background`, whether that call runs its command in the background.
+
+The token is good for the grant's repository alone, with the
+`pull_requests` write permission and no other, as the mint command
+limits every token of a role other than `default-role`.
 
 ### Writing a grant
 
@@ -880,11 +911,32 @@ such reference's repository:
   The token appears in the grant alone, never in the command.
 - Exit 3, no App: it writes no grant and changes nothing.
 - Any other exit: it blocks the command, and the agent is shown the
-  mint command's stderr. It blocks the command as well when it cannot
-  write the grant.
+  mint command's stderr.
 
 In every other case, an absent or invalid config included, it writes
 no grant, prints nothing and blocks nothing.
+
+Once the mint has returned a token, the hook either hands back the
+rewritten command or leaves no grant and revokes the token. A minted
+token with no grant would stay valid until it expires, with nothing to
+revoke it, and a grant whose command runs without `GH_CC_ID_GRANT`
+would outlive its use:
+
+- When it cannot make the rewritten command or write the grant, it
+  revokes the token and blocks the command. The reason the agent is
+  shown says whether the revoke went through.
+- When it cannot print the rewritten command, or a signal stops it
+  first, it deletes the grant and revokes the token.
+- When the mint command prints something other than a token, it
+  revokes each word of the output shaped like one and blocks the
+  command.
+
+The hook builds the rewritten command before it writes the grant, and
+writes the grant to a temporary file it then renames into place, so a
+grant exists only once printing is all that is left. The temporary
+file's name carries the hook's process ID. Should the hook be killed
+before the rename, the file stays, and a later hook run revokes the
+token in it once that process is gone.
 
 Under `GH_CC_ID_GRANT`, the `gh` shim runs a call with the grant's
 token when the call names the grant's pull request, by host, owner,
@@ -906,19 +958,31 @@ refuses every call of the command.
 `grant-revoke.sh` revokes a grant's token on GitHub and deletes the
 grant when:
 
-- the command it was written for ends, whether it succeeded or failed;
+- the command it was written for ends, whether it succeeded or failed,
+  unless the call runs its command in the background;
 - its agent stops, which covers a command that was blocked after the
   grant was written and so never ran;
 - its session ends;
 - its `claude` process no longer exists, whichever session notices.
 
-`grant-write.sh` applies the last of these too, before anything else,
+A call run in the background reports as finished when its command
+starts, so ending the grant there would take the token away from a
+command still using it. Such a grant lasts until its agent stops, its
+session ends or its `claude` process is gone.
+
+`grant-write.sh` applies the last of these too, on every Bash command,
 so a grant orphaned by a crashed session is revoked by the next Bash
-command of any session. A grant is deleted once GitHub has revoked the
-token or answers that it is no longer valid. When the revoke fails
-otherwise, the grant stays, marked as ended, and every later run of
-either hook tries again until it is gone. No grant is revoked on its
-age, so a command that runs long keeps its grant.
+command of any session. It does so in a detached process the command
+does not wait for, which says nothing when a revoke fails, so a revoke
+that cannot reach GitHub holds up no Bash call. Both hooks also revoke
+the token in a temporary grant file whose `grant-write.sh` process no
+longer exists, and delete the file.
+
+A grant is deleted once GitHub has revoked the token or answers that
+it is no longer valid. When the revoke fails otherwise, the grant
+stays, marked as ended, and every later run of either hook tries again
+until it is gone. No grant is revoked on its age, so a command that
+runs long keeps its grant.
 
 ### Guarding the file tools
 
@@ -927,7 +991,14 @@ does not stop the Read tool. `file-guard.sh` denies a Read, Edit,
 Write, Grep or NotebookEdit call when the path it names, with symlinks
 resolved, is a protected key, or is the grants directory or a path
 inside it. It also denies a Grep on a directory that contains either,
-a Grep naming no path being one on the working directory.
+`/` included, a Grep naming no path being one on the working
+directory.
+
+A path is a protected one when it names the same file, however it is
+spelled. On a case-insensitive file system, as macOS's default is, a
+key's name in another case reaches the key, so comparing the text of
+the two paths would let it through. A relative path is taken against
+the call's working directory.
 
 It covers those tools alone. A file tool that another plugin or an MCP
 server adds is not guarded.
