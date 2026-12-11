@@ -807,7 +807,7 @@ rejected() {
           gap 'Acceptance criteria' "$bullet" "has a regex perl rejects: ${out%%$'\n'*}"
           return 0
           ;;
-        *) fail 1 "perl could not compile the regex of \"$quoted\":${out%%$'\n'*}" ;;
+        *) fail 1 "perl could not compile the regex of \"$quoted\": ${out%%$'\n'*}" ;;
       esac
       ;;
     *)
@@ -819,7 +819,7 @@ rejected() {
           gap 'Acceptance criteria' "$bullet" "has an ERE grep rejects: ${out%%$'\n'*}"
           return 0
           ;;
-        *) fail 1 "grep -E could not compile the ERE of \"$quoted\":${out%%$'\n'*}" ;;
+        *) fail 1 "grep -E could not compile the ERE of \"$quoted\": ${out%%$'\n'*}" ;;
       esac
       ;;
   esac

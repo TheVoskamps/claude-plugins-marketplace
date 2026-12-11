@@ -496,13 +496,13 @@ you write a run's first brief.
    reviewer's `Regression follow-ups:` line, and on an `issue-fixer`
    report's `Regressions:` line, is such a regression, open whatever
    the review's verdict; one a review left as a follow-up suggestion
-   goes on the brief as an owner ruling. A regression is never carried
-   as a scope note, never deferred to the close-out, never carried in a
-   ruling for `pr-merge-readiness`, and never left on a posted review
-   for the close-out to pass over. While one is unfixed, no loop or
-   stage it is open in, the style-fix loop included, ends or moves on
-   but on the human's pick in the decision "A finding no loop closes"
-   puts, and the PR is not flipped ready.
+   goes on the brief as an owner ruling. A regression is never deferred
+   to the close-out, never carried in a ruling for `pr-merge-readiness`,
+   and never left on a posted review for the close-out to pass over.
+   While one is unfixed, no loop or stage it is open in, the style-fix
+   loop included, ends or moves on but on the human's pick in the
+   decision "A finding no loop closes" puts, and the PR is not flipped
+   ready.
 
    The class of the file it lives in names the loop that fixes it,
    wherever it is found — a code or documentation round, a
