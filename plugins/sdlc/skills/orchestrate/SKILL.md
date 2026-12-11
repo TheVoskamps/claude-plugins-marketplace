@@ -495,9 +495,10 @@ close-out, per `skills/orchestrate/lib/pr-lifecycle.md` → "The
 attention gate". Pass `--ruling attention-item=<its value>` to every
 `attention-item` record but one for a row held with `--no-proceed`. A
 row whose `attention-hold` call exits non-zero goes to the summary's
-table, with the call's stderr quoted beside it; one that call was to
-hold with `--no-proceed` also ends the PR's stages there, leaving it
-draft, so the PR is never flipped ready over it.
+table, with the call's stderr quoted beside it. What else follows for
+an independent reviewer's row is in
+`skills/orchestrate/lib/independent-review.md` → "When a command
+fails".
 
 These rows go to the summary's **Needs Your Attention** table and are
 never held:

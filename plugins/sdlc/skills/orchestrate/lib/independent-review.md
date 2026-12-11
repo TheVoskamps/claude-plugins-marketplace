@@ -182,7 +182,9 @@ or when a reused pass finds it was never written.
 5. **Send every held regression to the fix loop**, with no question.
    Run step 2's list again and take every row listed `no-proceed` at the
    stage `independent-review`, whatever head it names and whichever
-   reviewers are still to run. With none, this step is done. Such a row
+   reviewers are still to run, and each regression this run read whose
+   row's `attention-hold` failed, per "When a command fails". With none,
+   this step is done. Such a row
    stays listed
    until the fix loop it goes to ends, per "When a regression's fix loop
    ends", so every one listed goes, one held before a run was lost
@@ -199,36 +201,56 @@ or when a reused pass finds it was never written.
 
 Once the loop step 5 sent a regression to has ended — and, when that was
 the code loop, the documentation loop after it — and before the
-`pr-merge-readiness` spawn that resumes the run, list the PR's rows as
-step 2 does. Every row listed `no-proceed` at the stage
-`independent-review` went to that loop, whose review has settled its
-regression: mark each answered, by its id, whether or not the PR's head
-moved:
+`pr-merge-readiness` spawn that resumes the run, read the head the loop
+started from and the head it left. The first is the head on the first
+line of the PR's latest pass, the pass that sent the regression, since
+no pass begins between step 5 and here:
+
+```bash
+sdlc-final-review-persist print-pass --pr <PR_REF>
+```
+
+The second is the PR's head as
+`/github-prs:pr-view <PR_REF> --json headRefOid` reads it now. The loop
+moved the head when the two differ.
+
+Then list the PR's rows as step 2 does. Every row listed `no-proceed`
+at the stage `independent-review` went to that loop, whose review has
+settled its regression: mark each answered, by its id, whether or not
+the loop moved the head:
 
 ```bash
 sdlc-agent-result-persist --mode attention-answer --pr <PR_REF> --row <id>
 ```
 
-A regression whose row's first line names the PR's head, as
-`/github-prs:pr-view <PR_REF> --json headRefOid` reads it now, is one
+A regression step 5 sent from a reviewer's detail or hand-back because
+its row's `attention-hold` failed has no row to mark: hold that row now,
+as step 3 would have, with `--no-proceed`, and mark it answered, so that
+a pass reused on the head finds it written.
+
+When the loop did not move the head, each regression it went to — each
+row just marked answered, whatever head its first line names — is one
 the independent reviewer reported that the fix loop found nothing to
 fix; `attention-list --all` prints its row `no-proceed answered` from
 here on. The PR carries on: the scope notes you hand `pr-finalizer`
-name each such regression, with its reviewer and head, and so does the
-summary's **Independent Pass** cell. The pass reused on that head writes
-no row for that result again and sends nothing for it. On a moved head,
-the pass runs fresh.
+name each such regression, with its reviewer and the head its row
+names, and so does the summary's **Independent Pass** cell. The pass
+reused on that head writes no row for those results again and sends
+nothing for them. When the loop moved the head, the pass runs fresh.
 
-A failed list or answer leaves rows listed, which the next pass sends to
-the fix loop again, and a failed head read leaves the scope notes and
-the cell without the regressions it would name. On either, hold the
-failure's stderr verbatim as a row at the stage `independent-pass`,
-whose remedy is to run this section again, and go on.
+A failed list, hold or answer leaves a regression's row unanswered or
+unwritten, which the next pass sends to the fix loop again, and a failed
+read of either head leaves the scope notes and the cell without the
+regressions they would name. On any of these, hold the failure's stderr
+verbatim as a row at the stage `independent-pass`, whose remedy is to
+run this section again, and go on.
 
 ## When a command fails
 
-A failed `attention-hold` is handled as `skills/orchestrate/SKILL.md` →
-"Holding a Needs Your Attention row until the close-out" says. On any
+A failed `attention-hold` puts its row in the summary's table, per
+`skills/orchestrate/SKILL.md` → "Holding a Needs Your Attention row
+until the close-out", and ends none of the PR's stages: a regression
+row's failed hold leaves its regression to step 5, as below. On any
 other failure in this file, still finish "Hold a reviewer's row" for a
 reviewer that handed back, from its hand-back where a read failed. When
 the list of step 2 is what failed, retire no row.
@@ -239,7 +261,8 @@ finds the row still unwritten.
 
 A failure never puts a regression to the human as a question. Step 5
 still sends each regression this run read from a reviewer's detail or
-hand-back, from that detail or hand-back when its list failed. When the
+hand-back, from that detail or hand-back when its list failed or its
+row's `attention-hold` did. When the
 failure left unsettled whether a FAIL reviewer's rows were written, or
 left one unwritten, or kept step 5 from listing the rows, and step 5
 sent no regression, it may have kept one from the fix loop: the failure
