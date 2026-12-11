@@ -15,8 +15,8 @@
 # write and revoke, and the file guard for what it denies; and where
 # github-ref is found beside the plugin.
 #
-# Needs mikefarah yq v4 or higher, git, openssl, python3, curl and lsof on
-# PATH, and plugins/github-tools/bin/github-ref in the same checkout. Reaches
+# Needs mikefarah yq v4 or higher, git, openssl, python3, curl, lsof and pgrep
+# on PATH, and plugins/github-tools/bin/github-ref in the same checkout. Reaches
 # no network beyond 127.0.0.1. One push case needs git 2.46 or later, and is
 # skipped under an older git.
 #
@@ -64,7 +64,8 @@ done
 # App ID from the JWT's iss claim, `token` when the bearer is an installation
 # token, which it logs to $STUB_DIR/curl.tokens, `anon` when no bearer is
 # sent, and logs `<iss> <method> <url>` to $STUB_DIR/curl.calls and its
-# argument list to $STUB_DIR/curl.argv. It answers from
+# argument list to $STUB_DIR/curl.argv. While $STUB_DIR/curl.hold exists it
+# waits 3 seconds before it answers. It answers from
 # $STUB_DIR/api/<iss>/<method><url, each of / : ? = & as _>, whose first line
 # is the HTTP status and the rest the body, and with 404 Not Found when
 # there is no such file, printing the status last as -w '\n%{http_code}'
@@ -101,6 +102,7 @@ case "$cfg" in
     ;;
 esac
 printf '%s %s %s\n' "$iss" "$m" "$url" >>"$STUB_DIR/curl.calls"
+[ ! -e "$STUB_DIR/curl.hold" ] || /bin/sleep 3
 f="$STUB_DIR/api/$iss/$m$(printf '%s' "$url" | tr '/:?=&' '_____')"
 if [ -f "$f" ]; then
   tail -n +2 "$f"
@@ -602,14 +604,20 @@ rm -rf "$STATE/markers"
 GH_CC_ID_ROLE=approver ROLE=approver mint github.com acme widgets
 check "$RC|$OUT" "0|ghs_1111111_51" "no environment variable selects a role"
 fresh
+rm -f "$SANDBOX/curl.argv"
 mint --role approver github.com acme widgets
 check "$RC|$OUT|$ERR" "0|ghs_2222222_52|" "--role approver mints with the approver App"
+check "$(grep -- '--data' "$SANDBOX/curl.argv" | sed 's/.*--data //; s/ -w.*//')" \
+  '{"repositories":["widgets"],"permissions":{"pull_requests":"write"}}' \
+  "  asking for a token for the repository alone, with pull-request permissions alone"
 check "$(grep -rl ghs_2222222_52 "$STATE" 2>/dev/null)" "" "no file under the state directory holds the approver token"
 mint --role=approver github.com acme widgets
 check "$RC|$OUT|$(printf '%s\n' "$CALLS" | grep -c '^2222222 POST')" "0|ghs_2222222_52|1" \
   "a second approver mint asks GitHub for its own token"
+rm -f "$SANDBOX/curl.argv"
 mint --role contributor github.com acme widgets
-check "$RC|$OUT|$(printf '%s\n' "$CALLS" | grep -c POST)" "0|ghs_1111111_51|1" "--role default-role mints"
+check "$RC|$OUT|$(printf '%s\n' "$CALLS" | grep -c POST)|$(grep -c -- '--data' "$SANDBOX/curl.argv")" "0|ghs_1111111_51|1|0" \
+  "--role default-role mints, asking for the installation's own repositories and permissions"
 mint --role contributor github.com acme widgets
 check "$RC|$OUT|$CALLS" "0|ghs_1111111_51|" "--role default-role is served from the cache"
 mint --role approver github.com acme special
@@ -972,6 +980,11 @@ shim auth token --hostname github.com
 check "$RC|$OUT" "0|ghs_1111111_51" "gh auth token prints the App's token for the checkout's org"
 GH_REPO=github.com/acme/special shim auth token --hostname github.com
 check "$RC|$OUT" "0|ghs_4444444_54" "gh auth token with GH_REPO prints the token for that repository"
+for verb in status login logout refresh switch; do
+  GH_TOKEN=inherited GH_ENTERPRISE_TOKEN=inherited shim auth "$verb" --hostname github.com
+  check "$RC|$GHCALLS" "0|||auth $verb --hostname github.com" \
+    "gh auth $verb in a checkout an App covers runs as the user, with no token"
+done
 
 # github_ref <session> -- run `github-ref origin` with the shim first on
 # PATH, in $SANDBOX/repo; leaves OUT and RC, and appends the real gh's calls
@@ -1675,6 +1688,9 @@ check "$(printf '%s\n' "$OUT" | grep -ci 'insteadOf')|$(test -e "$SANDBOX/gh.cal
 check "$(printf '%s\n' "$OUT" | grep -A1 'credential.https://github.com.helper' | grep VALUE | cut -d= -f2-)" "
 $BIN/gh-cc-id-app-git-credential-helper
 !unset GH_TOKEN GH_ENTERPRISE_TOKEN; $SANDBOX/real/gh auth git-credential" "a host's helpers are cleared, then ours, then the real gh"
+check "$(printf '%s\n' "$OUT" | grep -A1 'useHttpPath$' | grep -E '^GIT_CONFIG_(KEY|VALUE)_' | cut -d= -f2- | tr '\n' ' ')" \
+  "credential.https://github.com.useHttpPath true credential.https://tenant.ghe.com.useHttpPath true credential.https://ghes.example.com.useHttpPath true " \
+  "useHttpPath is set for each host with an App, and for no other host"
 
 # in_session <command>... -- run a command in the printed environment, in
 # $SANDBOX/repo.
@@ -1806,6 +1822,13 @@ check "$RC|$SLEEPS|$(printf '%s\n' "$GITCALLS" | grep -c fetch)" "128||1" "a git
 printf '%s\n' "error: pathspec 'timeout.c' did not match any file(s) known to git|1" >"$SANDBOX/git.fail"
 gitshim add timeout.c
 check "$RC|$SLEEPS|$(printf '%s\n' "$GITCALLS" | grep -c add)" "1||1" "a pathspec naming a timeout is no transient failure"
+printf '%s\n' "hook: Connection refused|1" >"$SANDBOX/git.fail"
+gitshim -c x.y=z commit -m x
+check "$RC|$SLEEPS|$(printf '%s\n' "$GITCALLS" | grep -c commit)" "1||1" \
+  "a call that reaches no remote is not run again, though its stderr names a transient cause"
+printf '%s\n' "fatal: unable to access 'x': The requested URL returned error: 503|1" >"$SANDBOX/git.fail"
+gitshim remote -v update
+check "$RC|$SLEEPS|$(printf '%s\n' "$GITCALLS" | grep -c update)" "0|2 |2" "git remote update is run again"
 rm -f "$SANDBOX/git.fail"
 touch "$SANDBOX/git.background"
 started=$(date +%s)
@@ -2030,13 +2053,15 @@ installed 2222222 "$GH" ACME Widgets 52
 show_keys
 
 # hook <script> <event JSON> -- run a hook on the event, as a child of this
-# shell, which therefore stands in for the session's claude process. Leaves
-# OUT, ERR, RC, CALLS and TOKENS, the tokens the stub curl was sent as bearers.
+# shell, which therefore stands in for the session's claude process, and wait
+# for the sweep grant-write.sh leaves running detached. Leaves OUT, ERR, RC,
+# CALLS and TOKENS, the tokens the stub curl was sent as bearers.
 hook() {
   printf '%s' "$2" >"$SANDBOX/event.json"
   rm -f "$SANDBOX/curl.calls" "$SANDBOX/curl.tokens"
   PATH="$HOOK_PATH" "$HOOKS/$1" <"$SANDBOX/event.json" >"$SANDBOX/hook.out" 2>"$SANDBOX/stderr"
   RC=$?
+  while pgrep -f "$HOOKS/grant-write.sh" >/dev/null; do /bin/sleep 0.1; done
   OUT=$(cat "$SANDBOX/hook.out")
   ERR=$(cat "$SANDBOX/stderr")
   printf '%s\n%s\n' "$OUT" "$ERR" >>"$SANDBOX/all.stderr"
@@ -2067,7 +2092,7 @@ only_grant() {
 }
 
 fresh
-rm -rf "$GRANTS"
+rm -rf "$GRANTS" "$SANDBOX/curl.argv"
 write sdlc:pr-approver "pr-review-submit 'github.com/acme/widgets#7' --verdict approve"
 G=$(only_grant)
 NAME=${G##*/}
@@ -2076,8 +2101,10 @@ check "$OUT" "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"update
   "  and returns the command rewritten to carry the grant's name, its other input kept, and no permission decision"
 check "$(find "$G" -perm 600 | wc -l | tr -d ' ')" 1 "  the grant has mode 600"
 check "$(yq -o=json -I=0 '.' "$G")" \
-  "{\"host\":\"github.com\",\"owner\":\"acme\",\"repo\":\"widgets\",\"number\":7,\"role\":\"approver\",\"claude-pid\":$$,\"agent-id\":\"a1\",\"tool-use-id\":\"t1\",\"ended\":false,\"token\":\"ghs_2222222_52\"}" \
+  "{\"host\":\"github.com\",\"owner\":\"acme\",\"repo\":\"widgets\",\"number\":7,\"role\":\"approver\",\"claude-pid\":$$,\"agent-id\":\"a1\",\"tool-use-id\":\"t1\",\"background\":false,\"ended\":false,\"token\":\"ghs_2222222_52\"}" \
   "  and holds the pull request, the role, the claude process, the agent, the call and the approver's token"
+check "$(grep -c -- '--data {"repositories":\["widgets"\],"permissions":{"pull_requests":"write"}}' "$SANDBOX/curl.argv")" 1 \
+  "  a token asked for the grant's repository alone, with pull-request permissions alone"
 check "$(printf '%s\n%s\n' "$OUT" "$ERR" | grep -c ghs_)" 0 "  and nothing the hook prints holds the token"
 hide_keys
 GH_CC_ID_GRANT=$NAME target "ghs_2222222_52|github.com" "the gh shim runs the pull request's calls under the grant" \
@@ -2099,6 +2126,14 @@ hook grant-revoke.sh "$(bash_event SubagentStop sdlc:pr-approver '' a8)"
 check "$(grants)" "$(only_grant) " "SubagentStop of another agent leaves the grant"
 hook grant-revoke.sh "$(bash_event SubagentStop sdlc:pr-approver '' a9)"
 check "$(grants)|$CALLS" "|token DELETE $GH/installation/token" "SubagentStop of the grant's agent revokes and deletes it"
+hook grant-write.sh "$(bash_event PreToolUse sdlc:pr-approver "x github.com/acme/widgets#7" a7 t7 |
+  yq -p=json -o=json -I=0 '.tool_input.run_in_background = true')"
+check "$(yq '.background' "$(only_grant)")|$(printf '%s' "$OUT" | yq -p=json '.hookSpecificOutput.updatedInput.run_in_background')" \
+  "true|true" "a grant for a call run in the background says so, and the call still runs in the background"
+hook grant-revoke.sh "$(bash_event PostToolUse sdlc:pr-approver x a7 t7)"
+check "$(grants)|$CALLS" "$(only_grant) |" "PostToolUse of a background call, which comes as its command starts, leaves its grant"
+hook grant-revoke.sh "$(bash_event SubagentStop sdlc:pr-approver '' a7)"
+check "$(grants)|$CALLS" "|token DELETE $GH/installation/token" "  and its agent's SubagentStop revokes and deletes it"
 
 # A grant of another, live claude process, and one of a process gone.
 /bin/sleep 600 &
@@ -2145,6 +2180,41 @@ api token DELETE "$GH/installation/token" 401 '{"message":"Bad credentials"}'
 write '' "x"
 check "$RC|$OUT|$(grants)|$TOKENS" "0|||ghs_flaky" "  and a token GitHub answers is no longer valid is deleted"
 api token DELETE "$GH/installation/token" 204 ''
+
+# A grant-write.sh killed before it renamed its temporary file leaves the
+# token there; a sweep revokes it once that process is gone.
+mkdir -p "$GRANTS"
+for pair in "$GONE gone1 tmpgone" "$$ live1 tmplive"; do
+  read -r writer suffix token <<<"$pair"
+  printf 'host: github.com\nowner: acme\nrepo: widgets\nnumber: 7\nrole: approver\nclaude-pid: %s\nagent-id: a5\ntool-use-id: t5\nended: false\ntoken: ghs_%s\n' \
+    $$ "$token" >"$GRANTS/.grant.$writer.$suffix"
+done
+printf 'host: github.com\n' >"$GRANTS/.grant.$GONE.half1"
+hook grant-revoke.sh "$(bash_event PostToolUse '' x '' t0)"
+check "$(grants)|$TOKENS" "$GRANTS/.grant.$$.live1 |ghs_tmpgone" \
+  "a temporary grant file whose grant-write.sh is gone has its token revoked and is deleted, as is one holding no token yet, and one whose grant-write.sh runs is left"
+rm -rf "$GRANTS"
+
+# A grant that cannot be written has its token revoked.
+mkdir -p "${GRANTS%/*}"
+: >"$GRANTS"
+write sdlc:pr-approver "x github.com/acme/widgets#7"
+check "$RC|$OUT|$TOKENS" \
+  "0|{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"grant-write.sh: could not write a grant in $GRANTS for github.com/acme/widgets#7; its token is revoked\"}}|ghs_2222222_52" \
+  "when the grant cannot be written, the command is denied and the minted token revoked"
+rm -f "$GRANTS"
+
+# grant-write.sh does not wait for the revokes its sweep makes.
+grant_for $$ slow
+yq -i '.ended = true' "$GRANTS/slow"
+touch "$SANDBOX/curl.hold"
+started=$(date +%s)
+bash_event PreToolUse '' x >"$SANDBOX/event.json"
+PATH="$HOOK_PATH" "$HOOKS/grant-write.sh" <"$SANDBOX/event.json" >/dev/null 2>&1
+elapsed=$(($(date +%s) - started))
+while pgrep -f "$HOOKS/grant-write.sh" >/dev/null; do /bin/sleep 0.1; done
+rm -f "$SANDBOX/curl.hold"
+check "$((elapsed < 2))|$(grants)" "1|" "grant-write.sh returns while the revoke its sweep makes is under way, and the revoke completes"
 
 write sdlc:pr-approver "x github.com/acme/gadgets#8 https://github.com/acme/widgets/pull/7"
 check "$(yq '.repo + "#" + (.number | tostring)' "$(only_grant)")" "gadgets#8" "of two pull requests a command names, the grant is the first's"
@@ -2244,6 +2314,20 @@ for tool in Read Edit Write NotebookEdit Grep; do
 done
 guard Read file_path links/key "$SANDBOX"
 check "$(denied)" denied "a relative path is read against the call's working directory"
+# On a case-insensitive file system, such as macOS's APFS by default, another
+# spelling of a protected path names the same file.
+UPPER_KEY=$(printf '%s' "$CONFIG_DIR/acme-approver.pem" | tr '[:lower:]' '[:upper:]')
+if [ -e "$UPPER_KEY" ]; then
+  LOWER_SANDBOX=$(printf '%s' "$SANDBOX" | tr '[:upper:]' '[:lower:]')
+  for path in "$UPPER_KEY" "$CONFIG_DIR/ACME-Approver.pem" "$(printf '%s' "$GRANTS" | tr '[:lower:]' '[:upper:]')/g1"; do
+    guard Read file_path "$path"
+    check "$(denied)" denied "Read on $path, another spelling of a protected path, is denied"
+  done
+  guard Grep path "$LOWER_SANDBOX/CONFIG"
+  check "$(denied)" denied "Grep on another spelling of a directory holding a protected key is denied"
+else
+  echo "SKIP  another spelling of a protected path (the sandbox's file system is case-sensitive)"
+fi
 for path in "$CONFIG_DIR" "$SANDBOX/links/dir" "$STATE" "$SANDBOX"; do
   guard Grep path "$path"
   check "$(denied)" denied "Grep on $path, which holds a protected key or the grants directory, is denied"

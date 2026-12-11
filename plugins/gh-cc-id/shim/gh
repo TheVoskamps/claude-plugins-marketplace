@@ -31,8 +31,9 @@
 #     with GH_HOST set to the target's host, so it gets GH_REPO set to the
 #     repository it fills from, or, for a call holding a branch placeholder,
 #     which gh fails under GH_REPO, the placeholders filled; see fill_args;
-#   - `gh auth` takes the host as `gh api` does, and GH_REPO's owner and
-#     repository, else the checkout's;
+#   - `gh auth token` takes the host as `gh api` does, and GH_REPO's owner
+#     and repository, else the checkout's; every other `gh auth` verb runs as
+#     the user, as a call no App covers does, and runs no mint command;
 #   - `gh repo view`, `clone`, `edit`, `delete`, `archive`, `unarchive`,
 #     `sync` and `set-default` act on the repository their first positional
 #     argument names, a URL or [<host>/]<owner>/<repo>, and given none, or
@@ -1622,6 +1623,7 @@ gh_repo=''
 
 # The target's parts each command names, by the rules at the top.
 endpoint=''
+as_user=''
 case "$cmd" in
   api)
     # gh fills placeholders from the checkout's repository as it takes it
@@ -1648,7 +1650,12 @@ case "$cmd" in
   auth)
     default_host
     host=$(auth_host "${hostname:-$DEFAULT_HOST}")
-    if [ -n "${GH_REPO-}" ]; then
+    # Every auth verb but `token` logs the user in or out, or reports or
+    # changes the user's own login, which a token in GH_TOKEN would refuse or
+    # stand in for.
+    if [ "$verb" != token ]; then
+      as_user=1
+    elif [ -n "${GH_REPO-}" ]; then
       repo_arg GH_REPO "$GH_REPO"
       owner=$R_OWNER
       repo=$R_REPO
@@ -1683,8 +1690,7 @@ esac
 # checkout's only when the checkout is that owner's on that host; otherwise
 # the target is the owner alone, as for orgs/<org> or a GraphQL owner=, and
 # the repository stays empty.
-as_user=''
-if [ -z "$owner" ]; then
+if [ -z "$owner" ] && [ -z "$as_user" ]; then
   base_repo
   case $? in
     0)

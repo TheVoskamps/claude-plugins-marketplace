@@ -10,25 +10,38 @@
 # A grant is a file of mode 600 in GRANTS, named by letters and digits: a
 # YAML map of the pull request's host, owner, repo and number, the role, the
 # token, claude-pid, the process ID of the session's claude process,
-# agent-id and tool-use-id, those of the event it was written for, and
-# ended, which is true once a revoke of its token has failed.
+# agent-id and tool-use-id, those of the event it was written for,
+# background, which is true when that call runs its command in the
+# background, and ended, which is true once a revoke of its token has failed.
+#
+# grant-write.sh writes a grant to a temporary file in GRANTS named
+# .grant.<the hook's process ID>.<random letters and digits>, and renames it
+# into place.
 
 # GRANTS is the directory grants are kept in.
 GRANTS=${XDG_STATE_HOME:-$HOME/.local/state}/gh-cc-id/grants
 
 # read_grant <name> -- set G_HOST, G_OWNER, G_REPO, G_NUMBER, G_ROLE,
-# G_TOKEN, G_PID and G_ENDED, true or false, from the grant <name>, and
-# G_AGENT and G_TOOL_USE, empty when it has none; return 1 when <name> is
-# not letters and digits, or its file is not a regular file holding a grant:
-# a YAML map whose host, owner, repo, role and token are set, token holding
-# only the characters an installation token does, and whose number and
-# claude-pid are integers above zero.
+# G_TOKEN, G_PID, G_BACKGROUND and G_ENDED, each of the last two true or
+# false, from the grant <name>, and G_AGENT and G_TOOL_USE, empty when it has
+# none; return 1 when <name> is not letters and digits, or when read_grant_file
+# returns 1 for its file.
 read_grant() {
-  local file=$GRANTS/$1 out
   case "$1" in '' | *[!$LETTERS$DIGITS]*) return 1 ;; esac
+  read_grant_file "$GRANTS/$1"
+}
+
+# read_grant_file <file> -- read_grant for the file <file>, whatever its
+# name; return 1 when it is not a regular file holding a grant: a YAML map
+# whose host, owner, repo, role and token are set, token holding only the
+# characters an installation token does, and whose number and claude-pid are
+# integers above zero.
+read_grant_file() {
+  local file=$1 out
   [ -f "$file" ] && [ ! -L "$file" ] || return 1
   out=$(yq '([.host, .owner, .repo, .number, .role, .token, .["claude-pid"], .["agent-id"], .["tool-use-id"]] |
-    map(. // "" | tostring | sub("\n"; " "))) + [.ended == true | tostring] | join("\n")' "$file" 2>/dev/null) || return 1
+    map(. // "" | tostring | sub("\n"; " "))) + [.background == true | tostring, .ended == true | tostring] |
+    join("\n")' "$file" 2>/dev/null) || return 1
   {
     IFS= read -r G_HOST
     IFS= read -r G_OWNER
@@ -39,6 +52,7 @@ read_grant() {
     IFS= read -r G_PID
     IFS= read -r G_AGENT
     IFS= read -r G_TOOL_USE
+    IFS= read -r G_BACKGROUND
     IFS= read -r G_ENDED
   } <<<"$out" || return 1
   [ -n "$G_HOST" ] && [ -n "$G_OWNER" ] && [ -n "$G_REPO" ] && [ -n "$G_ROLE" ] && [ -n "$G_TOKEN" ] || return 1
@@ -135,28 +149,21 @@ command_prs() {
 # later run to try again. A file that holds no grant is deleted, since it
 # holds no token to revoke.
 revoke() {
-  local file=$GRANTS/$1 answer
-  if ! read_grant "$1"; then
+  revoke_file "$GRANTS/$1"
+}
+
+# revoke_file <file> -- revoke for the file <file>, whatever its name, as
+# read_grant_file reads it.
+revoke_file() {
+  local file=$1
+  if ! read_grant_file "$file"; then
     rm -f "$file"
     return 0
   fi
-  # The call runs in a subshell, since api_base and api_call exit on a
-  # failure; the token is the bearer, and travels on curl's stdin. Bash 3.2
-  # cannot parse a case inside a command substitution, hence the test.
-  answer=$(
-    api_base "$G_HOST"
-    need curl
-    JWT=$G_TOKEN api_call DELETE /installation/token
-    [ "$STATUS" = 204 ] || [ "$STATUS" = 401 ] ||
-      printf '%s: %s\n' "$PROG" "$(api_failure "DELETE /installation/token")" >&2
-    printf '%s' "$STATUS"
-  )
-  case "$answer" in
-    204 | 401)
-      rm -f "$file"
-      return 0
-      ;;
-  esac
+  if revoke_token "$G_HOST" "$G_TOKEN"; then
+    rm -f "$file"
+    return 0
+  fi
   printf '%s: could not revoke the token of the grant %s; it stays, marked ended, for the next hook run to revoke\n' \
     "$PROG" "$file" >&2
   [ "$G_ENDED" = true ] || (
@@ -165,25 +172,59 @@ revoke() {
   ) 2>/dev/null
 }
 
+# revoke_token <host> <token> -- revoke the installation token <token> on
+# <host>, as grant_host prints it, so a host written in another case or with
+# a www. reaches its API; return 0 once GitHub has revoked it or answers that
+# it is no longer valid, and otherwise say why on stderr and return 1.
+revoke_token() {
+  local answer
+  # The call runs in a subshell, since api_base and api_call exit on a
+  # failure; the token is the bearer, and travels on curl's stdin. Bash 3.2
+  # cannot parse a case inside a command substitution, hence the test.
+  answer=$(
+    api_base "$(grant_host "$1")"
+    need curl
+    JWT=$2 api_call DELETE /installation/token
+    [ "$STATUS" = 204 ] || [ "$STATUS" = 401 ] ||
+      printf '%s: %s\n' "$PROG" "$(api_failure "DELETE /installation/token")" >&2
+    printf '%s' "$STATUS"
+  )
+  case "$answer" in
+    204 | 401) return 0 ;;
+  esac
+  return 1
+}
+
 # sweep <event> <tool-use-id> <agent-id> -- revoke each grant that is marked
 # ended, whose claude process no longer exists, or that the hook event
 # <event> ends: a PostToolUse or PostToolUseFailure carrying the grant's
-# tool-use-id, a SubagentStop carrying its agent-id, or a SessionEnd whose
-# hook's parent process is the grant's claude process. A regular file in
-# GRANTS that holds no grant is deleted, as revoke deletes one, unless its
-# name begins with ., as that of the temporary file grant-write.sh writes a
-# grant to before renaming it into place does. A dangling symlink is skipped,
-# and a directory survives revoke's rm -f.
+# tool-use-id, unless the grant is for a call run in the background, whose
+# PostToolUse comes as the command starts; a SubagentStop carrying its
+# agent-id; or a SessionEnd whose hook's parent process is the grant's claude
+# process. A temporary file grant-write.sh writes a grant to is revoked as a
+# grant, or deleted when it holds none yet, once the process its name holds
+# no longer exists; one with any other name beginning with . is left. Any other
+# regular file in GRANTS that holds no grant is deleted, as revoke deletes
+# one. A dangling symlink is skipped, and a directory survives revoke's rm -f.
 sweep() {
-  local file name ends
+  local file name ends writer
   [ -d "$GRANTS" ] || return 0
+  for file in "$GRANTS"/.grant.*; do
+    [ -f "$file" ] && [ ! -L "$file" ] || continue
+    writer=${file##*/.grant.}
+    writer=${writer%%.*}
+    case "$writer" in '' | 0* | *[!$DIGITS]*) continue ;; esac
+    kill -0 "$writer" 2>/dev/null || revoke_file "$file"
+  done
   for file in "$GRANTS"/*; do
     [ -e "$file" ] || continue
     name=${file##*/}
     if read_grant "$name"; then
       ends=
       case "$1" in
-        PostToolUse | PostToolUseFailure) [ -z "$2" ] || [ "$G_TOOL_USE" != "$2" ] || ends=1 ;;
+        PostToolUse | PostToolUseFailure)
+          [ "$G_BACKGROUND" = true ] || [ -z "$2" ] || [ "$G_TOOL_USE" != "$2" ] || ends=1
+          ;;
         SubagentStop) [ -z "$3" ] || [ "$G_AGENT" != "$3" ] || ends=1 ;;
         SessionEnd) [ "$G_PID" != "$PPID" ] || ends=1 ;;
       esac

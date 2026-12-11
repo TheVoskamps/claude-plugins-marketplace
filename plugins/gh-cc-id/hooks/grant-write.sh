@@ -5,8 +5,10 @@
 # agent_type is a key of the config's agent-roles with a role other than
 # default-role. Runs under the bash 3.2 macOS ships.
 #
-# First, on every run, it revokes and deletes each grant marked ended or
-# whose claude process no longer exists, saying nothing when a revoke fails.
+# First, on every run, it starts a detached process that revokes and deletes
+# each grant marked ended or whose claude process no longer exists, as sweep
+# in lib/gh-cc-id-grant.sh does, saying nothing when a revoke fails; the
+# command waits for none of it.
 # Then, when GH_CC_ID_SESSION and GH_CC_ID_REAL_GH are set, the event's
 # agent is listed, and a word of the command is a pull-request reference
 # naming its host, owner, repository and number, it runs
@@ -14,12 +16,15 @@
 # first such reference's repository:
 #   - exit 0: it writes a grant and returns the command rewritten to run with
 #     GH_CC_ID_GRANT set to the grant's name, and no permission decision;
+#     when the grant cannot be written, it revokes the token and denies the
+#     command;
 #   - exit 3: it writes no grant and returns nothing;
 #   - any other exit: it denies the command, with the mint command's stderr
 #     as the reason.
 # A grant, as lib/gh-cc-id-grant.sh describes one, gets a random name, the
-# hook's parent process as its claude process, and the event's agent_id and
-# tool_use_id.
+# hook's parent process as its claude process, the event's agent_id and
+# tool_use_id, and whether the call runs in the background, its
+# tool_input.run_in_background.
 #
 # For every other event it writes no grant, prints nothing and exits 0, and
 # so it does when the config is absent or invalid, or a tool it needs is
@@ -52,16 +57,20 @@ deny() {
 # write_grant <file> -- write the grant to <file>, the token last.
 write_grant() {
   H=$host O=$owner R=$repo N=$number RL=$role P=$PPID \
-    A=$(event '.agent_id // ""') T=$(event '.tool_use_id // ""') yq -n \
+    A=$(event '.agent_id // ""') T=$(event '.tool_use_id // ""') \
+    B=$(event '.tool_input.run_in_background == true') yq -n \
     '.host = strenv(H) | .owner = strenv(O) | .repo = strenv(R) | .number = env(N) | .role = strenv(RL) |
-      .["claude-pid"] = env(P) | .["agent-id"] = strenv(A) | .["tool-use-id"] = strenv(T) | .ended = false' \
+      .["claude-pid"] = env(P) | .["agent-id"] = strenv(A) | .["tool-use-id"] = strenv(T) |
+      .background = (strenv(B) == "true") | .ended = false' \
     >"$1" &&
     printf 'token: %s\n' "$token" >>"$1"
 }
 
 read_event
 (need_yq) || exit 0
-sweep PreToolUse '' ''
+# The sweep runs detached, so a revoke that cannot reach GitHub holds up no
+# Bash call; it has nothing to say, since this hook's stderr goes nowhere.
+(sweep PreToolUse '' '' </dev/null >/dev/null 2>&1 &)
 [ -n "${GH_CC_ID_SESSION-}" ] && [ -n "${GH_CC_ID_REAL_GH-}" ] || exit 0
 agent=$(event '.agent_type // ""')
 [ -n "$agent" ] || exit 0
@@ -95,11 +104,15 @@ case "$token" in
     exit 0
     ;;
 esac
+# The temporary file's name carries this hook's process ID, so should the hook
+# be killed before the rename, a later sweep revokes the token it holds.
 tmp=''
-if ! { name=$(openssl rand -hex 16) && mkdir -p "$GRANTS" && tmp=$(mktemp "$GRANTS/.grant.XXXXXX") &&
+if ! { name=$(openssl rand -hex 16) && mkdir -p "$GRANTS" && tmp=$(mktemp "$GRANTS/.grant.$$.XXXXXX") &&
   write_grant "$tmp" && mv -f "$tmp" "$GRANTS/$name"; }; then
   [ -z "$tmp" ] || rm -f "$tmp"
-  deny "$PROG: could not write a grant in $GRANTS for $host/$owner/$repo#$number"
+  revoked='; its token is revoked'
+  revoke_token "$host" "$token" || revoked='; revoking its token failed too'
+  deny "$PROG: could not write a grant in $GRANTS for $host/$owner/$repo#$number$revoked"
   exit 0
 fi
 

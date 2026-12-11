@@ -4,9 +4,10 @@
 # NotebookEdit: deny the call when the path it names, with symlinks resolved,
 # is a protected key, as protected_keys in lib/gh-cc-id-config.sh lists them,
 # is the grants directory or a path inside it, or, for Grep, is a directory
-# that contains either. Grep naming no path names the event's working
-# directory. For every other call it prints nothing and exits 0. Runs under
-# the bash 3.2 macOS ships.
+# that contains either. A path is the protected one when it is the same file,
+# however its name is spelled, as a case-insensitive file system lets it be.
+# Grep naming no path names the event's working directory. For every other
+# call it prints nothing and exits 0. Runs under the bash 3.2 macOS ships.
 
 set -uo pipefail
 
@@ -90,15 +91,28 @@ while IFS= read -r key; do
   [ -z "$key" ] || protected+=("$(resolve "$key")")
 done <<<"$(protected_keys)"
 
+# same <a> <b> -- whether the resolved paths <a> and <b> name one file: they
+# are equal, or <a> exists and is the same file as <b>, as two spellings of
+# one name are on a case-insensitive file system such as macOS's APFS.
+same() {
+  [ "$1" = "$2" ] || { [ -e "$1" ] && [ "$1" -ef "$2" ]; }
+}
+
+# within <path> <dir> -- whether a directory above the resolved path <path>
+# is <dir>, as same reads them.
+within() {
+  local d=$1
+  while :; do
+    d=${d%/*}
+    [ -n "$d" ] || return 1
+    ! same "$d" "$2" || return 0
+  done
+}
+
 for p in "${protected[@]}"; do
-  [ "$path" = "$p" ] && deny "$path is a gh-cc-id protected key or its grants directory"
-  case "$path" in
-    "$p"/*) deny "$path is inside the gh-cc-id grants directory" ;;
-  esac
-  if [ "$tool" = Grep ]; then
-    case "$p" in
-      "${path%/}"/*) deny "$path contains $p, a gh-cc-id protected key or its grants directory" ;;
-    esac
-  fi
+  same "$path" "$p" && deny "$path is a gh-cc-id protected key or its grants directory"
+  within "$path" "$p" && deny "$path is inside the gh-cc-id grants directory"
+  [ "$tool" = Grep ] && within "$p" "$path" &&
+    deny "$path contains $p, a gh-cc-id protected key or its grants directory"
 done
 exit 0

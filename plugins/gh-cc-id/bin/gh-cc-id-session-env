@@ -22,7 +22,7 @@
 #                       count printed is the total, those pairs included
 #
 # The git config is, for each host with an entry that names Apps, the helper
-# list described at add_helpers, then credential.useHttpPath=true. It sets no
+# list and the useHttpPath setting described at add_helpers. It sets no
 # url.<base>.insteadOf key: the git shim sends an SSH URL over HTTPS, one
 # exact URL at a time, where an App applies.
 #
@@ -92,11 +92,14 @@ shell_word() {
 # add_helpers <host> -- make the host's credential helpers, in order, an empty
 # value, which clears every helper configured before it; the plugin's own;
 # and the real gh with GH_TOKEN and GH_ENTERPRISE_TOKEN cleared, so a
-# repository no App covers gets the user's gh login.
+# repository no App covers gets the user's gh login. Then have git hand the
+# host's helpers the repository's path, which the plugin's helper picks the
+# App by, leaving every other host's credentials looked up as before.
 add_helpers() {
   add "credential.https://$1.helper" ''
   add "credential.https://$1.helper" "$(shell_word "$root/bin/gh-cc-id-app-git-credential-helper")"
   add "credential.https://$1.helper" "!unset GH_TOKEN GH_ENTERPRISE_TOKEN; $(shell_word "$real_gh") auth git-credential"
+  add "credential.https://$1.useHttpPath" true
 }
 
 hosts=' '
@@ -113,7 +116,6 @@ while [ "$i" -lt "$count" ]; do
   fi
   i=$((i + 1))
 done
-add credential.useHttpPath true
 
 session=$(openssl rand -hex 16) || die 1 "openssl could not make a random identifier"
 

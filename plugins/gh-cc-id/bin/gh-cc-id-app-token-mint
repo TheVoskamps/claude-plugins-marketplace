@@ -56,7 +56,9 @@
 # once the App's app-id and private key check out, so a key that is missing
 # or unreadable fails the mint whatever the cache holds. A
 # token of any other role is never written to the cache nor served from it:
-# each such mint signs with the private key and asks GitHub.
+# each such mint signs with the private key and asks GitHub for a token with
+# the pull_requests write permission and no other, valid for the target
+# repository alone when the target names one.
 #
 # --dry-run resolves the entry and the role as a mint would, an enterprise:
 # entry's installation included, and stops there: it mints nothing and
@@ -270,7 +272,15 @@ case "$installation" in
   '' | *[!0123456789]*) die 1 "GET $install_path answered no installation id" ;;
 esac
 
-api_call POST "/app/installations/$installation/access_tokens"
+# A token of a role other than default-role, the kind a grant holds, is
+# asked for with pull-request permissions alone, and for the repository alone
+# when the target names one, so GitHub refuses it everywhere else.
+scope=''
+if [ "$role" != "$default_role" ]; then
+  scope='{"permissions":{"pull_requests":"write"}}'
+  [ -z "$repo" ] || scope=$(R=$repo yq -n -o=json -I=0 '{"repositories": [strenv(R)], "permissions": {"pull_requests": "write"}}')
+fi
+api_call POST "/app/installations/$installation/access_tokens" "$scope"
 [ "$STATUS" = 201 ] ||
   die 1 "$(api_failure "POST /app/installations/$installation/access_tokens")"
 token=$(printf '%s' "$BODY" | json '.token // ""')

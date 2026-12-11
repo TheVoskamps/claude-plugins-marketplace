@@ -4,12 +4,15 @@
 # and on SubagentStop and SessionEnd: revoke the token of, and delete, each
 # grant that one of these holds for:
 #   - the event is a PostToolUse or PostToolUseFailure carrying the grant's
-#     tool-use-id;
+#     tool-use-id, and the grant's call does not run its command in the
+#     background, since that call's PostToolUse comes as the command starts;
 #   - the event is a SubagentStop carrying the grant's agent-id;
 #   - the event is a SessionEnd, and the hook's parent claude process is the
 #     grant's;
 #   - the grant is marked ended, or its claude process no longer exists,
 #     whatever the event and whichever session the hook runs in.
+# It revokes as well the token in a temporary grant file whose grant-write.sh
+# process no longer exists, as sweep in lib/gh-cc-id-grant.sh reads one.
 # A grant is deleted once GitHub has revoked its token or answers that the
 # token is no longer valid; on any other failure the failure is on stderr,
 # and the grant stays, marked ended, for a later run to revoke. Runs under

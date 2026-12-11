@@ -330,19 +330,23 @@ sign_jwt() {
   JWT=$header.$payload.$sig
 }
 
-# api_call <method> <path> -- call $API<path>, with JWT as the bearer token
-# when it is set, leaving the body in BODY and the HTTP status in STATUS,
-# and exit 1 when curl itself fails. The URL and the token travel on
-# curl's stdin, so neither appears in an argument list.
+# api_call <method> <path> [<json body>] -- call $API<path>, sending <json
+# body> when given, with JWT as the bearer token when it is set, leaving the
+# body in BODY and the HTTP status in STATUS, and exit 1 when curl itself
+# fails, a call that has not finished in 30 seconds included. The URL and the
+# token travel on curl's stdin, so neither appears in an argument list; the
+# body carries neither.
 api_call() {
-  local out
+  local out data=()
+  [ -z "${3-}" ] || data=(-H "Content-Type: application/json" --data "$3")
   out=$(
     {
       [ -z "${JWT-}" ] || printf 'header = "Authorization: Bearer %s"\n' "$JWT"
       printf 'url = "%s%s"\n' "$API" "$2"
-    } | curl -sS -K - -X "$1" \
+    } | curl -sS -K - -X "$1" --connect-timeout 10 --max-time 30 \
       -H "Accept: application/vnd.github+json" \
       -H "X-GitHub-Api-Version: 2022-11-28" \
+      ${data[@]+"${data[@]}"} \
       -w '\n%{http_code}' 2>/dev/null
   ) || die 1 "the API call $1 $API$2 failed"
   STATUS=${out##*$'\n'}
