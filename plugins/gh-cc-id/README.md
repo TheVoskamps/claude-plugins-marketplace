@@ -534,10 +534,11 @@ asks for it with the `pull_requests` write permission and no other,
 and for the target repository alone, so GitHub refuses it for every
 other repository and every other kind of write. A mint about an owner
 alone names no repository and gets the permission limit only. The
-repository's name goes into the request as written, so a name holding
-anything but letters, digits, `.`, `_` and `-` fails the mint with
-exit 1. A `default-role` token keeps everything its installation
-grants.
+repository's name goes into the request as written, which is safe
+because `github-ref` refuses a name holding anything but letters,
+digits, `.`, `_` and `-`, so such a mint is a usage error, exit 2,
+before any request. A `default-role` token keeps everything its
+installation grants.
 
 Every API call gives up after 30 seconds, and counts as failed.
 

@@ -62,7 +62,9 @@ without it behaves as before.
 - A token of a role other than `default-role` is minted for the target
   repository alone, with the `pull_requests` write permission and no
   other, so GitHub refuses it for any other repository.
-- Every API call the plugin makes gives up after 30 seconds.
+- Every API call the plugin makes with `curl`, a mint's included, gives
+  up after 30 seconds. A call it makes through `gh`, as
+  `gh-cc-id-owner-resolve` and the `gh` shim do, has no such limit.
 - Grant hooks are new. For an agent `agent-roles` gives a role other
   than `default-role`, `grant-write.sh` mints in that role for the
   first pull request the agent's Bash command names as
