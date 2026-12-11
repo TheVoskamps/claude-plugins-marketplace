@@ -244,6 +244,7 @@ PASSING="$PURPOSE
 GAPPED="## Design
 
 - prose only"
+# The gap line for a body carrying neither acceptance section.
 NEITHER='Acceptance criteria: the body carries neither "## Code and instruction Markdown acceptance" nor "## Documentation acceptance"'
 
 # --- refusals ---------------------------------------------------------
