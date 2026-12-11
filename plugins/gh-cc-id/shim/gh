@@ -112,14 +112,13 @@
 #      can read a protected key, GH_CC_ID_GRANT names no grant, the shim is
 #      reached from the github-ref of an origin lookup, a part of the target
 #      cannot be resolved, the host of a call not run as the user is not
-#      ASCII, a --field
-#      @<file> names no file gh can read, a `gh api` endpoint holding :// is
-#      a URL gh sends no request to or one with no hostname, two remotes gh
-#      may order either way name different repositories, the origin cache
-#      cannot be written or a temporary directory made, awk fails on
-#      an argument's placeholders, a call holding a branch placeholder fills
-#      to what gh would not send for it, as fill_args reads it, or yq,
-#      github-ref or openssl is missing
+#      ASCII, a --field @<file> names no file gh can read, a `gh api`
+#      endpoint holding :// is a URL gh sends no request to or one with no
+#      hostname, two remotes gh may order either way name different
+#      repositories, the origin cache cannot be written or a temporary
+#      directory made, awk fails on an argument's placeholders, a call
+#      holding a branch placeholder fills to what gh would not send for it,
+#      as fill_args reads it, or yq, github-ref or openssl is missing
 #   any other status, and 1 too: the mint command's, when its --dry-run exits
 #      with neither 0 nor 3, or the mint after it does not exit 0
 

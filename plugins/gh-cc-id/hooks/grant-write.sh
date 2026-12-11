@@ -32,10 +32,10 @@
 
 set -uo pipefail
 
-# The hook speaks on stdout alone: a denial carries its reason there. A
-# failed revoke would otherwise say so on stderr on every Bash call while it
-# keeps failing, and any other failure is a path that writes no grant and
-# blocks nothing, which prints nothing.
+# The hook speaks on stdout alone: a denial carries its reason there, a
+# failed revoke of the token of a grant it could not write included, and any
+# other failure is a path that writes no grant and blocks nothing, which
+# prints nothing.
 exec 2>/dev/null
 
 readonly PROG=grant-write.sh
