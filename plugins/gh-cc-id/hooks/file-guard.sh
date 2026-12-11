@@ -6,8 +6,11 @@
 # is the grants directory or a path inside it, or, for Grep, is a directory
 # that contains either. A path is the protected one when it is the same file,
 # however its name is spelled, as a case-insensitive file system lets it be.
-# Grep naming no path names the event's working directory. For every other
-# call it prints nothing and exits 0. Runs under the bash 3.2 macOS ships.
+# Grep naming no path names the event's working directory. A relative path is
+# taken against the event's working directory, and a relative working
+# directory, or a relative XDG_STATE_HOME or XDG_CONFIG_HOME, against the
+# hook's own. For every other call it prints nothing and exits 0. Runs under
+# the bash 3.2 macOS ships.
 
 set -uo pipefail
 
@@ -24,11 +27,18 @@ root=$(dirname "${BASH_SOURCE[0]}")/..
 # HOPS counts the symlinks resolve has followed, so a loop of them ends.
 HOPS=0
 
-# resolve <absolute path> -- print the path with every symlink in it
+# resolve <path> -- print the path, taken against the hook's working
+# directory when it is relative and not empty, with every symlink in it
 # resolved, and each empty, . and .. component taken away; a component that
-# does not exist is kept as written.
+# does not exist is kept as written. The empty path is /, as the walk up from
+# an absolute path reaches it.
 resolve() {
-  local p=${1%/} parent base link
+  local p=$1 parent base link
+  case "$p" in
+    /* | '') ;;
+    *) p=$PWD/$p ;;
+  esac
+  p=${p%/}
   case "$p" in
     '') printf '/\n' && return 0 ;;
   esac
@@ -77,7 +87,11 @@ case "$tool" in
   *) exit 0 ;;
 esac
 cwd=$(event '.cwd // ""')
-[ -n "$cwd" ] || cwd=$PWD
+case "$cwd" in
+  '') cwd=$PWD ;;
+  /*) ;;
+  *) cwd=$PWD/$cwd ;;
+esac
 [ -n "$path" ] || [ "$tool" != Grep ] || path=$cwd
 [ -n "$path" ] || exit 0
 case "$path" in

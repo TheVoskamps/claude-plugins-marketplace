@@ -16,8 +16,12 @@
 # first such reference's repository:
 #   - exit 0: it writes a grant and returns the command rewritten to run with
 #     GH_CC_ID_GRANT set to the grant's name, and no permission decision;
-#     when the grant cannot be written, it revokes the token and denies the
-#     command;
+#     when the grant or the rewritten command cannot be made, it revokes the
+#     token, leaves no grant and denies the command, and when the rewritten
+#     command cannot be printed, or a signal stops the hook before it is, it
+#     revokes the token and leaves no grant. When the mint command prints
+#     something other than a token, it revokes each word of it shaped like
+#     one and denies the command;
 #   - exit 3: it writes no grant and returns nothing;
 #   - any other exit: it denies the command, with the mint command's stderr
 #     as the reason.
@@ -34,8 +38,7 @@ set -uo pipefail
 
 # The hook speaks on stdout alone: a denial carries its reason there, a
 # failed revoke of the token of a grant it could not write included, and any
-# other failure is a path that writes no grant and blocks nothing, which
-# prints nothing.
+# other failure leaves no grant and prints nothing.
 exec 2>/dev/null
 
 readonly PROG=grant-write.sh
@@ -88,6 +91,30 @@ role=$(A=$agent query '.["agent-roles"][strenv(A)]')
 umask 077
 work=$(mktemp -d "${TMPDIR:-/tmp}/grant-write.XXXXXX") || exit 0
 trap 'rm -rf "$work"' EXIT
+
+# From the mint's return until the rewritten command is printed, every way
+# out but that one revokes the token and leaves no grant: abandon removes the
+# temporary file and the grant, whichever exists, and revokes each word of
+# what the mint command printed that is shaped like a token, setting revoked
+# to say how that went. A signal runs it too, and the print ignores SIGPIPE,
+# so a write to a closed stdout fails rather than killing the hook.
+tmp='' grant='' token=''
+abandon() {
+  local word
+  [ -z "$tmp" ] || rm -f "$tmp"
+  [ -z "$grant" ] || rm -f "$grant"
+  revoked='; its token is revoked'
+  set -f
+  for word in $token; do
+    case "$word" in
+      *[!${LETTERS}${DIGITS}_]*) ;;
+      *) revoke_token "$host" "$word" || revoked='; revoking its token failed too' ;;
+    esac
+  done
+  set +f
+}
+trap 'abandon; exit 0' HUP INT TERM
+
 token=$("$root/bin/gh-cc-id-app-token-mint" --role "$role" "$host" "$owner" "$repo" </dev/null 2>"$work/err")
 case $? in
   0) ;;
@@ -100,21 +127,31 @@ esac
 
 case "$token" in
   '' | *[!${LETTERS}${DIGITS}_]*)
+    abandon
     deny "$PROG: gh-cc-id-app-token-mint printed no token for $host/$owner/$repo#$number"
     exit 0
     ;;
 esac
-# The temporary file's name carries this hook's process ID, so should the hook
-# be killed before the rename, a later sweep revokes the token it holds.
-tmp=''
-if ! { name=$(openssl rand -hex 16) && mkdir -p "$GRANTS" && tmp=$(mktemp "$GRANTS/.grant.$$.XXXXXX") &&
-  write_grant "$tmp" && mv -f "$tmp" "$GRANTS/$name"; }; then
-  [ -z "$tmp" ] || rm -f "$tmp"
-  revoked='; its token is revoked'
-  revoke_token "$host" "$token" || revoked='; revoking its token failed too'
+
+# The rewritten command is made before the grant is written, so the grant is
+# renamed into place only once all that is left is to print it. The
+# temporary file's name carries this hook's process ID, so should the hook be
+# killed before the rename, a later sweep revokes the token it holds.
+if ! { name=$(openssl rand -hex 16) && [ -n "$name" ] &&
+  rewritten=$(printf '%s' "$EVENT" | N=$name yq -p=json -o=json -I=0 \
+    '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "updatedInput": (.tool_input | .command = "export GH_CC_ID_GRANT=" + strenv(N) + "\n" + .command)}}') &&
+  [ -n "$rewritten" ] && mkdir -p "$GRANTS" && tmp=$(mktemp "$GRANTS/.grant.$$.XXXXXX") &&
+  write_grant "$tmp" && grant=$GRANTS/$name && mv -f "$tmp" "$grant"; }; then
+  abandon
   deny "$PROG: could not write a grant in $GRANTS for $host/$owner/$repo#$number$revoked"
   exit 0
 fi
-
-printf '%s' "$EVENT" | N=$name yq -p=json -o=json -I=0 \
-  '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "updatedInput": (.tool_input | .command = "export GH_CC_ID_GRANT=" + strenv(N) + "\n" + .command)}}'
+tmp=''
+# The print runs in a subshell: when bash's printf fails to write, it keeps
+# what it could not write buffered, and every command substitution after it
+# would print that too, abandon's included.
+(
+  trap '' PIPE
+  printf '%s\n' "$rewritten"
+) || abandon
+trap - HUP INT TERM

@@ -2238,6 +2238,73 @@ check "$RC|$OUT|$TOKENS" \
   "when the grant cannot be written, the command is denied and the minted token revoked"
 rm -f "$GRANTS"
 
+# Every way out of grant-write.sh once a token is minted, for a call run in
+# the foreground and one run in the background, either leaves the grant the
+# rewritten command names or revokes the token and leaves no grant. The stubs
+# in $SANDBOX/fail run the real command of their name unless FAIL_AT names the
+# step they stand in for; at `signal`, mv renames the grant into place, then
+# sends the hook SIGTERM.
+mkdir -p "$SANDBOX/fail"
+for cmd in openssl mkdir mktemp mv yq; do
+  printf '#!/bin/bash\nREAL=%q\n' "$(command -v "$cmd")" >"$SANDBOX/fail/$cmd"
+  cat >>"$SANDBOX/fail/$cmd" <<'EOF'
+case "${FAIL_AT-}:${0##*/}:$*" in
+  openssl:openssl:rand*) exit 1 ;;
+  rewrite:yq:*updatedInput*) exit 1 ;;
+  mkdir:mkdir:*/grants) exit 1 ;;
+  mktemp:mktemp:*/.grant.*) exit 1 ;;
+  write:yq:*'.host = strenv(H)'*) exit 1 ;;
+  mv:mv:*/grants/*) exit 1 ;;
+  signal:mv:*/grants/*)
+    "$REAL" "$@"
+    kill -TERM "$PPID"
+    exit 0
+    ;;
+esac
+exec "$REAL" "$@"
+EOF
+  chmod +x "$SANDBOX/fail/$cmd"
+done
+SAVED_HOOK_PATH=$HOOK_PATH
+HOOK_PATH="$SANDBOX/fail:$HOOK_PATH"
+DENIED_WRITE="{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"grant-write.sh: could not write a grant in $GRANTS for github.com/acme/widgets#7; its token is revoked\"}}"
+DENIED_TOKEN='{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"grant-write.sh: gh-cc-id-app-token-mint printed no token for github.com/acme/widgets#7"}}'
+for bg in false true; do
+  bash_event PreToolUse sdlc:pr-approver "x github.com/acme/widgets#7" |
+    B=$bg yq -p=json -o=json -I=0 '.tool_input.run_in_background = (strenv(B) == "true")' >"$SANDBOX/bg.json"
+  EVENT_BG=$(cat "$SANDBOX/bg.json")
+  rm -rf "$GRANTS"
+  hook grant-write.sh "$EVENT_BG"
+  G=$(only_grant)
+  check "$(printf '%s' "$OUT" | yq -p=json '.hookSpecificOutput.updatedInput.command' | head -n 1)|$(grants)|$TOKENS" \
+    "export GH_CC_ID_GRANT=${G##*/}|$G |" "background $bg: a grant written is the one the rewritten command names"
+  for at in openssl rewrite mkdir mktemp write mv; do
+    rm -rf "$GRANTS"
+    FAIL_AT=$at hook grant-write.sh "$EVENT_BG"
+    check "$RC|$OUT|$(grants)|$TOKENS" "0|$DENIED_WRITE||ghs_2222222_52" \
+      "background $bg: when the step '$at' fails, the command is denied, no grant is left and the token is revoked"
+  done
+  rm -rf "$GRANTS"
+  FAIL_AT=signal hook grant-write.sh "$EVENT_BG"
+  check "$RC|$OUT|$(grants)|$TOKENS" "0|||ghs_2222222_52" \
+    "background $bg: a hook signalled once its grant is in place revokes the token and leaves no grant"
+  rm -rf "$GRANTS" "$SANDBOX/curl.tokens"
+  PATH="$HOOK_PATH" "$HOOKS/grant-write.sh" <"$SANDBOX/bg.json" >&- 2>/dev/null
+  RC=$?
+  while pgrep -f "$HOOKS/grant-write.sh" >/dev/null; do /bin/sleep 0.1; done
+  check "$RC|$(grants)|$(cat "$SANDBOX/curl.tokens" 2>/dev/null)" "0||ghs_2222222_52" \
+    "background $bg: when the rewritten command cannot be printed, the token is revoked and no grant is left"
+  api 2222222 POST "$GH/app/installations/52/access_tokens" 201 \
+    '{"token":"ghs_2222222_52 not!a-token","expires_at":"2099-01-01T00:00:00Z"}'
+  rm -rf "$GRANTS"
+  hook grant-write.sh "$EVENT_BG"
+  check "$RC|$OUT|$(grants)|$TOKENS" "0|$DENIED_TOKEN||ghs_2222222_52" \
+    "background $bg: when the mint command prints no token, the command is denied, and each word shaped like a token is revoked"
+  installed 2222222 "$GH" acme widgets 52
+done
+HOOK_PATH=$SAVED_HOOK_PATH
+rm -rf "$GRANTS"
+
 # grant-write.sh does not wait for the revokes its sweep makes.
 grant_for $$ slow
 yq -i '.ended = true' "$GRANTS/slow"
@@ -2348,6 +2415,20 @@ for tool in Read Edit Write NotebookEdit Grep; do
 done
 guard Read file_path links/key "$SANDBOX"
 check "$(denied)" denied "a relative path is read against the call's working directory"
+# A relative working directory is read against the hook's own: REL_UP climbs
+# from there to /, with one .. per component of its resolved path.
+REL_UP=''
+UP=$(pwd -P)
+while [ "$UP" != / ]; do
+  UP=$(dirname "$UP")
+  REL_UP=$REL_UP../
+done
+guard Read file_path links/key "$REL_UP${SANDBOX#/}"
+check "$RC|$(denied)" "0|denied" "a relative working directory is read against the hook's own"
+guard Grep '' '' "$REL_UP${CONFIG_DIR#/}"
+check "$RC|$(denied)" "0|denied" "  and Grep with no path there is denied"
+guard Read file_path x no-such-dir
+check "$RC|$OUT|$ERR" "0||" "  and a call it allows ends, printing nothing"
 # On a case-insensitive file system, such as macOS's APFS by default, another
 # spelling of a protected path names the same file.
 UPPER_KEY=$(printf '%s' "$CONFIG_DIR/acme-approver.pem" | tr '[:lower:]' '[:upper:]')
