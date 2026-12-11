@@ -50,20 +50,16 @@ criteria gives the owner what its purpose says. The items:
     defines both; the gap line quotes the statement, the test and its
     output.
 
-  The body is read as CommonMark renders it. A section is what a
-  rendered level-2 heading starts, so a heading line inside a fenced
-  block is block content and starts nothing; a fenced block opens and
-  closes by CommonMark's rules, wherever its closing line falls; and a
-  heading of any level, setext and ATX alike and inside a list item or
-  a block quote alike, is a heading where CommonMark recognizes one.
+  The body is read as GitHub renders it. A section starts only at a
+  level-2 heading that is a direct child of the document, ATX or
+  setext; a heading inside a list item or a block quote starts nothing,
+  and a heading line inside a fenced block is block content. A fenced
+  block that is never closed swallows what follows exactly as GitHub
+  renders it. A section it swallows is not in the rendered body, so it
+  is graded as absent; there is no separate gap for the open fence.
 
-  The section carries text when it holds a line of prose. A heading of
-  any level, a thematic break, a fence line, a blank line and an HTML
-  comment are not prose; a non-blank line inside a fenced block is. A
-  fenced block still open at the end of the body is a failure of its
-  own, wherever it opened, and its gap line names the section that
-  opened it. A section such a block swallows is not seen by the rendered
-  reader, so it is graded as absent.
+  The section carries text when it holds at least one block other than
+  a heading, a thematic break and an HTML block holding only comments.
 
   This item alone grades the `## Purpose` and `## Outside facts`
   sections: "Spec quality", "Outcome, not method", "Acceptance
@@ -383,8 +379,7 @@ field.
 4. In a full check, grade the rest of each bar item but "Coverage" and
    "No contradicted repo statement", in the order listed above, by
    reading the body; the script's lines are the whole grading of
-   whether the `## Purpose` section is present and carries text, of
-   whether a fenced block is left open at the end of the body, of each
+   whether the `## Purpose` section is present and carries text, of each
    `### Mechanical` line's shape and check key, of whether each
    acceptance section is present and carries a bullet under
    `### Mechanical` or `### Semantic`, of an `## Acceptance` section,

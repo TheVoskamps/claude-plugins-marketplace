@@ -9,15 +9,21 @@
 # status, and a repo with no status slot -- refusals together, the body
 # left ungraded on a refusal, a body with no purpose section, one with
 # an empty one, one holding only HTML comments, one whose text sits
-# beside an HTML comment, one whose only text is fenced, each way HTML
-# comments, fences and `### ` headings combine in it, setext and ATX
-# headings and thematic breaks, inside a list item and a block quote
-# too, and the lines over a setext-shaped line that stay text, lines that
+# beside an HTML comment, one whose only block is a fenced block, empty
+# or not, a paragraph of inline HTML or an image with no alt text, each
+# way HTML comments, fences and `### ` headings combine in it, setext
+# and ATX headings and thematic breaks, and a list or block quote holding
+# only those, and the lines over a setext-shaped line that stay text,
+# lines that
 # look like fence lines and open or close none, inside the section and
 # out, a closed fence holding a `## ` line, a fence left open that a
 # later section's fence line closes, a fence or an HTML comment left
-# open at the end of the body, before any section too, a `## ` line
-# inside an HTML block, a setext level-2 heading, link reference
+# open at the end of the body, swallowing the sections after it with no
+# gap of its own, before any section too, a fence left open in a block
+# quote or a list item, a `## ` line
+# inside an HTML block, a setext level-2 heading, level-2 and level-3
+# headings inside a block quote or a list item, which start nothing, a
+# body written with lone carriage returns or CRLF, link reference
 # definitions alone and over a setext-shaped line, `<!-->` and `<!--->`
 # as whole comments, and one whose
 # section carries text beside an outside-facts section that lists a
@@ -44,9 +50,9 @@
 # or a section with no list item, a files heading below level 2 inside
 # the files-affected section and inside an acceptance section, a body
 # with neither acceptance section, beside an `## Acceptance` holding
-# bullets, `*`, numbered, task, HTML-opening, indented or nested items,
-# and one holding none outside
-# a fence, sections with no bullet, issue-view, git-issue-branch or
+# bullets, `*`, numbered from 1 or not, task, HTML-opening, indented or
+# nested items, and one holding none outside a fence, or only lines
+# cmark-gfm holds as code or paragraph text, sections with no bullet, issue-view, git-issue-branch or
 # cmark-gfm missing from PATH, an issue-view printing no `closed-by:` row, a call
 # with no --allow-status, the issue's short, full and URL forms, and an
 # issue in another repository.
@@ -233,6 +239,7 @@ PASSING="$PURPOSE
 GAPPED="## Design
 
 - prose only"
+NEITHER='Acceptance criteria: the body carries neither "## Code and instruction Markdown acceptance" nor "## Documentation acceptance"'
 
 # --- refusals ---------------------------------------------------------
 
@@ -861,6 +868,22 @@ $FILES_ALL"
     "neither section beside ## Acceptance holding '$item': the item counts, so the missing headings are mechanical"
 done
 
+# Lines cmark-gfm holds as code or paragraph text are no list items: a
+# line indented four under no item is code, and an ordered item not
+# numbered 1 cannot interrupt a paragraph, so it continues it.
+for text in "    - the guide names the flag" "Criteria:
+2. the guide names the flag" "Criteria:
+    - the guide names the flag"; do
+  run "## Acceptance
+
+$text
+
+$FILES_ALL"
+  check "$RC:$OUT" "3:mechanical: Acceptance criteria: the body carries the forbidden section \"## Acceptance\"; split its bullets into \"## Code and instruction Markdown acceptance\" and \"## Documentation acceptance\"
+$NEITHER" \
+    "neither section beside ## Acceptance holding '$text': no list item, so the missing headings are not mechanical"
+done
+
 run "## Design
 
 - prose only
@@ -932,14 +955,17 @@ $ACCEPTANCE_AND_FILES"
   esac
 }
 
-purpose "an empty fence holds no text" empty '```
+purpose "an empty fenced block is a block, so it carries text" text '```
 ```'
-purpose "a fence around blank lines holds no text" empty "~~~
+purpose "a fenced block around blank lines is a block, so it carries text" text "~~~
 
 $SP$SP
 ~~~"
-purpose "a fence line's info string is not text" empty '```text
+purpose "a fenced block with only an info string is a block, so it carries text" text '```text
 ```'
+purpose "a paragraph of inline HTML is a block, so it carries text" text '<span></span>'
+purpose "a paragraph holding only an image with no alt text is a block, so it carries text" text '![](x.png)'
+purpose "an HTML block holding a tag beside a comment carries text" text '<div><!-- a --></div>'
 purpose "a fence line inside a comment is comment, and text after the comment counts" text '<!--
 ```
 -->
@@ -1022,17 +1048,17 @@ purpose "a list item over a line of - is text beside a thematic break" text '- I
 ---'
 purpose "a block quote over a line of = is text" text '> I want it.
 ==='
-purpose "a setext heading underlined with - inside a list item is not text" empty '- Title
+purpose "a list holding only a setext heading underlined with - is a block, so it carries text" text '- Title
   ---'
-purpose "a setext heading underlined with = inside a list item is not text" empty '- Title
+purpose "a list holding only a setext heading underlined with = is a block, so it carries text" text '- Title
   ==='
-purpose "a setext heading underlined with - inside a block quote is not text" empty '> Title
+purpose "a block quote holding only a setext heading underlined with - is a block, so it carries text" text '> Title
 > ---'
-purpose "a setext heading underlined with = inside a block quote is not text" empty '> Title
+purpose "a block quote holding only a setext heading underlined with = is a block, so it carries text" text '> Title
 > ==='
-purpose "an ATX heading inside a list item and a block quote is not text" empty '- ### Notes
+purpose "a list and a block quote holding only ATX headings are blocks, so they carry text" text '- ### Notes
 > #### More'
-purpose "a thematic break inside a block quote is not text" empty '> ***'
+purpose "a block quote holding only a thematic break is a block, so it carries text" text '> ***'
 purpose "a fenced block inside a list item holds text" text '- ```
   I want it.
   ```'
@@ -1055,13 +1081,6 @@ purpose "<!---> is a whole comment, and text after it counts" text '<!---> I wan
 purpose "a paragraph after a line holding <!--> is text" text '<!-->
 I want it.'
 
-# unclosed <heading>: the gap line for a fenced block opened under the
-# heading and still open at the end of the body.
-unclosed() {
-  printf 'Purpose: a fenced block opened under "%s" is still open at the end of the body, so nothing after its opening line is read' "$1"
-}
-NEITHER='Acceptance criteria: the body carries neither "## Code and instruction Markdown acceptance" nor "## Documentation acceptance"'
-
 run "## Purpose
 
 I want the demo to keep working.
@@ -1070,9 +1089,8 @@ I want the demo to keep working.
 never closed
 
 $ACCEPTANCE_AND_FILES"
-check "$RC:$OUT" "3:$(unclosed "## Purpose")
-$NEITHER" \
-  "a fence open at the end of the body is a gap of its own, and the sections it swallows are absent"
+check "$RC:$OUT" "3:$NEITHER" \
+  "a fence open at the end of the body swallows the sections after it, which are absent, and is no gap of its own"
 
 run "## Purpose
 
@@ -1080,8 +1098,7 @@ run "## Purpose
 I want it.
 
 $ACCEPTANCE_AND_FILES"
-check "$RC:$OUT" "3:$(unclosed "## Purpose")
-$NEITHER" "the content of a fence open at the end of the body is text"
+check "$RC:$OUT" "3:$NEITHER" "a fence open at the end of the body is a block, so the purpose it opens in carries text"
 
 run "## Purpose
 
@@ -1093,8 +1110,7 @@ I want it.
 never closed
 
 $ACCEPTANCE_AND_FILES"
-check "$RC:$OUT" "3:$(unclosed "## Design")
-$NEITHER" "a fence open at the end of the body names the section that opened it"
+check "$RC:$OUT" "3:$NEITHER" "a fence open at the end of a later section is no gap of its own"
 
 printf '%s\n' "\`\`\`
 never closed
@@ -1104,8 +1120,32 @@ $PURPOSE
 $ACCEPTANCE_AND_FILES" >"$SANDBOX/body.md"
 OUT=$(cd "$REPO" && PATH="$SANDBOX/bin:$PATH" "$CHECK" 7 "${ALLOW[@]}" 2>"$SANDBOX/err")
 check "$?:$OUT" '3:Purpose: the body carries no "## Purpose" section
-Purpose: a fenced block opened before the first level-2 heading is still open at the end of the body, so nothing after its opening line is read
 '"$NEITHER" "a fence opened before any section and left open swallows the purpose section"
+
+run "## Purpose
+
+I want it.
+
+\`\`\`
+never closed
+sdlc-readiness-check: the end of the body
+\`\`\`
+
+$ACCEPTANCE_AND_FILES"
+check "$RC:$OUT" "0:" "a closed fence whose last line reads like an end-of-body marker is content: no gap"
+
+run "## Purpose
+
+I want it.
+
+> \`\`\`
+> never closed
+
+- \`\`\`
+  never closed
+
+$ACCEPTANCE_AND_FILES"
+check "$RC:$OUT" "0:" "a fence left open in a block quote or a list item closes with its container: no gap"
 
 run "## Purpose
 
@@ -1171,8 +1211,7 @@ code
 \`\`\`
 
 $ACCEPTANCE_AND_FILES"
-check "$RC:$OUT" "3:$(unclosed "## Purpose")
-$NEITHER" \
+check "$RC:$OUT" "3:$NEITHER" \
   "a later section's bare fence line closes the purpose fence, and its closing line opens a fence left open"
 
 run "## Purpose
@@ -1189,8 +1228,7 @@ never closed
 \`\`\`
 
 $ACCEPTANCE_AND_FILES"
-check "$RC:$OUT" "3:$(unclosed "## Purpose")
-$NEITHER" \
+check "$RC:$OUT" "3:$NEITHER" \
   "a path list behind the fence line that closes the purpose fence is in the purpose section, with no Files affected gap"
 
 run "## Purpose
@@ -1202,8 +1240,7 @@ I want it.
 \`\`\`
 
 $ACCEPTANCE_AND_FILES"
-check "$RC:$OUT" "3:$(unclosed "## Purpose")
-$NEITHER" \
+check "$RC:$OUT" "3:$NEITHER" \
   "a fence line with an info string never closes a fence, and a shorter run never closes a longer one"
 
 run "## Purpose
@@ -1253,6 +1290,63 @@ Documentation acceptance
 
 $FILES_ALL"
 check "$RC:$OUT" "3:$NEITHER" "a setext level-2 heading starts a section, and only its exact ATX text names an acceptance section"
+
+for nested in "> ## Documentation acceptance
+>
+> ### Semantic
+>
+> - anything" "- ## Documentation acceptance
+
+  ### Semantic
+
+  - anything"; do
+  run "## Purpose
+
+I want it.
+
+$nested
+
+$FILES_ALL"
+  check "$RC:$OUT" "3:$NEITHER" "a level-2 heading inside a block quote or a list item starts no section: '${nested%%"$NL"*}'"
+done
+
+run "$PASSING
+
+$FILES_ALL
+
+> ## Notes
+>
+> - \`src/a.sh\` (update)
+
+- ## Affected files
+
+  - \`src/b.sh\` (update)"
+check "$RC:$OUT" "0:" "a level-2 heading inside a block quote or a list item starts no section, so its path list is not reported"
+
+run "## Code and instruction Markdown acceptance
+
+### Semantic
+
+- anything
+
+> ### Mechanical
+>
+> - [exists] src/x.sh
+
+$FILES_ALL"
+check "$RC:$OUT" "0:" "a level-3 heading inside a block quote switches no sub-section"
+
+# A body written with carriage returns: lone ones, and CRLF pairs.
+CR=$(printf '\r')
+run "## Purpose${CR}${CR}I want it.${CR}${CR}## Code and instruction Markdown acceptance${CR}${CR}### Mechanical${CR}${CR}- [exists] src/x.sh${CR}${CR}$FILES_ALL"
+check "$RC:$OUT" '3:Acceptance criteria: Mechanical bullet "- [exists] src/x.sh" names a file the files-affected section does not list: src/x.sh' \
+  "lone carriage returns end lines as cmark-gfm reads them, so each heading is read on its own line"
+run "## Purpose${CR}
+${CR}
+I want it.${CR}
+${CR}
+$ACCEPTANCE_AND_FILES"
+check "$RC:$OUT" "0:" "CRLF line endings are read as line endings"
 
 run "## Design
 
