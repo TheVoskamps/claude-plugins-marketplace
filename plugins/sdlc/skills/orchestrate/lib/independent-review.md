@@ -201,52 +201,47 @@ or when a reused pass finds it was never written.
 
 Once the loop step 5 sent a regression to has ended — and, when that was
 the code loop, the documentation loop after it — and before the
-`pr-merge-readiness` spawn that resumes the run, read the head the loop
-started from and the head it left. The first is the head on the first
-line of the PR's latest pass, the pass that sent the regression, since
-no pass begins between step 5 and here:
-
-```bash
-sdlc-final-review-persist print-pass --pr <PR_REF>
-```
-
-The second is the PR's head as
-`/github-prs:pr-view <PR_REF> --json headRefOid` reads it now. The loop
-moved the head when the two differ.
-
-Then list the PR's rows as step 2 does. Every row listed `no-proceed`
-at the stage `independent-review` went to that loop, whose review has
-settled its regression: mark each answered, by its id, whether or not
-the loop moved the head, with `--unfixed` when it did not:
+`pr-merge-readiness` spawn that resumes the run, list the PR's rows as
+step 2 does. Every row listed `no-proceed` at the stage
+`independent-review` went to that loop, whose review has settled its
+regression: mark each answered, by its id, whether or not the PR's head
+moved:
 
 ```bash
 sdlc-agent-result-persist --mode attention-answer --pr <PR_REF> --row <id> [--unfixed]
 ```
 
-`--unfixed` stores on the row that the independent reviewer reported a
-regression the fix loop found nothing to fix, whatever head the row's
-first line names; `attention-list --all` prints such a row `unfixed`
-from then on, and no later step decides it from the PR's head.
+Whether the loop fixed a row's regression is taken from its fixer's
+report — `issue-fixer`'s in the code loop, `docs-writer`'s in the
+documentation loop, the last report that loop's fixer gave on it — and
+never from comparing commits. Pass `--unfixed` when that report says
+the fixer judged a regression the row carries not real or left it
+unchanged, and leave it off when it says the fixer fixed each, at that
+round or at an earlier commit. `--unfixed` stores on the row that the
+independent reviewer reported a regression the fix loop left unfixed;
+`attention-list --all` prints such a row `unfixed` from then on, and no
+later step decides it otherwise. A row whose regression no surviving
+fixer report covers, as after a lost run, is marked nothing: it stays
+listed, and the next pass sends it again.
 
 A regression step 5 sent from a reviewer's detail or hand-back because
 its row's `attention-hold` failed has no row to mark: hold that row now,
 as step 3 would have, with `--no-proceed`, and mark it answered as
 above, so that a pass reused on the head finds it written.
 
-When the loop did not move the head, the PR carries on: the pass reused
-on that head writes no row for those results again and sends nothing
-for them. When the loop moved the head, the pass runs fresh.
+The pass after the loop then runs per "Reuse a pass on the PR's head":
+on a head the loop did not move it is reused, writing no row for those
+results again and sending nothing for them, and on a moved head it runs
+fresh.
 
-A failed read of either head marks no row answered, since whether the
-loop moved the head is then unknown. That failure, or a failed list,
-hold or answer, leaves a regression's row unanswered or unwritten, and
-the next pass sends it to the fix loop again, per "When a command
-fails".
+A failed list or answer leaves a regression's row unanswered, and a
+failed hold leaves it unwritten; the next pass sends it to the fix loop
+again, per "When a command fails", and that loop's fixer reports it
+fixed at an earlier commit, or not.
 
 ## When a command fails
 
-These rules cover every failed call this file makes to read a
-reviewer's result or the PR's head, or to hold, list or answer a row.
+These rules cover every failed call this file makes.
 
 A failed `attention-hold` puts its row in the summary's table, per
 `skills/orchestrate/SKILL.md` → "Holding a Needs Your Attention row
@@ -255,19 +250,39 @@ row" for a reviewer that handed back, from its hand-back where a read
 failed. When the list of step 2 is what failed, retire no row.
 
 For a reviewer of a reused pass, whose hand-back is gone, hold no row
-when a read of "Reuse a pass on the PR's head" failed: the next reuse
-finds the row still unwritten.
+when another read of "Reuse a pass on the PR's head" failed: the next
+reuse finds the row still unwritten. A failed `sdlc-decision print`
+there leaves only a FAIL reviewer's other row in doubt, since the list
+alone says whether its regression row was written: write a missing
+regression row, and hold no other row for it.
+
+A failed read of the PR's head or of `print-head` in "Reuse a pass on
+the PR's head", or a failed `begin`, runs no reviewer and holds no row:
+run step 5 of "Hold a reviewer's row" once, its list included, so a
+regression row held before still goes to the fix loop.
+
+A failed `result` in step 1 of "Hold a reviewer's row", or a failed
+`print-head` read after it, leaves the reviewer's verdict FAIL: finish
+"Hold a reviewer's row" from its hand-back. A failed `result` also
+leaves the reviewer with no result on the head, so a reused pass runs it
+again as MISSING.
+
+A failed `--mode agent` record changes nothing in the pass, which reads
+nothing that record writes. `/sdlc:orchestrate-cleanup` then does not
+find that reviewer's worktree, so quote the call's stderr, with the
+reviewer's agent id, beside the lines the post-merge tail relays.
 
 A failure never puts a regression to the human as a question. Step 5
 still sends each regression this run read from a reviewer's detail or
 hand-back, from that detail or hand-back when its list failed or its
 row's `attention-hold` did.
 
-A failed call stops the PR's stages only when no regression could be
-read from any source — no row step 5 lists, no reviewer's detail or
-hand-back — once the pass has run every entry. It then ends them as a
-**Needs Your Attention** row in the summary quoting its stderr, with the
-PR left draft, so that no close-out passes over what it left unread or
+A failed call other than `--mode agent` stops the PR's stages only
+when no regression could be read from any source — no row step 5
+lists, no reviewer's detail or hand-back — once every entry the failure
+left able to run has run. It then ends them as a **Needs Your
+Attention** row in the summary quoting its stderr, with the PR left
+draft, so that no close-out passes over what it left unread or
 unwritten, and the next run's reuse reads it again. Otherwise the
 regression goes to the fix loop, and the pass after it reads again what
 the failure left unread or unwritten.

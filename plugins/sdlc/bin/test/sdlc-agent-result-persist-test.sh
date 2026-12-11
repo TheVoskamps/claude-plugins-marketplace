@@ -64,7 +64,8 @@
 #     nothing; --mode attention-list printing exactly the rows not marked
 #     answered, two of one reviewer included, a --no-proceed row marked,
 #     and under --all every row, each answered one marked answered and
-#     one answered with --unfixed marked unfixed after it; --mode
+#     one answered with --unfixed marked unfixed after it, and exiting 1
+#     naming a row's answered or held file it cannot read; --mode
 #     attention-answer marking one, with and without --unfixed, a second
 #     answer writing nothing, with --unfixed or without, and a row the PR
 #     does not hold refused, and its refusal of a missing --row or one
@@ -1381,6 +1382,18 @@ assert_eq "attention-answer: a row the PR does not hold exits 3" "3" "$RC"
 assert_contains "attention-answer: the refusal names the row" "holds no row 5" "$ERR"
 run --mode attention-act --row 4
 assert_eq "attention-act: is no mode" "2" "$RC"
+chmod 000 "$PR_DIR/attention/3/answered"
+run --mode attention-list --all
+chmod 644 "$PR_DIR/attention/3/answered"
+assert_eq "attention-list --all: an unreadable answered file exits 1" "1" "$RC"
+assert_contains "attention-list --all: the failure names the unreadable answered file" \
+  "reading $PR_DIR/attention/3/answered failed" "$ERR"
+chmod 000 "$PR_DIR/attention/3/held"
+run --mode attention-list --all
+chmod 644 "$PR_DIR/attention/3/held"
+assert_eq "attention-list --all: an unreadable held file exits 1" "1" "$RC"
+assert_contains "attention-list --all: the failure names the unreadable held file" \
+  "reading $PR_DIR/attention/3/held failed" "$ERR"
 
 new_case attention-refusals
 printf 'Reviewer 1 reported findings.\n' >"$CASE/no-stage"

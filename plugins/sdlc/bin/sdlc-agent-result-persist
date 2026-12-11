@@ -1864,12 +1864,25 @@ case "$mode" in
       if [ -e "$attention_dir/$id/answered" ]; then
         [ -n "$all" ] || continue
         answered=' answered'
-        if awk '$2 == "unfixed" { found = 1 } END { exit !found }' "$attention_dir/$id/answered"; then
-          answered="$answered unfixed"
-        fi
+        # Exit 1 is no mark. Any other status is a file awk or grep could
+        # not read, which fails the mode rather than print the row unmarked.
+        status=0
+        awk '$2 == "unfixed" { found = 1 } END { exit !found }' "$attention_dir/$id/answered" ||
+          status=$?
+        case $status in
+          0) answered="$answered unfixed" ;;
+          1) ;;
+          *) die "reading $attention_dir/$id/answered failed (exit $status)" ;;
+        esac
       fi
       mark=
-      if grep -qx 'proceed no' "$attention_dir/$id/held"; then mark=' no-proceed'; fi
+      status=0
+      grep -qx 'proceed no' "$attention_dir/$id/held" || status=$?
+      case $status in
+        0) mark=' no-proceed' ;;
+        1) ;;
+        *) die "reading $attention_dir/$id/held failed (exit $status)" ;;
+      esac
       mark=$mark$answered
       awk -v id="$id" -v mark="$mark" 'NR == 1 { sub(/^stage: /, ""); print "row " id " " $0 mark; next }
         { print ($0 == "" ? "" : "  " $0) }' "$attention_dir/$id/row"

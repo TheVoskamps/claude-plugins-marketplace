@@ -70,7 +70,7 @@ names each row
 `sdlc-agent-result-persist --mode attention-list --pr <PR_REF> --all`
 prints `unfixed`, with the reviewer and head its first problem line
 names, saying the independent reviewer reported a regression the fix
-loop found nothing to fix. That line alone decides it, never the PR's
+loop left unfixed. That line alone decides it, never the PR's
 head as the cell is written.
 
 Under `merge-wait: skip`, every PR the run flipped ready goes under

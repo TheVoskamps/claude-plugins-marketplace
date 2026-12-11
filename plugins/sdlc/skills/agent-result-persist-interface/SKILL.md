@@ -597,9 +597,10 @@ modes", for what they derive.
 - **`attention-answer`** — marks the held row `--row <id>` names, which
   is required, answered, so `attention-list` prints it only under
   `--all`. `--unfixed`, which no other mode takes, records on the row
-  that the fix loop its regression went to ended on the head it started
-  from. A row already answered stays as it is, `--unfixed` or not, and
-  the call exits zero. A row the PR does not hold is refused, exit 3.
+  that the fix loop its regression went to left it unfixed, as that
+  loop's fixer reported. A row already answered stays as it is,
+  `--unfixed` or not, and the call exits zero. A row the PR does not
+  hold is refused, exit 3.
   It takes **no `--round`** and refuses one.
 - **`rounds`** — writes to stdout one round number per line, ascending,
   for each round from 1 whose log exists. Round 0, the seed, is not
