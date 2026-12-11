@@ -253,7 +253,10 @@ the two forms above.
 
 Under `### Semantic`, each item of a list the rendered body places
 directly under that heading is one bullet, written with any marker; an
-item with no text is no bullet. Each bullet is
+item with no text is no bullet. An item has text when a block inside it
+shows any that is not blank: a code block its content, an HTML block
+what it holds outside its HTML comments, and any other block its
+rendered text. Each bullet is
 one criterion whose subject is in the class its section names.
 `## Code and instruction Markdown acceptance` holds the criteria about
 code and instruction Markdown, and `## Documentation acceptance` holds
@@ -301,7 +304,9 @@ keys:
 
 An ERE is matched with `grep -E`, one line at a time. A multiline key's
 regex is a Perl regex that `perl -0777` applies to the whole file, with
-the `m` and `s` modifiers off unless the regex sets them inline.
+the `m` and `s` modifiers off unless the regex sets them inline. A
+pattern holding a line break, as one wrapped onto a second line does,
+is a gap under every pattern key, and nothing is run for it.
 
 `sdlc-readiness-check` grades the `### Mechanical` bullets of both
 acceptance sections against the tree at check time, by the same keys
@@ -364,7 +369,8 @@ field.
    stands, and run nothing below. Exit 0
    means it found no gap; exit 3 prints one gap line per gap, each
    already naming its bar item, and each goes into the gap list as it
-   stands. On any other exit, relay its stderr verbatim and stop.
+   stands. A gap line quoting a bullet or a heading writes each line
+   break in it as `\n`. On any other exit, relay its stderr verbatim and stop.
 3. Decide how much of steps 4 to 7 runs. On exit 3 from step 2, run a
    **full check**: all of them. On exit 0, run
    `sdlc-readiness-stamp check <N>`, which this plugin puts on `PATH`,

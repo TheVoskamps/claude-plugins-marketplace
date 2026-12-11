@@ -22,7 +22,9 @@
 # the document, ATX or setext; a heading inside a list item or a block
 # quote starts nothing. A fenced block never closed swallows what follows
 # as GitHub renders it, so a section it swallows is graded as absent, and
-# the open fence is no gap of its own.
+# the open fence is no gap of its own. A gap line quoting a bullet's or a
+# heading's source writes each line break in it as `\n`, so every gap is
+# one line.
 # Every heading is recognized by its exact text alone. Each level-2
 # section under a heading the grammar does not name, whatever its text, gets one
 # unlabelled "Files affected" gap line when it holds a list item and
@@ -283,12 +285,22 @@ tree=$(printf '%s\n' "$body" |
 # the first `</` after the opening tag is that closing tag. Every block
 # node is kept, in document order, with its type, its parent block, its
 # source start line and column and end line and column, its heading
-# level, its first child block, and, for a code or HTML block, its
-# literal. Each block also keeps the rendered text of the inline nodes it
-# holds -- the literals of its text and code spans, a line break read as
-# a space -- and the literal of its first inline node when that node is a
-# code span. Each list item keeps the rendered text of the last block
-# inside it that carries any.
+# level, its first child block, its next sibling block, and, for a code
+# or HTML block, its literal. Each block also keeps the rendered text of
+# the inline nodes it holds -- the literals of its text and code spans, a
+# line break read as a space -- and the literal of its first inline node
+# when that node is a code span.
+#
+# The text a block carries is its literal for a code block, its literal
+# outside its HTML comments for an HTML block, and its rendered text for
+# any other block. A list item has text when a block inside it carries
+# any that is not blank, and keeps the text of the last such block, in
+# document order.
+#
+# One block comes with no position: the paragraph cmark-gfm's table
+# extension splits off the lines above a table's header row. The table
+# keeps the start the paragraph had, so the paragraph takes the start of
+# its next sibling block that has one; nothing reads such a block's end.
 #
 # The nodes are then walked in document order. The raw body is read only
 # at the source positions the tree reports for a heading that is a
@@ -311,22 +323,22 @@ tree=$(printf '%s\n' "$body" |
 # a heading the grammar does not name is read only for its list items, an
 # `## Acceptance` section only for its list-item count, under any heading
 # inside it, and an `## Outside facts` section not at all. A list item is
-# an item node, and lists a path when its first child block's first inline
-# node is a code span holding no blank and a slash or a file extension,
-# or the item ends in a files-affected tag: the rendered text of the last
-# block inside it that carries any does. An item's text is its source as
+# an item node, and lists a path when it has text and its first child
+# block's first inline node is a code span holding no blank and a slash or
+# a file extension, or the item ends in a files-affected tag: the text of
+# the last block inside it that carries any does. An item's text is its source as
 # written, from its start position to its end, newlines, indentation and
 # blank lines kept, nested blocks and items included.
 #
 # Under `### Mechanical`, each item of a list that is a direct child of
-# the document is one bullet, whatever its marker, when it holds a child
-# block, and the bullet's text after its marker opens at the first
-# non-blank at or after where that block starts; an item holding none,
-# and every other block that is a direct child of the document, is an `X`
+# the document is one bullet, whatever its marker, when it has text, and
+# the bullet's text after its marker opens at the first non-blank at or
+# after where its first child block starts; an item with no text, and
+# every other block that is a direct child of the document, is an `X`
 # record. Under `### Semantic`, a bullet is an item of a list that is a
-# direct child of the document, whatever its marker, holding a child
-# block. A section's count is its bullets under both. A files-affected
-# bullet is an item holding a child block, opening in the first column,
+# direct child of the document, whatever its marker, that has text. A
+# section's count is its bullets under both. A files-affected
+# bullet is an item that has text, opening in the first column,
 # under `## Files affected (floor)`, whose text is one line holding one
 # path in backticks and one tag.
 records=$({
@@ -381,12 +393,13 @@ records=$({
     sub(/^[^`]*` \(/, "", t); sub(/\).*$/, "", t)
     return p "\t" t
   }
-  # Whether list item k lists a path: the first inline node of its first
-  # child block is a code span holding no blank and a slash or a file
-  # extension, or the item ends in a files-affected tag -- the rendered
-  # text of the last block inside it that carries any does.
+  # Whether list item k lists a path: it has text, and the first inline
+  # node of its first child block is a code span holding no blank and a
+  # slash or a file extension, or the item ends in a files-affected tag --
+  # the text of the last block inside it that carries any does.
   function lists_path(k,   f, t) {
-    if (!(f = FC[k])) return 0
+    if (!HAST[k]) return 0
+    f = FC[k]
     if (LAST[k] ~ /\((new|update|delete)\)[ \t\n]*$/) return 1
     if (!(f in CODE1)) return 0
     t = CODE1[f]
@@ -406,6 +419,14 @@ records=$({
       s = substr(s, i + 3)
     }
     return t s
+  }
+  # The text block k carries: a code block its literal, an HTML block its
+  # literal outside its HTML comments, and any other block the rendered
+  # text of its inline nodes.
+  function text(k) {
+    if (T[k] == "code_block") return LIT[k]
+    if (T[k] == "html_block") return uncommented(LIT[k])
+    return TXT[k]
   }
   # A literal with the escapes cmark-gfm writes into XML undone.
   function unxml(s) {
@@ -460,9 +481,8 @@ records=$({
       p = PAR[k]
       if (!p && ty != "list") print "X\t" SL[k] "\t" what(ty)
       if ((ty == "item" || ty == "tasklist") && p && !PAR[p]) {
-        s = itemtext(k)
-        if (OFF < 0) print "X\t" SL[k] "\t" what(ty)
-        else { count[acc]++; print "M\t" OFF "\t" esc(s) }
+        if (!HAST[k]) print "X\t" SL[k] "\t" what(ty)
+        else { s = itemtext(k); count[acc]++; print "M\t" OFF "\t" esc(s) }
       }
       return
     }
@@ -473,8 +493,8 @@ records=$({
       items[no]++
       if (lists_path(k)) paths[no]++
     }
-    if (sec == "acc" && sub_ == "sem" && FC[k] && p && !PAR[p]) count[acc]++
-    if (sec == "files" && FC[k] && SC[k] == 1) {
+    if (sec == "acc" && sub_ == "sem" && HAST[k] && p && !PAR[p]) count[acc]++
+    if (sec == "files" && HAST[k] && SC[k] == 1) {
       s = itemtext(k)
       if (!index(s, "\n") && s ~ /^- `[^`]+` \((new|update|delete)\)$/) print "F\t" entry(s)
     }
@@ -503,6 +523,8 @@ records=$({
     if (index(BLOCKS, " " t " ")) {
       k = ++nn; T[k] = t; p = stack[depth]; PAR[k] = p
       if (!FC[p]) FC[p] = k
+      if (LC[p]) NEXT[LC[p]] = k
+      LC[p] = k
       if (match(attrs, /sourcepos="[0-9]+:[0-9]+-[0-9]+:[0-9]+/)) {
         split(substr(attrs, RSTART + 11, RLENGTH - 11), a, "[:-]")
         SL[k] = a[1] + 0; SC[k] = a[2] + 0; EL[k] = a[3] + 0; EC[k] = a[4] + 0
@@ -527,12 +549,20 @@ records=$({
     else { lit = rest "\n"; inlit = 1 }
   }
   END {
-    # LAST of each item: the rendered text of the last block inside it,
-    # in document order, whose text or code-block literal is not blank.
+    # A block with no position takes the start of its next sibling block
+    # that has one.
     for (k = 1; k <= nn; k++) {
-      t = (T[k] == "code_block") ? LIT[k] : TXT[k]
+      if (SL[k]) continue
+      for (q = NEXT[k]; q && !SL[q]; q = NEXT[q]) ;
+      if (q) { SL[k] = SL[q]; SC[k] = SC[q] }
+    }
+    # HAST and LAST of each item: whether a block inside it carries text
+    # that is not blank, and the text of the last such block, in document
+    # order.
+    for (k = 1; k <= nn; k++) {
+      t = text(k)
       if (t !~ /[^ \t\n]/) continue
-      for (q = PAR[k]; q; q = PAR[q]) if (T[q] == "item" || T[q] == "tasklist") LAST[q] = t
+      for (q = PAR[k]; q; q = PAR[q]) if (T[q] == "item" || T[q] == "tasklist") { HAST[q] = 1; LAST[q] = t }
     }
     for (k = 1; k <= nn; k++) node(k)
     for (i = 1; i <= n; i++) print "S\t" count[order[i]] "\t" order[i]
@@ -544,10 +574,18 @@ records=$({
 
 GAPS=0
 
-# gap <bar item> <bullet> <reason> -- print one gap line on stdout and
-# count it in GAPS, which decides the exit-3 verdict.
+# oneline <text> -- set ONELINE to the text with each line break written
+# `\n` and nothing else changed, so a line quoting it stays one line.
+oneline() {
+  ONELINE=${1//$'\n'/\\n}
+}
+
+# gap <bar item> <bullet> <reason> -- print one gap line on stdout, the
+# bullet quoted on it by oneline, and count it in GAPS, which decides the
+# exit-3 verdict.
 gap() {
-  printf '%s: Mechanical bullet "%s" %s\n' "$1" "$2" "$3"
+  oneline "$2"
+  printf '%s: Mechanical bullet "%s" %s\n' "$1" "$ONELINE" "$3"
   GAPS=$((GAPS + 1))
 }
 
@@ -722,8 +760,11 @@ PERL
 # pattern_args <key> <bullet> <args> -- set PAT to the pattern and PATHS
 # to the paths of a `<pattern> in <path>...` bullet, or report it
 # malformed and return 1. The pattern runs up to the last `in` with
-# whitespace on both sides, newlines included, so it may itself contain
-# one; the paths after it are split on whitespace.
+# whitespace on both sides, newlines included; the paths after it are
+# split on whitespace. A pattern holding a line break, as one wrapped onto
+# a second line does, is a gap and returns 1: `grep -E` would read each
+# of its lines as an alternative, and perl would match the break and the
+# indent after it.
 pattern_args() {
   local key=$1 bullet=$2 args=$3 what=ERE
   local in_re='^(.*)[[:space:]]in[[:space:]](.*)$'
@@ -740,6 +781,12 @@ pattern_args() {
     gap 'Acceptance criteria' "$bullet" "is malformed: [$key] takes '<$what> in <path>...'"
     return 1
   fi
+  case "$PAT" in
+    *$'\n'*)
+      gap 'Acceptance criteria' "$bullet" "has a pattern that holds a line break; nothing was run"
+      return 1
+      ;;
+  esac
 }
 
 # rejected <key> <bullet> <pattern> -- compile the pattern against empty
@@ -747,7 +794,9 @@ pattern_args() {
 # when the tool rejects it, report a gap quoting the first line of its
 # error and return 0, and otherwise return 1.
 rejected() {
-  local key=$1 bullet=$2 pat=$3 out rc
+  local key=$1 bullet=$2 pat=$3 out rc quoted
+  oneline "$bullet"
+  quoted=$ONELINE
   case "$key" in
     *-multiline)
       out=$(perl -e "$PERL_COMPILE" -- "$pat" </dev/null 2>&1)
@@ -758,7 +807,7 @@ rejected() {
           gap 'Acceptance criteria' "$bullet" "has a regex perl rejects: ${out%%$'\n'*}"
           return 0
           ;;
-        *) fail 1 "perl could not compile the regex of \"$bullet\": ${out%%$'\n'*}" ;;
+        *) fail 1 "perl could not compile the regex of \"$quoted\":${out%%$'\n'*}" ;;
       esac
       ;;
     *)
@@ -770,7 +819,7 @@ rejected() {
           gap 'Acceptance criteria' "$bullet" "has an ERE grep rejects: ${out%%$'\n'*}"
           return 0
           ;;
-        *) fail 1 "grep -E could not compile the ERE of \"$bullet\": ${out%%$'\n'*}" ;;
+        *) fail 1 "grep -E could not compile the ERE of \"$quoted\":${out%%$'\n'*}" ;;
       esac
       ;;
   esac
@@ -784,7 +833,9 @@ rejected() {
 # has already compiled the pattern, so a match that fails, as on an
 # unreadable file, exits 1.
 prohibition() {
-  local key=$1 bullet=$2 p out rc line uncovered=''
+  local key=$1 bullet=$2 p out rc line uncovered='' quoted
+  oneline "$bullet"
+  quoted=$ONELINE
   for p in "${PATHS[@]}"; do
     if ! resolve "$p"; then
       gap 'Acceptance criteria' "$bullet" "$REFUSAL; nothing was run"
@@ -813,7 +864,7 @@ prohibition() {
       case "$rc" in
         0) ;;
         1) continue ;;
-        *) fail 1 "grep -nE could not match \"$bullet\" against $NORM: ${out%%$'\n'*}" ;;
+        *) fail 1 "grep -nE could not match \"$quoted\" against $NORM: ${out%%$'\n'*}" ;;
       esac
     else
       out=$(perl -0777 -e "$PERL_SITES" -- "$PAT" "$root/$NORM" 2>&1)
@@ -821,7 +872,7 @@ prohibition() {
       case "$rc" in
         0) ;;
         1) continue ;;
-        *) fail 1 "perl could not match \"$bullet\" against $NORM: ${out%%$'\n'*}" ;;
+        *) fail 1 "perl could not match \"$quoted\" against $NORM: ${out%%$'\n'*}" ;;
       esac
     fi
     listed "$NORM" update delete && continue
@@ -850,7 +901,7 @@ done <<<"$records"
 
 # Grade each Mechanical block: one that is not a bullet is a gap as it
 # stands, and a bullet is graded by its key, read from its text past its
-# list marker and quoted whole as written, marker and newlines included.
+# list marker and quoted whole as written, marker included, by gap.
 # A key is lowercase letters and hyphens; the arguments after it are split
 # on whitespace, newlines included, so a path a bullet names cannot
 # contain a space.
@@ -949,7 +1000,8 @@ fi
 while IFS=$'\t' read -r kind heading; do
   [ "$kind" = N ] || continue
   printf -v heading '%b' "$heading"
-  printf 'Files affected: every list item under "%s" lists a path, and only "## Files affected (floor)" holds the files-affected list\n' "$heading"
+  oneline "$heading"
+  printf 'Files affected: every list item under "%s" lists a path, and only "## Files affected (floor)" holds the files-affected list\n' "$ONELINE"
   GAPS=$((GAPS + 1))
 done <<<"$records"
 
