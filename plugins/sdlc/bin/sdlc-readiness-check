@@ -9,8 +9,8 @@
 # `### Mechanical` bullets of an issue's two acceptance sections,
 # `## Code and instruction Markdown acceptance` and
 # `## Documentation acceptance`, against the tree, and
-# print one gap line per failing bullet, per line under `### Mechanical`
-# that is neither a bullet nor its continuation, per acceptance section
+# print one gap line per failing bullet, per block under `### Mechanical`
+# that is not a list item with text, per acceptance section
 # with no bullet, and one when the body carries neither section. A
 # `## Acceptance` section gets a gap line opening `mechanical: `, as does
 # the neither-section line when an `## Acceptance` section holds at least
@@ -260,9 +260,10 @@ tree=$(printf '%s\n' "$body" |
   fail 1 "cmark-gfm could not parse the body of issue $issue"
 
 # Split the body into the Mechanical bullets of both acceptance sections
-# (`M<TAB><bullet>`), every other non-blank line under their `###
-# Mechanical` (`X<TAB><line>`), the bullet count of each acceptance
-# section present (`S<TAB><count><TAB><heading>`), the well-formed
+# (`M<TAB><offset><TAB><bullet>`, the bullet's text opening `<offset>`
+# characters in, past its list marker), every other block under their
+# `### Mechanical` (`X<TAB><body line><TAB><what it is>`), the bullet
+# count of each acceptance section present (`S<TAB><count><TAB><heading>`), the well-formed
 # files-affected bullets (`F<TAB><path><TAB><tag>`), and the headings the
 # section gaps key on: `## Acceptance` (`A<TAB><heading>`), the list-item
 # count of every `## Acceptance` section together (`B<TAB><count>`), and
@@ -277,22 +278,23 @@ tree=$(printf '%s\n' "$body" |
 # closing on the line its literal ends on, and escapes every `<` inside a
 # literal, so a `</` on a literal line is always its closing tag. Every
 # block node is kept, in document order, with its type, its parent block,
-# its source line and column, its heading level, its first child block,
+# its source start line and column and end line and column, its heading
+# level, its first child block,
 # and, for a code or HTML block, its literal. Each block also keeps the
 # rendered text of the inline nodes it holds -- the literals of its text
 # and code spans, a line break read as a space -- and the literal of its
 # first inline node when that node is a code span.
 #
-# The nodes are then walked beside the source lines, each node at the
-# line it starts on. A section is what a level-2 heading node that is a
+# The nodes are then walked in document order. The raw body is read only
+# at the source positions the tree reports for a heading or a list item.
+# A section is what a level-2 heading node that is a
 # direct child of the document starts, and runs to the next one; a
 # level-3 heading node that is a direct child of the document sets the
 # sub-section, and a heading inside any other block starts nothing. A
 # heading names a section of the grammar only when its source line,
 # trailing blanks aside, is that heading's exact text; any other level-2
 # heading starts a section the grammar does not name, and is named by its
-# source line from the heading's own column. Every source line belongs to
-# the last block node starting on or above it.
+# source line from the heading's own column.
 #
 # The `## Purpose` section carries text when it holds at least one block
 # other than a heading, a thematic break and an HTML block holding only
@@ -304,24 +306,48 @@ tree=$(printf '%s\n' "$body" |
 # inside it, and an `## Outside facts` section not at all. A list item is
 # an item node, and lists a path when its first child block's first inline
 # node is a code span holding no blank and a slash or a file extension,
-# or that block's rendered text ends in a files-affected tag. A
-# bullet is an item holding a child block and opening in the first
-# column of a source line
-# that opens with `- ` followed by text, and continues onto the indented
-# lines below it, up to the first blank line, that belong to that item
-# or to a block nested in it, a nested list item included; a
-# section's count is its bullets under `### Mechanical` and
-# `### Semantic`, and a files-affected bullet is such an item under
-# `## Files affected (floor)`. Under `### Mechanical`, every other
-# non-blank line is an `X` line, except a line of a fenced block after
-# its opening fence line, which is never read as grammar.
+# or that block's rendered text ends in a files-affected tag. An item's
+# text is its source from its start to its end position, blank lines
+# dropped and every other line after the first stripped of its leading
+# blanks and joined on with a space, nested blocks and items included.
+#
+# Under `### Mechanical`, each item of a list that is a direct child of
+# the document is one bullet, whatever its marker, when it holds a child
+# block, and the bullet's text after its marker opens where that block
+# does; an item holding none, and every other block that is a direct
+# child of the document, is an `X` record. Under `### Semantic`, a bullet
+# is an item holding a child block and opening in the first column of a
+# source line that opens with `- ` followed by text. A section's count is
+# its bullets under both. A files-affected bullet is an item holding a
+# child block, opening in the first column, under
+# `## Files affected (floor)`, whose text is one path in backticks and
+# one tag.
 records=$({
   printf '%s\n' "$body" | awk '{ print "B" $0 }'
   printf '%s\n' "$tree" | awk '{ print "X" $0 }'
 } | awk '
-  function flush() {
-    if (open) print "M\t" bullet
-    open = 0; bullet = ""
+  # The source text of item k, from its start to its end position: blank
+  # lines dropped, each later line stripped of its leading blanks and
+  # joined on with a space, trailing blanks dropped. OFF is set to where
+  # the text of its first child block opens in it, or -1 with none.
+  function itemtext(k,   f, L, s, c, lead, out) {
+    f = FC[k]; OFF = -1; out = ""
+    for (L = SL[k]; L <= EL[k]; L++) {
+      if (L == EL[k] && EC[k] == 0 && L > SL[k]) break
+      c = (L == SL[k]) ? SC[k] : 1
+      s = substr(raw[L], c)
+      if (L > SL[k]) {
+        lead = match(s, /[^ \t]/) - 1
+        if (lead < 0) continue
+        s = substr(s, lead + 1); c += lead
+      }
+      s = trail(s)
+      if (s == "") continue
+      if (out != "") out = out " "
+      if (f && L == SL[f] && OFF < 0) OFF = length(out) + (SC[f] > c ? SC[f] - c : 0)
+      out = out s
+    }
+    return out
   }
   # The path and tag of a well-formed files-affected bullet, tab-joined.
   function entry(s,   p, t) {
@@ -362,10 +388,14 @@ records=$({
     return s
   }
   function trail(s) { sub(/[ \t]+$/, "", s); return s }
-  # Whether node k is node a or lies inside it.
-  function within(k, a) {
-    for (; k; k = PAR[k]) if (k == a) return 1
-    return 0
+  # What a block under `### Mechanical` that is not a bullet is, by its
+  # node type.
+  function what(ty) {
+    if (ty == "item" || ty == "tasklist") return "list item with no text"
+    if (ty == "code_block") return "code block"
+    if (ty == "html_block") return "HTML block"
+    gsub(/_/, " ", ty)
+    return ty
   }
   # One literal read to its end: a code or HTML block node lk keeps it,
   # and a text or code span joins the rendered text of the block lb
@@ -378,13 +408,12 @@ records=$({
     if (code1) { CODE1[lb] = s; code1 = 0 }
   }
   # Walk node k: a heading that is a direct child of the document
-  # switches the section or sub-section, an item is counted or read, and
-  # a purpose block carrying text is counted.
-  function node(k,   ty, h, name) {
+  # switches the section or sub-section, a block under `### Mechanical`
+  # is a bullet or an `X` record, an item is counted or read, and a
+  # purpose block carrying text is counted.
+  function node(k,   ty, h, name, p, s) {
     ty = T[k]
-    if (ty == "code_block" && substr(raw[SL[k]], SC[k]) ~ /^(```|~~~)/) FENCE[k] = 1
     if (ty == "heading" && !PAR[k] && (LV[k] == 2 || LV[k] == 3)) {
-      flush(); headed = 1
       h = trail(raw[SL[k]])
       if (LV[k] == 3) {
         sub_ = (h == "### Mechanical") ? "mech" : (h == "### Semantic") ? "sem" : ""
@@ -404,16 +433,27 @@ records=$({
           (ty != "html_block" || uncommented(LIT[k]) ~ /[^ \t\n]/)) prose++
       return
     }
+    if (sec == "acc" && sub_ == "mech") {
+      p = PAR[k]
+      if (!p && ty != "list") print "X\t" SL[k] "\t" what(ty)
+      if ((ty == "item" || ty == "tasklist") && p && !PAR[p]) {
+        s = itemtext(k)
+        if (OFF < 0) print "X\t" SL[k] "\t" what(ty)
+        else { count[acc]++; print "M\t" OFF "\t" s }
+      }
+      return
+    }
     if (ty != "item" && ty != "tasklist") return
     if (sec == "forbidden") forbidden++
     if (sec == "other") {
       items[no]++
       if (lists_path(k)) paths[no]++
     }
-    if (!FC[k]) return
-    if (SC[k] == 1 && raw[SL[k]] ~ /^- [ \t]*[^ \t]/) {
-      if (sec == "acc" && sub_ != "") { count[acc]++; if (sub_ == "mech") BSTART[SL[k]] = k }
-      if (sec == "files" && raw[SL[k]] ~ /^- `[^`]+` \((new|update|delete)\)[ \t]*$/) print "F\t" entry(raw[SL[k]])
+    if (!FC[k] || SC[k] != 1) return
+    if (sec == "acc" && sub_ == "sem" && raw[SL[k]] ~ /^- [ \t]*[^ \t]/) count[acc]++
+    if (sec == "files") {
+      s = itemtext(k)
+      if (s ~ /^- `[^`]+` \((new|update|delete)\)$/) print "F\t" entry(s)
     }
   }
   BEGIN {
@@ -440,9 +480,9 @@ records=$({
     if (index(BLOCKS, " " t " ")) {
       k = ++nn; T[k] = t; p = stack[depth]; PAR[k] = p
       if (!FC[p]) FC[p] = k
-      if (match(attrs, /sourcepos="[0-9]+:[0-9]+/)) {
-        split(substr(attrs, RSTART + 11, RLENGTH - 11), a, ":")
-        SL[k] = a[1] + 0; SC[k] = a[2] + 0
+      if (match(attrs, /sourcepos="[0-9]+:[0-9]+-[0-9]+:[0-9]+/)) {
+        split(substr(attrs, RSTART + 11, RLENGTH - 11), a, "[:-]")
+        SL[k] = a[1] + 0; SC[k] = a[2] + 0; EL[k] = a[3] + 0; EC[k] = a[4] + 0
       }
       if (match(attrs, /level="[0-9]+"/)) LV[k] = substr(attrs, RSTART + 7, RLENGTH - 8) + 0
       if (t != "code_block" && t != "html_block") {
@@ -464,19 +504,7 @@ records=$({
     else { lit = rest "\n"; inlit = 1 }
   }
   END {
-    k = 1; own = 0
-    for (L = 1; L <= nl; L++) {
-      ln = raw[L]; headed = 0
-      for (; k <= nn && SL[k] <= L; k++) { node(k); own = k }
-      if (headed || sec != "acc" || sub_ != "mech") continue
-      if (FENCE[own] && SL[own] != L) continue
-      if (ln !~ /[^ \t]/) { flush(); continue }
-      if (BSTART[L]) { flush(); open = 1; bullet = substr(ln, 3); bitem = BSTART[L]; continue }
-      if (open && within(own, bitem) && ln ~ /^[ \t]+[^ \t]/) { sub(/^[ \t]+/, "", ln); bullet = bullet " " ln; continue }
-      flush()
-      print "X\t" ln
-    }
-    flush()
+    for (k = 1; k <= nn; k++) node(k)
     for (i = 1; i <= n; i++) print "S\t" count[order[i]] "\t" order[i]
     print "B\t" (forbidden + 0)
     print "P\t" (purpose + 0) "\t" (prose + 0)
@@ -489,7 +517,7 @@ GAPS=0
 # gap <bar item> <bullet> <reason> -- print one gap line on stdout and
 # count it in GAPS, which decides the exit-3 verdict.
 gap() {
-  printf '%s: Mechanical bullet "- %s" %s\n' "$1" "$2" "$3"
+  printf '%s: Mechanical bullet "%s" %s\n' "$1" "$2" "$3"
   GAPS=$((GAPS + 1))
 }
 
@@ -700,7 +728,7 @@ rejected() {
           gap 'Acceptance criteria' "$bullet" "has a regex perl rejects: ${out%%$'\n'*}"
           return 0
           ;;
-        *) fail 1 "perl could not compile the regex of \"- $bullet\": ${out%%$'\n'*}" ;;
+        *) fail 1 "perl could not compile the regex of \"$bullet\": ${out%%$'\n'*}" ;;
       esac
       ;;
     *)
@@ -712,7 +740,7 @@ rejected() {
           gap 'Acceptance criteria' "$bullet" "has an ERE grep rejects: ${out%%$'\n'*}"
           return 0
           ;;
-        *) fail 1 "grep -E could not compile the ERE of \"- $bullet\": ${out%%$'\n'*}" ;;
+        *) fail 1 "grep -E could not compile the ERE of \"$bullet\": ${out%%$'\n'*}" ;;
       esac
       ;;
   esac
@@ -755,7 +783,7 @@ prohibition() {
       case "$rc" in
         0) ;;
         1) continue ;;
-        *) fail 1 "grep -nE could not match \"- $bullet\" against $NORM: ${out%%$'\n'*}" ;;
+        *) fail 1 "grep -nE could not match \"$bullet\" against $NORM: ${out%%$'\n'*}" ;;
       esac
     else
       out=$(perl -0777 -e "$PERL_SITES" -- "$PAT" "$root/$NORM" 2>&1)
@@ -763,7 +791,7 @@ prohibition() {
       case "$rc" in
         0) ;;
         1) continue ;;
-        *) fail 1 "perl could not match \"- $bullet\" against $NORM: ${out%%$'\n'*}" ;;
+        *) fail 1 "perl could not match \"$bullet\" against $NORM: ${out%%$'\n'*}" ;;
       esac
     fi
     listed "$NORM" update delete && continue
@@ -790,20 +818,22 @@ while IFS=$'\t' read -r kind present prose; do
   fi
 done <<<"$records"
 
-# Grade each Mechanical line: one that is not a bullet is a gap as it
-# stands, and a bullet is graded by its key. A key is lowercase letters
+# Grade each Mechanical block: one that is not a bullet is a gap as it
+# stands, and a bullet is graded by its key, read from its text past its
+# list marker and quoted whole, marker included. A key is lowercase letters
 # and hyphens; the arguments after it are split on whitespace, so a path
 # a bullet names cannot contain a space.
 key_re='^\[([a-z-]+)\]([[:space:]]+(.*))?$'
 
-while IFS=$'\t' read -r kind bullet; do
+while IFS=$'\t' read -r kind off bullet; do
   if [ "$kind" = X ]; then
-    printf 'Acceptance criteria: Mechanical line "%s" is not a "- " bullet or an indented continuation of one; nothing was run\n' "$bullet"
+    printf 'Acceptance criteria: the %s on line %s of the body, under "### Mechanical", is not a bullet; nothing was run\n' "$bullet" "$off"
     GAPS=$((GAPS + 1))
     continue
   fi
   [ "$kind" = M ] || continue
-  if ! [[ $bullet =~ $key_re ]]; then
+  text=${bullet:$off}
+  if ! [[ $text =~ $key_re ]]; then
     gap 'Acceptance criteria' "$bullet" "opens with no check key; nothing was run"
     continue
   fi

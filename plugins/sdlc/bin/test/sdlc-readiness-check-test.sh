@@ -708,7 +708,7 @@ check "$RC" 3 "nested fences: exit 3"
 check "$OUT" 'No unanswered design decisions: Mechanical bullet "- [no-match] eval in src/b.sh" matches in a file the files-affected section does not list as update or delete: src/b.sh:1' "nested fences: a different or shorter marker does not close a fence"
 no_marker "nested fences"
 
-# --- every line under Mechanical is a bullet or its continuation ------
+# --- every block under Mechanical is a list item with text ------------
 
 run "## Code and instruction Markdown acceptance
 
@@ -718,6 +718,7 @@ run "## Code and instruction Markdown acceptance
 - [exists] src/a.sh
   continued
 * [exists] src/star.sh
+
 -[exists] src/nospace.sh
 1. [exists] src/numbered.sh
 -
@@ -731,20 +732,50 @@ Prose about touch $SANDBOX/pwned13.
 \`\`\`
 
 $FILES_ALL"
-check "$RC" 3 "malformed lines: exit 3"
-check_lines "$OUT" 11 "malformed lines: one gap per malformed line, none for a well-formed bullet"
-check_contains "$OUT" 'Acceptance criteria: Mechanical line "  [exists] src/indented-first.sh" is not a "- " bullet or an indented continuation of one; nothing was run' "malformed lines: an indented line before any bullet"
-check_contains "$OUT" '"- [exists] src/a.sh continued" is malformed for [exists]' "malformed lines: an indented line after a bullet continues it"
-check_contains "$OUT" 'Mechanical line "* [exists] src/star.sh" is not a "- " bullet' "malformed lines: a '*' bullet"
-check_contains "$OUT" 'Mechanical line "-[exists] src/nospace.sh" is not a "- " bullet' "malformed lines: '-' with no space"
-check_contains "$OUT" 'Mechanical line "1. [exists] src/numbered.sh" is not a "- " bullet' "malformed lines: a numbered item"
-check_contains "$OUT" 'Mechanical line "-" is not a "- " bullet' "malformed lines: a bare '-'"
-check_contains "$OUT" 'Mechanical line "- " is not a "- " bullet' "malformed lines: a '- ' with no text is not a bullet"
-check_contains "$OUT" "Mechanical line \"Prose about touch $SANDBOX/pwned13.\" is not a \"- \" bullet" "malformed lines: a prose line"
-check_contains "$OUT" 'Mechanical line "  [exists] src/indented-after-blank.sh" is not a "- " bullet' "malformed lines: an indented line after a blank line continues nothing"
-check_contains "$OUT" 'Mechanical line "#### Deeper" is not a "- " bullet' "malformed lines: a deeper heading"
-check_contains "$OUT" 'Mechanical line "```" is not a "- " bullet' "malformed lines: a fence opening under Mechanical, its content unread"
-no_marker "malformed lines"
+check "$RC" 3 "malformed blocks: exit 3"
+check_lines "$OUT" 11 "malformed blocks: one gap per block that is no bullet and per failing bullet"
+check_contains "$OUT" 'Acceptance criteria: the paragraph on line 9 of the body, under "### Mechanical", is not a bullet; nothing was run' "malformed blocks: an indented line before any item is a paragraph"
+check_contains "$OUT" '"- [exists] src/a.sh continued" is malformed for [exists]' "malformed blocks: an indented line after an item is in its source text"
+check_contains "$OUT" 'Mechanical bullet "* [exists] src/star.sh" names a file the files-affected section does not list: src/star.sh' "malformed blocks: a '*' item is a bullet, quoted with its marker"
+check_contains "$OUT" 'the paragraph on line 14 of the body, under "### Mechanical", is not a bullet' "malformed blocks: '-' with no space is a paragraph"
+check_contains "$OUT" 'Mechanical bullet "1. [exists] src/numbered.sh" names a file the files-affected section does not list: src/numbered.sh' "malformed blocks: a numbered item is a bullet"
+check_contains "$OUT" 'the list item with no text on line 16 of the body, under "### Mechanical", is not a bullet' "malformed blocks: a bare '-' is no bullet"
+check_contains "$OUT" 'the list item with no text on line 17 of the body, under "### Mechanical", is not a bullet' "malformed blocks: a '- ' with no text is no bullet"
+check_contains "$OUT" 'the paragraph on line 18 of the body, under "### Mechanical", is not a bullet' "malformed blocks: a prose line"
+check_contains "$OUT" 'the paragraph on line 20 of the body, under "### Mechanical", is not a bullet' "malformed blocks: an indented line after a blank line continues nothing"
+check_contains "$OUT" 'the heading on line 21 of the body, under "### Mechanical", is not a bullet' "malformed blocks: a deeper heading"
+check_contains "$OUT" 'the code block on line 22 of the body, under "### Mechanical", is not a bullet' "malformed blocks: a fenced block is one gap, its content unread"
+no_marker "malformed blocks"
+
+# --- an indented code block whose first line looks like a fence --------
+
+# Inside a list item, an indented code block opening with a run of
+# backticks is no fence: the parser ends it, and the item, where it
+# ends them, so the lines after it are graded.
+run "## Code and instruction Markdown acceptance
+
+### Mechanical
+
+- [exists] src/a.sh
+
+        \`\`\`
+        code
+
+  [exists] src/inside-item.sh
+
+\`\`\`\`
+not a closing line
+\`\`\`\`
+
+- [exists] src/after-fence.sh
+
+$FILES_ALL"
+check "$RC" 3 "indented fence-like code: exit 3"
+check_contains "$OUT" 'Mechanical bullet "- [exists] src/a.sh ``` code [exists] src/inside-item.sh" is malformed for [exists]' "indented fence-like code: the item's source text runs to the end the parser reports"
+check_contains "$OUT" 'the code block on line 16 of the body, under "### Mechanical", is not a bullet' "indented fence-like code: the fenced block after the item is one gap"
+check_contains "$OUT" 'Mechanical bullet "- [exists] src/after-fence.sh" names a file the files-affected section does not list: src/after-fence.sh' "indented fence-like code: the bullet after a closed fence is graded, the blank line after the fence ending nothing early"
+check_lines "$OUT" 3 "indented fence-like code: one gap per block"
+no_marker "indented fence-like code"
 
 # --- a nested list item continues the bullet above it -----------------
 

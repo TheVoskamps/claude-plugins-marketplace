@@ -128,8 +128,8 @@ criteria gives the owner what its purpose says. The items:
     `## Documentation acceptance` is present;
   - when a section is present with no bullet under `### Mechanical` or
     `### Semantic`;
-  - when a section's `### Mechanical` lines depart from that grammar in
-    any way the grammar states — in a line's shape, in a bullet's check
+  - when a section's `### Mechanical` blocks depart from that grammar in
+    any way the grammar states — in a block that is no bullet, in a bullet's check
     key, in a bullet carrying a command, or in a path a bullet names;
   - when the body carries an `## Acceptance` section; the gap line says
     to split it into `## Code and instruction Markdown acceptance` and
@@ -251,8 +251,9 @@ the two forms above.
 - <criterion>
 ```
 
-A bullet is a line opening with a hyphen and a space followed by text;
-a hyphen and a space with nothing after them is not one. Each bullet is
+Outside `### Mechanical`, a bullet is a line opening with a hyphen and
+a space followed by text; a hyphen and a space with nothing after them
+is not one. Each bullet is
 one criterion whose subject is in the class its section names.
 `## Code and instruction Markdown acceptance` holds the criteria about
 code and instruction Markdown, and `## Documentation acceptance` holds
@@ -264,10 +265,13 @@ Within either section, `### Mechanical` holds the criteria one of the
 check keys below settles; `### Semantic` holds every other criterion,
 including any a key cannot express.
 
-Every non-blank line under `### Mechanical` is a bullet, or an indented
-line continuing the bullet above it with no blank line between; any
-other line, a fenced block's opening included, is a gap. Every
-`### Mechanical` bullet opens with a check key followed by its
+Under `### Mechanical`, each item of a list the rendered body places
+directly under that heading is one bullet, written with any marker,
+and its text is the item's source as written, from where the rendered
+item starts to where it ends, nested blocks and items included. An
+item with no text is no bullet. Every other block there — a paragraph,
+a code block, a heading — is a gap. Every `### Mechanical` bullet's
+text after its marker opens with a check key followed by its
 arguments, and never carries a command. A path is a repo-relative
 literal with no whitespace and no glob. A path the script cannot check
 as one location inside the repo root — under a prohibition key, as one
@@ -313,7 +317,7 @@ presence-shaped and never executed, since it fails before
 implementation by design: it passes when each path it names — for
 `[version-bumped]`, the plugin's `plugin.json` — is listed in the
 files-affected section, whatever the tag. A bullet with no key, a key
-outside this list, or a line under `### Mechanical` that is not a
+outside this list, or a block under `### Mechanical` that is not a
 bullet is a gap, and nothing is executed for it.
 
 Each of the four pattern keys has its pattern syntax-checked at check
@@ -380,7 +384,7 @@ field.
    "No contradicted repo statement", in the order listed above, by
    reading the body; the script's lines are the whole grading of
    whether the `## Purpose` section is present and carries text, of each
-   `### Mechanical` line's shape and check key, of whether each
+   `### Mechanical` block's shape and check key, of whether each
    acceptance section is present and carries a bullet under
    `### Mechanical` or `### Semantic`, of an `## Acceptance` section,
    and of each section under another heading that lists only paths, and
