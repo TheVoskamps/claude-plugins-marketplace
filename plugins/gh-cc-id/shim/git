@@ -43,9 +43,9 @@
 # When the real git fails on a call that reaches a remote, as network below
 # reads one, and its stderr names a transient cause, as `transient` in
 # lib/gh-cc-id-common.sh reads it, the shim runs the call again after each
-# wait `retry_wait` there gives, until a run succeeds or fails otherwise. The stderr of every failed run reaches the caller, and so
-# does that of a run under way when a SIGHUP, SIGINT or SIGTERM ends the
-# shim.
+# wait `retry_wait` there gives, until a run succeeds or fails otherwise.
+# The stderr of every failed run reaches the caller, and so does that of a
+# run under way when a SIGHUP, SIGINT or SIGTERM ends the shim.
 #
 # Environment: GH_CC_ID_REAL_GIT, the real git's path, GH_CC_ID_SESSION, and
 # GH_CC_ID_GITHUB_REF_DIR when a shim that started this one set it. The shim
