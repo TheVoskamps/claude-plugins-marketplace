@@ -274,11 +274,20 @@ esac
 
 # A token of a role other than default-role, the kind a grant holds, is
 # asked for with pull-request permissions alone, and for the repository alone
-# when the target names one, so GitHub refuses it everywhere else.
+# when the target names one, so GitHub refuses it everywhere else. The body
+# is spelled here rather than built by a command, so no command's failure can
+# leave it empty and the token unscoped; a repository name holding a
+# character JSON would need escaped is refused rather than spelled.
 scope=''
 if [ "$role" != "$default_role" ]; then
-  scope='{"permissions":{"pull_requests":"write"}}'
-  [ -z "$repo" ] || scope=$(R=$repo yq -n -o=json -I=0 '{"repositories": [strenv(R)], "permissions": {"pull_requests": "write"}}')
+  if [ -z "$repo" ]; then
+    scope='{"permissions":{"pull_requests":"write"}}'
+  else
+    case "$repo" in
+      *[!$LETTERS$DIGITS._-]*) die 1 "the repository $repo cannot be named in a token's scope" ;;
+    esac
+    scope='{"repositories":["'"$repo"'"],"permissions":{"pull_requests":"write"}}'
+  fi
 fi
 api_call POST "/app/installations/$installation/access_tokens" "$scope"
 [ "$STATUS" = 201 ] ||

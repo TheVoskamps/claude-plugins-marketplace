@@ -25,8 +25,8 @@ root=$(dirname "${BASH_SOURCE[0]}")/..
 HOPS=0
 
 # resolve <absolute path> -- print the path with every symlink in it
-# resolved, and each . and .. component taken away; a component that does not
-# exist is kept as written.
+# resolved, and each empty, . and .. component taken away; a component that
+# does not exist is kept as written.
 resolve() {
   local p=${1%/} parent base link
   case "$p" in
@@ -35,7 +35,7 @@ resolve() {
   parent=$(resolve "${p%/*}")
   base=${p##*/}
   case "$base" in
-    .)
+    '' | .)
       printf '%s\n' "$parent"
       return 0
       ;;
@@ -99,12 +99,16 @@ same() {
 }
 
 # within <path> <dir> -- whether a directory above the resolved path <path>
-# is <dir>, as same reads them.
+# is <dir>, as same reads them. The walk ends at /, which it compares too.
 within() {
   local d=$1
   while :; do
+    case "$d" in
+      /?*) ;;
+      *) return 1 ;;
+    esac
     d=${d%/*}
-    [ -n "$d" ] || return 1
+    d=${d:-/}
     ! same "$d" "$2" || return 0
   done
 }

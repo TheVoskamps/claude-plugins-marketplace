@@ -47,7 +47,8 @@
 # command gets an empty repository. A call that leaves out its owner where no
 # checkout gives one runs as the user, as a call no App covers does, and
 # runs no mint command. A target host that is not ASCII is refused, since gh
-# puts a host in lower case by Unicode's rules.
+# puts a host in lower case by Unicode's rules, unless the call runs as the
+# user.
 #
 # Once its environment checks out, every call checks that the shim cannot
 # read a protected key, as protected_keys in lib/gh-cc-id-config.sh lists
@@ -110,7 +111,8 @@
 #   1  GH_CC_ID_REAL_GH or GH_CC_ID_SESSION is unset or unusable, the shim
 #      can read a protected key, GH_CC_ID_GRANT names no grant, the shim is
 #      reached from the github-ref of an origin lookup, a part of the target
-#      cannot be resolved, the target's host is not ASCII, a --field
+#      cannot be resolved, the host of a call not run as the user is not
+#      ASCII, a --field
 #      @<file> names no file gh can read, a `gh api` endpoint holding :// is
 #      a URL gh sends no request to or one with no hostname, two remotes gh
 #      may order either way name different repositories, the origin cache
@@ -1714,8 +1716,10 @@ if [ -z "$repo" ] && [ -z "$as_user" ]; then
   esac
 fi
 target=$host/$owner${repo:+/$repo}
-# gh puts a host in lower case by Unicode's rules, which this shim cannot.
-ascii "$host" || refuse "the target's host $host is not ASCII, and the shim cannot put it in lower case as gh does"
+# gh puts a host in lower case by Unicode's rules, which this shim cannot. A
+# call run as the user needs no App or grant matched to its host, so its host
+# goes to gh as it is.
+[ -n "$as_user" ] || ascii "$host" || refuse "the target's host $host is not ASCII, and the shim cannot put it in lower case as gh does"
 
 # mint [--dry-run] -- run the mint command for the target, an owner alone
 # passing an empty repository, with the shim's directory off PATH and the

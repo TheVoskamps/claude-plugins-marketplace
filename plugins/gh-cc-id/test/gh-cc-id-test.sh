@@ -611,6 +611,25 @@ check "$(grep -- '--data' "$SANDBOX/curl.argv" | sed 's/.*--data //; s/ -w.*//')
   '{"repositories":["widgets"],"permissions":{"pull_requests":"write"}}' \
   "  asking for a token for the repository alone, with pull-request permissions alone"
 check "$(grep -rl ghs_2222222_52 "$STATE" 2>/dev/null)" "" "no file under the state directory holds the approver token"
+api 2222222 GET "$GH/orgs/acme/installation" 200 '{"id":52}'
+rm -f "$SANDBOX/curl.argv"
+mint --role approver github.com acme ''
+check "$RC|$OUT|$ERR|$(grep -- '--data' "$SANDBOX/curl.argv" | sed 's/.*--data //; s/ -w.*//')" \
+  '0|ghs_2222222_52||{"permissions":{"pull_requests":"write"}}' \
+  "--role approver for the owner alone asks for pull-request permissions alone"
+rm -f "$SANDBOX/api/2222222/GET$(printf '%s' "$GH/orgs/acme/installation" | tr '/:?=&' '_____')"
+# A yq that fails, or prints nothing or what is not JSON, on any expression
+# naming pull_requests leaves the scope the mint asks for as it is.
+mkdir -p "$SANDBOX/badyq"
+for bad in 'exit 1' 'exit 0' 'echo "{"; exit 0'; do
+  printf '#!/bin/bash\ncase "$*" in\n  *pull_requests*) %s ;;\nesac\nexec %q "$@"\n' "$bad" "$(command -v yq)" >"$SANDBOX/badyq/yq"
+  chmod +x "$SANDBOX/badyq/yq"
+  rm -f "$SANDBOX/curl.argv"
+  mint --path "$SANDBOX/badyq:$STUB_PATH" --role approver github.com acme widgets
+  check "$RC|$OUT|$(grep -- '--data' "$SANDBOX/curl.argv" | sed 's/.*--data //; s/ -w.*//')" \
+    '0|ghs_2222222_52|{"repositories":["widgets"],"permissions":{"pull_requests":"write"}}' \
+    "with a yq that does \`$bad\` on pull_requests, --role approver still asks for the scoped token"
+done
 mint --role=approver github.com acme widgets
 check "$RC|$OUT|$(printf '%s\n' "$CALLS" | grep -c '^2222222 POST')" "0|ghs_2222222_52|1" \
   "a second approver mint asks GitHub for its own token"
@@ -984,7 +1003,16 @@ for verb in status login logout refresh switch; do
   GH_TOKEN=inherited GH_ENTERPRISE_TOKEN=inherited shim auth "$verb" --hostname github.com
   check "$RC|$GHCALLS" "0|||auth $verb --hostname github.com" \
     "gh auth $verb in a checkout an App covers runs as the user, with no token"
+  shim auth "$verb" --hostname GHÉ.com
+  check "$RC|$ERR|$GHCALLS" "0||||auth $verb --hostname GHÉ.com" \
+    "gh auth $verb --hostname for a host that is not ASCII runs as the user"
+  GH_HOST=GHÉ.com shim auth "$verb"
+  check "$RC|$ERR|$GHCALLS" "0|||GHÉ.com|auth $verb" \
+    "gh auth $verb with a GH_HOST that is not ASCII runs as the user"
 done
+shim auth token --hostname GHÉ.com
+check "$RC|$ERR|$GHCALLS" "1|gh-cc-id gh shim: the target's host ghÉ.com is not ASCII, and the shim cannot put it in lower case as gh does; gh was not run|" \
+  "gh auth token for a host that is not ASCII is refused, since it is the App's token"
 
 # github_ref <session> -- run `github-ref origin` with the shim first on
 # PATH, in $SANDBOX/repo; leaves OUT and RC, and appends the real gh's calls
@@ -1580,6 +1608,12 @@ for call in "|github.com|api user" "|github.com|api graphql -f query=q" "||auth 
   read -ra argv <<<"${call##*|}"
   SHIM_CWD=$SANDBOX GH_TOKEN=inherited GH_ENTERPRISE_TOKEN=inherited shim "${argv[@]}"
   check "$RC|$ERR|$GHCALLS|$CALLS" "0||$call|" "'gh ${call##*|}' with no checkout runs as the user, minting nothing"
+done
+for call in "|ghé.com|api --hostname ghé.com user" "||auth token --hostname ghé.com"; do
+  read -ra argv <<<"${call##*|}"
+  SHIM_CWD=$SANDBOX shim "${argv[@]}"
+  check "$RC|$ERR|$GHCALLS|$CALLS" "0||$call|" \
+    "'gh ${call##*|}' with no checkout runs as the user, its host not ASCII"
 done
 touch "$SANDBOX/gh/noview"
 GH_CC_ID_SESSION=s3 refused 1 \
@@ -2334,6 +2368,34 @@ for path in "$CONFIG_DIR" "$SANDBOX/links/dir" "$STATE" "$SANDBOX"; do
 done
 guard Grep '' '' "$CONFIG_DIR"
 check "$(denied)" denied "Grep with no path searches the working directory, and is denied there"
+# Every spelling of /, the directory above every protected path, is denied.
+ln -sfn / "$SANDBOX/links/root"
+# ROOT_UP climbs from the sandbox with one .. more than the sandbox's
+# resolved path is deep, since a .. at / stays there.
+UP=$(cd "$SANDBOX" && pwd -P)
+ROOT_UP=$SANDBOX/..
+while [ "$UP" != / ]; do
+  UP=$(dirname "$UP")
+  ROOT_UP=$ROOT_UP/..
+done
+for path in / // /// /. /./ /.. /../.. /a/.. //a//..// "$ROOT_UP" "$SANDBOX/links/root" "$SANDBOX/links/root/"; do
+  guard Grep path "$path"
+  check "$(denied)" denied "Grep on $path, which is /, is denied"
+done
+for path in . ./ .. '' links/root; do
+  cwd=/
+  [ "$path" != links/root ] || cwd=$SANDBOX
+  guard Grep path "$path" "$cwd"
+  check "$(denied)" denied "Grep on '$path' from $cwd, which is /, is denied"
+done
+guard Grep '' '' /
+check "$(denied)" denied "Grep with no path from the working directory / is denied"
+for path in "$CONFIG_DIR/" "$CONFIG_DIR//" "${CONFIG_DIR%/*}//${CONFIG_DIR##*/}"; do
+  guard Grep path "$path"
+  check "$(denied)" denied "Grep on $path, a spelling of a directory holding a protected key, is denied"
+done
+guard Read file_path "$CONFIG_DIR//acme-approver.pem"
+check "$(denied)" denied "Read on a protected key spelled with an empty component is denied"
 guard Grep path "$SANDBOX/real"
 check "$RC|$OUT|$ERR" "0||" "Grep elsewhere prints nothing"
 guard Read file_path "$SANDBOX"
