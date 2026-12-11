@@ -339,8 +339,8 @@ tree=$(printf '%s\n' "$body" |
 # direct child of the document, whatever its marker, that has text. A
 # section's count is its bullets under both. A files-affected
 # bullet is an item that has text, opening in the first column,
-# under `## Files affected (floor)`, whose text is one line holding one
-# path in backticks and one tag.
+# under `## Files affected (floor)`, whose text is one line holding a
+# `- ` marker, one path in backticks and one tag.
 records=$({
   printf '%s\n' "$body" | awk '{ print "B" $0 }'
   printf '%s\n' "$tree" | awk '{ print "X" $0 }'
