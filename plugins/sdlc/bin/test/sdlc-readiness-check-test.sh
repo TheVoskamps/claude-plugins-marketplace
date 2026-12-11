@@ -37,6 +37,11 @@
 # under each pattern key, a Perl code group, a file the executed keys
 # cannot read,
 # fenced blocks, a wrapped bullet and one a nested list item continues,
+# each quoted as written, a key after five or more blanks or two tabs, a
+# bullet whose text opens on the line after its marker and one holding a
+# backslash, Semantic bullets written with any marker and lines that are
+# no item of a list under the heading, an item that ends in a tag in a
+# later block or a nested item, a setext heading over a list of paths,
 # every malformed line under
 # `### Mechanical`, a failing bullet under each of the two acceptance
 # sections and one under an ungraded `## Acceptance`, the mechanical gap
@@ -678,7 +683,8 @@ run "## Code and instruction Markdown acceptance
 
 $FILES_ALL"
 check "$RC" 3 "grammar: exit 3"
-check "$OUT" 'No unanswered design decisions: Mechanical bullet "- [no-match] eval in src/a.sh src/b.sh" matches in a file the files-affected section does not list as update or delete: src/b.sh:1' "grammar: a wrapped bullet is joined, and only Mechanical bullets outside a fence are graded"
+check "$OUT" 'No unanswered design decisions: Mechanical bullet "- [no-match] eval in src/a.sh
+  src/b.sh" matches in a file the files-affected section does not list as update or delete: src/b.sh:1' "grammar: a wrapped bullet is graded and quoted as written, and only Mechanical bullets outside a fence are graded"
 no_marker "grammar"
 
 run "## Code and instruction Markdown acceptance
@@ -733,9 +739,10 @@ Prose about touch $SANDBOX/pwned13.
 
 $FILES_ALL"
 check "$RC" 3 "malformed blocks: exit 3"
-check_lines "$OUT" 11 "malformed blocks: one gap per block that is no bullet and per failing bullet"
+check_lines "$OUT" 12 "malformed blocks: one gap per block that is no bullet and per failing bullet, the two-line bullet quoted on two"
 check_contains "$OUT" 'Acceptance criteria: the paragraph on line 9 of the body, under "### Mechanical", is not a bullet; nothing was run' "malformed blocks: an indented line before any item is a paragraph"
-check_contains "$OUT" '"- [exists] src/a.sh continued" is malformed for [exists]' "malformed blocks: an indented line after an item is in its source text"
+check_contains "$OUT" '"- [exists] src/a.sh
+  continued" is malformed for [exists]' "malformed blocks: an indented line after an item is in its source text, as written"
 check_contains "$OUT" 'Mechanical bullet "* [exists] src/star.sh" names a file the files-affected section does not list: src/star.sh' "malformed blocks: a '*' item is a bullet, quoted with its marker"
 check_contains "$OUT" 'the paragraph on line 14 of the body, under "### Mechanical", is not a bullet' "malformed blocks: '-' with no space is a paragraph"
 check_contains "$OUT" 'Mechanical bullet "1. [exists] src/numbered.sh" names a file the files-affected section does not list: src/numbered.sh' "malformed blocks: a numbered item is a bullet"
@@ -771,10 +778,15 @@ not a closing line
 
 $FILES_ALL"
 check "$RC" 3 "indented fence-like code: exit 3"
-check_contains "$OUT" 'Mechanical bullet "- [exists] src/a.sh ``` code [exists] src/inside-item.sh" is malformed for [exists]' "indented fence-like code: the item's source text runs to the end the parser reports"
+check_contains "$OUT" 'Mechanical bullet "- [exists] src/a.sh
+
+        ```
+        code
+
+  [exists] src/inside-item.sh" is malformed for [exists]' "indented fence-like code: the item's source text runs, as written, to the end the parser reports"
 check_contains "$OUT" 'the code block on line 16 of the body, under "### Mechanical", is not a bullet' "indented fence-like code: the fenced block after the item is one gap"
 check_contains "$OUT" 'Mechanical bullet "- [exists] src/after-fence.sh" names a file the files-affected section does not list: src/after-fence.sh' "indented fence-like code: the bullet after a closed fence is graded, the blank line after the fence ending nothing early"
-check_lines "$OUT" 3 "indented fence-like code: one gap per block"
+check_lines "$OUT" 8 "indented fence-like code: one gap per block, the six-line bullet quoted on six"
 no_marker "indented fence-like code"
 
 # --- a nested list item continues the bullet above it -----------------
@@ -789,8 +801,68 @@ run "## Code and instruction Markdown acceptance
 
 $FILES_ALL"
 check "$RC" 3 "nested item: exit 3"
-check_lines "$OUT" 1 "nested item: one gap, for the bullet it continues"
-check_contains "$OUT" '"- [exists] src/a.sh - nested" is malformed for [exists]' "nested item: an indented nested item continues the bullet above it"
+check "$OUT" 'Acceptance criteria: Mechanical bullet "- [exists] src/a.sh
+  - nested" is malformed for [exists]; nothing was checked' "nested item: one gap, for the bullet an indented nested item continues, quoted as written"
+
+# --- a bullet's text past its marker, wherever its first block opens ---
+
+# Five or more blanks, or two tabs, after the marker make the item's
+# first block an indented code block that opens before the key; the key
+# is still read past the blanks. A bullet whose text opens on the line
+# after its marker, and one holding a backslash, are read and quoted as
+# written.
+TAB=$(printf '\t')
+run "## Code and instruction Markdown acceptance
+
+### Mechanical
+
+-      [exists] src/six.sh
+-${TAB}${TAB}[exists] src/tabs.sh
+-
+  [exists] src/next-line.sh
+- [match] a\\\\b in src/back.sh
+- [no-match] eval in
+  src/b.sh
+
+$FILES_ALL"
+check "$OUT" "Acceptance criteria: Mechanical bullet \"-      [exists] src/six.sh\" names a file the files-affected section does not list: src/six.sh
+Acceptance criteria: Mechanical bullet \"-${TAB}${TAB}[exists] src/tabs.sh\" names a file the files-affected section does not list: src/tabs.sh
+Acceptance criteria: Mechanical bullet \"-
+  [exists] src/next-line.sh\" names a file the files-affected section does not list: src/next-line.sh
+Acceptance criteria: Mechanical bullet \"- [match] a\\\\b in src/back.sh\" names a file the files-affected section does not list: src/back.sh
+No unanswered design decisions: Mechanical bullet \"- [no-match] eval in
+  src/b.sh\" matches in a file the files-affected section does not list as update or delete: src/b.sh:1" \
+  "bullet text: the key is read past any blanks after the marker, and each bullet is graded and quoted as written"
+no_marker "bullet text"
+
+# --- Semantic bullets are the list items the parser returns ------------
+
+for item in "* the guide names the flag" "1. the guide names the flag" " - the guide names the flag" \
+  "- [ ] the guide names the flag"; do
+  run "## Documentation acceptance
+
+### Semantic
+
+$item
+
+$FILES_ALL"
+  check "$RC:$OUT" "0:" "Semantic: the item '$item' is a bullet, whatever its marker"
+done
+
+for text in "> - the guide names the flag" "\`\`\`
+- the guide names the flag
+\`\`\`" "Criteria:
+2. the guide names the flag"; do
+  run "## Documentation acceptance
+
+### Semantic
+
+$text
+
+$FILES_ALL"
+  check "$RC:$OUT" '3:Acceptance criteria: "## Documentation acceptance" carries no bullet under "### Mechanical" or "### Semantic"' \
+    "Semantic: '${text%%"$NL"*}' holds no item of a list directly under the heading, so no bullet"
+done
 
 # --- a section with only Semantic bullets has no Mechanical line ------
 
@@ -1453,6 +1525,18 @@ check "$RC:$OUT" "3:$(paths_gap "## Files affected")" "paths under a sub-heading
 
 under "## Affected files" "- \`Makefile\` (update)"
 check "$RC:$OUT" "3:$(paths_gap "## Affected files")" "an extensionless path with a tag lists a path"
+
+under "## Notes" "- the helper script
+
+  that ships with it (update)
+- the installer
+  - its config (new)"
+check "$RC:$OUT" "3:$(paths_gap "## Notes")" "an item whose last block, or nested item, ends in a tag lists a path"
+
+under "Notes
+-----" "- \`src/a.sh\` (update)"
+check "$RC:$OUT" "3:$(paths_gap "Notes
+-----")" "a setext heading over a list of paths is named by its source text as written"
 
 under "## Affected files" "* \`src/a.sh\` (update)
 1. \`README.md\`

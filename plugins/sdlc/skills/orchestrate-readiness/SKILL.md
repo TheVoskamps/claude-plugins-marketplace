@@ -251,9 +251,9 @@ the two forms above.
 - <criterion>
 ```
 
-Outside `### Mechanical`, a bullet is a line opening with a hyphen and
-a space followed by text; a hyphen and a space with nothing after them
-is not one. Each bullet is
+Under `### Semantic`, each item of a list the rendered body places
+directly under that heading is one bullet, written with any marker; an
+item with no text is no bullet. Each bullet is
 one criterion whose subject is in the class its section names.
 `## Code and instruction Markdown acceptance` holds the criteria about
 code and instruction Markdown, and `## Documentation acceptance` holds
@@ -271,8 +271,8 @@ and its text is the item's source as written, from where the rendered
 item starts to where it ends, nested blocks and items included. An
 item with no text is no bullet. Every other block there — a paragraph,
 a code block, a heading — is a gap. Every `### Mechanical` bullet's
-text after its marker opens with a check key followed by its
-arguments, and never carries a command. A path is a repo-relative
+text after its marker and any blanks opens with a check key followed
+by its arguments, and never carries a command. A path is a repo-relative
 literal with no whitespace and no glob. A path the script cannot check
 as one location inside the repo root — under a prohibition key, as one
 file to read — is refused, and the bullet's gap line says why. The

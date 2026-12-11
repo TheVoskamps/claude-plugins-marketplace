@@ -261,40 +261,47 @@ tree=$(printf '%s\n' "$body" |
 
 # Split the body into the Mechanical bullets of both acceptance sections
 # (`M<TAB><offset><TAB><bullet>`, the bullet's text opening `<offset>`
-# characters in, past its list marker), every other block under their
+# characters in, past its list marker, and written with each backslash
+# doubled and each newline as `\n`), every other block under their
 # `### Mechanical` (`X<TAB><body line><TAB><what it is>`), the bullet
 # count of each acceptance section present (`S<TAB><count><TAB><heading>`), the well-formed
 # files-affected bullets (`F<TAB><path><TAB><tag>`), and the headings the
 # section gaps key on: `## Acceptance` (`A<TAB><heading>`), the list-item
 # count of every `## Acceptance` section together (`B<TAB><count>`), and
 # each level-2 heading the grammar does not name over a section holding a
-# list item, every one of which lists a path (`N<TAB><heading>`); whether
-# a `## Purpose` heading is present, with the count of its section's
-# blocks that carry text (`P<TAB><0|1><TAB><count>`).
+# list item, every one of which lists a path (`N<TAB><heading>`, escaped
+# as a bullet is); whether a `## Purpose` heading is present, with the
+# count of its section's blocks that carry text
+# (`P<TAB><0|1><TAB><count>`).
 #
 # The awk reads the body's lines, each prefixed `B`, then the tree's XML
-# lines, each prefixed `X`. cmark-gfm writes one node per XML line, a
+# lines, each prefixed `X`. A line opening with `<` and a node name, past
+# its indent, opens a node, and one opening with `</` closes one. A
 # node holding a literal -- a code or HTML block, a text or code span --
-# closing on the line its literal ends on, and escapes every `<` inside a
-# literal, so a `</` on a literal line is always its closing tag. Every
-# block node is kept, in document order, with its type, its parent block,
-# its source start line and column and end line and column, its heading
-# level, its first child block,
-# and, for a code or HTML block, its literal. Each block also keeps the
-# rendered text of the inline nodes it holds -- the literals of its text
-# and code spans, a line break read as a space -- and the literal of its
-# first inline node when that node is a code span.
+# opens on its own line and runs on over every line its literal spans,
+# to the closing tag; cmark-gfm escapes every `<` inside a literal, so
+# the first `</` after the opening tag is that closing tag. Every block
+# node is kept, in document order, with its type, its parent block, its
+# source start line and column and end line and column, its heading
+# level, its first child block, and, for a code or HTML block, its
+# literal. Each block also keeps the rendered text of the inline nodes it
+# holds -- the literals of its text and code spans, a line break read as
+# a space -- and the literal of its first inline node when that node is a
+# code span. Each list item keeps the rendered text of the last block
+# inside it that carries any.
 #
 # The nodes are then walked in document order. The raw body is read only
-# at the source positions the tree reports for a heading or a list item.
-# A section is what a level-2 heading node that is a
-# direct child of the document starts, and runs to the next one; a
-# level-3 heading node that is a direct child of the document sets the
-# sub-section, and a heading inside any other block starts nothing. A
-# heading names a section of the grammar only when its source line,
-# trailing blanks aside, is that heading's exact text; any other level-2
-# heading starts a section the grammar does not name, and is named by its
-# source line from the heading's own column.
+# at the source positions the tree reports for a heading that is a
+# direct child of the document, and for a list item under
+# `### Mechanical` or in the files-affected section. A section is what a
+# level-2 heading node that is a direct child of the document starts,
+# and runs to the next one; a level-3 heading node that is a direct child
+# of the document sets the sub-section, and a heading inside any other
+# block starts nothing. A heading names a section of the grammar only
+# when its source text, from its start position to its end, trailing
+# blanks aside, is that heading's exact text; any other level-2 heading
+# starts a section the grammar does not name, and is named by that source
+# text.
 #
 # The `## Purpose` section carries text when it holds at least one block
 # other than a heading, a thematic break and an HTML block holding only
@@ -306,48 +313,66 @@ tree=$(printf '%s\n' "$body" |
 # inside it, and an `## Outside facts` section not at all. A list item is
 # an item node, and lists a path when its first child block's first inline
 # node is a code span holding no blank and a slash or a file extension,
-# or that block's rendered text ends in a files-affected tag. An item's
-# text is its source from its start to its end position, blank lines
-# dropped and every other line after the first stripped of its leading
-# blanks and joined on with a space, nested blocks and items included.
+# or the item ends in a files-affected tag: the rendered text of the last
+# block inside it that carries any does. An item's text is its source as
+# written, from its start position to its end, newlines, indentation and
+# blank lines kept, nested blocks and items included.
 #
 # Under `### Mechanical`, each item of a list that is a direct child of
 # the document is one bullet, whatever its marker, when it holds a child
-# block, and the bullet's text after its marker opens where that block
-# does; an item holding none, and every other block that is a direct
-# child of the document, is an `X` record. Under `### Semantic`, a bullet
-# is an item holding a child block and opening in the first column of a
-# source line that opens with `- ` followed by text. A section's count is
-# its bullets under both. A files-affected bullet is an item holding a
-# child block, opening in the first column, under
-# `## Files affected (floor)`, whose text is one path in backticks and
-# one tag.
+# block, and the bullet's text after its marker opens at the first
+# non-blank at or after where that block starts; an item holding none,
+# and every other block that is a direct child of the document, is an `X`
+# record. Under `### Semantic`, a bullet is an item of a list that is a
+# direct child of the document, whatever its marker, holding a child
+# block. A section's count is its bullets under both. A files-affected
+# bullet is an item holding a child block, opening in the first column,
+# under `## Files affected (floor)`, whose text is one line holding one
+# path in backticks and one tag.
 records=$({
   printf '%s\n' "$body" | awk '{ print "B" $0 }'
   printf '%s\n' "$tree" | awk '{ print "X" $0 }'
 } | awk '
-  # The source text of item k, from its start to its end position: blank
-  # lines dropped, each later line stripped of its leading blanks and
-  # joined on with a space, trailing blanks dropped. OFF is set to where
-  # the text of its first child block opens in it, or -1 with none.
-  function itemtext(k,   f, L, s, c, lead, out) {
-    f = FC[k]; OFF = -1; out = ""
-    for (L = SL[k]; L <= EL[k]; L++) {
-      if (L == EL[k] && EC[k] == 0 && L > SL[k]) break
-      c = (L == SL[k]) ? SC[k] : 1
-      s = substr(raw[L], c)
-      if (L > SL[k]) {
-        lead = match(s, /[^ \t]/) - 1
-        if (lead < 0) continue
-        s = substr(s, lead + 1); c += lead
-      }
-      s = trail(s)
-      if (s == "") continue
-      if (out != "") out = out " "
-      if (f && L == SL[f] && OFF < 0) OFF = length(out) + (SC[f] > c ? SC[f] - c : 0)
-      out = out s
+  # The source text of block k as written: its first line from its start
+  # column, then every later line whole, up to its end line, which a
+  # block ends at the end of, joined with newlines; an end line with end
+  # column 0 holds none of the block. Trailing blanks and newlines are
+  # dropped.
+  function span(k,   L, out) {
+    out = substr(raw[SL[k]], SC[k])
+    for (L = SL[k] + 1; L <= EL[k]; L++) {
+      if (L == EL[k] && EC[k] == 0) break
+      out = out "\n" raw[L]
     }
+    sub(/[ \t\n]+$/, "", out)
     return out
+  }
+  # The source text of item k, as span gives it. OFF is set to where the
+  # text past its list marker opens in it -- the first non-blank at or
+  # after the start of its first child block -- or to -1 when it holds no
+  # child block.
+  function itemtext(k,   f, s, L) {
+    s = span(k); OFF = -1
+    if (!(f = FC[k])) return s
+    if (SL[f] == SL[k]) OFF = SC[f] - SC[k]
+    else {
+      OFF = length(substr(raw[SL[k]], SC[k])) + 1
+      for (L = SL[k] + 1; L < SL[f]; L++) OFF += length(raw[L]) + 1
+      OFF += SC[f] - 1
+    }
+    while (substr(s, OFF + 1, 1) ~ /[ \t]/) OFF++
+    return s
+  }
+  # The text s with each backslash doubled and each newline written `\n`,
+  # so a record holding it stays on one line; the shell undoes it with
+  # printf %b.
+  function esc(s,   o, i, c) {
+    o = ""
+    for (i = 1; i <= length(s); i++) {
+      c = substr(s, i, 1)
+      o = o (c == "\\" ? "\\\\" : c == "\n" ? "\\n" : c)
+    }
+    return o
   }
   # The path and tag of a well-formed files-affected bullet, tab-joined.
   function entry(s,   p, t) {
@@ -358,11 +383,11 @@ records=$({
   }
   # Whether list item k lists a path: the first inline node of its first
   # child block is a code span holding no blank and a slash or a file
-  # extension, or the rendered text of that block ends in a
-  # files-affected tag.
+  # extension, or the item ends in a files-affected tag -- the rendered
+  # text of the last block inside it that carries any does.
   function lists_path(k,   f, t) {
     if (!(f = FC[k])) return 0
-    if (TXT[f] ~ /\((new|update|delete)\)[ \t]*$/) return 1
+    if (LAST[k] ~ /\((new|update|delete)\)[ \t\n]*$/) return 1
     if (!(f in CODE1)) return 0
     t = CODE1[f]
     return t !~ /[ \t]/ && (t ~ /\// || t ~ /[^.\/]\.[A-Za-z0-9_-]+$/)
@@ -387,7 +412,6 @@ records=$({
     gsub(/&lt;/, "<", s); gsub(/&gt;/, ">", s); gsub(/&quot;/, "\"", s); gsub(/&amp;/, "\\&", s)
     return s
   }
-  function trail(s) { sub(/[ \t]+$/, "", s); return s }
   # What a block under `### Mechanical` that is not a bullet is, by its
   # node type.
   function what(ty) {
@@ -411,20 +435,19 @@ records=$({
   # switches the section or sub-section, a block under `### Mechanical`
   # is a bullet or an `X` record, an item is counted or read, and a
   # purpose block carrying text is counted.
-  function node(k,   ty, h, name, p, s) {
+  function node(k,   ty, h, p, s) {
     ty = T[k]
     if (ty == "heading" && !PAR[k] && (LV[k] == 2 || LV[k] == 3)) {
-      h = trail(raw[SL[k]])
+      h = span(k)
       if (LV[k] == 3) {
         sub_ = (h == "### Mechanical") ? "mech" : (h == "### Semantic") ? "sem" : ""
         return
       }
-      name = trail(substr(raw[SL[k]], SC[k]))
       if (h == "## Acceptance") print "A\t" h
       sec = (h == "## Code and instruction Markdown acceptance" || h == "## Documentation acceptance") ? "acc" : (h == "## Files affected (floor)") ? "files" : (h == "## Acceptance") ? "forbidden" : (h == "## Purpose") ? "purpose" : (h == "## Outside facts") ? "facts" : "other"
       if (sec == "purpose") purpose = 1
       if (sec == "acc") { acc = h; if (!(h in count)) { count[h] = 0; order[++n] = h } }
-      if (sec == "other") { no++; other[no] = name; items[no] = 0; paths[no] = 0 }
+      if (sec == "other") { no++; other[no] = h; items[no] = 0; paths[no] = 0 }
       sub_ = ""
       return
     }
@@ -439,21 +462,21 @@ records=$({
       if ((ty == "item" || ty == "tasklist") && p && !PAR[p]) {
         s = itemtext(k)
         if (OFF < 0) print "X\t" SL[k] "\t" what(ty)
-        else { count[acc]++; print "M\t" OFF "\t" s }
+        else { count[acc]++; print "M\t" OFF "\t" esc(s) }
       }
       return
     }
     if (ty != "item" && ty != "tasklist") return
+    p = PAR[k]
     if (sec == "forbidden") forbidden++
     if (sec == "other") {
       items[no]++
       if (lists_path(k)) paths[no]++
     }
-    if (!FC[k] || SC[k] != 1) return
-    if (sec == "acc" && sub_ == "sem" && raw[SL[k]] ~ /^- [ \t]*[^ \t]/) count[acc]++
-    if (sec == "files") {
+    if (sec == "acc" && sub_ == "sem" && FC[k] && p && !PAR[p]) count[acc]++
+    if (sec == "files" && FC[k] && SC[k] == 1) {
       s = itemtext(k)
-      if (s ~ /^- `[^`]+` \((new|update|delete)\)$/) print "F\t" entry(s)
+      if (!index(s, "\n") && s ~ /^- `[^`]+` \((new|update|delete)\)$/) print "F\t" entry(s)
     }
   }
   BEGIN {
@@ -504,11 +527,18 @@ records=$({
     else { lit = rest "\n"; inlit = 1 }
   }
   END {
+    # LAST of each item: the rendered text of the last block inside it,
+    # in document order, whose text or code-block literal is not blank.
+    for (k = 1; k <= nn; k++) {
+      t = (T[k] == "code_block") ? LIT[k] : TXT[k]
+      if (t !~ /[^ \t\n]/) continue
+      for (q = PAR[k]; q; q = PAR[q]) if (T[q] == "item" || T[q] == "tasklist") LAST[q] = t
+    }
     for (k = 1; k <= nn; k++) node(k)
     for (i = 1; i <= n; i++) print "S\t" count[order[i]] "\t" order[i]
     print "B\t" (forbidden + 0)
     print "P\t" (purpose + 0) "\t" (prose + 0)
-    for (i = 1; i <= no; i++) if (items[i] && paths[i] == items[i]) print "N\t" other[i]
+    for (i = 1; i <= no; i++) if (items[i] && paths[i] == items[i]) print "N\t" esc(other[i])
   }
 ') || fail 1 "could not split the body of issue $issue"
 
@@ -691,21 +721,21 @@ PERL
 
 # pattern_args <key> <bullet> <args> -- set PAT to the pattern and PATHS
 # to the paths of a `<pattern> in <path>...` bullet, or report it
-# malformed and return 1. The pattern runs up to the last ` in `, so it
-# may itself contain one.
+# malformed and return 1. The pattern runs up to the last `in` with
+# whitespace on both sides, newlines included, so it may itself contain
+# one; the paths after it are split on whitespace.
 pattern_args() {
   local key=$1 bullet=$2 args=$3 what=ERE
+  local in_re='^(.*)[[:space:]]in[[:space:]](.*)$'
   case "$key" in
     *-multiline) what=regex ;;
   esac
   PAT=''
   PATHS=()
-  case "$args" in
-    *' in '*)
-      PAT=${args% in *}
-      read -r -a PATHS <<<"${args##* in }"
-      ;;
-  esac
+  if [[ $args =~ $in_re ]]; then
+    PAT=${BASH_REMATCH[1]}
+    read -r -d '' -a PATHS <<<"${BASH_REMATCH[2]}"
+  fi
   if [ -z "$PAT" ] || [ "${#PATHS[@]}" -eq 0 ]; then
     gap 'Acceptance criteria' "$bullet" "is malformed: [$key] takes '<$what> in <path>...'"
     return 1
@@ -820,9 +850,10 @@ done <<<"$records"
 
 # Grade each Mechanical block: one that is not a bullet is a gap as it
 # stands, and a bullet is graded by its key, read from its text past its
-# list marker and quoted whole, marker included. A key is lowercase letters
-# and hyphens; the arguments after it are split on whitespace, so a path
-# a bullet names cannot contain a space.
+# list marker and quoted whole as written, marker and newlines included.
+# A key is lowercase letters and hyphens; the arguments after it are split
+# on whitespace, newlines included, so a path a bullet names cannot
+# contain a space.
 key_re='^\[([a-z-]+)\]([[:space:]]+(.*))?$'
 
 while IFS=$'\t' read -r kind off bullet; do
@@ -832,6 +863,7 @@ while IFS=$'\t' read -r kind off bullet; do
     continue
   fi
   [ "$kind" = M ] || continue
+  printf -v bullet '%b' "$bullet"
   text=${bullet:$off}
   if ! [[ $text =~ $key_re ]]; then
     gap 'Acceptance criteria' "$bullet" "opens with no check key; nothing was run"
@@ -839,7 +871,7 @@ while IFS=$'\t' read -r kind off bullet; do
   fi
   key=${BASH_REMATCH[1]}
   args=${BASH_REMATCH[3]}
-  read -r -a argv <<<"$args"
+  read -r -d '' -a argv <<<"$args"
   n=${#argv[@]}
   malformed="is malformed for [$key]; nothing was checked"
   case "$key" in
@@ -916,6 +948,7 @@ if [ "$sections" -eq 0 ]; then
 fi
 while IFS=$'\t' read -r kind heading; do
   [ "$kind" = N ] || continue
+  printf -v heading '%b' "$heading"
   printf 'Files affected: every list item under "%s" lists a path, and only "## Files affected (floor)" holds the files-affected list\n' "$heading"
   GAPS=$((GAPS + 1))
 done <<<"$records"
