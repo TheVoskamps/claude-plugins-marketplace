@@ -238,8 +238,7 @@ conflict entry as `<path> — a rebase conflict issue-fixer resolved` —
 and one entry per regression the PR's diff introduces in documentation
 that the code loop or a fixer's `Regressions:` line reported, which
 `skills/orchestrate/SKILL.md` → "Handling review findings — the fix
-loop" puts here, or that the independent pass sent beside one in code or
-instruction Markdown, as `<path> — a regression this PR introduces: <the
+loop" puts here, as `<path> — a regression this PR introduces: <the
 working behavior it breaks>`, and one entry per
 documentation finding an act-now pick at the attention gate puts here,
 as `<path> — <the finding> — put to the human: <question> → <answer>`,

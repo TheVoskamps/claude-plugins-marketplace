@@ -194,8 +194,10 @@ or when a reused pass finds it was never written.
    `skills/orchestrate/SKILL.md` → "Handling review findings — the fix
    loop" returns the PR to the loop that fixes it. When those sent are in
    both loops' files, the code loop runs first, from a brief carrying its
-   own, and each one in documentation goes among the documentation
-   loop's deferred edits.
+   own. Each one in documentation goes on a documentation-loop fixer
+   brief as an owner ruling — after a code loop, on the first round's —
+   and never among a writing brief's deferred edits, so the `docs-writer`
+   report on that brief carries a line for it.
 
 ## When a regression's fix loop ends
 
@@ -213,8 +215,7 @@ sdlc-agent-result-persist --mode attention-answer --pr <PR_REF> --row <id>
 ```
 
 A row whose regression is in documentation is answered when the
-documentation loop that carried it ends, whether it went on that loop's
-fixer brief or among its writing brief's deferred edits. A row whose
+documentation loop whose fixer brief carried it ends. A row whose
 loop never ended, as after a lost run, stays listed, and the next pass
 sends it again.
 
@@ -269,9 +270,9 @@ again as MISSING.
 A failed `--mode agent` record changes nothing in the pass, which reads
 nothing that record writes. `/sdlc:orchestrate-cleanup` then does not
 find that reviewer's worktree, so quote the call's stderr, with the
-reviewer's agent id, beside the lines the post-merge tail relays —
-whether or not the run merged the PR, since the tail cleans up only a
-PR the run saw merge.
+reviewer's agent id, in the summary that closes the run,
+`skills/orchestrate/lib/wrap-up.md` → "Summary", whether or not the run
+merged the PR.
 
 A failure never puts a regression to the human as a question. Step 5
 still sends each regression this run read from a reviewer's detail or
