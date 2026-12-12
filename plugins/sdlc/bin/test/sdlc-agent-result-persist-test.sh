@@ -63,14 +63,12 @@
 #     one with no stage: first line, no problem, a stage of two words, or
 #     nothing; --mode attention-list printing exactly the rows not marked
 #     answered, two of one reviewer included, a --no-proceed row marked,
-#     and under --all every row, each answered one marked answered and
-#     one answered with --unfixed marked unfixed after it, and exiting 1
-#     naming a row's answered or held file it cannot read; --mode
-#     attention-answer marking one, with and without --unfixed, a second
-#     answer writing nothing, with --unfixed or without, and a row the PR
-#     does not hold refused, and its refusal of a missing --row or one
-#     that is no positive number; the refusals of --round, --from, --row,
-#     --full, --no-proceed, --all and --unfixed where a mode does not
+#     and under --all every row, each answered one marked answered, and
+#     exiting 1 naming a row's held file it cannot read; --mode
+#     attention-answer marking one, a second answer writing nothing, and
+#     a row the PR does not hold refused, and its refusal of a missing
+#     --row or one that is no positive number; the refusals of --round,
+#     --from, --row, --full, --no-proceed and --all where a mode does not
 #     take them, and of attention-act, which is no mode; and
 #     attention-list's refusal of every flag but --pr and --all.
 #   - --mode enter naming the child's transcript under CLAUDE_CONFIG_DIR
@@ -1359,35 +1357,22 @@ answered=$(cat "$PR_DIR/attention/1/answered")
 run --mode attention-answer --row 1
 assert_eq "attention-answer: a row already answered exits 0" "0:" "$RC:$OUT"
 assert_eq "attention-answer: a second answer writes nothing" "$answered" "$(cat "$PR_DIR/attention/1/answered")"
-for id in 2 4; do
+for id in 2 3 4; do
   must --mode attention-answer --row "$id"
 done
-run --mode attention-answer --row 3 --unfixed
-assert_eq "attention-answer: --unfixed marks a held row answered" "0:" "$RC:$OUT"
 run --mode attention-list
 assert_eq "attention-list: a PR whose every row is answered lists none" "0:" "$RC:$OUT"
 run --mode attention-list --all
-assert_eq "attention-list --all: marks a --no-proceed row answered with --unfixed all three ways" \
-  "row 3 independent-review no-proceed answered unfixed" "$(grep '^row 3 ' <<<"$OUT")"
-assert_eq "attention-list --all: marks a row answered without --unfixed answered alone" \
+assert_eq "attention-list --all: marks a --no-proceed row answered both ways" \
+  "row 3 independent-review no-proceed answered" "$(grep '^row 3 ' <<<"$OUT")"
+assert_eq "attention-list --all: marks a row answered alone" \
   "row 4 independent-review answered" "$(grep '^row 4 ' <<<"$OUT")"
 assert_eq "attention-list --all: lists every row the PR holds" "0:4" "$RC:$(grep -c '^row ' <<<"$OUT")"
-answered=$(cat "$PR_DIR/attention/4/answered")
-run --mode attention-answer --row 4 --unfixed
-assert_eq "attention-answer: --unfixed on a row already answered exits 0" "0:" "$RC:$OUT"
-assert_eq "attention-answer: --unfixed on a row already answered writes nothing" "$answered" \
-  "$(cat "$PR_DIR/attention/4/answered")"
 run --mode attention-answer --row 5
 assert_eq "attention-answer: a row the PR does not hold exits 3" "3" "$RC"
 assert_contains "attention-answer: the refusal names the row" "holds no row 5" "$ERR"
 run --mode attention-act --row 4
 assert_eq "attention-act: is no mode" "2" "$RC"
-chmod 000 "$PR_DIR/attention/3/answered"
-run --mode attention-list --all
-chmod 644 "$PR_DIR/attention/3/answered"
-assert_eq "attention-list --all: an unreadable answered file exits 1" "1" "$RC"
-assert_contains "attention-list --all: the failure names the unreadable answered file" \
-  "reading $PR_DIR/attention/3/answered failed" "$ERR"
 chmod 000 "$PR_DIR/attention/3/held"
 run --mode attention-list --all
 chmod 644 "$PR_DIR/attention/3/held"
@@ -1426,7 +1411,7 @@ for flag in --head-sha --round-type --theorem --stage --agent --model --effort -
   run --mode attention-list "$flag" x
   assert_eq "attention-list: $flag is refused with no line printed" "2:" "$RC:$OUT"
 done
-for flag in --carry --loop-exited --full --no-proceed --unfixed; do
+for flag in --carry --loop-exited --full --no-proceed; do
   run --mode attention-list "$flag"
   assert_eq "attention-list: $flag is refused with no line printed" "2:" "$RC:$OUT"
 done
@@ -1439,11 +1424,6 @@ assert_eq "attention-answer: --all is refused" "2" "$RC"
 run --mode attention-hold --all --from "$CASE/row"
 assert_eq "attention-hold: --all is refused, creating nothing" "2:none" \
   "$RC:$([ -e "$PR_DIR" ] && echo present || echo none)"
-run --mode attention-hold --unfixed --from "$CASE/row"
-assert_eq "attention-hold: --unfixed is refused, creating nothing" "2:none" \
-  "$RC:$([ -e "$PR_DIR" ] && echo present || echo none)"
-run --mode print-root --unfixed
-assert_eq "print-root: --unfixed is refused" "2" "$RC"
 
 # --- enter: the transcript path under the config directory -------------------
 

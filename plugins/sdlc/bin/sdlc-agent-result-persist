@@ -103,7 +103,6 @@ usage: $PROGRAM --mode anchor|spawn|enter|leave|return|stopped|print
                        |summary|seed-review|attention-hold
                        |attention-list|attention-answer
                 --pr <PR> [--round <n>] [--row <id>] [--no-proceed] [--all]
-                [--unfixed]
                 [--head-sha <sha>] [--round-type <type>] [--theorem <id>]
                 [--stage generate|assess|disprove|verify] [--agent <name>]
                 [--model <name>] [--effort <name>] [--agent-id <id>]
@@ -140,7 +139,6 @@ full=
 loop_exited=
 no_proceed=
 all=
-unfixed=
 deadline_minutes=
 issues=
 value_flag=
@@ -183,11 +181,6 @@ while [ "$#" -gt 0 ]; do
       ;;
     --all)
       all=1
-      shift
-      continue
-      ;;
-    --unfixed)
-      unfixed=1
       shift
       continue
       ;;
@@ -268,11 +261,6 @@ fi
 # --no-proceed is attention-hold's alone.
 if [ -n "$no_proceed" ] && [ "$mode" != attention-hold ]; then
   usage_error "--no-proceed is not accepted in --mode $mode"
-fi
-
-# --unfixed is attention-answer's alone.
-if [ -n "$unfixed" ] && [ "$mode" != attention-answer ]; then
-  usage_error "--unfixed is not accepted in --mode $mode"
 fi
 
 # --out is summary's alone: the caller's own file for the rendered body.
@@ -1852,10 +1840,10 @@ case "$mode" in
   attention-list)
     # Every row not yet answered, or with --all every row, ascending by
     # id: a `row <id> <stage>` line, followed by ` no-proceed` for a row
-    # held with --no-proceed, then ` answered` for an answered one and
-    # ` unfixed` after it for one answered with --unfixed, then each line
-    # of its problem indented by two spaces, an empty line left empty. A
-    # row whose directory holds no `row` file was never stored whole.
+    # held with --no-proceed, then ` answered` for an answered one, then
+    # each line of its problem indented by two spaces, an empty line left
+    # empty. A row whose directory holds no `row` file was never stored
+    # whole.
     [ -d "$attention_dir" ] || exit 0
     for found in "$attention_dir"/*; do
       if [ -f "$found/row" ]; then printf '%s\n' "${found##*/}"; fi
@@ -1864,18 +1852,10 @@ case "$mode" in
       if [ -e "$attention_dir/$id/answered" ]; then
         [ -n "$all" ] || continue
         answered=' answered'
-        # Exit 1 is no mark. Any other status is a file awk or grep could
-        # not read, which fails the mode rather than print the row unmarked.
-        status=0
-        awk '$2 == "unfixed" { found = 1 } END { exit !found }' "$attention_dir/$id/answered" ||
-          status=$?
-        case $status in
-          0) answered="$answered unfixed" ;;
-          1) ;;
-          *) die "reading $attention_dir/$id/answered failed (exit $status)" ;;
-        esac
       fi
       mark=
+      # Exit 1 is no mark. Any other status is a file grep could not read,
+      # which fails the mode rather than print the row unmarked.
       status=0
       grep -qx 'proceed no' "$attention_dir/$id/held" || status=$?
       case $status in
@@ -1889,16 +1869,13 @@ case "$mode" in
     done
     ;;
   attention-answer)
-    # `answered` holds the instant, followed by ` unfixed` when --unfixed
-    # was given, so the mark lands in the one rename that answers the row.
-    # Answering a row already answered is the state the call asks for, so
-    # it succeeds and writes nothing, whatever --unfixed says.
+    # `answered` holds the instant, written whole by one rename. Answering
+    # a row already answered is the state the call asks for, so it
+    # succeeds and writes nothing.
     at="$attention_dir/$row"
     [ -f "$at/row" ] || refuse "--mode attention-answer: $repo_ref#$pr holds no row $row"
     if [ ! -e "$at/answered" ]; then
-      mark=
-      if [ -n "$unfixed" ]; then mark=' unfixed'; fi
-      printf '%s%s\n' "$(now)" "$mark" >"$at/answered.partial-$$"
+      printf '%s\n' "$(now)" >"$at/answered.partial-$$"
       mv -- "$at/answered.partial-$$" "$at/answered"
     fi
     ;;

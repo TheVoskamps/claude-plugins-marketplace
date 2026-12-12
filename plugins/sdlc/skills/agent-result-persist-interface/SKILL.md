@@ -213,8 +213,7 @@ in one, since an agent spawned for the PR belongs to no round and a
 voided round's rename must not carry it away. `attention/<id>/` is one
 held row, numbered from 1: `held` whether it offers proceed, as
 `proceed yes` or `proceed no`, `row` its payload as given, written last,
-and `answered` the instant it was answered, once it is, followed by a
-space and `unfixed` when it was answered with `--unfixed`; it sits beside
+and `answered` the instant it was answered, once it is; it sits beside
 the rounds for the same reason. The `.jsonl` is the
 harness's own transcript of a child, under Claude Code's config
 directory, which `--mode enter` records. The records and
@@ -589,17 +588,14 @@ modes", for what they derive.
   holds, ascending by id, each as a `row <id> <stage>` line followed by
   its problem's lines, each indented by two spaces and a blank one left
   blank. The `row` line of a row held with `--no-proceed` goes on with a
-  space and `no-proceed`, that of an answered row then goes on with a
-  space and `answered`, and that of a row answered with `--unfixed` ends
-  in a space and `unfixed`. It takes no flag but `--pr` and `--all`,
+  space and `no-proceed`, and that of an answered row then ends in a
+  space and `answered`. It takes no flag but `--pr` and `--all`,
   refusing every other by its presence, creates nothing, and prints
   nothing for a PR holding no row it would list.
 - **`attention-answer`** — marks the held row `--row <id>` names, which
   is required, answered, so `attention-list` prints it only under
-  `--all`. `--unfixed`, which no other mode takes, records on the row
-  that the fix loop its regression went to left it unfixed, as that
-  loop's fixer reported. A row already answered stays as it is,
-  `--unfixed` or not, and the call exits zero. A row the PR does not
+  `--all`. A row already answered stays as it is, and the call exits
+  zero. A row the PR does not
   hold is refused, exit 3.
   It takes **no `--round`** and refuses one.
 - **`rounds`** — writes to stdout one round number per line, ascending,

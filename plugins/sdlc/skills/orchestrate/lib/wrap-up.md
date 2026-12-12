@@ -65,13 +65,7 @@ The `Independent Pass` cell is the PR's head as
 prints it, `<headRefOid>` read with
 `/github-prs:pr-view <PR_REF> --json headRefOid`: the verdict, then
 each reviewer with its latest verdict, a reviewer with no result
-included. It reads `off` when `independent-review` is `off`. It then
-names each row
-`sdlc-agent-result-persist --mode attention-list --pr <PR_REF> --all`
-prints `unfixed`, with the reviewer and head its first problem line
-names, saying the independent reviewer reported a regression the fix
-loop left unfixed. That line alone decides it, never the PR's
-head as the cell is written.
+included. It reads `off` when `independent-review` is `off`.
 
 Under `merge-wait: skip`, every PR the run flipped ready goes under
 **Ready, not monitored** rather than **Merged**: it is ready and

@@ -203,26 +203,20 @@ Once the loop step 5 sent a regression to has ended — and, when that was
 the code loop, the documentation loop after it — and before the
 `pr-merge-readiness` spawn that resumes the run, list the PR's rows as
 step 2 does. Every row listed `no-proceed` at the stage
-`independent-review` went to that loop, whose review has settled its
-regression: mark each answered, by its id, whether or not the PR's head
+`independent-review` went to that loop, which the regression paragraph
+of `skills/orchestrate/SKILL.md` lets end only once its regression is
+fixed: mark each answered, by its id, whether or not the PR's head
 moved:
 
 ```bash
-sdlc-agent-result-persist --mode attention-answer --pr <PR_REF> --row <id> [--unfixed]
+sdlc-agent-result-persist --mode attention-answer --pr <PR_REF> --row <id>
 ```
 
-Whether the loop fixed a row's regression is taken from its fixer's
-report — `issue-fixer`'s in the code loop, `docs-writer`'s in the
-documentation loop, the last report that loop's fixer gave on it — and
-never from comparing commits. Pass `--unfixed` when that report says
-the fixer judged a regression the row carries not real or left it
-unchanged, and leave it off when it says the fixer fixed each, at that
-round or at an earlier commit. `--unfixed` stores on the row that the
-independent reviewer reported a regression the fix loop left unfixed;
-`attention-list --all` prints such a row `unfixed` from then on, and no
-later step decides it otherwise. A row whose regression no surviving
-fixer report covers, as after a lost run, is marked nothing: it stays
-listed, and the next pass sends it again.
+A row whose regression is in documentation is answered when the
+documentation loop that carried it ends, whether it went on that loop's
+fixer brief or among its writing brief's deferred edits. A row whose
+loop never ended, as after a lost run, stays listed, and the next pass
+sends it again.
 
 A regression step 5 sent from a reviewer's detail or hand-back because
 its row's `attention-hold` failed has no row to mark: hold that row now,
@@ -236,8 +230,7 @@ fresh.
 
 A failed list or answer leaves a regression's row unanswered, and a
 failed hold leaves it unwritten; the next pass sends it to the fix loop
-again, per "When a command fails", and that loop's fixer reports it
-fixed at an earlier commit, or not.
+again, per "When a command fails".
 
 ## When a command fails
 
@@ -257,9 +250,15 @@ alone says whether its regression row was written: write a missing
 regression row, and hold no other row for it.
 
 A failed read of the PR's head or of `print-head` in "Reuse a pass on
-the PR's head", or a failed `begin`, runs no reviewer and holds no row:
-run step 5 of "Hold a reviewer's row" once, its list included, so a
-regression row held before still goes to the fix loop.
+the PR's head", or a failed `begin` in "Run the pass", runs no reviewer
+and holds no row: run step 5 of "Hold a reviewer's row" once, its list
+included, so a regression row held before still goes to the fix loop.
+
+A failed `begin` in "Re-run one reviewer" runs that reviewer no more
+and holds no row for it. Every other reviewer step 2 of "Reuse a pass on
+the PR's head" printed as MISSING still runs, each from a `begin` of its
+own. Once none is left, run step 5 of "Hold a reviewer's row" once, its
+list included.
 
 A failed `result` in step 1 of "Hold a reviewer's row", or a failed
 `print-head` read after it, leaves the reviewer's verdict FAIL: finish
@@ -270,7 +269,9 @@ again as MISSING.
 A failed `--mode agent` record changes nothing in the pass, which reads
 nothing that record writes. `/sdlc:orchestrate-cleanup` then does not
 find that reviewer's worktree, so quote the call's stderr, with the
-reviewer's agent id, beside the lines the post-merge tail relays.
+reviewer's agent id, beside the lines the post-merge tail relays —
+whether or not the run merged the PR, since the tail cleans up only a
+PR the run saw merge.
 
 A failure never puts a regression to the human as a question. Step 5
 still sends each regression this run read from a reviewer's detail or

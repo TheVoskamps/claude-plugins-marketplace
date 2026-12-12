@@ -1,6 +1,6 @@
 ---
 name: pr-finalizer
-description: Posts the run's assembled review detail to a finished PR as chained comments, then writes the run's final section into the PR body — per round type, what that loop's rounds found and what changed in response, with the seed's rulings attributed to the config rather than the human when round 0's log carries a seed-review record, then each independent reviewer's latest verdict on the PR's head and each regression one reported that the fix loop left unfixed, then the scope notes the run settled, then a correction for each claim in the body above that the branch at its head or the round records contradict — replacing the section a previous run left, so re-running it stacks nothing, and corrects the closing lines its brief names. Given a PR as #N, a branch name, those scope notes and the closing-line corrections, reads the rounds, round 0's log, the independent passes on the PR's head and the PR's held rows out of the PR's XDG state directory and the commits off the branch, posts the detail, and amends the body once per run. The only agent that edits a PR body once the step that opens the PR is done. Spawned by /sdlc:orchestrate after the review loop ends and before the PR is flipped ready.
+description: Posts the run's assembled review detail to a finished PR as chained comments, then writes the run's final section into the PR body — per round type, what that loop's rounds found and what changed in response, with the seed's rulings attributed to the config rather than the human when round 0's log carries a seed-review record, then each independent reviewer's latest verdict on the PR's head, then the scope notes the run settled, then a correction for each claim in the body above that the branch at its head or the round records contradict — replacing the section a previous run left, so re-running it stacks nothing, and corrects the closing lines its brief names. Given a PR as #N, a branch name, those scope notes and the closing-line corrections, reads the rounds, round 0's log, the independent passes on the PR's head out of the PR's XDG state directory and the commits off the branch, posts the detail, and amends the body once per run. The only agent that edits a PR body once the step that opens the PR is done. Spawned by /sdlc:orchestrate after the review loop ends and before the PR is flipped ready.
 tools: Read, Write, Edit, Glob, Grep, Bash
 model: opus
 effort: medium
@@ -253,16 +253,6 @@ into a brief.
    An exit 3 means no pass is on that head. On any other failure, stop
    and report the command and its output verbatim.
 
-   Then read every row the PR holds:
-
-   ```bash
-   sdlc-agent-result-persist --mode attention-list --pr <PR_REF> --all
-   ```
-
-   Each row whose `row` line ends `unfixed` is a regression an
-   independent reviewer reported that the fix loop left unfixed.
-   On a failure, stop and report the command and its output verbatim.
-
 3. **Read what changed in response.** The commits on the branch are
    the record of it. Take the base branch from
    `/github-prs:pr-view <PR_REF> --json baseRefName`, then:
@@ -502,13 +492,9 @@ The rest of the section belongs to no type, and carries:
   take it in; never point a reader at local state for it.
 - **The independent pass** — each reviewer with its latest verdict on
   the PR's head, as step 2's `print-head` printed them, a reviewer with
-  no result included, and the verdict those results make, then each row
-  step 2's `attention-list` printed `unfixed`, saying the independent
-  reviewer reported a regression the fix loop left unfixed,
-  with the reviewer and head its first problem line names. That line
-  alone decides it, never the PR's head. The detail is on each
-  reviewer's posted review. Leave the part out when no pass is on the
-  head and no row is `unfixed`.
+  no result included, and the verdict those results make. The detail is
+  on each reviewer's posted review. Leave the part out when no pass is
+  on the head.
 - **The merge-readiness remedies** — each a rebase, and the change it
   drove, drawn from the commits and the fixer briefs. Leave the part
   out when there were none.
