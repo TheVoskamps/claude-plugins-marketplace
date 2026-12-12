@@ -1,5 +1,11 @@
 # cc-tools changelog
 
+## 0.17.1 — 2026-12-09
+
+Documentation only; `cr` behaves as before. The README now gives the
+reason `cr`'s merged settings file is keyed on the launch: a later
+launch that read it would act on a wrong value.
+
 ## 0.17.0 — 2026-12-05
 
 `cr` gains a design mode, and can name a session after the issues it

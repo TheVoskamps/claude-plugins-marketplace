@@ -297,10 +297,10 @@ naming the file. The merged file is
 with `<state>` `${XDG_STATE_HOME:-~/.local/state}`, `cc-tools/local/`
 in place of the identity for a `local` one, `<stamp>` the launch time
 as `%Y%m%dT%H%M%S` and `<pid>` `cr`'s process ID. It is keyed on the
-launch because it is written before the session knows which issue or
-PR it serves, and `cr` removes it when the session ends, on an
-interrupt or a termination included. With no layer present `cr`
-writes nothing and passes no `--settings`. `cr`'s `--settings`
+launch because a later launch that read it would act on a wrong
+value, and `cr` removes it when the session ends, on an interrupt or a
+termination included. With no layer present `cr` writes nothing and
+passes no `--settings`. `cr`'s `--settings`
 precedes the arguments it passes through, and `claude` keeps only the
 last `--settings` it is given, so one you pass replaces the layers for
 that launch. Against your global `settings.json` the merged file lands

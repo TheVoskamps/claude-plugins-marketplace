@@ -1,0 +1,316 @@
+#!/usr/bin/env bash
+#
+# git -- run the real git with each SSH URL a call can reach that an App
+# applies to sent over HTTPS, where the credential helpers
+# gh-cc-id-session-env sets give it the App's token. An App has no SSH key,
+# and GitHub takes its installation token over HTTPS alone.
+# gh-cc-id-session-env puts this directory first on a session's PATH. Runs
+# under the bash 3.2 macOS ships. For a call that reaches an SSH URL it needs
+# openssl and what gh-cc-id-app-token-mint needs on PATH, and github-ref
+# where ref_path in lib/gh-cc-id-common.sh finds it: in the directory
+# GH_CC_ID_GITHUB_REF_DIR names, else in a directory of PATH that holds no
+# shim, or in the github-tools plugin installed beside this one.
+#
+# Usage: git <any git arguments>
+#
+# The SSH URLs a call can reach are every remote.<name>.url and
+# remote.<name>.pushurl of the repository it runs in, read with the real git
+# and the call's own -C, -c, --config-env, --git-dir, --work-tree and --bare,
+# and every argument that is one. An SSH URL is [<user>@]<host>:<owner>/<repo>
+# or ssh://[<user>@]<host>[:<port>]/<owner>/<repo>, with or without a
+# trailing .git, whose host, owner and repository github-ref accepts; an
+# argument in the first form counts only with its <user>@, since a revision
+# or refspec such as HEAD:docs/file has that form's shape too. Its host is
+# the hostname `ssh -G` reports for it, ssh.github.com being github.com.
+#
+# For each such URL gh-cc-id-app-token-mint --dry-run runs for its host,
+# owner and repository, the .git dropped:
+#   - exit 0: the call gets
+#     -c url.https://<host>/<owner>/<repo>.git.insteadOf=<the URL as written>
+#   - exit 3: the call gets -c url.<the URL>.insteadOf=<the URL>, which
+#     leaves it as it is; git applies the longest matching base, so the URL
+#     stays on SSH even where another URL's base is a prefix of it
+#   - any other exit: no git runs, and the shim exits with that status, the
+#     mint command's stderr passed through
+# Git's insteadOf matches a prefix, so a URL the call reaches but the shim
+# does not collect, such as a submodule's, can match a collected URL's base.
+#
+# Each URL's result is cached for the session in
+# ${XDG_STATE_HOME:-$HOME/.local/state}/gh-cc-id/git-url/<GH_CC_ID_SESSION>/,
+# in a file of mode 600 named by the SHA-256 of the URL. The shim writes no
+# git config file and changes no remote.
+#
+# When the real git fails on a call that reaches a remote, as network below
+# reads one, and its stderr names a transient cause, as `transient` in
+# lib/gh-cc-id-common.sh reads it, the shim runs the call again after each
+# wait `retry_wait` there gives, until a run succeeds or fails otherwise.
+# The stderr of every failed run reaches the caller, and so does that of a
+# run under way when a SIGHUP, SIGINT or SIGTERM ends the shim.
+#
+# Environment: GH_CC_ID_REAL_GIT, the real git's path, GH_CC_ID_SESSION, and
+# GH_CC_ID_GITHUB_REF_DIR when a shim that started this one set it. The shim
+# exports GH_CC_ID_GITHUB_REF_DIR, as ref_path sets it, to every program it
+# starts.
+#
+# Exit status: the real git's last run's; 128 plus the signal's number when a
+# SIGHUP, SIGINT or SIGTERM ends the shim; or, with no git run and the cause
+# on stderr:
+#   1  GH_CC_ID_REAL_GIT or GH_CC_ID_SESSION is unset or unusable, a URL's
+#      result cannot be cached, a temporary directory cannot be made,
+#      github-ref fails for a URL other than by refusing it, or a tool is
+#      missing
+#   any other status, and 1 too: the mint command's, when its --dry-run
+#      exits with neither 0 nor 3
+
+set -uo pipefail
+
+readonly PROG='gh-cc-id git shim'
+
+case "${BASH_SOURCE[0]}" in
+  */*) shim_dir=${BASH_SOURCE[0]%/*} ;;
+  *) shim_dir=. ;;
+esac
+# shellcheck source=../lib/gh-cc-id-common.sh
+. "$shim_dir/../lib/gh-cc-id-common.sh"
+
+# refuse <message> -- exit 1 saying that no git was run.
+refuse() {
+  die 1 "$1; git was not run"
+}
+
+[ -n "${GH_CC_ID_REAL_GIT-}" ] || refuse "GH_CC_ID_REAL_GIT is unset"
+[ -n "${GH_CC_ID_SESSION-}" ] || refuse "GH_CC_ID_SESSION is unset"
+case "$GH_CC_ID_SESSION" in
+  *[!$LETTERS$DIGITS-]*) refuse "GH_CC_ID_SESSION is not letters, digits and hyphens" ;;
+esac
+[ -f "$GH_CC_ID_REAL_GIT" ] && [ -x "$GH_CC_ID_REAL_GIT" ] ||
+  refuse "GH_CC_ID_REAL_GIT names no executable file: $GH_CC_ID_REAL_GIT"
+[ "$GH_CC_ID_REAL_GIT" -ef "${BASH_SOURCE[0]}" ] && refuse "GH_CC_ID_REAL_GIT names this shim"
+
+# Only a call that reaches an SSH URL needs github-ref, so its absence is
+# refused there. It runs with clean_path, the PATH ref_path sets, so it is
+# looked for there; the shim's own PATH, which the real git and what it runs
+# inherit, is left as it is. ref_path exports the directory it found
+# github-ref in, so the mint command a credential helper runs under git uses
+# that github-ref, whatever directory git runs the helper in.
+have_github_ref=1
+full_path=$PATH
+ref_path "$shim_dir/.." || have_github_ref=0
+clean_path=$PATH
+PATH=$full_path
+
+# The call's options that say which repository it runs in, for reading its
+# remotes, and its subcommand and that subcommand's first word that is not an
+# option.
+where=()
+sub='' sub_verb=''
+i=1
+while [ "$i" -le "$#" ]; do
+  arg=${!i}
+  case "$arg" in
+    -C | -c | --config-env | --git-dir | --work-tree)
+      next=$((i + 1))
+      [ "$next" -le "$#" ] || break
+      where+=("$arg" "${!next}")
+      i=$next
+      ;;
+    --git-dir=* | --work-tree=* | --config-env=* | --bare) where+=("$arg") ;;
+    -*) ;;
+    *)
+      sub=$arg
+      break
+      ;;
+  esac
+  i=$((i + 1))
+done
+i=$((i + 1))
+while [ "$i" -le "$#" ]; do
+  case "${!i}" in
+    -*) ;;
+    *)
+      sub_verb=${!i}
+      break
+      ;;
+  esac
+  i=$((i + 1))
+done
+
+# The characters ssh refuses in a host argument, beside whitespace, a control
+# character and a leading hyphen.
+readonly SSH_REFUSED="'\`\"\$\\;&<>|(){},"
+
+# ssh_shape <text> [argument] -- set U_HOST, U_OWNER and U_REPO from text
+# shaped as an SSH URL, the host as written and the repository without .git;
+# return 1 for any other text. With `argument`, text in the scp-like form
+# counts only with a <user>@ ahead of its host, since a call's revision or
+# refspec, such as HEAD:docs/file, has that form's shape too; a remote's URL
+# needs none. Nothing outside bash runs.
+ssh_shape() {
+  local rest path user=@
+  case "$1" in
+    *[[:space:]=]*) return 1 ;;
+  esac
+  case "$1" in
+    ssh://*)
+      rest=${1#ssh://}
+      case "$rest" in */*) ;; *) return 1 ;; esac
+      U_HOST=${rest%%/*}
+      path=${rest#*/}
+      U_HOST=${U_HOST##*@}
+      U_HOST=${U_HOST%:*}
+      ;;
+    *://* | /* | ./* | ../*) return 1 ;;
+    *:*)
+      U_HOST=${1%%:*}
+      path=${1#*:}
+      case "$U_HOST" in */*) return 1 ;; esac
+      case "$U_HOST" in *@*) user=${U_HOST%@*} ;; esac
+      U_HOST=${U_HOST##*@}
+      if [ -n "${2-}" ]; then
+        case "$user" in
+          @ | '' | *[!$LETTERS$DIGITS._-]*) return 1 ;;
+        esac
+      fi
+      ;;
+    *) return 1 ;;
+  esac
+  # The host as written can be an ssh alias, such as github_work, so it is
+  # held to what ssh takes as a host argument; the host it folds to is held
+  # to a DNS name's characters where the URL is read.
+  case "$U_HOST" in
+    '' | -* | *["$SSH_REFUSED"]* | *[[:cntrl:]]*) return 1 ;;
+  esac
+  path=${path%.git}
+  case "$path" in
+    */*/* | /* | */ | '') return 1 ;;
+    */*) ;;
+    *) return 1 ;;
+  esac
+  U_OWNER=${path%%/*}
+  U_REPO=${path#*/}
+  [ -n "$U_HOST" ] && [ -n "$U_OWNER" ] && [ -n "$U_REPO" ]
+}
+
+# ssh_host <host> -- the hostname `ssh -G` reports for <host>, with
+# ssh.github.com, in any case, as github.com; <host> itself when ssh fails
+# or reports none.
+ssh_host() {
+  local out key value real=''
+  if out=$(PATH=$clean_path ssh -G -- "$1" </dev/null 2>/dev/null); then
+    while read -r key value; do
+      [ "$key" != hostname ] || real=$value
+    done <<<"$out"
+  fi
+  [ -n "$real" ] || real=$1
+  case "$(lower "$real")" in
+    ssh.github.com) real=github.com ;;
+  esac
+  printf '%s\n' "$real"
+}
+
+urls=()
+
+# collect <text> [argument] -- add <text> to urls when it is shaped as an SSH
+# URL, as ssh_shape reads it given the same arguments, and not yet there.
+collect() {
+  local url
+  ssh_shape "$@" || return 0
+  for url in ${urls[@]+"${urls[@]}"}; do
+    [ "$url" != "$1" ] || return 0
+  done
+  urls+=("$1")
+}
+
+while IFS= read -r line; do
+  collect "${line#* }"
+done <<<"$("$GH_CC_ID_REAL_GIT" ${where[@]+"${where[@]}"} config --get-regexp '^remote\..*\.(url|pushurl)$' 2>/dev/null)"
+for arg in "$@"; do
+  collect "$arg" argument
+done
+
+# The cached result of a URL is `0 <https URL>`, `3`, or `-` for one whose
+# folded host holds a character outside letters, digits, . and -, or whose
+# parts github-ref refuses, which is no GitHub repository and is left alone.
+options=()
+for url in ${urls[@]+"${urls[@]}"}; do
+  need openssl
+  [ "$have_github_ref" = 1 ] ||
+    refuse "github-ref is not on PATH; enable the github-tools plugin"
+  CACHE=$(session_cache git-url "$url") || refuse "openssl could not hash $url"
+  line=''
+  [ ! -f "$CACHE" ] || IFS= read -r line <"$CACHE"
+  case "$line" in
+    0' 'https://* | 3 | -) ;;
+    *)
+      ssh_shape "$url"
+      U_HOST=$(ssh_host "$U_HOST")
+      line=-
+      case "$U_HOST" in
+        *[!$LETTERS$DIGITS.-]*) ;;
+        *)
+          # github-ref refuses a host, owner or repository with exit 2; any
+          # other failure says nothing about the URL, so caches nothing.
+          PATH=$clean_path github-ref repo -- "$U_HOST/$U_OWNER/$U_REPO" >/dev/null 2>&1
+          rc=$?
+          case "$rc" in
+            0) line='' ;;
+            2) ;;
+            *) refuse "github-ref repo exited $rc for $url" ;;
+          esac
+          ;;
+      esac
+      if [ -n "$line" ]; then
+        :
+      else
+        PATH=$clean_path "$shim_dir/../bin/gh-cc-id-app-token-mint" --dry-run "$U_HOST" "$U_OWNER" "$U_REPO" </dev/null
+        rc=$?
+        case "$rc" in
+          0) line="0 https://$U_HOST/$U_OWNER/$U_REPO.git" ;;
+          3) line=3 ;;
+          *) exit "$rc" ;;
+        esac
+      fi
+      cache_write "$CACHE" "$line" || refuse "could not write the cache $CACHE"
+      ;;
+  esac
+  case "$line" in
+    0' '*) options+=(-c "url.${line#0 }.insteadOf=$url") ;;
+    3) options+=(-c "url.$url.insteadOf=$url") ;;
+  esac
+done
+
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/gh-cc-id-shim.XXXXXX") || refuse "could not make a temporary directory"
+trap 'rm -rf "$tmp"' EXIT
+relay_on_signal
+
+# network -- whether the call reaches a remote, so a transient cause on its
+# stderr is the remote's: a clone, fetch, pull, push, ls-remote or archive, a
+# `remote` add, update, prune, show or set-head, or a `submodule` add or
+# update. Any other call, a commit whose hook prints such a cause included,
+# is not run again.
+network() {
+  case "$sub" in
+    clone | fetch | pull | push | ls-remote | archive) return 0 ;;
+    remote)
+      case "$sub_verb" in
+        add | update | prune | show | set-head) return 0 ;;
+      esac
+      ;;
+    submodule)
+      case "$sub_verb" in
+        add | update) return 0 ;;
+      esac
+      ;;
+  esac
+  return 1
+}
+
+attempt "$tmp/err" "$GH_CC_ID_REAL_GIT" ${options[@]+"${options[@]}"} "$@"
+rc=$?
+n=1
+while [ "$rc" -ne 0 ] && network && transient "$tmp/err" && retry_wait "$n"; do
+  n=$((n + 1))
+  attempt "$tmp/err" "$GH_CC_ID_REAL_GIT" ${options[@]+"${options[@]}"} "$@"
+  rc=$?
+done
+exit "$rc"

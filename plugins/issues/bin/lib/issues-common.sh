@@ -1024,7 +1024,9 @@ iss_rest() {
 # rewrites a JSON \u00XX control escape into caret notation, a literal
 # `\u0001` in the text included, so the read goes through curl to the REST API
 # of <host> -- github.com when empty -- with the token `gh auth token` prints
-# for that host, passed to curl on stdin rather than as an argument. Aborts on
+# for that host, passed to curl on stdin rather than as an argument. The token
+# call names the repository in GH_REPO, which gh itself ignores there and a
+# gh wrapper that picks a credential per repository reads. Aborts on
 # a failed token or REST read, and on a response that is not a JSON object.
 # Callers run it in a command substitution and exit on a non-zero status,
 # which is an abort already reported on stderr.
@@ -1036,7 +1038,7 @@ iss_issue_body() {
     *) api="https://$host/api/v3" ;;
   esac
   url="$api/repos/$2/$3/issues/$4"
-  token=$(gh auth token --hostname "$host") ||
+  token=$(GH_REPO="$host/$2/$3" gh auth token --hostname "$host") ||
     iss_die "\`gh auth token --hostname $host\` failed, so the body of issue \`$(iss_ref "$1" "$2" "$3" "$4")\` could not be read"
   json=$(printf 'Authorization: Bearer %s\n' "$token" |
     curl --silent --show-error --fail -H @- -H 'Accept: application/vnd.github+json' "$url") ||
@@ -1487,11 +1489,11 @@ iss_slot_write() {
       oid=$(iss_cfg_get fields "$slot" options "$SLOT_VALUE")
       iss_gql "$host" "$owner" "$repo" -f query="$ISS_DOC_SET_ISSUE_FIELD" -f issueId="$issue_id" -f fieldId="$fid" \
         -f optionId="$oid" || {
-        iss_is_stale_id_error &&
-          iss_err_stale_issue_field "$(iss_cfg_get fields "$slot" field-name)" "$fid" \
-            "$(iss_repo_name "$host" "$owner" "$repo")"
-        iss_gql_fail
-      }
+          iss_is_stale_id_error &&
+            iss_err_stale_issue_field "$(iss_cfg_get fields "$slot" field-name)" "$fid" \
+              "$(iss_repo_name "$host" "$owner" "$repo")"
+          iss_gql_fail
+        }
       ;;
     label)
       ns=$(iss_cfg_get fields "$slot" namespace)

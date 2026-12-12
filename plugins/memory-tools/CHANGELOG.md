@@ -1,5 +1,19 @@
 # memory-tools changelog
 
+## 0.1.1 — 2026-12-09
+
+A capture's host is now folded as `github-ref` folds it. For an SSH
+`origin`, the host a record is filed under is the hostname `ssh -G`
+reports, with `ssh.github.com` as `github.com`. A repository reached
+through an SSH alias, through `ssh.github.com` or over HTTPS therefore
+has one record directory, where each spelling of the host had its own.
+
+`/memory-tools:memory-grade` reads the directory under the folded host
+and the one under the host as written, so records captured before this
+version are still graded. It also reads `origin` both as git reports
+it and as the config holds it, which differ when an `insteadOf`
+rewrites the URL.
+
 ## 0.1.0 — 2026-11-27
 
 The plugin is new. It keeps a copy of every memory Claude Code writes,

@@ -1,5 +1,14 @@
 # issues changelog
 
+## 0.21.3 — 2026-12-09
+
+The `gh auth token` call behind an issue-body read now names the
+repository it is for, in `GH_REPO`. `gh` itself ignores `GH_REPO`
+there, so nothing changes without a `gh` wrapper. A wrapper that picks
+a credential per repository now gets the issue's repository, where it
+had to assume the checkout's and was wrong for an issue in another
+org.
+
 ## 0.21.2 — 2026-11-30
 
 Every GraphQL call the plugin makes now names its owner in an `owner`

@@ -179,6 +179,56 @@ First demonstrated by the `show-agent-calls` plugin.
 
 Discovered by the `guardrails` permission-gate (issue #271).
 
+- **`updatedInput` with no `permissionDecision` rewrites the call.** A
+  hook returning `hookSpecificOutput.updatedInput` and no
+  `permissionDecision` rewrites a `Bash` command, for the main session
+  and a subagent, registered in a plugin's `hooks.json` as in a
+  settings file. The rewritten command is what the session transcript
+  stores and what `PostToolUse` hooks are handed.
+- **Two hooks on one call are each handed the original command.** With
+  one returning `allow` and the other a rewrite, the rewritten command
+  runs. With one returning `deny` and the other a rewrite, the call is
+  blocked, and no `PostToolUse`, `PostToolUseFailure` or
+  `PermissionDenied` event follows it.
+
+Measured on Claude Code 2.1.337 on macOS, in nested `claude -p`
+sessions, for the `gh-cc-id` grant hooks.
+
+## `PostToolUse` and `PostToolUseFailure` (matcher `Bash`)
+
+- **A command that exits 0 fires `PostToolUse`; one that fails fires
+  `PostToolUseFailure` and no `PostToolUse`.** A call a `PreToolUse`
+  hook denied fires neither.
+- **`PreToolUse` and `PostToolUse` of one call carry the same
+  `tool_use_id`**, which is how a hook pairs the end of a call with its
+  start.
+- **A plugin agent's call carries `agent_type` and `agent_id`.**
+  `agent_type` is `<plugin>:<agent>`; on a main-session call both are
+  null. The same holds on `PreToolUse`.
+
+Measured on Claude Code 2.1.337 on macOS, in nested `claude -p`
+sessions, for the `gh-cc-id` grant hooks.
+
+## `SubagentStop`
+
+- **The event carries the stopping agent's `agent_id`**, the one its
+  tool calls' events carried.
+
+Measured on Claude Code 2.1.337 on macOS, in nested `claude -p`
+sessions, for the `gh-cc-id` grant hooks.
+
+## Every event
+
+- **A hook's parent process is the session's `claude` process**: the
+  same process ID on every hook run of the session, for main-session and
+  subagent calls and on `SubagentStop`, `Stop` and `SessionEnd`.
+- **A hook runs outside the sandbox, with the environment the session
+  was launched with.** It reads a file a `sandbox.credentials` `mask`
+  entry covers, and reaches the network.
+
+Measured on Claude Code 2.1.337 on macOS, in nested `claude -p`
+sessions, for the `gh-cc-id` grant hooks.
+
 ## `SessionStart`
 
 - **`systemMessage` reaches the user.** The hooks docs show
