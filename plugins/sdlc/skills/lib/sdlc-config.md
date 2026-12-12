@@ -250,9 +250,8 @@ conditions for: the skill passes no `--ruling` for it.
   consecutive rounds. `fix-class` makes the next fixer brief cover every
   instance of the class rather than the reported ones.
 - **`attention-item`** — a Needs Your Attention row held on a PR until
-  the gate before its close-out. `proceed` resolves every such record
-  as proceed, save one for a row held with no proceed option, which is
-  always put to the human.
+  the gate before its close-out. `proceed` resolves such a record as
+  proceed.
 
 ## Reading
 

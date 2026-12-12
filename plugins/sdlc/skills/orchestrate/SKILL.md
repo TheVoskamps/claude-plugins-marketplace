@@ -493,7 +493,7 @@ A held row lives in the PR's state alone, so it survives a turn and a
 compaction; it is put to the human at the attention gate before the
 close-out, per `skills/orchestrate/lib/pr-lifecycle.md` → "The
 attention gate". Pass `--ruling attention-item=<its value>` to every
-`attention-item` record but one for a row held with `--no-proceed`. A
+`attention-item` record whose options include **Proceed**. A
 row whose `attention-hold` call exits non-zero goes to the summary's
 table, with the call's stderr quoted beside it. What else follows for
 an independent reviewer's row is in

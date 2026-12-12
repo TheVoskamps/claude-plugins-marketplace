@@ -24,8 +24,8 @@ sdlc-final-review-persist print-head --pr <PR_REF> --head-sha <headRefOid>
 An exit 3 means no pass is on that head: run one, per "Run the pass".
 
 Otherwise the pass is reused. A reviewer it prints as PASS or FAIL has
-run on the head: run it no second time, and hold no row for it and mark
-none answered but as step 1 says.
+run on the head: run it no second time. Its rows are what step 1 writes
+and retires, and only for a FAIL reviewer.
 
 1. **Write each FAIL reviewer's rows that were never written**, as when
    the run was lost before holding them, or a standalone review stored
