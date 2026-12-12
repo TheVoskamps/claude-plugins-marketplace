@@ -64,11 +64,12 @@ merge-poll-interval-seconds: 300
 | `reload-after-compact-token-budget` | decimal integer, at least `64000` | `100000` |
 | `code-review-max-rounds` | positive integer \| `unlimited` | `10` |
 | `docs-review-max-rounds` | positive integer \| `unlimited` | `5` |
+| `unfixed-finding-max-rounds` | positive integer | `3` |
 | `loop-end` | `ask` \| `auto-when-clean` | `auto-when-clean` |
 | `docs-loop-end` | `ask` \| `auto-when-clean` | `auto-when-clean` |
 | `independent-review` | `off` \| `on` | `on` |
 | `independent-review-reviewers` | a list of one or more reviewer entries | `['code-review:high']` |
-| `ready-rewrite-approval` | `ask` \| `auto` | `ask` |
+| `ready-rewrite-approval` | `ask` \| `confirm` \| `auto` | `confirm` |
 | `orchestrate-statuses` | a list of one or more status names | `[Todo, Ready]` |
 | `orchestrate-ready-statuses` | a list of one or more status names | `[Backlog, Todo, Ready]` |
 | `follow-up-issue-type` | `repo-default` \| `ask` \| a type name | `repo-default` |
@@ -132,10 +133,7 @@ merge-poll-interval-seconds: 300
 - **`code-review-max-rounds`** — the most review rounds the code loop
   runs per run of the loop. A run starts when the loop starts or is
   reopened, so a reopened loop's rounds count from one. `unlimited`
-  runs the loop until a review approves with no findings. While a
-  regression the PR's diff introduces is open, the loop runs past the
-  cap, as `skills/orchestrate/SKILL.md` → "Handling
-  review findings — the fix loop" rules.
+  runs the loop until a review approves with no findings.
   `unlimited` is the one string allowed beside a positive integer; any
   other string is outside the allowed values, as `0`, a negative and a
   float are.
@@ -143,10 +141,10 @@ merge-poll-interval-seconds: 300
   documentation loop runs per run of the loop, a run starting when the
   loop starts or is reopened; no code-loop round counts against it.
   Its values are `code-review-max-rounds`'s, applied to the
-  documentation loop. While a regression the PR's diff introduces in
-  documentation is open, the loop runs past the cap, as
-  `skills/orchestrate/SKILL.md` → "Handling review findings — the fix
-  loop" rules.
+  documentation loop.
+- **`unfixed-finding-max-rounds`** — how many consecutive fixer rounds
+  may leave one fix of a fixer brief unfixed before `/sdlc:orchestrate`
+  puts that fix to the human. It has no `unlimited`.
 - **`loop-end`** — governs the code loop's end, before the
   documentation loop starts, and has no effect on the documentation
   loop's. `ask` waits for the human's confirmation, per PR, that the
@@ -173,12 +171,15 @@ merge-poll-interval-seconds: 300
   level or with `ultra` included, is outside the key's allowed values.
   A file writes an entry holding a colon single-quoted, as in
   `independent-review-reviewers: ['code-review:high', security-review]`.
-- **`ready-rewrite-approval`** — whether `/sdlc:orchestrate-ready` asks
-  the human to approve the acceptance criteria and the files-affected
-  list before it rewrites an issue's body. `ask` asks that closing
-  question. `auto` rewrites the body without it once every design gap
-  has the human's stored answer, and prints the criteria and the file
-  list it wrote.
+- **`ready-rewrite-approval`** — how `/sdlc:orchestrate-ready` settles
+  the acceptance criteria, the `theorem-assessor` recommendations on
+  them, and the files-affected list before it rewrites an issue's body.
+  `ask` shows each criterion with its recommendation and asks the human
+  to rule on each. `confirm` applies every recommendation and asks one
+  question over the whole draft body. `auto` applies every
+  recommendation and rewrites the body with no question once every
+  design gap has the human's stored answer, and prints the criteria and
+  the file list it wrote.
 - **`orchestrate-statuses`**, **`orchestrate-ready-statuses`** — the
   statuses an issue may be at for `/sdlc:orchestrate` and for
   `/sdlc:orchestrate-ready` respectively to run on it. Each skill passes
@@ -301,8 +302,9 @@ Each writer owns one tier's file and runs these steps against it.
    every allowed value and **leave unchanged**. A positive-integer key
    takes a typed value, re-asked until it is within the key's allowed
    values; `code-review-max-rounds` and `docs-review-max-rounds` offer
-   `unlimited` beside it. A key that takes a name or a login offers its
-   fixed values and takes a typed name beside them.
+   `unlimited` beside it, and `unfixed-finding-max-rounds` offers none.
+   A key that takes a name or a login offers its fixed values and takes
+   a typed name beside them.
    `independent-review-reviewers` offers the entry forms its
    description gives and takes typed entries, re-asked until each is
    within its allowed values; an answer of none is re-asked. Every

@@ -1,6 +1,6 @@
 ---
 name: orchestrate-ready
-description: Assess whether an issue is specified well enough for /sdlc:orchestrate to run without mid-run escalation, resolve gaps interactively, rewrite the body in place and re-check it, write the readiness stamp once the check passes, and set its status to the repo's orchestrate-ready status where one is configured.
+description: Assess whether an issue is specified well enough for /sdlc:orchestrate to run without mid-run escalation, resolve gaps interactively, have theorem-assessor assess the acceptance criteria it writes, editing the design wherever a criterion's commitment changes, rewrite the body in place and re-check it, write the readiness stamp once the check passes, and set its status to the repo's orchestrate-ready status where one is configured.
 ---
 
 # Orchestrate-Ready Grooming
@@ -108,16 +108,17 @@ a side-effect issue — is an approval, not a decision.
    check's stderr, relayed as it stands, is all you report.
 
    Otherwise its verdict, its `Stamp:` and
-   `Searched:` lines and its gap list are what you report. Open with the
+   `Searched:` lines, its gap list and its `Needs:` and `Untested:`
+   lists are what you report. Open with the
    verdict, so the user knows the size of the conversation before
    reading the detail. Relay the `Stamp:` and `Searched:` lines as they
    stand, then
-   list the gaps as a numbered list, each gap the rewrite repairs, per
-   step 3, with the repair step 4 makes, each "Coverage" gap with no
-   answer, since its criterion is proposed only once the design is
-   settled, per step 3, and each other gap with a
-   **proposed default answer** — your best reading of what the issue
-   intends, stated as a proposal. Say that the design gaps among them
+   list the gaps as a numbered list, each gap once: a gap the rewrite
+   repairs, per step 3, with the repair step 4 makes; a "Coverage" gap
+   the rewrite does not repair with no answer, since its criterion is
+   proposed only once the design is settled, per step 3; and each other
+   gap with a **proposed default answer** — your best reading of what
+   the issue intends, stated as a proposal. Say that the design gaps among them
    are put to the user one per turn, as step 3 raises them.
 
    An issue that is already `ready` still gets step 6: the status flip
@@ -125,30 +126,41 @@ a side-effect issue — is an approval, not a decision.
 
 3. **Settle the gaps one topic at a time.**
 
-   **An earlier session's open design gaps come first.** Before writing
-   any record, run:
+   **Before writing any record, read what an earlier session left
+   open:**
 
    ```bash
    sdlc-decision pending --issue <ISSUE_REF>
    ```
 
    Exit 0 means no design gap from an earlier session waits on the
-   user. Exit 4 names each one on stderr, by record and problem: put
-   each such record to the user again on that record, one record per
+   user. Exit 4 names each one on stderr, by record and problem. On any
+   other exit, relay its stderr verbatim and stop.
+
+   **A "Purpose" gap is a design gap, put to the user before every other
+   design gap of the issue, an earlier session's pending ones
+   included.** For a missing purpose, the recommended
+   option is a purpose you propose from the body's prose. A purpose
+   goes into the body only as the user's answer to that decision says.
+
+   **An earlier session's pending design gaps come next.** Put each
+   record exit 4 named to the user again on that record, one record per
    turn, as `skills/lib/decision-record.md` says for a problem still
    open, and raise no new record for a gap it covers other than one
    that supersedes it. A record an earlier session wrote with several
-   problems is put again whole. On any other exit,
-   relay its stderr verbatim and stop.
+   problems is put again whole.
 
    **A gap the rewrite repairs is not raised.** Each such gap is
    repaired in step 4's rewrite, as that step says, and listed in step
    7's report:
 
    - a gap line opening `mechanical:` — the section or sentence
-     deleted, the heading added, or an `## Acceptance` section's
-     bullets moved;
+     deleted, the heading added, or an `## Acceptance` section's list
+     items moved;
    - an "Outcome, not method" gap;
+   - a "Files affected" gap naming a section that states what the
+     change does not affect, leaves unchanged or puts out of scope, per
+     "A section that lists only paths" below — the section removed;
    - a "Coverage" gap on a sentence the rewrite takes out for another
      gap whatever the user answers, with no restatement in its place —
      that gap's repair is its repair.
@@ -161,7 +173,27 @@ a side-effect issue — is an approval, not a decision.
    continues. An "In-repo work only" gap is handled the same way: the
    out-of-repo work it names leaves the body for that assumption, with
    no decision record, and filing the work where it lands is step 5's
-   offer, an approval rather than a decision.
+   offer, an approval rather than a decision. The one exception is the
+   assumption sentence itself: it is an outside fact, and is settled as
+   the paragraphs on `Needs:` and `Untested:` below settle one, because
+   an assumption nobody tested or confirmed is what the purpose can fail
+   on.
+
+   **Each `Needs:` entry is an approval.** Ask the user for permission
+   to run the command it names, or to install the tool it lacks, naming
+   it. On a yes, run the command and read the statement true or false
+   off its output; one it shows false is a "Purpose" gap. On a no,
+   handle the statement as an `Untested:` entry. Never ask the user to
+   run a command for you.
+
+   **Each `Untested:` entry is a design gap** whose options are
+   confirming the statement and correcting it.
+
+   **No decision you raise offers an option whose `purpose` is
+   `unmet`.** When no option of a problem you would raise is `holds`,
+   raise no decision for it: the issue has a "Purpose" gap naming the
+   problem instead, and stays not ready until the purpose or the design
+   changes.
 
    **An "Acceptance criteria", "Coverage" or "Files affected" gap**
    that the rewrite does not repair is settled through the closing
@@ -203,6 +235,21 @@ a side-effect issue — is an approval, not a decision.
    that tests that behavior joins the criteria written for the closing
    approval below.
 
+   **A section that lists only paths** is one a "Files affected" gap
+   line names by its heading. Read the heading and the section under it,
+   and settle it by what the section states:
+
+   - It states what the change affects or delivers: its paths join the
+     files-affected list and its bullets the acceptance section their
+     subject's file class names, each through the closing approval
+     below, and step 4 removes the section.
+   - It states what the change does not affect, leaves unchanged or
+     puts out of scope: step 4's rewrite removes it, since the
+     files-affected list is a floor and not a fence. A sentence in it
+     that states a behavior which must still hold after the change is
+     put to the user as a "No prohibitions" restatement instead, as
+     above.
+
    **Rework the acceptance sections for the closing approval**, once
    every design gap has an answer. Rework them again, on that same
    condition, when a design gap raised since is answered or a later
@@ -224,11 +271,12 @@ a side-effect issue — is an approval, not a decision.
    `<repo-root>/.claude/tmp/orchestrate-ready-<N>/` for the closing
    approval below, where `<repo-root>` is what
    `git rev-parse --show-toplevel` prints.
-   The bullets of a `## Acceptance` section are criteria the body
-   already has: moving each into the section its subject's file class
-   names is the mechanical repair step 4 makes, listed in step 7 and
-   outside the closing approval, and a moved bullet joins that file
-   only when one of the reworkings above changes it. Acceptance bullets
+   Every list item of an `## Acceptance` section, written with `-`, `*`,
+   a number or an indent, is a criterion the body already has: moving
+   each into the section its subject's file class names is the
+   mechanical repair step 4 makes, listed in step 7 and outside the
+   closing approval, and a moved item joins that file only when one of
+   the reworkings above changes it. Acceptance bullets
    under any heading other than the two acceptance sections and
    `## Acceptance` are criteria the body already has too, and each
    joins that file, so the closing approval settles it; step 4 takes it
@@ -257,21 +305,83 @@ a side-effect issue — is an approval, not a decision.
    and any bullet the check reported malformed. Write the tagged list
    to a file beside the criteria.
 
-   **The closing approval** follows each rework that raises no design
-   gap. When `ready-rewrite-approval` is `ask`, put the files written
-   above — the criteria and the files-affected list — to the user as one
-   decision before step 4 rewrites the body, citing each as its
-   evidence, with adopting them as written among its options. When it
-   is `auto`, ask nothing: step 4 rewrites the body once
-   `sdlc-decision pending` exits 0 for the issue, and prints the
-   criteria and the file list it wrote.
+   **Have `theorem-assessor` assess the criteria** each time a rework
+   writes them, before the closing approval and before step 4's
+   rewrite. Read `skills/theorem-agents-interface/SKILL.md` →
+   "The assessor briefs" for the criteria brief and the criteria form,
+   and `agents/theorem-assessor.md` → "Output format" for the
+   assessment the criteria brief gets back. Spawn
+   `sdlc:theorem-assessor` on the criteria brief, with no `model` and
+   no `effort` on the `Agent` call:
 
-   **A commitment left with no criterion leaves the issue not ready.**
-   When the reply to the closing approval declines a criterion and
-   leaves its commitment in the design prose with none covering it,
-   that commitment stays open: step 7 names it, and the next grooming
-   session proposes a criterion for it again. Nothing records a
-   declined criterion across sessions.
+   ```text
+   --issues #<N>
+   --branch <default-issue-source-branch>
+
+   Body:
+   <the body as step 4 will write it, every agreed criterion in its acceptance sections>
+
+   Criteria:
+   <the criteria file's criteria, in the criteria form>
+
+   Assess the criteria per your agent definition, and report the
+   assessment back in the output format it defines, and nothing else.
+   ```
+
+   `<default-issue-source-branch>` is that field of
+   `.issues/repo-config.md`, read with an inline parse of its
+   front-matter line. An assessment that departs from the output format
+   the brief asks for is one you ask the assessor to re-emit. Write the
+   assessment to a file beside the criteria.
+
+   **A change to what a criterion commits to edits the design.** A
+   criterion rejected, a merge that drops a claim, and a rewrite that
+   narrows or changes a claim each edit the design sentence the
+   criterion was derived from, as the change's reason says: the
+   commitment is removed, narrowed or restated. The reason is the
+   user's when the user rules on the criterion, and the assessor's when
+   its recommendation is applied with no ruling. A change of form only —
+   a split, a move between `### Mechanical` and `### Semantic`, a
+   rewrite that only names the artifact — leaves the design as it is. A
+   criterion the user declines in the closing approval is a reject on
+   the user's reason; when the decline gives no reason, put what to
+   change about the commitment to the user as a design gap. Write each
+   design edit — the sentence before and after, and the reason — to a
+   file beside the criteria: step 4 writes the edits and the criteria
+   into the body in the same rewrite, so the design and its criteria
+   agree and the "Coverage" item passes, and step 7 lists them.
+
+   **A rejected criterion stays rejected for the session.** No criterion
+   rejected or declined in this session, by the user or by an applied
+   recommendation, is proposed again in it. Across sessions the design
+   edit step 4 lands is the only record of a reject: the commitment is
+   gone, so no later session derives the criterion again. A session
+   that ends before the rewrite lands records nothing, and a later
+   session may propose the criterion again.
+
+   **The closing approval** follows each assessment of a rework that
+   raises no design gap, in the shape `ready-rewrite-approval` names,
+   the one config key that governs the assessment:
+
+   - `ask` — put the files written above — the criteria, each with the
+     assessor's recommendation beside it, and the files-affected list —
+     to the user as one decision before step 4 rewrites the body, citing
+     each as its evidence, with adopting them as written and applying
+     every recommendation among its options. The user rules on each
+     criterion, and the rewrite follows the rulings.
+   - `confirm` — apply every recommendation, its adds included, and the
+     design edits they make, then put the whole draft body to the user
+     as one decision: the criteria, the files-affected list, and each
+     design edit with its sentence before and after and its reason. A
+     yes rewrites the issue from the draft. A no falls back to `ask` for
+     this issue, starting from the criteria as derived with the
+     recommendations beside them. A reply that names corrections has
+     them applied to the criteria it names, and every other criterion is
+     then ruled on as under `ask`.
+   - `auto` — apply every recommendation and the design edits they
+     make, and ask nothing: step 4 rewrites the body once
+     `sdlc-decision pending` exits 0 for the issue, and prints the
+     criteria and the file list it wrote.
 
    **If any gap a check reported or this step raised, or the closing
    approval, is still unresolved when the conversation ends** — the
@@ -314,25 +424,32 @@ a side-effect issue — is an approval, not a decision.
    facts the answer says the body needs from the referenced document
    restated in the body in the present tense, and a dependency the
    answer confirms is created with
-   `/issue-set-blocked-by <blocked> <blocker>`. The agreed acceptance
-   criteria, and each bullet moved out of an `## Acceptance` section
-   into the section its subject's file class names, go in as the
-   acceptance sections, each with its two
+   `/issue-set-blocked-by <blocked> <blocker>`. The purpose the user
+   answered goes in as the `## Purpose` section. Each outside fact a
+   test showed true, and each the user confirmed, goes into
+   `## Outside facts`, and a corrected statement replaces the original in the body.
+   Each design edit step 3 wrote replaces the sentence it edits. The agreed acceptance
+   criteria, and each list item moved out of an `## Acceptance` section,
+   whatever its marker, into the section its subject's file class names
+   as a hyphen bullet, go in as the acceptance sections, each with its two
    grouped sub-lists and each omitted when no agreed criterion is in
    its class, and the agreed
    files-affected section goes in as its tagged list, both in the
    shape `sdlc:orchestrate-readiness`'s grammar spells. An acceptance
    bullet step 3 took from under any other heading leaves that heading,
-   and a heading the move leaves with no content is removed.
+   a section that lists only paths is removed as step 3 settled it, and
+   a heading the move leaves with no content is removed.
 
    Then run the check again, with the same `--allow-status` names. When
    step 3 left the issue not orchestrate-ready, its verdict and gaps
    only feed step 7's report, and nothing goes back to step 3.
    Otherwise the rewrite loop ends when
-   `/sdlc:orchestrate-readiness <N>` returns an empty gap list; a gap it
-   still reports goes back to step 3, which handles it as it handles any
-   gap. Either way, a `refused` verdict or a return with no verdict ends
-   the session as step 2 says.
+   `/sdlc:orchestrate-readiness <N>` returns an empty gap list and
+   `(none)` under both `Needs:` and `Untested:`, or returns `ready` with
+   its `Stamp:` line reading `match`, which carries neither section; a
+   gap or an entry it still reports goes back to step 3, which handles
+   it as it handles any other. Either way, a `refused` verdict or a
+   return with no verdict ends the session as step 2 says.
 
 5. **Create side-effect issues only on an explicit yes, per issue.**
    Where the discussion establishes work that belongs in another repo,
@@ -379,8 +496,10 @@ a side-effect issue — is an approval, not a decision.
 
 6. **Write the stamp, set the status, then verify the write landed.**
    Skip this step whenever step 3 left the issue not orchestrate-ready
-   or the check has not yet returned an empty gap list (see step 4)
-   — the issue is not ready, no stamp is written and the status stays
+   or the check has not yet returned an empty gap list with `(none)`
+   under both `Needs:` and `Untested:`, or `ready` with its `Stamp:`
+   line reading `match` (see step 4) — the issue is not
+   ready, no stamp is written and the status stays
    where it is. The flip is a
    Kanban visibility aid for humans, not part of readiness: it runs
    only after the check passes, and it is still skipped wherever the
@@ -417,7 +536,8 @@ a side-effect issue — is an approval, not a decision.
 
 7. **Final report.** State: what changed in the body (the substantive
    changes, not a diff), each gap the rewrite repaired and its repair,
-   which
+   each design sentence the rewrite edited because a criterion changed,
+   with its text before and after and the reason, which
    side-effect issues you created and
    where, whether the stamp was written or left as it matched, the
    status you set and that you confirmed it by re-reading, and the

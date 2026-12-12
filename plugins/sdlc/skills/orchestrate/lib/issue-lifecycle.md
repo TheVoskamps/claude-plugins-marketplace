@@ -10,8 +10,9 @@ Each issue's board status tracks its lifecycle via `/issue-set-status`:
 In Progress before its batch's developer spawns, In Review in the
 close-out — after the merge-readiness loop has passed, not on the
 documentation loop's end that starts it, and after `pr-finalizer`'s
-amendment of the PR body — for every member the PR then closes — and
-back to In Progress whenever the PR returns to draft. The assign that
+amendment of the PR body — for every member the PR then closes — back
+to In Progress whenever the PR returns to draft, and to Backlog when the
+human sends an issue back to grooming. The assign that
 accompanies the first is outside this file's gate: it is not a status,
 it happens once, and nothing later unassigns — a member dropped from a
 batch mid-run keeps its assignee.
@@ -81,6 +82,17 @@ At the return-to-draft procedure's second step, once
 No `sdlc-readiness-check` runs first — it refuses an issue an open PR
 closes, as every member here is — and no one is assigned.
 
+### Backlog, on sending an issue back to grooming
+
+At the third step of sending an issue back to grooming, once per issue
+the abandoned PR closed:
+
+```text
+/issue-set-status <N> Backlog
+```
+
+No `sdlc-readiness-check` runs first, and no one is unassigned.
+
 ## The status-slot gate
 
 Every transition is **gated on a configured status slot**: the repo
@@ -90,8 +102,9 @@ slot in `.issues/repo-config.md`. If no status slot is configured,
 configured and continue the run. Do **not** abort.
 
 **Option-name fallback.** `/issue-set-status` matches option names
-case-insensitively, so `"In Progress"` / `"In Review"` resolve to a
-board's `In progress` / `In review` options automatically. But if the
+case-insensitively, so `"In Progress"` / `"In Review"` / `Backlog`
+resolve to a board's `In progress` / `In review` / `backlog` options
+automatically. But if the
 board has a status slot that **lacks** a matching option — i.e.
 `/issue-set-status` aborts with its "Slot value not in options map"
 error — catch that abort and put it to the human as a decision, as the

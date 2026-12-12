@@ -35,8 +35,13 @@
 # pending until answered, the existing pattern ask prints for a design
 # gap only, and ask's refusal of an empty problem, an option with no
 # evidence or cost, a malformed recommendation, a class outside the
-# class list, a design gap with no existing pattern, and a file:
-# evidence that does not check out; ask's plain and detailed views and
+# class list, a design gap with no existing pattern, an option of any
+# class with no purpose, a purpose outside its values, a recommendation
+# of any class naming an unmet option beside one that holds, and a file:
+# evidence that does not check out, beside its acceptance of an unmet
+# recommendation when no option holds and of a merge-state problem whose
+# options carry a purpose, and the purpose value it and question print
+# beside each option's id; ask's plain and detailed views and
 # its text and Markdown layouts, their reprint by question --detail
 # --format, the Markdown layout's code delimiting and escaping of free
 # text, plain's refusal of a code term, heading marker or placeholder in
@@ -1180,7 +1185,7 @@ mkdir -p "$CASE/bin" "$XDG_STATE_HOME/sdlc/h.example/o/r/pr7/round1"
 printf 'anchor 2026-01-01T00:00:00Z abc\n' >"$XDG_STATE_HOME/sdlc/h.example/o/r/pr7/round1/log"
 printf '#!/bin/sh\necho "h.example/o/r#7"\n' >"$CASE/bin/pr-view"
 printf '[{"event": "commented", "created_at": "2026-01-01T00:05:00Z", "body": "%s"}]\n' \
-  '<!-- sdlc:fixer-brief -->\nFindings to address:\n- T1: the defect — in scope\n- T2: the decision — in scope: the issue says to do X\n- T3: the question — settled, no fix: the repo says it is so\n- T4: the aside — outside the issue; dropped: no issue asks for it\n- T5: the neighbour — outside the issue; resolved by outside-criteria-finding: fix-in-pr' \
+  '<!-- sdlc:fixer-brief -->\nFindings to address:\n- T1: the defect — in scope\n- T2: the decision — in scope: the issue says to do X\n- T3: the question — settled, no fix: the repo says it is so\n- T4: the aside — outside the issue; dropped: no issue asks for it\n- T5: the neighbour — outside the issue; resolved by outside-criteria-finding: fix-in-pr\n- T6: the gap — in scope (purpose): \"I want the demo to keep working.\"\n- T7: the earlier decision — in scope: \"A failed read reaches no caller.\"\n- T8: the break — fix (regression): the demo starts\n- T9: the need — fix (purpose): \"I want the demo to keep working.\"\n- T10: the rule — fix (settled): \"Every reply is signed.\"; sign it in the helper\n- T11: the text — no fix (settled): \"The banner reads Beta.\"\n- T12: the outsider — fix\n  (config): outside-criteria-finding=fix-in-pr\n- T13: the choice — no fix (human): keep it? → yes' \
   >"$CASE/timeline.json"
 cat >"$CASE/bin/gh" <<STUB
 #!/usr/bin/env bash
@@ -1204,13 +1209,21 @@ check_contains "$OUT" "| fixer brief posted |" "analysis: the brief's timeline r
 check_contains "$OUT" "Accepted into the fixer brief posted 2026-01-01T00:05:00Z:" \
   "analysis: the brief's finding is listed as a ruling"
 check_contains "$OUT" "Settled by the repo with a fix, per the fixer brief posted 2026-01-01T00:05:00Z:" \
-  "analysis: a finding ruled in scope on a quoted sentence is listed as settled by the repo"
-check_contains "$OUT" "Settled by the repo with no fix, per the fixer brief posted 2026-01-01T00:05:00Z:" \
-  "analysis: a finding ruled settled with no fix is listed as settled by the repo with no fix"
+  "analysis: a finding ruled in scope on a settling sentence is listed as settled by the repo"
+check "$(printf '%s\n' "$OUT" | grep -c 'Settled by the repo with a fix')" "3" \
+  "analysis: a settling sentence opening with a quotation mark is still settled by the repo, in either wording, and a purpose ruling is not"
+check "$(printf '%s\n' "$OUT" | grep -c "In scope because the issue's purpose needs the fix, per the fixer brief posted 2026-01-01T00:05:00Z:")" "2" \
+  "analysis: only the findings ruled on a purpose, in either wording, name the purpose as their basis"
+check "$(printf '%s\n' "$OUT" | grep -c "Settled by the repo with no fix, per the fixer brief posted 2026-01-01T00:05:00Z:")" "2" \
+  "analysis: a finding settled with no fix is listed as settled by the repo with no fix, in either wording"
 check_contains "$OUT" "Dropped on a scope ruling in the fixer brief posted 2026-01-01T00:05:00Z:" \
   "analysis: a finding an earlier brief dropped on a scope ruling keeps its lead"
-check_contains "$OUT" "Resolved by a standing ruling, per the fixer brief posted 2026-01-01T00:05:00Z:" \
-  "analysis: a finding a standing ruling resolved is listed as resolved by it"
+check "$(printf '%s\n' "$OUT" | grep -c "Resolved by a standing ruling, per the fixer brief posted 2026-01-01T00:05:00Z:")" "2" \
+  "analysis: a finding a standing ruling resolved is listed as resolved by it, in either wording, its ending wrapped or not"
+check_contains "$OUT" "Fixed as a regression the PR introduces, per the fixer brief posted 2026-01-01T00:05:00Z:" \
+  "analysis: a finding ruled a fix at the regression step is listed as a regression"
+check_contains "$OUT" "Put to the human, per the fixer brief posted 2026-01-01T00:05:00Z:" \
+  "analysis: a finding the human ruled with no fix is listed as put to the human"
 
 # A documentation round after a code round: each round's rows name its type.
 new_case analysis-round-types
@@ -1399,16 +1412,24 @@ decision() {
 }
 
 # record <class> [<problem>] [<evidence of P1.1>] [<cost of P1.1>] [<recommendation>]
-# [<existing pattern>]: writes a one-problem record to $CASE/record.yml.
-# An argument given as the empty string leaves its slot empty; `-` leaves
-# the default.
+# [<existing pattern>] [<purpose of P1.1>] [<purpose of P1.2>]: writes a
+# one-problem record to $CASE/record.yml. An argument given as the empty
+# string leaves its slot empty, and a purpose given so leaves the slot out;
+# `-` leaves the default, `holds` for a purpose.
 record() {
   local class=$1 problem=${2--} evidence=${3--} cost=${4--} rec=${5--} pattern=${6--}
+  local purpose1=${7--} purpose2=${8--}
   [ "$problem" != - ] || problem='The finding lies outside the criteria.'
   [ "$evidence" != - ] || evidence="[{file: \"$CASE/evidence.txt:2\", quote: quoted line}]"
   [ "$cost" != - ] || cost=none
   [ "$rec" != - ] || rec=P1.1
   [ "$pattern" != - ] || pattern="$CASE/evidence.txt:2"
+  [ "$purpose1" != - ] || purpose1=holds
+  [ "$purpose2" != - ] || purpose2=holds
+  [ -z "$purpose1" ] || purpose1="
+        purpose: $purpose1"
+  [ -z "$purpose2" ] || purpose2="
+        purpose: $purpose2"
   cat >"$CASE/record.yml" <<EOF
 problems:
   - class: $class
@@ -1417,12 +1438,12 @@ problems:
     options:
       - does: Fix it in this PR.
         evidence: $evidence
-        cost: "$cost"
+        cost: "$cost"$purpose1
       - does: File a follow-up issue.
         evidence:
           - command: "touch $CASE/ran"
             output: ""
-        cost: Read the follow-up later.
+        cost: Read the follow-up later.$purpose2
     recommendation: "$rec"
     why: The fix is small.
 EOF
@@ -1438,10 +1459,10 @@ P1 (design-gap)
 Problem: The finding lies outside the criteria.
 Existing pattern: $CASE/evidence.txt:2
 Options:
-  P1.1 Fix it in this PR.
+  P1.1 (purpose: holds) Fix it in this PR.
     Evidence: $CASE/evidence.txt:2: \"quoted line\"
     Cost to you: none
-  P1.2 File a follow-up issue.
+  P1.2 (purpose: holds) File a follow-up issue.
     Evidence: \`touch $CASE/ran\`, which printed:
       (nothing)
     Cost to you: Read the follow-up later.
@@ -1500,6 +1521,40 @@ refused "a recommendation with a condition" "P1 recommendation: is one option id
   design-gap - - - 'P1.1 unless the cap is near'
 refused "a class outside the class list" "P1 class: is outside the class list: scope-question" scope-question
 refused "a design gap with no existing pattern" "P1 existing-pattern: is empty" design-gap - - - - ''
+for class in outside-criteria-finding recurring-finding-class loop-cap-reached merge-state rebase-conflict design-gap \
+  unclassified; do
+  refused "a $class option with no purpose" "P1.2 purpose: is missing; every option carries holds, unmet or not-applicable" \
+    "$class" - - - - - - ''
+done
+refused "a purpose outside its values" 'P1.1 purpose: is not holds, unmet or not-applicable: "met"' \
+  design-gap - - - - - met
+refused "a recommendation naming an unmet option beside one that holds" \
+  "P1 recommendation: names P1.1, whose purpose is unmet, while P1.2 holds" design-gap - - - - - unmet holds
+
+# accepted <name> <record args...>: writes the record the arguments give,
+# as record does, and checks that ask stores it with no error, leaving
+# ask's stdout in OUT.
+accepted() {
+  local name=$1
+  shift
+  decision_case "decision-accept-$name"
+  record "$@"
+  decision ask --format text --detail detailed --pr 'h.example/o/r#7' "$CASE/record.yml"
+  check "$RC:$ERR" "0:" "decision ask: accepts $name"
+}
+accepted "an unmet recommendation when no option holds" design-gap - - - - - unmet not-applicable
+check_contains "$OUT" "  P1.1 (purpose: unmet) Fix it in this PR.
+    Evidence: $CASE/evidence.txt:2: \"quoted line\"
+    Cost to you: none
+  P1.2 (purpose: not-applicable) File a follow-up issue." "decision ask: prints each option's purpose beside its id"
+decision question --pr 'h.example/o/r#7' --decision 1 --detail plain --format markdown
+check_contains "$OUT" "- **P1.1** (purpose: unmet) — Fix it in this PR.
+  - Cost to you: none
+- **P1.2** (purpose: not-applicable) — File a follow-up issue." \
+  "decision question: prints each option's purpose beside its id in the Markdown layout too"
+accepted "a merge-state problem whose options carry a purpose" merge-state
+refused "an unmet recommendation of another class beside an option that holds" \
+  "P1 recommendation: names P1.1, whose purpose is unmet, while P1.2 holds" merge-state - - - - - unmet holds
 
 decision_case decision-pattern-other-class
 record merge-state - - - - ''
@@ -1527,9 +1582,11 @@ problems:
       - does: Read it.
         evidence: {file: "plugins/sdlc/test/sdlc-test.sh:1", quote: "#!/usr/bin/env bash"}
         cost: none
+        purpose: holds
       - does: Do not.
         evidence: {command: "true", output: ""}
         cost: none
+        purpose: holds
     recommendation: P1.1
     why: It exists.
 EOF
@@ -1543,16 +1600,16 @@ problems:
     problem: First.
     existing-pattern: "grep -rn 'first' . found none"
     options:
-      - {does: A, evidence: {command: "true", output: ""}, cost: none}
-      - {does: B, evidence: {command: "true", output: ""}, cost: none}
-      - {does: C, evidence: {command: "true", output: ""}, cost: none}
+      - {does: A, evidence: {command: "true", output: ""}, cost: none, purpose: holds}
+      - {does: B, evidence: {command: "true", output: ""}, cost: none, purpose: unmet}
+      - {does: C, evidence: {command: "true", output: ""}, cost: none, purpose: not-applicable}
     recommendation: P1.3
     why: C.
   - class: unclassified
     problem: Second.
     options:
-      - {does: D, evidence: {command: "true", output: ""}, cost: none}
-      - {does: E, evidence: {command: "true", output: ""}, cost: none}
+      - {does: D, evidence: {command: "true", output: ""}, cost: none, purpose: holds}
+      - {does: E, evidence: {command: "true", output: ""}, cost: none, purpose: holds}
     recommendation: P2.1
     why: D.
 EOF
@@ -1899,10 +1956,10 @@ legacy_question() {
 
 $2
 Options:
-  P1.1 Fix it in this PR.
+  P1.1 (purpose: holds) Fix it in this PR.
     Evidence: $CASE/evidence.txt:2: \"quoted line\"
     Cost to you: none
-  P1.2 File a follow-up issue.
+  P1.2 (purpose: holds) File a follow-up issue.
     Evidence: \`touch $CASE/ran\`, which printed:
       (nothing)
     Cost to you: Read the follow-up later.
@@ -1958,9 +2015,9 @@ plain_question() {
 P1 (design-gap)
 Problem: The finding lies outside the criteria.
 Options:
-  P1.1 Fix it in this PR.
+  P1.1 (purpose: holds) Fix it in this PR.
     Cost to you: none
-  P1.2 File a follow-up issue.
+  P1.2 (purpose: holds) File a follow-up issue.
     Cost to you: Read the follow-up later.
 Recommendation: P1.1 Fix it in this PR.
 Why: The fix is small.
@@ -1975,10 +2032,10 @@ P1 (design-gap)
 Problem: The finding lies outside the criteria.
 Existing pattern: $CASE/evidence.txt:2
 Options:
-  P1.1 Fix it in this PR.
+  P1.1 (purpose: holds) Fix it in this PR.
     Evidence: $CASE/evidence.txt:2: \"quoted line\"
     Cost to you: none
-  P1.2 File a follow-up issue.
+  P1.2 (purpose: holds) File a follow-up issue.
     Evidence: \`touch $CASE/ran\`, which printed:
       (nothing)
     Cost to you: Read the follow-up later.
@@ -2052,9 +2109,9 @@ The finding lies outside the criteria.
 
 **Options**
 
-- **P1.1** — Fix it in this PR.
+- **P1.1** (purpose: holds) — Fix it in this PR.
   - Cost to you: none
-- **P1.2** — File a follow-up issue.
+- **P1.2** (purpose: holds) — File a follow-up issue.
   - Cost to you: Read the follow-up later.
 
 **Recommended: P1.1**
@@ -2079,10 +2136,10 @@ The finding lies outside the criteria.
 
 **Options**
 
-- **P1.1** — Fix it in this PR.
+- **P1.1** (purpose: holds) — Fix it in this PR.
   - Evidence: \`$CASE/evidence.txt:2\`: \`quoted line\`
   - Cost to you: none
-- **P1.2** — File a follow-up issue.
+- **P1.2** (purpose: holds) — File a follow-up issue.
   - Evidence: \`touch $CASE/ran\`, which printed nothing.
   - Cost to you: Read the follow-up later.
 
@@ -2158,11 +2215,13 @@ problems:
       - does: Quote it.
         evidence: [{file: "$CASE/ticks.txt:2", quote: "the \`\`\`x\`\` line"}]
         cost: none
+        purpose: holds
       - does: Run it.
         evidence:
           - command: "\`echo\` it"
             output: "a \`\`\` b\nc"
         cost: none
+        purpose: holds
     recommendation: P1.1
     why: Quoting is enough.
   - class: merge-state
@@ -2171,9 +2230,11 @@ problems:
       - does: Rebase.
         evidence: [{command: "true", output: ""}]
         cost: none
+        purpose: holds
       - does: Merge.
         evidence: [{command: "true", output: ""}]
         cost: none
+        purpose: holds
     recommendation: P2.1
     why: Linear history.
 EOF
@@ -2188,10 +2249,10 @@ Pick one.
 
 **Options**
 
-- **P1.1** — Quote it.
+- **P1.1** (purpose: holds) — Quote it.
   - Evidence: \`$CASE/ticks.txt:2\`: \`\`\`\`the \`\`\`x\`\` line\`\`\`\`
   - Cost to you: none
-- **P1.2** — Run it.
+- **P1.2** (purpose: holds) — Run it.
   - Evidence: \`\` \`echo\` it \`\`, which printed:
     \`\`\`\`
     a \`\`\` b
@@ -2224,9 +2285,11 @@ problems:
           - command: "printf c\n# d"
             output: "c"
         cost: Rename <name> later.
+        purpose: holds
       - does: Refuse it.
         evidence: [{command: "true", output: ""}]
         cost: none
+        purpose: holds
     recommendation: P1.1
     why: Use <name> everywhere.
 EOF
@@ -2241,7 +2304,7 @@ The flag takes \\<name> and nothing else, not \`<other>\`.
 
 **Options**
 
-- **P1.1** — Take \\<name> as given.
+- **P1.1** (purpose: holds) — Take \\<name> as given.
   - Evidence:
     \`\`\`
     printf a
@@ -2259,7 +2322,7 @@ The flag takes \\<name> and nothing else, not \`<other>\`.
     c
     \`\`\`
   - Cost to you: Rename \\<name> later.
-- **P1.2** — Refuse it.
+- **P1.2** (purpose: holds) — Refuse it.
   - Evidence: \`true\`, which printed nothing.
   - Cost to you: none
 
@@ -2281,9 +2344,11 @@ problems:
       - does: Keep &#60; and &#x3C; as typed.
         evidence: [{command: "true", output: ""}]
         cost: R&D &copy; later.
+        purpose: holds
       - does: Refuse it.
         evidence: [{command: "true", output: ""}]
         cost: none
+        purpose: holds
     recommendation: P1.1
     why: Write &amp;; once.
 EOF
@@ -2298,10 +2363,10 @@ It prints \\&lt;name\\&gt; for a & b, not \`&amp;\`.
 
 **Options**
 
-- **P1.1** — Keep \\&#60; and \\&#x3C; as typed.
+- **P1.1** (purpose: holds) — Keep \\&#60; and \\&#x3C; as typed.
   - Evidence: \`true\`, which printed nothing.
   - Cost to you: R&D \\&copy; later.
-- **P1.2** — Refuse it.
+- **P1.2** (purpose: holds) — Refuse it.
   - Evidence: \`true\`, which printed nothing.
   - Cost to you: none
 
@@ -2325,9 +2390,11 @@ problems:
       - does: "Take it.\n- not a list\n  indented"
         evidence: [{command: "true", output: ""}]
         cost: " Read it."
+        purpose: holds
       - does: Refuse it.
         evidence: [{command: "true", output: ""}]
         cost: none
+        purpose: holds
     recommendation: P1.1
     why: "1. It is safe."
 EOF
@@ -2387,7 +2454,7 @@ md_literal "takes a CR and a CRLF for a line break, and escapes a - opening a li
 end
 EOF
 md_literal "keeps an option's text lines inside its bullet, none opening a list or losing its indent" <<'EOF'
-- **P1.1** — Take it.\
+- **P1.1** (purpose: holds) — Take it.\
   \- not a list\
   &#32;&#32;indented
 EOF
@@ -2412,9 +2479,11 @@ problems:
       - does: "Take it.\n|-|"
         evidence: [{command: "true", output: ""}]
         cost: none
+        purpose: holds
       - does: Refuse it.
         evidence: [{command: "true", output: ""}]
         cost: none
+        purpose: holds
     recommendation: P1.1
     why: Quoting is enough.
 EOF
@@ -2435,7 +2504,7 @@ md_literal "escapes the . after www in either letter case, the : before //, and 
 see www\.example.com, WWW\.example.com, https\://example.com/x, ftp\://example.com and a\@b.com
 EOF
 md_literal "escapes a | opening a line of an option's text" <<'EOF'
-- **P1.1** — Take it.\
+- **P1.1** (purpose: holds) — Take it.\
   \|-\|
 EOF
 
@@ -2455,12 +2524,14 @@ problems:
           - {file: "$CASE/cr.txt:2", quote: "a\rb"}
           - {file: "$CASE/cr.txt:3", quote: " x "}
         cost: none
+        purpose: holds
       - does: Run it.
         evidence:
           - {command: "printf a\r- b", output: "x\ry"}
           - {command: "printf c\r\n# d", output: ""}
           - {command: "\`echo\` x", output: ""}
         cost: none
+        purpose: holds
     recommendation: P1.1
     why: Quoting is enough.
 EOF
@@ -2531,8 +2602,8 @@ problems:
   - class: unclassified
     problem: A plain problem.
     options:
-      - {does: "$does", evidence: {command: "true", output: ""}, cost: none}
-      - {does: Leave it., evidence: {command: "true", output: ""}, cost: none}
+      - {does: "$does", evidence: {command: "true", output: ""}, cost: none, purpose: holds}
+      - {does: Leave it., evidence: {command: "true", output: ""}, cost: none, purpose: holds}
     recommendation: P1.1
     why: "$why"
 EOF
@@ -2648,16 +2719,16 @@ problems:
   - class: unclassified
     problem: First.
     options:
-      - {does: A, evidence: {command: "true", output: ""}, cost: none}
-      - {does: B, evidence: {command: "true", output: ""}, cost: none}
+      - {does: A, evidence: {command: "true", output: ""}, cost: none, purpose: holds}
+      - {does: B, evidence: {command: "true", output: ""}, cost: none, purpose: holds}
     recommendation: P1.1
     why: A.
   - class: design-gap
     problem: Second.
     existing-pattern: "grep -rn 'second' . found none"
     options:
-      - {does: C, evidence: {command: "true", output: ""}, cost: none}
-      - {does: D, evidence: {command: "true", output: ""}, cost: none}
+      - {does: C, evidence: {command: "true", output: ""}, cost: none, purpose: holds}
+      - {does: D, evidence: {command: "true", output: ""}, cost: none, purpose: holds}
     recommendation: P2.1
     why: C.
 EOF

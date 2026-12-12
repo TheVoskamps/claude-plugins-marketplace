@@ -26,8 +26,9 @@
 #
 # The record file is YAML, one document holding a `problems:` list. Each
 # problem carries `class`, `problem`, `options`, `recommendation` and
-# `why`; each option carries `does`, `evidence` and `cost`; each piece of
-# evidence is `file: <path>:<line>` with `quote:`, the text found on that
+# `why`; each option carries `does`, `evidence`, `cost` and `purpose`,
+# whatever the problem's class; each piece of evidence is
+# `file: <path>:<line>` with `quote:`, the text found on that
 # line, or `command: <command>` with `output:`. A `design-gap` problem
 # also carries `existing-pattern`: the <path>:<line> in this repository
 # that already does the thing, or the exact search that found none. A
@@ -35,6 +36,10 @@
 # fits; it holds two to four options, and its recommendation is one of
 # its own option ids with nothing attached. Every option holds at least
 # one evidence, and its cost is `none` when it costs the human nothing.
+# An option's `purpose` is one of PURPOSES below, and a recommendation
+# naming an `unmet` option is refused while another option of its
+# problem is `holds`. The question shows each option's purpose value
+# beside its id, as `(purpose: <value>)`.
 # A relative evidence path is read against the top level of the working
 # tree the script runs in, or against the current directory outside a
 # working tree. `ask` never runs a `command:` evidence: it checks only
@@ -122,6 +127,8 @@ set -uo pipefail
 # The closed class list. A record's class is one of these, and no other
 # file restates the list.
 readonly CLASSES='outside-criteria-finding recurring-finding-class loop-cap-reached merge-state rebase-conflict design-gap unclassified'
+# The values an option's `purpose` slot takes.
+readonly PURPOSES='holds unmet not-applicable'
 
 usage() {
   cat <<EOF
@@ -382,6 +389,9 @@ render() {
     | sub("^(?<m>[#>+=:-])"; "\\\(.m)") | sub("^(?<d>[0-9]+)(?<m>[.)])"; "\(.d)\\\(.m)")
     | ($w | gsub(" "; "&#32;") | gsub("\t"; "&#9;")) + .;
   def esc: mtext | split("\n") | map(mdline) | join("\\\n");
+  # The purpose value of an option, printed beside its id; ask holds it
+  # to one of PURPOSES, so it holds no markup.
+  def tag: if .purpose == null then "" else "(purpose: \(.purpose | text)) " end;
   # A command evidence: a one-line command as a code span on the bullet,
   # one spanning several lines as a fenced block of its own under it.
   def command($tail):
@@ -410,7 +420,7 @@ render() {
          "**Options**",
          "",
          ($q.options | items | to_entries[] | "\($p).\(.key + 1)" as $o | .value
-          | "- **\($o)** — " + (.does | esc | hang("  ")),
+          | "- **\($o)** \(tag)— " + (.does | esc | hang("  ")),
             (if $view == "plain" then empty else
              .evidence | items[]
              | if .file != null then quoted
@@ -444,7 +454,7 @@ render() {
          (if $view == "detailed" and $c == "design-gap" and ($q["existing-pattern"] // "" | text | test("\\S")) then "Existing pattern: " + ($q["existing-pattern"] | text | hang("  ")) else empty end),
          "Options:",
          ($q.options | items | to_entries[] | "\($p).\(.key + 1)" as $o | .value
-          | "  \($o) " + (.does | text | hang("    ")),
+          | "  \($o) \(tag)" + (.does | text | hang("    ")),
             (if $view == "plain" then empty else
              .evidence | items[]
              | if .file != null then "    Evidence: \(.file | text): \"\(.quote | text)\""
@@ -671,6 +681,7 @@ read -r -d '' CHECK_JQ <<'EOF' || true
 def text: if type == "string" then sub("\n+$"; "") elif type == "number" or type == "boolean" then tostring else null end;
 def blank: (text // "") | test("^\\s*$");
 def items: if type == "array" then . elif . == null then [] else [.] end;
+def purpose: if type == "object" then .purpose | text else null end;
 # plain($slot): under --detail plain, one error per refused form the slot's
 # text holds, naming the form and its first instance; nothing under
 # detailed. A heading marker is two to six `#` and a space, so a single `#`
@@ -711,6 +722,9 @@ else .[0].problems | to_entries[] | ("P\(.key + 1)") as $p | .value as $q
              ($x.does | plain("\($o) does")),
              (if ($x.cost | blank) then "\($o) cost: is missing; write none when the option costs the human nothing" else empty end),
              ($x.cost | plain("\($o) cost")),
+             (if $x.purpose == null then "\($o) purpose: is missing; every option carries holds, unmet or not-applicable"
+              elif ($purposes | index($x | purpose)) == null then "\($o) purpose: is not holds, unmet or not-applicable: \($x.purpose | tojson)"
+              else empty end),
              (if ($x.evidence | items | length) == 0 then "\($o) evidence: is missing" else empty end),
              ($x.evidence | items | to_entries[] | "\($o) evidence \(.key + 1)" as $e | .value as $v
               | if ($v | type) != "object" then "\($e): is not a mapping"
@@ -729,12 +743,17 @@ else .[0].problems | to_entries[] | ("P\(.key + 1)") as $p | .value as $q
          | if ($named | length) == 0 then "\($p) recommendation: names no option of \($p)"
            elif ($named | length) > 1 then "\($p) recommendation: names more than one option: \($named | join(", "))"
            elif $r != $named[0] then "\($p) recommendation: is one option id with nothing attached, not: \($r)"
+           elif ($opts[($r | split(".")[1] | tonumber) - 1] | purpose) == "unmet" then
+             [$opts | to_entries[] | select((.value | purpose) == "holds") | "\($p).\(.key + 1)"] as $holds
+             | if ($holds | length) > 0 then "\($p) recommendation: names \($r), whose purpose is unmet, while \($holds | join(", ")) holds" else empty end
            else empty end)
     end
 end
 EOF
 
-errors=$(printf '%s' "$docs" | jq -r --arg detail "$detail" --argjson classes "$(printf '%s' "$CLASSES" | jq -R -c 'split(" ")')" "$CHECK_JQ")
+errors=$(printf '%s' "$docs" | jq -r --arg detail "$detail" \
+  --argjson classes "$(printf '%s' "$CLASSES" | jq -R -c 'split(" ")')" \
+  --argjson purposes "$(printf '%s' "$PURPOSES" | jq -R -c 'split(" ")')" "$CHECK_JQ")
 
 # A `file:` evidence names a file that exists, and its quote is on the
 # named line. Checked only once the record's shape holds.

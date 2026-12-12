@@ -2,24 +2,37 @@
 #
 # sdlc-readiness-check -- refuse an issue that is closed, that an open
 # pull request closes, that a local branch names, or whose status is not
-# allowed; otherwise grade the `### Mechanical` bullets of an
-# issue's two acceptance sections, `## Code and instruction Markdown
-# acceptance` and `## Documentation acceptance`, against the tree, and
-# print one gap line per failing bullet, per line under `### Mechanical`
-# that is neither a bullet nor its continuation, per acceptance section
+# allowed; otherwise print one unlabelled "Purpose" gap line when the
+# body carries no `## Purpose` section and one when the section has no
+# text, reading the body as GitHub renders it, from the block tree
+# cmark-gfm parses it into, and grade the
+# `### Mechanical` bullets of an issue's two acceptance sections,
+# `## Code and instruction Markdown acceptance` and
+# `## Documentation acceptance`, against the tree, and
+# print one gap line per failing bullet, per block under `### Mechanical`
+# that is not a list item with text, per acceptance section
 # with no bullet, and one when the body carries neither section. A
-# `## Acceptance` section, and, when `## Files affected (floor)` is
-# absent, each other `## ` heading whose text holds the word "file" or
-# "files" and the word "affected", in either order and any case, and no
-# negating word negating "affected" outside parentheses, over a section
-# holding a list item that lists a path, each get a gap line opening
-# `mechanical: `, as does the neither-section line when an
-# `## Acceptance` section holds at least one bullet outside a fenced
-# block. An item lists a path when its first token is
-# in backticks and holds a slash or ends in a file extension, or when
-# the item ends in a files-affected tag. Such a mistitled section's
-# well-formed bullets are then read as the files-affected list.
-# Read-only: no exit writes an issue's status, fields, body or edges.
+# `## Acceptance` section gets a gap line opening `mechanical: `, as does
+# the neither-section line when an `## Acceptance` section holds at least
+# one list item in the tree cmark-gfm returns, whatever its marker,
+# number or nesting; a line the tree holds as code or paragraph text,
+# such as one indented four or more under no item, or an ordered item not
+# numbered 1 under a paragraph line, is no item and is not counted.
+# A section starts only at a level-2 heading that is a direct child of
+# the document, ATX or setext; a heading inside a list item or a block
+# quote starts nothing. A fenced block never closed swallows what follows
+# as GitHub renders it, so a section it swallows is graded as absent, and
+# the open fence is no gap of its own. A gap line quoting a bullet's or a
+# heading's source writes each line break in it as `\n`, so every gap is
+# one line.
+# Every heading is recognized by its exact text alone. Each level-2
+# section under a heading the grammar does not name, whatever its text, gets one
+# unlabelled "Files affected" gap line when it holds a list item and
+# every list item in it lists a path: its first token is in backticks
+# and holds a slash or ends in a file extension, or the item ends in a
+# files-affected tag. Its items are never read as the files-affected
+# list. Read-only: no exit writes an issue's status, fields, body or
+# edges.
 #
 # The refusals come before any grading, and each one that holds prints
 # one line naming it, the local-branch refusal one per branch naming the
@@ -44,7 +57,9 @@
 # reference is parsed by github-tools' `github-ref`, and the issue is
 # read by running `issue-view` from PATH on its canonical reference;
 # every path a bullet names is resolved against the root of the
-# repository the working directory belongs to.
+# repository the working directory belongs to. The body is parsed by
+# `cmark-gfm`, GitHub's own Markdown parser, from PATH; the script
+# carries no Markdown parser of its own.
 #
 # A bullet's text is never run. The script builds each command itself
 # from the bullet's key and passes the bullet's arguments as argv only.
@@ -65,9 +80,9 @@
 #
 # Exit statuses:
 #   0  no refusal and no gap; nothing is printed
-#   1  a command the script ran failed, issue-view, git-issue-branch or
-#      github-ref is not on PATH, or issue-view printed no `closed-by:`
-#      row, as one older than issues 0.19.0 does
+#   1  a command the script ran failed, issue-view, git-issue-branch,
+#      github-ref or cmark-gfm is not on PATH, or issue-view printed no
+#      `closed-by:` row, as one older than issues 0.19.0 does
 #   2  a usage error, an issue in another repository than the
 #      checkout's `origin` included; the issue was not read
 #   3  no refusal, and at least one gap; one gap line per gap is printed
@@ -112,6 +127,8 @@ command -v git-issue-branch >/dev/null 2>&1 ||
   fail 1 "git-issue-branch is not on PATH; it ships with the git-tools plugin"
 command -v github-ref >/dev/null 2>&1 ||
   fail 1 "github-ref is not on PATH; it ships with the github-tools plugin"
+command -v cmark-gfm >/dev/null 2>&1 ||
+  fail 1 "cmark-gfm is not on PATH; it is GitHub's Markdown parser, which reads the issue body"
 
 # The issue, parsed by github-ref into the parts of its canonical
 # reference; a form that leaves out its repository takes the checkout's
@@ -137,6 +154,10 @@ root=$(git rev-parse --show-toplevel) || fail 1 "not inside a git working tree"
 root_phys=$(cd -P -- "$root" && pwd -P) || fail 1 "cannot resolve $root"
 
 view=$(issue-view "$ref") || fail 1 "issue-view $ref failed"
+# cmark-gfm ends a line at a carriage return as at a newline, so every
+# `\r\n` and lone `\r` becomes `\n` before anything splits the text into
+# lines: the line numbers of its tree then name the script's own lines.
+view=$(printf '%s\n' "$view" | perl -pe 's/\r\n?/\n/g') || fail 1 "perl could not normalize the line endings of issue $issue"
 
 # --- the refusals, before any grading -------------------------------
 
@@ -151,7 +172,7 @@ refuse() {
 
 # The rows above `Body:`, where issue-view prints the state, the slot
 # rows and the `closed-by:` row; nothing in the body is read as a row.
-header=$(printf '%s\n' "$view" | awk '{ sub(/\r$/, "") } $0 == "Body:" { exit } { print }')
+header=$(printf '%s\n' "$view" | awk '$0 == "Body:" { exit } { print }')
 
 # An issue-view older than issues 0.19.0 prints no `closed-by:` row, and
 # reading its absence as `none` would let an open closing PR pass.
@@ -228,29 +249,142 @@ fi
 
 # --- the grading ----------------------------------------------------
 
+# The body, every line after issue-view's `Body:` row.
+body=$(printf '%s\n' "$view" | awk 'inbody { print } $0 == "Body:" { inbody = 1 }') ||
+  fail 1 "could not read the body of issue $issue"
+
+# The body's block tree, as cmark-gfm parses it with GitHub's table,
+# strikethrough, autolink, tagfilter and task-list extensions, every node
+# carrying its source position. A fenced block never closed holds every
+# line after its opening one, as GitHub renders it.
+tree=$(printf '%s\n' "$body" |
+  cmark-gfm --sourcepos --to xml -e table -e strikethrough -e autolink -e tagfilter -e tasklist) ||
+  fail 1 "cmark-gfm could not parse the body of issue $issue"
+
 # Split the body into the Mechanical bullets of both acceptance sections
-# (`M<TAB><bullet>`), every other non-blank line under their `###
-# Mechanical` (`X<TAB><line>`), the bullet count of each acceptance
-# section present (`S<TAB><count><TAB><heading>`), the well-formed
+# (`M<TAB><offset><TAB><bullet>`, the bullet's text opening `<offset>`
+# characters in, past its list marker, and written with each backslash
+# doubled and each newline as `\n`), every other block under their
+# `### Mechanical` (`X<TAB><body line><TAB><what it is>`), the bullet
+# count of each acceptance section present (`S<TAB><count><TAB><heading>`), the well-formed
 # files-affected bullets (`F<TAB><path><TAB><tag>`), and the headings the
-# mechanical gaps key on: `## Acceptance` (`A<TAB><heading>`), the
-# bullet count of every `## Acceptance` section together (`B<TAB><count>`),
-# and, with no `## Files affected (floor)`, each other `## ` heading
-# naming files affected over a list of paths (`N<TAB><heading>`), whose
-# well-formed bullets are then the `F` records. A section runs to the
-# next `## ` heading; no heading at another level ends one. No other
-# `## ` section is read past its heading, and an `## Acceptance` section
-# only for its bullet count, under any heading inside it. A bullet
-# is a line opening with `- ` followed by text, and continues onto the
-# indented lines directly below it, with no blank line between; a
-# section's count is its bullets under `### Mechanical` and `###
-# Semantic`. A fenced block is never read as grammar, and only a run of
-# its opening character at least as long as its opening run closes it;
-# a fence opening under `### Mechanical` is itself an `X` line.
-records=$(printf '%s\n' "$view" | awk '
-  function flush() {
-    if (open) print "M\t" bullet
-    open = 0; bullet = ""
+# section gaps key on: `## Acceptance` (`A<TAB><heading>`), the list-item
+# count of every `## Acceptance` section together (`B<TAB><count>`), and
+# each level-2 heading the grammar does not name over a section holding a
+# list item, every one of which lists a path (`N<TAB><heading>`, escaped
+# as a bullet is); whether a `## Purpose` heading is present, with the
+# count of its section's blocks that make it carry text, as defined below
+# (`P<TAB><0|1><TAB><count>`).
+#
+# The awk reads the body's lines, each prefixed `B`, then the tree's XML
+# lines, each prefixed `X`. A line opening with `<` and a node name, past
+# its indent, opens a node, and one opening with `</` closes one. A
+# node holding a literal -- a code or HTML block, a text or code span --
+# opens on its own line and runs on over every line its literal spans,
+# to the closing tag; cmark-gfm escapes every `<` inside a literal, so
+# the first `</` after the opening tag is that closing tag. Every block
+# node is kept, in document order, with its type, its parent block, its
+# source start line and column and end line and column, its heading
+# level, its first child block, its next sibling block, and, for a code
+# or HTML block, its literal. Each block also keeps the rendered text of
+# the inline nodes it holds -- the literals of its text and code spans, a
+# line break read as a space -- and the literal of its first inline node
+# when that node is a code span.
+#
+# The text a block carries is its literal for a code block, its literal
+# outside its HTML comments for an HTML block, and its rendered text for
+# any other block. A list item has text when a block inside it carries
+# any that is not blank, and keeps the text of the last such block, in
+# document order.
+#
+# One block comes with no position: the paragraph cmark-gfm's table
+# extension splits off the lines above a table's header row. The table
+# keeps the start the paragraph had, so the paragraph takes the start of
+# its next sibling block that has one; nothing reads such a block's end.
+#
+# The nodes are then walked in document order. The raw body is read only
+# at the source positions the tree reports for a heading that is a
+# direct child of the document, and for a list item under
+# `### Mechanical` or in the files-affected section. A section is what a
+# level-2 heading node that is a direct child of the document starts,
+# and runs to the next one; a level-3 heading node that is a direct child
+# of the document sets the sub-section, and a heading inside any other
+# block starts nothing. A heading names a section of the grammar only
+# when its source text, from its start position to its end, trailing
+# blanks aside, is that heading's exact text; any other level-2 heading
+# starts a section the grammar does not name, and is named by that source
+# text.
+#
+# The `## Purpose` section carries text when it holds at least one block
+# other than a heading, a thematic break and an HTML block holding only
+# comments: it counts each block that is a direct child of the document
+# and none of those, an HTML block holding only comments when nothing
+# non-blank is left once its HTML comments are taken out. A section under
+# a heading the grammar does not name is read only for its list items, an
+# `## Acceptance` section only for its list-item count, under any heading
+# inside it, and an `## Outside facts` section not at all. A list item is
+# an item node, and lists a path when it has text and its first child
+# block's first inline node is a code span holding no blank and a slash or
+# a file extension, or the item ends in a files-affected tag: the text of
+# the last block inside it that carries any does. An item's text is its source as
+# written, from its start position to its end, newlines, indentation and
+# blank lines kept, nested blocks and items included.
+#
+# Under `### Mechanical`, each item of a list that is a direct child of
+# the document is one bullet, whatever its marker, when it has text, and
+# the bullet's text after its marker opens at the first non-blank at or
+# after where its first child block starts; an item with no text, and
+# every other block that is a direct child of the document, is an `X`
+# record. Under `### Semantic`, a bullet is an item of a list that is a
+# direct child of the document, whatever its marker, that has text. A
+# section's count is its bullets under both. A files-affected
+# bullet is an item that has text, opening in the first column,
+# under `## Files affected (floor)`, whose text is one line holding a
+# `- ` marker, one path in backticks and one tag.
+records=$({
+  printf '%s\n' "$body" | awk '{ print "B" $0 }'
+  printf '%s\n' "$tree" | awk '{ print "X" $0 }'
+} | awk '
+  # The source text of block k as written: its first line from its start
+  # column, then every later line whole, up to its end line, which a
+  # block ends at the end of, joined with newlines; an end line with end
+  # column 0 holds none of the block. Trailing blanks and newlines are
+  # dropped.
+  function span(k,   L, out) {
+    out = substr(raw[SL[k]], SC[k])
+    for (L = SL[k] + 1; L <= EL[k]; L++) {
+      if (L == EL[k] && EC[k] == 0) break
+      out = out "\n" raw[L]
+    }
+    sub(/[ \t\n]+$/, "", out)
+    return out
+  }
+  # The source text of item k, as span gives it. OFF is set to where the
+  # text past its list marker opens in it -- the first non-blank at or
+  # after the start of its first child block -- or to -1 when it holds no
+  # child block.
+  function itemtext(k,   f, s, L) {
+    s = span(k); OFF = -1
+    if (!(f = FC[k])) return s
+    if (SL[f] == SL[k]) OFF = SC[f] - SC[k]
+    else {
+      OFF = length(substr(raw[SL[k]], SC[k])) + 1
+      for (L = SL[k] + 1; L < SL[f]; L++) OFF += length(raw[L]) + 1
+      OFF += SC[f] - 1
+    }
+    while (substr(s, OFF + 1, 1) ~ /[ \t]/) OFF++
+    return s
+  }
+  # The text s with each backslash doubled and each newline written `\n`,
+  # so a record holding it stays on one line; the shell undoes it with
+  # printf %b.
+  function esc(s,   o, i, c) {
+    o = ""
+    for (i = 1; i <= length(s); i++) {
+      c = substr(s, i, 1)
+      o = o (c == "\\" ? "\\\\" : c == "\n" ? "\\n" : c)
+    }
+    return o
   }
   # The path and tag of a well-formed files-affected bullet, tab-joined.
   function entry(s,   p, t) {
@@ -259,97 +393,200 @@ records=$(printf '%s\n' "$view" | awk '
     sub(/^[^`]*` \(/, "", t); sub(/\).*$/, "", t)
     return p "\t" t
   }
-  # Whether a heading names files affected: the word "file" or "files"
-  # and the word "affected", in either order and any case, unless a
-  # negating word negates "affected" itself. A negating word is "not",
-  # "no", "non", "never", "none", "nothing" or "without", or a contraction
-  # ending in "n" and an apostrophe, straight or curly, and "t"; it negates
-  # "affected" when only the words "be", "are", "is", "file" and "files"
-  # stand between them, outside any parenthesized text, nested groups
-  # included. So "## Files not
-  # affected" and "## No files affected" name no files affected, and
-  # "## Files affected (floor, not a fence)" does.
-  function names_files(h,   w, n) {
-    w = tolower(h); sub(/^#+[ \t]+/, "", w)
-    n = w; gsub("\342\200\231", "\047", n)
-    while (gsub(/\([^()]*\)/, " ", n)) {}
-    gsub("n\047t", " not", n); gsub(/[^a-z]+/, " ", n); n = " " n " "
-    if (n ~ / (not|no|non|never|none|nothing|without)( (be|are|is|files?))* affected /) return 0
-    gsub(/[^a-z]+/, " ", w); w = " " w " "
-    return w ~ / files? / && w ~ / affected /
-  }
-  # Whether a list item lists a path: its first token is in backticks
-  # and holds a slash or ends in a file extension, or the item ends in a
-  # files-affected tag.
-  function lists_path(s,   b, t) {
-    b = s; sub(/^[ \t]*([-*+]|[0-9]+[.)])[ \t]+/, "", b)
-    if (b ~ /\((new|update|delete)\)[ \t]*$/) return 1
-    if (b !~ /^`[^`]+`/) return 0
-    t = b; sub(/^`/, "", t); sub(/`.*$/, "", t)
+  # Whether list item k lists a path: it has text, and the first inline
+  # node of its first child block is a code span holding no blank and a
+  # slash or a file extension, or the item ends in a files-affected tag --
+  # the text of the last block inside it that carries any does.
+  function lists_path(k,   f, t) {
+    if (!HAST[k]) return 0
+    f = FC[k]
+    if (LAST[k] ~ /\((new|update|delete)\)[ \t\n]*$/) return 1
+    if (!(f in CODE1)) return 0
+    t = CODE1[f]
     return t !~ /[ \t]/ && (t ~ /\// || t ~ /[^.\/]\.[A-Za-z0-9_-]+$/)
   }
-  { sub(/\r$/, "") }
-  !inbody { if ($0 == "Body:") inbody = 1; next }
-  match($0, /^[ \t]*(```+|~~~+)/) {
-    m = substr($0, RSTART, RLENGTH); sub(/^[ \t]*/, "", m)
-    if (!fence) {
-      flush()
-      if (sec == "acc" && sub_ == "mech") print "X\t" $0
-      fence = 1; fch = substr(m, 1, 1); flen = length(m); next
+  # The text of an HTML block outside its HTML comments, read as a browser
+  # reads the raw HTML GitHub passes through: a comment runs from `<!--`
+  # to the next `-->`, or to the end when none follows, and `<!-->` and
+  # `<!--->` are each a whole, empty comment.
+  function uncommented(s,   t, i) {
+    t = ""
+    while ((i = index(s, "<!--"))) {
+      t = t substr(s, 1, i - 1); s = substr(s, i + 4)
+      if (substr(s, 1, 1) == ">") { s = substr(s, 2); continue }
+      if (substr(s, 1, 2) == "->") { s = substr(s, 3); continue }
+      if (!(i = index(s, "-->"))) return t
+      s = substr(s, i + 3)
     }
-    if (substr(m, 1, 1) == fch && length(m) >= flen) { fence = 0; next }
+    return t s
   }
-  fence { next }
-  /^## / {
-    flush()
-    h = $0; sub(/[ \t]+$/, "", h)
-    if (h == "## Acceptance") print "A\t" h
-    sec = (h == "## Code and instruction Markdown acceptance" || h == "## Documentation acceptance") ? "acc" : (h == "## Files affected (floor)") ? "files" : (h == "## Acceptance") ? "forbidden" : ""
-    if (sec == "acc") { acc = h; if (!(h in count)) { count[h] = 0; order[++n] = h } }
-    if (sec == "files") canon = 1
-    if (sec == "" && names_files(h)) { sec = "named"; nn++; named[nn] = h; listing[nn] = 0 }
-    sub_ = ""
+  # The text block k carries: a code block its literal, an HTML block its
+  # literal outside its HTML comments, and any other block the rendered
+  # text of its inline nodes.
+  function text(k) {
+    if (T[k] == "code_block") return LIT[k]
+    if (T[k] == "html_block") return uncommented(LIT[k])
+    return TXT[k]
+  }
+  # A literal with the escapes cmark-gfm writes into XML undone.
+  function unxml(s) {
+    gsub(/&lt;/, "<", s); gsub(/&gt;/, ">", s); gsub(/&quot;/, "\"", s); gsub(/&amp;/, "\\&", s)
+    return s
+  }
+  # What a block under `### Mechanical` that is not a bullet is, by its
+  # node type.
+  function what(ty) {
+    if (ty == "item" || ty == "tasklist") return "list item with no text"
+    if (ty == "code_block") return "code block"
+    if (ty == "html_block") return "HTML block"
+    gsub(/_/, " ", ty)
+    return ty
+  }
+  # One literal read to its end: a code or HTML block node lk keeps it,
+  # and a text or code span joins the rendered text of the block lb
+  # holding it, and a code span opening that block is kept as the first
+  # code span of the block.
+  function literal(s) {
+    s = unxml(s); inlit = 0
+    if (lk) { LIT[lk] = s; return }
+    TXT[lb] = TXT[lb] s
+    if (code1) { CODE1[lb] = s; code1 = 0 }
+  }
+  # Walk node k: a level-2 or level-3 heading that is a direct child of
+  # the document switches the section or sub-section, a block under
+  # `### Mechanical` is a bullet or an `X` record, an item is counted or
+  # read, and a purpose block that makes its section carry text is
+  # counted.
+  function node(k,   ty, h, p, s) {
+    ty = T[k]
+    if (ty == "heading" && !PAR[k] && (LV[k] == 2 || LV[k] == 3)) {
+      h = span(k)
+      if (LV[k] == 3) {
+        sub_ = (h == "### Mechanical") ? "mech" : (h == "### Semantic") ? "sem" : ""
+        return
+      }
+      if (h == "## Acceptance") print "A\t" h
+      sec = (h == "## Code and instruction Markdown acceptance" || h == "## Documentation acceptance") ? "acc" : (h == "## Files affected (floor)") ? "files" : (h == "## Acceptance") ? "forbidden" : (h == "## Purpose") ? "purpose" : (h == "## Outside facts") ? "facts" : "other"
+      if (sec == "purpose") purpose = 1
+      if (sec == "acc") { acc = h; if (!(h in count)) { count[h] = 0; order[++n] = h } }
+      if (sec == "other") { no++; other[no] = h; items[no] = 0; paths[no] = 0 }
+      sub_ = ""
+      return
+    }
+    if (sec == "purpose") {
+      if (!PAR[k] && ty != "heading" && ty != "thematic_break" &&
+          (ty != "html_block" || uncommented(LIT[k]) ~ /[^ \t\n]/)) prose++
+      return
+    }
+    if (sec == "acc" && sub_ == "mech") {
+      p = PAR[k]
+      if (!p && ty != "list") print "X\t" SL[k] "\t" what(ty)
+      if ((ty == "item" || ty == "tasklist") && p && !PAR[p]) {
+        if (!HAST[k]) print "X\t" SL[k] "\t" what(ty)
+        else { s = itemtext(k); count[acc]++; print "M\t" OFF "\t" esc(s) }
+      }
+      return
+    }
+    if (ty != "item" && ty != "tasklist") return
+    p = PAR[k]
+    if (sec == "forbidden") forbidden++
+    if (sec == "other") {
+      items[no]++
+      if (lists_path(k)) paths[no]++
+    }
+    if (sec == "acc" && sub_ == "sem" && HAST[k] && p && !PAR[p]) count[acc]++
+    if (sec == "files" && HAST[k] && SC[k] == 1) {
+      s = itemtext(k)
+      if (!index(s, "\n") && s ~ /^- `[^`]+` \((new|update|delete)\)$/) print "F\t" entry(s)
+    }
+  }
+  BEGIN {
+    BLOCKS = " block_quote list item tasklist code_block html_block custom_block paragraph heading thematic_break table table_header table_row table_cell footnote_definition "
+  }
+  { c = substr($0, 1, 1); l = substr($0, 2) }
+  c == "B" { raw[++nl] = l; next }
+  inlit {
+    i = index(l, "</")
+    if (i) literal(lit substr(l, 1, i - 1)); else lit = lit l "\n"
     next
   }
-  /^### / {
-    flush()
-    h = $0; sub(/[ \t]+$/, "", h)
-    sub_ = (h == "### Mechanical") ? "mech" : (h == "### Semantic") ? "sem" : ""
+  { sub(/^ +/, "", l) }
+  substr(l, 1, 2) == "</" {
+    t = substr(l, 3); sub(/>.*$/, "", t)
+    if (index(BLOCKS, " " t " ")) depth--
     next
   }
-  sec == "acc" && sub_ != "" && /^- [ \t]*[^ \t]/ { count[acc]++ }
-  sec == "acc" && sub_ == "mech" {
-    if (/^- [ \t]*[^ \t]/) { flush(); open = 1; bullet = substr($0, 3); next }
-    if (open && /^[ \t]+[^ \t]/) { l = $0; sub(/^[ \t]+/, "", l); bullet = bullet " " l; next }
-    flush()
-    if (/[^ \t]/) print "X\t" $0
-    next
-  }
-  sec == "forbidden" && /^- [ \t]*[^ \t]/ { forbidden++ }
-  sec == "files" && /^- `[^`]+` \((new|update|delete)\)[ \t]*$/ { print "F\t" entry($0) }
-  sec == "named" && /^[ \t]*([-*+]|[0-9]+[.)])[ \t]+[^ \t]/ {
-    if (lists_path($0)) listing[nn]++
-    if (/^- `[^`]+` \((new|update|delete)\)[ \t]*$/) held[++nh] = entry($0)
+  !match(l, /^<[a-z_]+/) { next }
+  {
+    t = substr(l, 2, RLENGTH - 1)
+    gt = index(l, ">"); attrs = substr(l, 1, gt); rest = substr(l, gt + 1)
+    self = (substr(attrs, gt - 1, 1) == "/")
+    if (index(BLOCKS, " " t " ")) {
+      k = ++nn; T[k] = t; p = stack[depth]; PAR[k] = p
+      if (!FC[p]) FC[p] = k
+      if (LC[p]) NEXT[LC[p]] = k
+      LC[p] = k
+      if (match(attrs, /sourcepos="[0-9]+:[0-9]+-[0-9]+:[0-9]+/)) {
+        split(substr(attrs, RSTART + 11, RLENGTH - 11), a, "[:-]")
+        SL[k] = a[1] + 0; SC[k] = a[2] + 0; EL[k] = a[3] + 0; EC[k] = a[4] + 0
+      }
+      if (match(attrs, /level="[0-9]+"/)) LV[k] = substr(attrs, RSTART + 7, RLENGTH - 8) + 0
+      if (t != "code_block" && t != "html_block") {
+        if (!self) stack[++depth] = k
+        next
+      }
+      lk = k
+    } else {
+      # An inline node of the block lb: the first one seen opens it.
+      lb = stack[depth]; code1 = 0
+      if (lb && !(lb in SEEN)) { SEEN[lb] = 1; code1 = (t == "code") }
+      if (t == "softbreak" || t == "linebreak") { TXT[lb] = TXT[lb] " "; next }
+      if (t != "text" && t != "code") next
+      lk = 0
+    }
+    if (self) { literal(""); next }
+    i = index(rest, "</")
+    if (i) literal(substr(rest, 1, i - 1))
+    else { lit = rest "\n"; inlit = 1 }
   }
   END {
-    flush()
+    # A block with no position takes the start of its next sibling block
+    # that has one.
+    for (k = 1; k <= nn; k++) {
+      if (SL[k]) continue
+      for (q = NEXT[k]; q && !SL[q]; q = NEXT[q]) ;
+      if (q) { SL[k] = SL[q]; SC[k] = SC[q] }
+    }
+    # HAST and LAST of each item: whether a block inside it carries text
+    # that is not blank, and the text of the last such block, in document
+    # order.
+    for (k = 1; k <= nn; k++) {
+      t = text(k)
+      if (t !~ /[^ \t\n]/) continue
+      for (q = PAR[k]; q; q = PAR[q]) if (T[q] == "item" || T[q] == "tasklist") { HAST[q] = 1; LAST[q] = t }
+    }
+    for (k = 1; k <= nn; k++) node(k)
     for (i = 1; i <= n; i++) print "S\t" count[order[i]] "\t" order[i]
     print "B\t" (forbidden + 0)
-    # With no `## Files affected (floor)`, a section holding a list of
-    # paths under another files-affected heading is the list, mistitled.
-    if (!canon) {
-      for (i = 1; i <= nn; i++) if (listing[i]) print "N\t" named[i]
-      for (i = 1; i <= nh; i++) print "F\t" held[i]
-    }
+    print "P\t" (purpose + 0) "\t" (prose + 0)
+    for (i = 1; i <= no; i++) if (items[i] && paths[i] == items[i]) print "N\t" esc(other[i])
   }
 ') || fail 1 "could not split the body of issue $issue"
 
 GAPS=0
 
-# gap <bar item> <bullet> <reason> -- print one gap line on stdout and
-# count it in GAPS, which decides the exit-3 verdict.
+# oneline <text> -- set ONELINE to the text with each line break written
+# `\n` and nothing else changed, so a line quoting it stays one line.
+oneline() {
+  ONELINE=${1//$'\n'/\\n}
+}
+
+# gap <bar item> <bullet> <reason> -- print one gap line on stdout, the
+# bullet quoted on it by oneline, and count it in GAPS, which decides the
+# exit-3 verdict.
 gap() {
-  printf '%s: Mechanical bullet "- %s" %s\n' "$1" "$2" "$3"
+  oneline "$2"
+  printf '%s: Mechanical bullet "%s" %s\n' "$1" "$ONELINE" "$3"
   GAPS=$((GAPS + 1))
 }
 
@@ -523,25 +760,37 @@ PERL
 
 # pattern_args <key> <bullet> <args> -- set PAT to the pattern and PATHS
 # to the paths of a `<pattern> in <path>...` bullet, or report it
-# malformed and return 1. The pattern runs up to the last ` in `, so it
-# may itself contain one.
+# malformed and return 1. The pattern runs up to the last `in` with
+# whitespace on both sides, newlines included, and the whole run of
+# whitespace before that `in` separates it from the pattern, so a pattern
+# never ends in a blank or a line break; the paths after it are split on
+# whitespace. A pattern holding a line break, as one wrapped onto a second
+# line does, is a gap and returns 1: `grep -E` would read each of its
+# lines as an alternative, and perl would match the break and the indent
+# after it.
 pattern_args() {
   local key=$1 bullet=$2 args=$3 what=ERE
+  local in_re='^(.*)[[:space:]]in[[:space:]](.*)$'
   case "$key" in
     *-multiline) what=regex ;;
   esac
   PAT=''
   PATHS=()
-  case "$args" in
-    *' in '*)
-      PAT=${args% in *}
-      read -r -a PATHS <<<"${args##* in }"
-      ;;
-  esac
+  if [[ $args =~ $in_re ]]; then
+    PAT=${BASH_REMATCH[1]}
+    PAT=${PAT%"${PAT##*[![:space:]]}"}
+    read -r -d '' -a PATHS <<<"${BASH_REMATCH[2]}"
+  fi
   if [ -z "$PAT" ] || [ "${#PATHS[@]}" -eq 0 ]; then
     gap 'Acceptance criteria' "$bullet" "is malformed: [$key] takes '<$what> in <path>...'"
     return 1
   fi
+  case "$PAT" in
+    *$'\n'*)
+      gap 'Acceptance criteria' "$bullet" "has a pattern that holds a line break; nothing was run"
+      return 1
+      ;;
+  esac
 }
 
 # rejected <key> <bullet> <pattern> -- compile the pattern against empty
@@ -549,7 +798,9 @@ pattern_args() {
 # when the tool rejects it, report a gap quoting the first line of its
 # error and return 0, and otherwise return 1.
 rejected() {
-  local key=$1 bullet=$2 pat=$3 out rc
+  local key=$1 bullet=$2 pat=$3 out rc quoted
+  oneline "$bullet"
+  quoted=$ONELINE
   case "$key" in
     *-multiline)
       out=$(perl -e "$PERL_COMPILE" -- "$pat" </dev/null 2>&1)
@@ -560,7 +811,7 @@ rejected() {
           gap 'Acceptance criteria' "$bullet" "has a regex perl rejects: ${out%%$'\n'*}"
           return 0
           ;;
-        *) fail 1 "perl could not compile the regex of \"- $bullet\": ${out%%$'\n'*}" ;;
+        *) fail 1 "perl could not compile the regex of \"$quoted\": ${out%%$'\n'*}" ;;
       esac
       ;;
     *)
@@ -572,7 +823,7 @@ rejected() {
           gap 'Acceptance criteria' "$bullet" "has an ERE grep rejects: ${out%%$'\n'*}"
           return 0
           ;;
-        *) fail 1 "grep -E could not compile the ERE of \"- $bullet\": ${out%%$'\n'*}" ;;
+        *) fail 1 "grep -E could not compile the ERE of \"$quoted\": ${out%%$'\n'*}" ;;
       esac
       ;;
   esac
@@ -586,7 +837,9 @@ rejected() {
 # has already compiled the pattern, so a match that fails, as on an
 # unreadable file, exits 1.
 prohibition() {
-  local key=$1 bullet=$2 p out rc line uncovered=''
+  local key=$1 bullet=$2 p out rc line uncovered='' quoted
+  oneline "$bullet"
+  quoted=$ONELINE
   for p in "${PATHS[@]}"; do
     if ! resolve "$p"; then
       gap 'Acceptance criteria' "$bullet" "$REFUSAL; nothing was run"
@@ -615,7 +868,7 @@ prohibition() {
       case "$rc" in
         0) ;;
         1) continue ;;
-        *) fail 1 "grep -nE could not match \"- $bullet\" against $NORM: ${out%%$'\n'*}" ;;
+        *) fail 1 "grep -nE could not match \"$quoted\" against $NORM: ${out%%$'\n'*}" ;;
       esac
     else
       out=$(perl -0777 -e "$PERL_SITES" -- "$PAT" "$root/$NORM" 2>&1)
@@ -623,7 +876,7 @@ prohibition() {
       case "$rc" in
         0) ;;
         1) continue ;;
-        *) fail 1 "perl could not match \"- $bullet\" against $NORM: ${out%%$'\n'*}" ;;
+        *) fail 1 "perl could not match \"$quoted\" against $NORM: ${out%%$'\n'*}" ;;
       esac
     fi
     listed "$NORM" update delete && continue
@@ -636,26 +889,44 @@ prohibition() {
       "matches in a file the files-affected section does not list as update or delete: $uncovered"
 }
 
-# Grade each Mechanical line: one that is not a bullet is a gap as it
-# stands, and a bullet is graded by its key. A key is lowercase letters
-# and hyphens; the arguments after it are split on whitespace, so a path
-# a bullet names cannot contain a space.
+# Grade the purpose: a `## Purpose` section is present and carries text,
+# as the split above defines it. No gap is labelled `mechanical:`, since
+# only the owner can say what the purpose is.
+while IFS=$'\t' read -r kind present prose; do
+  [ "$kind" = P ] || continue
+  if [ "$present" -eq 0 ]; then
+    printf 'Purpose: the body carries no "## Purpose" section\n'
+    GAPS=$((GAPS + 1))
+  elif [ "$prose" -eq 0 ]; then
+    printf 'Purpose: the "## Purpose" section carries no text\n'
+    GAPS=$((GAPS + 1))
+  fi
+done <<<"$records"
+
+# Grade each Mechanical block: one that is not a bullet is a gap as it
+# stands, and a bullet is graded by its key, read from its text past its
+# list marker and quoted whole as written, marker included, by gap.
+# A key is lowercase letters and hyphens; the arguments after it are split
+# on whitespace, newlines included, so a path a bullet names cannot
+# contain a space.
 key_re='^\[([a-z-]+)\]([[:space:]]+(.*))?$'
 
-while IFS=$'\t' read -r kind bullet; do
+while IFS=$'\t' read -r kind off bullet; do
   if [ "$kind" = X ]; then
-    printf 'Acceptance criteria: Mechanical line "%s" is not a "- " bullet or an indented continuation of one; nothing was run\n' "$bullet"
+    printf 'Acceptance criteria: the %s on line %s of the body, under "### Mechanical", is not a bullet; nothing was run\n' "$bullet" "$off"
     GAPS=$((GAPS + 1))
     continue
   fi
   [ "$kind" = M ] || continue
-  if ! [[ $bullet =~ $key_re ]]; then
+  printf -v bullet '%b' "$bullet"
+  text=${bullet:$off}
+  if ! [[ $text =~ $key_re ]]; then
     gap 'Acceptance criteria' "$bullet" "opens with no check key; nothing was run"
     continue
   fi
   key=${BASH_REMATCH[1]}
   args=${BASH_REMATCH[3]}
-  read -r -a argv <<<"$args"
+  read -r -d '' -a argv <<<"$args"
   n=${#argv[@]}
   malformed="is malformed for [$key]; nothing was checked"
   case "$key" in
@@ -696,12 +967,14 @@ while IFS=$'\t' read -r kind bullet; do
 done <<<"$records"
 
 # Grade the sections: at least one acceptance section, a bullet in each
-# one present, no `## Acceptance`, and a files-affected list under no
-# heading but `## Files affected (floor)`. A gap whose repair is fixed
-# by the grammar alone — a forbidden section, or a heading missing
-# around content the body already carries — is labelled `mechanical:`;
-# so the missing acceptance sections are labelled only when an
-# `## Acceptance` section holds a bullet to move under them.
+# one present, no `## Acceptance`, and no list of paths under a heading
+# the grammar does not name. A gap whose repair is fixed by the grammar
+# alone — a forbidden section, or a heading missing around content the
+# body already carries — is labelled `mechanical:`; so the missing
+# acceptance sections are labelled only when an `## Acceptance` section
+# holds a list item to move under them. A list of paths under another
+# heading is not labelled: whether its paths join the files-affected list
+# or leave the body depends on what its section says.
 sections=0
 held_bullets=0
 while IFS=$'\t' read -r kind count heading; do
@@ -730,7 +1003,9 @@ if [ "$sections" -eq 0 ]; then
 fi
 while IFS=$'\t' read -r kind heading; do
   [ "$kind" = N ] || continue
-  printf 'mechanical: Files affected: the body carries its files-affected list under "%s"; retitle it "## Files affected (floor)"\n' "$heading"
+  printf -v heading '%b' "$heading"
+  oneline "$heading"
+  printf 'Files affected: every list item under "%s" lists a path, and only "## Files affected (floor)" holds the files-affected list\n' "$ONELINE"
   GAPS=$((GAPS + 1))
 done <<<"$records"
 

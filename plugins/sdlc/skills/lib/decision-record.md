@@ -80,6 +80,39 @@ A list with no entry offers nothing to choose, so it is not put to the
 human. Nor is a list of one for a decision the human cannot decline:
 its one entry is taken as the pick, and no record is written for it.
 
+## Say whether each option leaves the purpose met
+
+An option's `purpose` slot says what the option does to the purpose of
+every issue the record concerns, as each issue's `## Purpose` section
+states it:
+
+- `holds` — under this option the owner still gets what every such
+  purpose says.
+- `unmet` — under this option the owner does not. The option's `does`
+  says what the owner would lack.
+- `not-applicable` — the option's outcome is not known when it is
+  asked. Only two options carry it: each option of a record that asks
+  for a missing purpose, and an option that asks the human to name what
+  to do.
+
+`ask` refuses a problem of any class when an option lacks the slot,
+because any way forward the human is offered can leave the issue
+achieving nothing. Build a problem's options by these rules:
+
+- An option that files a follow-up issue, or leaves a finding unfixed,
+  is listed only when its `purpose` is `holds`.
+- The only `unmet` option a problem lists is sending the issue back to
+  grooming.
+- When these rules leave one option, it is taken as the pick and no
+  record is written, as for a list of one.
+- When no way forward is `holds`, the problem's options are sending the
+  issue back to grooming and naming what to do instead, and its
+  recommendation is sending the issue back.
+
+The second and fourth rules apply only to a decision `/sdlc:orchestrate`
+raises; `/sdlc:orchestrate-ready` builds its options as that skill
+says.
+
 ## Ask through `sdlc-decision ask`
 
 ```bash

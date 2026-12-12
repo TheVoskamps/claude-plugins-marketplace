@@ -1,6 +1,6 @@
 ---
 name: theorem-based-pr-reviewer
-description: Reviews one pull request against the issues it closes and posts a single review, committing nothing and writing nothing on the branch — its code and instruction Markdown, or under --mode documentation its documentation alone. Before a batch's PR exists, it seeds the batch's theorem set from the issues instead and posts nothing. Spawned by /sdlc:orchestrate and /sdlc:git-review-pr.
+description: Reviews one pull request against the issues it closes and posts a single review, committing nothing and writing nothing on the branch — its code and instruction Markdown, or under --mode documentation its documentation, plus the issues' purposes for a batch with no code round. Before a batch's PR exists, it seeds the batch's theorem set from the issues instead and posts nothing. Spawned by /sdlc:orchestrate and /sdlc:git-review-pr.
 tools: Read, Write, Edit, Glob, Grep, Bash, Agent, TaskStop
 model: opus
 effort: medium
@@ -181,7 +181,8 @@ the mode is the round's type, written by your anchor call.
   as paths to leave out of every diff the child reads; omit that line
   when there are none.
 - **`documentation`** — only documentation is reviewed: every theorem
-  and every finding drawn from one is about a documentation file, and
+  but a purpose theorem, and every finding drawn from one, is about a
+  documentation file, and
   code and instruction Markdown are read only for the facts a
   documentation file restates. No brief carries the documentation-paths
   line.

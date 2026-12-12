@@ -91,13 +91,10 @@ below are their canonical references.
    of it where the orchestrator's judgment belongs.
 
    The brief carries the findings, each on a line that ends with its
-   scope ruling — `— in scope`, `— in scope: <the sentence that settles
-   it>`, `— settled, no fix: <the sentence that settles it>`,
-   `— outside the issue; resolved by outside-criteria-finding:
-   fix-in-pr`, `— outside the issue; put to the human: <question> →
-   <answer>`, or `— put to the human: <question> → <answer>` — plus an
-   owner-rulings section for work that is not itself a finding, the
-   issue set the PR closes, and the branch name.
+   ruling, in the form the preloaded `sdlc:pr-read-cli-interface` skill
+   gives under "A finding line's ending" — plus an owner-rulings
+   section for work that is not itself a finding, the issue set the PR
+   closes, and the branch name.
    `<branch-name>` in the rest of this document means the branch it
    names.
 
@@ -105,14 +102,13 @@ below are their canonical references.
    report it, quoting the line, rather than fixing anything: the
    ruling is the orchestrator's answer to whether the fix is inside
    the issue, and a fixer that supplies its own answer widens the PR
-   past what the human admitted. A finding ruled `settled, no fix` is
-   not fixed — the repo already decides it, in the sentence its line
-   quotes; one ruled `in scope:` with
-   a quoted sentence is fixed as that sentence calls for, one ruled
-   `resolved by outside-criteria-finding: fix-in-pr` is fixed as the
-   finding states it, and one ruled `put to the human` exactly as the
-   answer on its line says, and none otherwise. The brief's closing
-   `Posted by <poster> for <user>` line is its signature, not a
+   past what the human admitted. A finding ruled `no fix` is not
+   fixed — its basis already decides it. One ruled `fix` is fixed as
+   its basis calls for — as a quoted sentence calls for, so that the
+   owner gets what a quoted purpose says, exactly as the human's answer
+   says, and otherwise as the finding states it — by the remedy its
+   ending names when it names one, and none otherwise. The brief's
+   closing `Posted by <poster> for <user>` line is its signature, not a
    finding.
 
    A brief that carries no findings but names the round as a rebase
@@ -135,7 +131,7 @@ below are their canonical references.
    the command, its exit and its stderr, quoted.
 
 3. Read the review findings and the owner rulings carefully. Address
-   every finding the brief rules in scope, including Low — the review
+   every finding the brief rules a fix, including Low — the review
    pipeline has already graded severity; your job is to fix, not to
    re-tier. An owner ruling names in-scope work that is not itself a
    finding, or a decision, the orchestrator's or the human's, that
@@ -169,11 +165,11 @@ below are their canonical references.
 
 5. Read the affected files before making changes.
 
-6. Address each finding ruled in scope, including Low, and each owner
+6. Address each finding ruled a fix, including Low, and each owner
    ruling:
    - Implement the fix — choosing between the arms of an either/or
-     remedy, and sweeping a policy-carrying table (see "Before you
-     write a remedy" below)
+     remedy whose ruling names none, and sweeping a policy-carrying
+     table (see "Before you write a remedy" below)
    - Verify the fix addresses the concern the finding states
    - Verify any prose you write about the fix — code comment or commit
      message — against the code, the

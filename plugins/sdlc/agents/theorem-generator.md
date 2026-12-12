@@ -1,6 +1,6 @@
 ---
 name: theorem-generator
-description: Reads a PR, the issues it closes, and the surrounding codebase — or, before a PR exists, the issues and the default issue source branch's tree alone — and emits a list of disprovable theorems for the review pipeline to fan out or for the orchestrator to settle as the seed. It posts nothing and writes nothing in any repository.
+description: Reads a PR, the issues it closes, and the surrounding codebase — or, before a PR exists, the issues and the default issue source branch's tree alone — and emits a list of disprovable theorems, including one `Purpose of #<N>:` theorem per member issue stating that the change gives the owner the issue's purpose, for the review pipeline to fan out or for the orchestrator to settle as the seed. It posts nothing and writes nothing in any repository.
 tools: Read, Write, Edit, Glob, Grep, Bash
 model: fable
 effort: low
@@ -215,6 +215,17 @@ are what force the review out of the diff.
 Documentation files are outside this review. No theorem is about one,
 and none names one as a stale restatement.
 
+### The purpose, worked before source 1
+
+Each member issue's `## Purpose` section becomes one `semantic`
+theorem, tagged to that member alone, whose claim opens with
+`Purpose of #<N>:` and a space, and reads on: the change at this head gives the
+owner "`<the purpose, quoted whole>`". On the issues-only brief the
+claim is about the change the issue describes. Emit it once per PR, as
+a criterion's theorem is: on the issues-only brief, and in a code round
+whose carried records hold none for that member. No documentation round
+of a batch with code emits it, and no other claim opens `Purpose of #`.
+
 ### 1. Acceptance criteria
 
 Every criterion of every member issue becomes a theorem: "the diff
@@ -359,7 +370,10 @@ is about code or instruction Markdown — not a claim that the code is
 right, not a sweep of the code's consumers, not a design-shape claim
 about where the code sits. The code and instruction Markdown the diff
 changed are what you read to learn which facts moved, never a subject.
-Work these two sources, in this order:
+The one exception is a batch none of whose members carries a code and
+instruction Markdown acceptance section: it has no code round, so its
+first documentation round emits each member's `Purpose of #<N>:`
+theorem, about the change as a whole. Work these two sources, in this order:
 
 1. **Documentation criteria.** Every bullet of every member issue's
    documentation acceptance section, as the issue-body grammar
