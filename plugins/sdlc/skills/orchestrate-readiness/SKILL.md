@@ -304,9 +304,13 @@ keys:
 
 An ERE is matched with `grep -E`, one line at a time. A multiline key's
 regex is a Perl regex that `perl -0777` applies to the whole file, with
-the `m` and `s` modifiers off unless the regex sets them inline. A
-pattern holding a line break, as one wrapped onto a second line does,
-is a gap under every pattern key, and nothing is run for it.
+the `m` and `s` modifiers off unless the regex sets them inline. Any
+run of blanks and line breaks separates a bullet's key, its pattern,
+the `in` after the pattern and each path from the next, so a bullet
+whose `in` or paths wrap onto the next line reads as it would on one
+line, and a pattern never ends in a blank. A pattern holding a line
+break, as one wrapped onto a second line does, is a gap under every
+pattern key, and nothing is run for it.
 
 `sdlc-readiness-check` grades the `### Mechanical` bullets of both
 acceptance sections against the tree at check time, by the same keys

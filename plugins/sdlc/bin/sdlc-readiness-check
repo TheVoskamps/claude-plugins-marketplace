@@ -760,11 +760,13 @@ PERL
 # pattern_args <key> <bullet> <args> -- set PAT to the pattern and PATHS
 # to the paths of a `<pattern> in <path>...` bullet, or report it
 # malformed and return 1. The pattern runs up to the last `in` with
-# whitespace on both sides, newlines included; the paths after it are
-# split on whitespace. A pattern holding a line break, as one wrapped onto
-# a second line does, is a gap and returns 1: `grep -E` would read each
-# of its lines as an alternative, and perl would match the break and the
-# indent after it.
+# whitespace on both sides, newlines included, and the whole run of
+# whitespace before that `in` separates it from the pattern, so a pattern
+# never ends in a blank or a line break; the paths after it are split on
+# whitespace. A pattern holding a line break, as one wrapped onto a second
+# line does, is a gap and returns 1: `grep -E` would read each of its
+# lines as an alternative, and perl would match the break and the indent
+# after it.
 pattern_args() {
   local key=$1 bullet=$2 args=$3 what=ERE
   local in_re='^(.*)[[:space:]]in[[:space:]](.*)$'
@@ -775,6 +777,7 @@ pattern_args() {
   PATHS=()
   if [[ $args =~ $in_re ]]; then
     PAT=${BASH_REMATCH[1]}
+    PAT=${PAT%"${PAT##*[![:space:]]}"}
     read -r -d '' -a PATHS <<<"${BASH_REMATCH[2]}"
   fi
   if [ -z "$PAT" ] || [ "${#PATHS[@]}" -eq 0 ]; then

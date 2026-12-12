@@ -38,7 +38,8 @@
 # cannot read,
 # fenced blocks, a wrapped bullet and one a nested list item continues,
 # each quoted as written on one line, a bullet and a paragraph over a
-# table, a pattern wrapped onto a second line, items holding only a
+# table, a pattern wrapped onto a second line, a pattern whose `in` or
+# paths wrap onto the next line, items holding only a
 # comment, an empty code block, an empty nested item or a thematic
 # break, which are no bullet, an item ending in an HTML block, a key after five or more blanks or two tabs, a
 # bullet whose text opens on the line after its marker and one holding a
@@ -840,6 +841,32 @@ $FILES_ALL"
 check "$OUT" 'Acceptance criteria: Mechanical bullet "- [no-match] eval\n  y in src/a.sh" has a pattern that holds a line break; nothing was run
 Acceptance criteria: Mechanical bullet "- [match-multiline] a\n  b in src/a.sh" has a pattern that holds a line break; nothing was run' \
   "a pattern wrapped onto a second line: a gap under an ERE key and a regex key, nothing run"
+
+# --- the file names wrapped onto the next line -------------------------
+
+# Any run of blanks and line breaks separates the key, the pattern, `in`
+# and each path, so a bullet whose `in` or paths wrap is graded as the
+# same bullet written on one line.
+run "## Code and instruction Markdown acceptance
+
+### Mechanical
+
+- [no-match] eval
+  in src/b.sh
+- [no-match] eval${SP}${SP}
+  in
+  src/a.sh src/b.sh
+- [match-multiline] a
+	in src/a.sh
+- [match]
+  eval in src/a.sh
+
+$FILES_ALL"
+check "$RC" 3 "wrapped file names: exit 3"
+check "$OUT" 'No unanswered design decisions: Mechanical bullet "- [no-match] eval\n  in src/b.sh" matches in a file the files-affected section does not list as update or delete: src/b.sh:1
+No unanswered design decisions: Mechanical bullet "- [no-match] eval  \n  in\n  src/a.sh src/b.sh" matches in a file the files-affected section does not list as update or delete: src/b.sh:1' \
+  "wrapped file names: a pattern on the first line is no pattern holding a line break, whether \`in\` wraps with the paths or the paths wrap alone"
+no_marker "wrapped file names"
 
 # --- an item with no text is no bullet ------------------------------
 
