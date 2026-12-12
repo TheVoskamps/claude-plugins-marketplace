@@ -1604,7 +1604,7 @@ check_contains "$OUT" "Problem: " "decision ask: a ruling of ask resolves nothin
 
 # The standing rulings sdlc's config defines, each resolving a record
 # of its own class.
-for ruling in outside-criteria-finding=fix-in-pr recurring-finding-class=fix-class; do
+for ruling in outside-criteria-finding=fix-in-pr recurring-finding-class=fix-class attention-item=proceed; do
   decision_case "decision-resolved-${ruling%%=*}"
   record "${ruling%%=*}"
   decision ask --format text --detail detailed --pr 'h.example/o/r#7' --ruling "$ruling" "$CASE/record.yml"
@@ -2775,6 +2775,10 @@ decision answer --issue 'h.example/o/r#9' --decision 1 --pick P1=P1.1 --reply-fi
 record loop-cap-reached
 decision ask --format text --detail detailed --issue 'h.example/o/r#8' "$CASE/record.yml"
 decision answer --issue 'h.example/o/r#8' --decision 1 --pick P1=none --reply-file "$CASE/reply"
+record attention-item
+decision ask --format text --detail detailed --pr 'h.example/o/r#7' "$CASE/record.yml"
+decision answer --pr 'h.example/o/r#7' --decision 6 --pick P1=P1.2 --reply-file "$CASE/reply"
+decision ask --format text --detail detailed --pr 'h.example/o/r#7' --ruling attention-item=proceed "$CASE/record.yml"
 OUT=$(PATH="$CASE/bin:$PATH" "$TEST_DIR/../bin/sdlc-orchestrate-analysis" 7 2>"$CASE/err" </dev/null)
 check "$?" "0" "analysis: a PR with decision records exits 0"
 check_contains "$OUT" "| Answered in free text | Superseded |" "analysis: the agreement table has a superseded column"
@@ -2785,6 +2789,8 @@ check_contains "$OUT" "| rebase-conflict | 1 | 0 | 1 | 0 | 0 | 0 |" \
   "analysis: a record keyed on an issue the PR closes, which its branch also names, is counted once"
 check_contains "$OUT" "| loop-cap-reached | 1 | 0 | 0 | 0 | 1 | 0 |" \
   "analysis: a record keyed on a batch member the PR does not close is counted"
+check_contains "$OUT" "| attention-item | 1 | 1 | 0 | 1 | 0 | 0 |" \
+  "analysis: attention-item records are counted beside the other classes, asked and resolved by a ruling"
 # A closing-issue URL github-ref refuses is reported as a source missing,
 # and the issues it reads besides are still counted.
 cat >"$CASE/bin/pr-view" <<'STUB'

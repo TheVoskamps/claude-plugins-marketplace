@@ -4,21 +4,24 @@
 // holds is removed, so it holds at most the one this compaction appends. On screen, the reload
 // message's row is drawn as one summary line, while the model receives its full text.
 
-// The key, its default and its floor must match the key table in `skills/lib/sdlc-config.md`,
-// and `SCHEMA_PIN` the pin its "Reading" section states, since the orchestrator reads them there.
+// The key, its default, its floor and the reload floor must match `skills/lib/sdlc-config.md`'s
+// key table and its entry for the key, and `SCHEMA_PIN` the pin its "Reading" section states,
+// since the orchestrator reads them there.
 /** The reload budget when no config tier sets one, in tokens counted as characters divided by 4. */
 export const DEFAULT_BUDGET = 100000;
-/**
- * The smallest budget a config tier may set. It holds an orchestrate run's own skill, lib and
- * interface files past its opening: these files under `skills/`, about 52k tokens as this hook
- * counts them: `orchestrate/SKILL.md`, `orchestrate/lib/issue-lifecycle.md`,
- * `orchestrate/lib/pr-lifecycle.md`, `orchestrate/lib/wrap-up.md`,
- * `orchestrate-readiness/SKILL.md`, `agent-result-persist-interface/SKILL.md`,
- * `theorem-agents-interface/SKILL.md`, `lib/decision-record.md` and `lib/sdlc-config.md`. Any
- * other skill the run invokes, and the files its own work reads, are not counted; the floor's
- * headroom above those files covers them.
- */
+/** The smallest budget a config tier may set; `parseTier` refuses a lower one. */
 export const MIN_BUDGET = 64000;
+/**
+ * The smallest budget the hook reloads with: a tier's budget below it is accepted and raised to
+ * it. It holds an orchestrate run's own skill, lib and interface files past its opening: these
+ * files under `skills/`, about 65k tokens as this hook counts them: `orchestrate/SKILL.md`,
+ * `orchestrate/lib/issue-lifecycle.md`, `orchestrate/lib/pr-lifecycle.md`,
+ * `orchestrate/lib/wrap-up.md`, `orchestrate-readiness/SKILL.md`,
+ * `agent-result-persist-interface/SKILL.md`, `theorem-agents-interface/SKILL.md`,
+ * `lib/decision-record.md` and `lib/sdlc-config.md`. Any other skill the run invokes, and the
+ * files its own work reads, are not counted; the headroom above those files covers them.
+ */
+export const MIN_RELOAD_BUDGET = 80000;
 /** The sdlc config key whose value replaces `DEFAULT_BUDGET`. */
 export const BUDGET_KEY = "reload-after-compact-token-budget";
 /** The opening of every reload message, by which the hook tells one from any other message. */
@@ -664,8 +667,9 @@ function installedVersion(installs: unknown, root: string): string | undefined {
 
 /**
  * Resolves `reload-after-compact-token-budget` over the sdlc config tiers, highest tier
- * winning. A tier that does not exist contributes nothing. A tier that cannot be read, or that
- * `parseTier` refuses, adds an error naming the path, and the caller uses no budget at all.
+ * winning, and raises a resolved budget below `MIN_RELOAD_BUDGET` to it. A tier that does not
+ * exist contributes nothing. A tier that cannot be read, or that `parseTier` refuses, adds an
+ * error naming the path, and the caller uses no budget at all.
  */
 async function readBudget($: Mods, home: string): Promise<{ budget: number; errors: string[] }> {
   const xdg = await $.env.get("XDG_CONFIG_HOME");
@@ -691,7 +695,7 @@ async function readBudget($: Mods, home: string): Promise<{ budget: number; erro
     if (tier.error !== undefined) errors.push(`${path}: ${tier.error}`);
     else if (tier.value !== undefined) budget = tier.value;
   }
-  return { budget, errors };
+  return { budget: Math.max(budget, MIN_RELOAD_BUDGET), errors };
 }
 
 /**

@@ -1,6 +1,12 @@
 import { expect, mock, test } from "claude-code/testing";
 
-import { BUDGET_KEY, DEFAULT_BUDGET, MARKER, MIN_BUDGET } from "../hooks/reload-after-compact.ts";
+import {
+  BUDGET_KEY,
+  DEFAULT_BUDGET,
+  MARKER,
+  MIN_BUDGET,
+  MIN_RELOAD_BUDGET,
+} from "../hooks/reload-after-compact.ts";
 
 const HOME = "/home/u";
 const ROOT = "/work";
@@ -638,12 +644,12 @@ test("an Agent call after an invocation an earlier compaction summarized away en
 test("past the budget, the most recently used are appended and the rest listed", async ($, on) => {
   const [a, b, c] = ["a", "b", "c"].map((name) => `${ROOT}/docs/rules/${name}.md`);
   // Each file is half the budget, so the two most recent fill it exactly.
-  const size = MIN_BUDGET * 2;
+  const size = MIN_RELOAD_BUDGET * 2;
   stub(on, {
     [a]: "a".repeat(size),
     [b]: "b".repeat(size),
     [c]: "c".repeat(size),
-    [`${ROOT}/.sdlc/repo-config.yml`]: `schema-version: 1\n${BUDGET_KEY}: ${MIN_BUDGET}\n`,
+    [`${ROOT}/.sdlc/repo-config.yml`]: `schema-version: 1\n${BUDGET_KEY}: ${MIN_RELOAD_BUDGET}\n`,
   });
   const text = reload(
     await $.session.compact({ trigger: "auto", messages: [read(a), read(b), read(c)] }),
@@ -655,8 +661,26 @@ test("past the budget, the most recently used are appended and the rest listed",
   expect(text.indexOf(`- (appended below) ${c}\n`)).toBeLessThan(
     text.indexOf(`- (appended below) ${b}\n`),
   );
-  expect(text).toContain(`budget of ${MIN_BUDGET} tokens`);
+  expect(text).toContain(`budget of ${MIN_RELOAD_BUDGET} tokens`);
 });
+
+for (const budget of [MIN_BUDGET, MIN_RELOAD_BUDGET - 1]) {
+  test(`a tier budget of ${budget} reloads with the reload floor`, async ($, on) => {
+    const [a, b] = ["a", "b"].map((name) => `${ROOT}/docs/rules/${name}.md`);
+    // Together the two files fill the reload floor exactly, past the tier's own budget.
+    const size = MIN_RELOAD_BUDGET * 2;
+    const logs = logged(on, {
+      [a]: "a".repeat(size),
+      [b]: "b".repeat(size),
+      [`${ROOT}/.sdlc/repo-config.yml`]: `schema-version: 1\n${BUDGET_KEY}: ${budget}\n`,
+    });
+    const text = reload(await $.session.compact({ trigger: "auto", messages: [read(a), read(b)] }));
+    expect(text).toContain(block(a, "a".repeat(size)));
+    expect(text).toContain(block(b, "b".repeat(size)));
+    expect(text).toContain(`budget of ${MIN_RELOAD_BUDGET} tokens`);
+    expect(logs).toEqual([]);
+  });
+}
 
 test("the budget is 100000 tokens when no tier exists", async ($, on) => {
   const [a, b, c] = ["a", "b", "c"].map((name) => `${ROOT}/docs/rules/${name}.md`);
@@ -676,23 +700,23 @@ test("a higher tier's budget wins over a lower one's", async ($, on) => {
   const rule = `${ROOT}/docs/rules/a.md`;
   stub(on, {
     [rule]: "rule",
-    [`${HOME}/.config/sdlc/user-config.yml`]: `schema-version: 1\n${BUDGET_KEY}: 70005\n`,
-    [`${ROOT}/.sdlc/user-config.yml`]: `schema-version: 1\n${BUDGET_KEY}: 70007\n`,
+    [`${HOME}/.config/sdlc/user-config.yml`]: `schema-version: 1\n${BUDGET_KEY}: 80005\n`,
+    [`${ROOT}/.sdlc/user-config.yml`]: `schema-version: 1\n${BUDGET_KEY}: 80007\n`,
   });
   const text = reload(await $.session.compact({ trigger: "auto", messages: [read(rule)] }));
-  expect(text).toContain("budget of 70007 tokens");
+  expect(text).toContain("budget of 80007 tokens");
 });
 
 test("XDG_CONFIG_HOME locates the global tier", async ($, on) => {
   const rule = `${ROOT}/docs/rules/a.md`;
   stub(
     on,
-    { [rule]: "rule", [`/xdg/sdlc/user-config.yml`]: `schema-version: 1\n${BUDGET_KEY}: 70009\n` },
+    { [rule]: "rule", [`/xdg/sdlc/user-config.yml`]: `schema-version: 1\n${BUDGET_KEY}: 80009\n` },
     {},
     { XDG_CONFIG_HOME: "/xdg" },
   );
   const text = reload(await $.session.compact({ trigger: "auto", messages: [read(rule)] }));
-  expect(text).toContain("budget of 70009 tokens");
+  expect(text).toContain("budget of 80009 tokens");
 });
 
 /**
@@ -780,7 +804,7 @@ for (const [name, line, error] of [
   ],
   [
     "the key twice",
-    `${BUDGET_KEY}: 70000\n${BUDGET_KEY}: 80000`,
+    `${BUDGET_KEY}: 90000\n${BUDGET_KEY}: 80000`,
     `\`${BUDGET_KEY}\` is set more than once`,
   ],
 ]) {
@@ -788,7 +812,7 @@ for (const [name, line, error] of [
     const tier = `${ROOT}/.sdlc/repo-config.yml`;
     const log = await compactBroken($, on, {
       [tier]: `schema-version: 1\n${line}\n`,
-      [`${ROOT}/.sdlc/user-config.yml`]: `schema-version: 1\n${BUDGET_KEY}: 70003\n`,
+      [`${ROOT}/.sdlc/user-config.yml`]: `schema-version: 1\n${BUDGET_KEY}: 80003\n`,
     });
     expect(log).toContain(`${tier}: ${error}`);
   });
@@ -797,14 +821,14 @@ for (const [name, line, error] of [
 test("a valid budget line beside a comment mentioning the key reloads nothing", async ($, on) => {
   const tier = `${ROOT}/.sdlc/repo-config.yml`;
   const log = await compactBroken($, on, {
-    [tier]: `schema-version: 1\n${BUDGET_KEY}: 70017\n# ${BUDGET_KEY} was 64000\n`,
+    [tier]: `schema-version: 1\n${BUDGET_KEY}: 80017\n# ${BUDGET_KEY} was 64000\n`,
   });
   expect(log).toContain(`${tier}: \`# ${BUDGET_KEY} was 64000\` is not a`);
 });
 
 test("a tier with no schema-version reloads nothing and logs the path", async ($, on) => {
   const tier = `${ROOT}/.sdlc/repo-config.yml`;
-  const log = await compactBroken($, on, { [tier]: `${BUDGET_KEY}: 70000\n` });
+  const log = await compactBroken($, on, { [tier]: `${BUDGET_KEY}: 90000\n` });
   expect(log).toContain(`${tier}: \`schema-version\` is absent`);
 });
 
@@ -815,17 +839,21 @@ test("a budget below the floor is logged with the floor", async ($, on) => {
 });
 
 for (const [name, config, budget] of [
-  ["the floor itself", `schema-version: 1\n${BUDGET_KEY}: ${MIN_BUDGET}\n`, MIN_BUDGET],
-  ["an integer with leading zeros", `schema-version: 1\n${BUDGET_KEY}: 0070001\n`, 70001],
+  [
+    "the reload floor itself",
+    `schema-version: 1\n${BUDGET_KEY}: ${MIN_RELOAD_BUDGET}\n`,
+    MIN_RELOAD_BUDGET,
+  ],
+  ["an integer with leading zeros", `schema-version: 1\n${BUDGET_KEY}: 0080001\n`, 80001],
   [
     "unlisted keys with quoted and dotted names",
-    `schema-version: 1\n"odd key": x\nmerge.wait: skip\n'other': 2\n${BUDGET_KEY}: 70011\n`,
-    70011,
+    `schema-version: 1\n"odd key": x\nmerge.wait: skip\n'other': 2\n${BUDGET_KEY}: 80011\n`,
+    80011,
   ],
   [
     "a line that is no key of its own",
-    `schema-version: 1\nthis is not yaml\n${BUDGET_KEY}: 70013\n`,
-    70013,
+    `schema-version: 1\nthis is not yaml\n${BUDGET_KEY}: 80013\n`,
+    80013,
   ],
 ] as const) {
   test(`a tier holding ${name} sets the budget`, async ($, on) => {
@@ -895,10 +923,10 @@ test("uses recorded while a tier was broken are reloaded once it is repaired", a
   host(on, { read: (path) => files[path], logs });
   const broken = await $.session.compact({ trigger: "auto", messages: [read(rule)] });
   expect(broken.messages).toEqual([SUMMARY]);
-  files[tier] = `schema-version: 1\n${BUDGET_KEY}: 70021\n`;
+  files[tier] = `schema-version: 1\n${BUDGET_KEY}: 80021\n`;
   const text = reload(await $.session.compact({ trigger: "auto", messages: [SUMMARY] }));
   expect(text).toContain(block(rule, "rule"));
-  expect(text).toContain("budget of 70021 tokens");
+  expect(text).toContain("budget of 80021 tokens");
   expect(logs).toHaveLength(1);
 });
 
@@ -1128,22 +1156,22 @@ test("a reload row with nothing past the budget, unreadable or failed is one lin
 
 test("a reload row counts the files past the budget and their tokens", async ($, on) => {
   const [a, b, c] = ["a", "b", "c"].map((name) => `${ROOT}/docs/rules/${name}.md`);
-  const size = MIN_BUDGET * 2;
+  const size = MIN_RELOAD_BUDGET * 2;
   stub(on, {
     [a]: "a".repeat(size),
     [b]: "b".repeat(size),
     [c]: "c".repeat(size),
-    [`${ROOT}/.sdlc/repo-config.yml`]: `schema-version: 1\n${BUDGET_KEY}: ${MIN_BUDGET}\n`,
+    [`${ROOT}/.sdlc/repo-config.yml`]: `schema-version: 1\n${BUDGET_KEY}: ${MIN_RELOAD_BUDGET}\n`,
   });
   drawn(on);
   const text = reload(
     await $.session.compact({ trigger: "auto", messages: [read(a), read(b), read(c)] }),
   );
-  // Two blocks of 128044 characters each are 64022 tokens.
+  // Two blocks of 160044 characters each are 80022 tokens.
   await expectCollapsed(
     $,
     text,
-    "sdlc: reloaded 2 files (64k tokens) after compaction; 1 not appended",
+    "sdlc: reloaded 2 files (80k tokens) after compaction; 1 not appended",
   );
 });
 
@@ -1173,14 +1201,14 @@ test("a reload row says when the state file failed", async ($, on) => {
 
 test("a reload row carries every part at once, in order", async ($, on) => {
   const [a, b, c] = ["a", "b", "c"].map((name) => `${ROOT}/docs/rules/${name}.md`);
-  const size = MIN_BUDGET * 2;
+  const size = MIN_RELOAD_BUDGET * 2;
   host(on, {
     read: (path) =>
       ({
         [a]: "a".repeat(size),
         [b]: "b".repeat(size),
         [c]: "c".repeat(size),
-        [`${ROOT}/.sdlc/repo-config.yml`]: `schema-version: 1\n${BUDGET_KEY}: ${MIN_BUDGET}\n`,
+        [`${ROOT}/.sdlc/repo-config.yml`]: `schema-version: 1\n${BUDGET_KEY}: ${MIN_RELOAD_BUDGET}\n`,
       })[path],
     refuseWrite: "EROFS: read-only file system",
   });
@@ -1199,7 +1227,7 @@ test("a reload row carries every part at once, in order", async ($, on) => {
   await expectCollapsed(
     $,
     text,
-    "sdlc: reloaded 2 files (64k tokens) after compaction; 1 not appended; 1 unreadable; " +
+    "sdlc: reloaded 2 files (80k tokens) after compaction; 1 not appended; 1 unreadable; " +
       "state file failed",
   );
 });
@@ -1207,14 +1235,14 @@ test("a reload row carries every part at once, in order", async ($, on) => {
 test("a reload row counts every entry past an error that spans lines or holds a blank one", async ($, on) => {
   const [a, b, c] = ["a", "b", "c"].map((name) => `${ROOT}/docs/rules/${name}.md`);
   const [split, blank] = ["split", "blank"].map((name) => `${ROOT}/docs/rules/${name}.md`);
-  const size = MIN_BUDGET * 2;
+  const size = MIN_RELOAD_BUDGET * 2;
   stub(
     on,
     {
       [a]: "a".repeat(size),
       [b]: "b".repeat(size),
       [c]: "c".repeat(size),
-      [`${ROOT}/.sdlc/repo-config.yml`]: `schema-version: 1\n${BUDGET_KEY}: ${MIN_BUDGET}\n`,
+      [`${ROOT}/.sdlc/repo-config.yml`]: `schema-version: 1\n${BUDGET_KEY}: ${MIN_RELOAD_BUDGET}\n`,
     },
     {
       [split]: "EIO: the first line\n- the second line\nthe third line",
@@ -1232,7 +1260,7 @@ test("a reload row counts every entry past an error that spans lines or holds a 
   await expectCollapsed(
     $,
     text,
-    "sdlc: reloaded 2 files (64k tokens) after compaction; 1 not appended; 2 unreadable",
+    "sdlc: reloaded 2 files (80k tokens) after compaction; 1 not appended; 2 unreadable",
   );
 });
 

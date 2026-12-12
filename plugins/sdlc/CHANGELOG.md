@@ -1,5 +1,70 @@
 # sdlc changelog
 
+## 0.122.0 — 2026-12-09
+
+Something that needs your attention on a PR is now put to you before
+the PR is marked ready. Every such row used to wait for the run's
+summary, which is printed after the PR is ready, and under
+`merge-wait: monitor` after it merges, when acting on it is no longer
+cheap. An independent reviewer's findings reached no one: they stayed
+on its posted review.
+
+- **Rows are held on the PR.** A Needs Your Attention row raised before
+  a PR is marked ready, about something you can still act on, is stored
+  with the PR's review state instead of going to the summary, so it
+  survives a compaction. The independent pass holds one for each
+  reviewer that is `FAIL` or has no result, with its findings or the
+  reason its skill failed.
+- **The attention gate** runs after the independent pass and before
+  `pr-finalizer`. It puts each held row to you as a question of its
+  own, of the new decision class `attention-item`, one per turn. You
+  can act now, proceed, or leave the PR draft. Acting now on a
+  reviewer's findings sends them to the code loop or the documentation
+  loop, by the class of file each is in, and the PR then goes through
+  merge readiness and a fresh independent pass. Acting now on a
+  reviewer whose skill failed runs that reviewer again, alone, on the
+  same head. The gate runs again after every remedy, and the PR is
+  marked ready only once no held row is unanswered.
+- **`attention-item` is a new config key**, a standing ruling with the
+  values `ask` and `proceed`, defaulting to `ask`. Under `proceed` the
+  gate asks nothing and the PR goes on to be marked ready.
+- **The independent pass no longer goes straight to ready on a
+  `FAIL`.** With the default `attention-item: ask`, a run that used to
+  finish unattended past a failing reviewer now stops at the gate for
+  your pick. A regression the PR introduces is still fixed with no
+  question and is never held.
+- **A Needs Your Attention row is now only what never reached you as a
+  decision.** Anything put to you as a question, answered by you or by
+  a standing ruling, gets no row. Rows that end a PR's stages before it
+  is marked ready, a closing-line correction `pr-finalizer` could not
+  apply, and rows raised once the PR is ready still go to the summary.
+- **A dropped batch member is a question.** When `issue-developer`
+  drops an issue from its batch, the drop is put to you as soon as it
+  is reported, with agreeing to it and taking the issue back among the
+  options, and the PR's review waits for your answer. It used to run on
+  without the issue and list the drop in the summary.
+- **The independent pass's verdict is read per head.** A reviewer run
+  again on the same head replaces its earlier result, and the summary's
+  `Independent Pass` column and the PR body's final section give each
+  reviewer's latest verdict on the PR's head.
+- **`sdlc-agent-result-persist` gains `--mode attention-hold`,
+  `--mode attention-list` and `--mode attention-answer --row <id>`.**
+  `attention-hold` stores one row and prints its id. `attention-list`
+  prints the rows not yet answered, and with `--full` the answered ones
+  too; it takes `--pr` and `--full` and refuses every other flag.
+  `attention-answer` marks one row answered.
+- **`sdlc-final-review-persist` gains `print-head`, `begin --rerun` and
+  `print-detail --head-sha`.** `print-head --pr <PR> --head-sha <sha>`
+  prints each reviewer's latest result across every pass on a head,
+  each under a `<position>:<entry>` label no other reviewer of the head
+  shares. That label is what `begin --rerun`, which starts a pass
+  running one reviewer again, and `print-detail --head-sha` take.
+- **The `reload-after-compact` hook now reloads with a budget of at
+  least `80000`**, since the files a run reloads after a compaction
+  grew. `reload-after-compact-token-budget` still accepts a value from
+  `64000` up, so no config file has to change: one that sets a value
+  below `80000` reloads as `80000` does.
+
 ## 0.121.0 — 2026-12-05
 
 A decision question is now laid out as Markdown. The old layout ran

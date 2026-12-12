@@ -1,6 +1,6 @@
 ---
 name: pr-finalizer
-description: Posts the run's assembled review detail to a finished PR as chained comments, then writes the run's final section into the PR body — per round type, what that loop's rounds found and what changed in response, with the seed's rulings attributed to the config rather than the human when round 0's log carries a seed-review record, then the latest independent pass's reviewers with their verdicts, then the scope notes the run settled, then a correction for each claim in the body above that the branch at its head or the round records contradict — replacing the section a previous run left, so re-running it stacks nothing, and corrects the closing lines its brief names. Given a PR as #N, a branch name, those scope notes and the closing-line corrections, reads the rounds, round 0's log and the latest independent pass out of the PR's XDG state directory and the commits off the branch, posts the detail, and amends the body once per run. The only agent that edits a PR body once the step that opens the PR is done. Spawned by /sdlc:orchestrate after the review loop ends and before the PR is flipped ready.
+description: Posts the run's assembled review detail to a finished PR as chained comments, then writes the run's final section into the PR body — per round type, what that loop's rounds found and what changed in response, with the seed's rulings attributed to the config rather than the human when round 0's log carries a seed-review record, then each independent reviewer's latest verdict on the PR's head, then the scope notes the run settled, then a correction for each claim in the body above that the branch at its head or the round records contradict — replacing the section a previous run left, so re-running it stacks nothing, and corrects the closing lines its brief names. Given a PR as #N, a branch name, those scope notes and the closing-line corrections, reads the rounds, round 0's log, the independent passes on the PR's head out of the PR's XDG state directory and the commits off the branch, posts the detail, and amends the body once per run. The only agent that edits a PR body once the step that opens the PR is done. Spawned by /sdlc:orchestrate after the review loop ends and before the PR is flipped ready.
 tools: Read, Write, Edit, Glob, Grep, Bash
 model: opus
 effort: medium
@@ -243,14 +243,15 @@ into a brief.
    A finding that appears in one round and not the next was fixed in
    between — say so from the commits, not from the absence alone.
 
-   Then read the latest independent pass:
+   Then read the independent passes on the PR's head, taking the head
+   from `/github-prs:pr-view <PR_REF> --json headRefOid`:
 
    ```bash
-   sdlc-final-review-persist print-pass --pr <PR_REF>
+   sdlc-final-review-persist print-head --pr <PR_REF> --head-sha <headRefOid>
    ```
 
-   With no such pass, the section's independent-pass part is left out.
-   On a failure, stop and report the command and its output verbatim.
+   An exit 3 means no pass is on that head. On any other failure, stop
+   and report the command and its output verbatim.
 
 3. **Read what changed in response.** The commits on the branch are
    the record of it. Take the base branch from
@@ -489,10 +490,11 @@ The rest of the section belongs to no type, and carries:
   post reported, with the rounds it holds, whether this run posted it
   or a previous one did. A round's detail is in the chain whose rounds
   take it in; never point a reader at local state for it.
-- **The independent pass** — the latest pass's reviewers, each with its
-  verdict, as step 2's `print-pass` printed them, a reviewer with no
-  result included, and the pass's verdict. The detail is on each reviewer's posted
-  review. Leave the part out when the PR has no pass.
+- **The independent pass** — each reviewer with its latest verdict on
+  the PR's head, as step 2's `print-head` printed them, a reviewer with
+  no result included, and the verdict those results make. The detail is
+  on each reviewer's posted review. Leave the part out when no pass is
+  on the head.
 - **The merge-readiness remedies** — each a rebase, and the change it
   drove, drawn from the commits and the fixer briefs. Leave the part
   out when there were none.

@@ -48,10 +48,13 @@ Your brief is one of three kinds, and its first line says which.
   for a batch, each as `#<N>`, on both kinds of brief that carry one
 - Branch name (`<branch-name>`) — you check this out before making changes
 - Optionally, the **deferred edits**: every `Deferred to docs-writer:`
-  entry the implementing agents reported, verbatim, and every
-  regression in documentation the code loop found, as `<path> — a
-  regression this PR introduces: <the working behavior it breaks>`.
-  Absent or `none` when there are none, and that is not a gap.
+  entry the implementing agents reported, verbatim, every
+  regression in documentation found before this loop, as `<path> — a
+  regression this PR introduces: <the working behavior it breaks>`, and
+  every documentation finding the human chose to act on before the
+  close-out, as `<path> — <the finding> — put to the human: <question>
+  → <answer>`. Absent or `none` when there are none, and that is not a
+  gap.
 - Optionally, the **documentation criteria**: on a
   `Documentation criteria:` line, every bullet of every member issue's
   `## Documentation acceptance` section, one per line, as
@@ -115,11 +118,13 @@ documentation round reviews documentation alone, so nothing would
 catch an edit of yours to one.
 
 Your brief can carry **deferred edits** — `Deferred to docs-writer:`
-entries an implementing agent reported, and regressions in
-documentation the code loop found, each a documentation path and what
-the PR's change made wrong there. Each is a known starting point, not
-the whole of the work: repair every one, and still read the diff for
-what none of them names.
+entries an implementing agent reported, regressions in documentation
+found before this loop, and documentation findings put to the human, each
+a documentation path and what is wrong there. Each is a known starting
+point, not the whole of the work: repair every one, and still read the
+diff for what none of them names. An entry ending `— put to the human:
+<question> → <answer>` is repaired exactly as its answer says: the
+answer is the human's ruling on that finding, and binds you.
 
 It can also carry **documentation criteria** — the issues' own
 acceptance criteria about documentation, which the documentation

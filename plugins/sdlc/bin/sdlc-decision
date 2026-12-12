@@ -121,7 +121,7 @@ set -uo pipefail
 
 # The closed class list. A record's class is one of these, and no other
 # file restates the list.
-readonly CLASSES='outside-criteria-finding recurring-finding-class loop-cap-reached merge-state rebase-conflict design-gap unclassified'
+readonly CLASSES='outside-criteria-finding recurring-finding-class loop-cap-reached merge-state rebase-conflict design-gap attention-item unclassified'
 
 usage() {
   cat <<EOF
