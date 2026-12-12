@@ -9,17 +9,20 @@ issue achieving nothing.
 
 **An issue groomed before this version is refused until
 `/sdlc:orchestrate-ready` gives it a purpose.** This version also needs
-`github-prs` 0.14.0 or later.
+`github-prs` 0.14.0 or later, and `cmark-gfm` on the machine: without
+it the readiness check exits with an error before it grades anything.
 
 The purpose:
 
 - **A body opens with a `## Purpose` section**: what the owner wants to
   have once the issue is done, in the owner's words. The readiness
-  check refuses a body with no purpose or an empty one, a purpose that
-  says what to build where it should say what the owner wants, and a
-  body whose criteria can all pass while the owner still lacks what the
-  purpose says. Grooming puts a purpose gap to you before any other
-  question, and writes no purpose you did not answer with.
+  check refuses a body with no purpose section or one that carries no
+  text, where headings, thematic breaks and HTML comments are not
+  text. It also refuses a purpose that says what to build where it
+  should say what the owner wants, and a body whose criteria can all
+  pass while the owner still lacks what the purpose says. Grooming puts
+  a purpose gap to you before any other question, and writes no purpose
+  you did not answer with.
 - **Outside facts are settled.** A statement the body makes about how a
   tool or system outside the repository behaves is tested with a
   read-only command where one settles it. Otherwise the check lists it
@@ -32,9 +35,10 @@ The purpose:
   carries on.
 - **Every option of a decision shows whether the purpose holds**:
   `holds`, `unmet` or `not-applicable`, beside the option's id.
-  `sdlc-decision ask` refuses a design-gap, outside-criteria or
-  loop-cap decision with an option lacking the value, and a
-  recommendation of an `unmet` option while another holds. A follow-up
+  `sdlc-decision ask` refuses a decision of any class with an option
+  lacking the value, and a recommendation of an `unmet` option while
+  another holds. Every class carries the value because any way forward
+  you are offered can leave the issue achieving nothing. A follow-up
   issue or a finding left unfixed is offered only where the purpose
   still holds.
 - **An issue can be sent back to grooming.** When no way forward gives
@@ -99,6 +103,35 @@ Grooming:
   draft body. `ask` has you rule on each criterion, and `auto` applies
   every recommendation and asks nothing. A config that sets no value
   moves from `ask` to `confirm`.
+
+How the readiness check reads a body:
+
+- **The body is read as GitHub renders it.** `sdlc-readiness-check`
+  parses it with `cmark-gfm`, GitHub's own Markdown parser, and grades
+  what a reader of the rendered issue sees. Before, it read the source
+  line by line, and could disagree with the page.
+- **A section starts only at a top-level level-2 heading**, written
+  with `##` or underlined. A heading inside a list item or a block
+  quote starts nothing, and a line opening with `##` inside a fenced
+  block is the block's content. An indented `##` heading that GitHub
+  renders as a heading now names its section. A fenced block left open
+  swallows what follows, as on the page, so a section inside it is
+  reported as missing.
+- **A `### Mechanical` bullet is any list item**, whatever its marker,
+  graded as written. It may run over several lines, and an item nested
+  under it is read as part of it. A bullet whose `in` or paths wrap
+  onto the next line is graded as the same bullet on one line; a
+  pattern that itself holds a line break is a gap. Every other block
+  under `### Mechanical`, such as a paragraph or a code block, is one
+  gap, named by its kind and its line in the body.
+- **A `### Semantic` bullet is any list item** too, where only a line
+  opening with a hyphen counted before.
+- **Each gap is one line.** A gap that quotes a bullet or a heading
+  spanning several lines writes each line break as `\n`.
+
+For a contributor to the plugin, `plugins/sdlc/bin/.shellcheckrc` now
+lets a plain `shellcheck` follow the helper the scripts source, with no
+`-x`.
 
 ## 0.121.0 — 2026-12-05
 

@@ -51,6 +51,8 @@ has.
   and names `/repo-config`, the command that creates it.
 - The mikefarah build of `yq`, v4 or later, on the machine. The
   questions a run puts to you are checked with it.
+- `cmark-gfm`, GitHub's Markdown parser, on the machine. The readiness
+  check reads every issue body with it.
 - A session in the repository's primary clone. `/sdlc:orchestrate`
   stops when it is started from a worktree.
 - For each issue you hand it: the issue is open, no open PR already
@@ -140,7 +142,9 @@ decision catch that.
 
 The readiness check refuses a body:
 
-- with no `## Purpose` section, or one that carries no text;
+- with no `## Purpose` section, or one that carries no text: a
+  section holding nothing but headings, thematic breaks and HTML
+  comments carries none;
 - whose purpose says what to build, such as a file, function, section,
   script or flag to add or change, where it should say what you want;
 - whose acceptance criteria can all pass while you still lack what the
@@ -298,6 +302,28 @@ status unchanged. Only an open design question carries over: the next
 time you groom the issue, the session resumes on that question. A
 closing approval left unanswered is not resumed; the next session works
 its criteria out again.
+
+### How the check reads a body
+
+The readiness check reads a body as GitHub renders it. It parses the
+body with `cmark-gfm`, GitHub's own Markdown parser, and grades the
+blocks that parser returns, so the check and a reader of the issue's
+page see the same sections, bullets and code blocks:
+
+- A section starts only at a level-2 heading at the top level of the
+  body, written with `##` or underlined. A heading inside a list item
+  or a block quote starts nothing, and a line opening with `##` inside
+  a fenced block is that block's content.
+- A fenced block that is never closed swallows what follows, as on the
+  page. A section it swallows is graded as absent, and the open fence
+  is no gap of its own.
+- Under `### Mechanical` and `### Semantic`, each item of a list
+  directly under the heading is one bullet, whatever its marker. A
+  mechanical bullet is graded as written and may run over several
+  lines, with any item nested under it as part of it, so one whose `in`
+  or paths wrap onto the next line reads as it would on one line. Every
+  other block under `### Mechanical`, such as a paragraph or a code
+  block, is a gap naming its kind and its line in the body.
 
 ### Re-checking an issue
 
@@ -491,10 +517,9 @@ what it does and what it costs you, and rests on evidence: a quoted
 file line, or a command with its output. One option is recommended,
 with the reason.
 
-Every option of a decision about a gap in an issue's design, a finding
-outside the issue's criteria or a loop at its round cap shows, beside
-its id, what it does to the purpose of the issues concerned, as in
-`P1.2 (purpose: holds)`:
+Every option of a decision, whatever the decision is about, shows
+beside its id what it does to the purpose of the issues concerned, as
+in `P1.2 (purpose: holds)`:
 
 - `holds`: under this option you still get what every purpose says.
 - `unmet`: you do not, and the option says what you would lack.
@@ -502,11 +527,11 @@ its id, what it does to the purpose of the issues concerned, as in
   asked. Only an option proposing a missing purpose, and one that asks
   you to name what to do, carry it.
 
-A question about any other class of decision needs no purpose value.
-The options are built so that you are not offered a way forward that
-leaves an issue achieving nothing. Filing a follow-up issue or leaving a finding
-unfixed is offered only where the purpose still holds. The only
-`unmet` option a run offers is sending the issue back to grooming, per
+No class of decision is exempt, because any way forward you are offered
+can leave an issue achieving nothing. The options are built so that
+you are not offered one that does. Filing a follow-up issue or leaving
+a finding unfixed is offered only where the purpose still holds. The
+only `unmet` option a run offers is sending the issue back to grooming, per
 "Sending an issue back to grooming" below, and it is never recommended
 while another option holds. When no way forward holds, the options are
 sending the issue back, which is recommended, and naming what to do
@@ -1088,7 +1113,7 @@ A key set at no tier takes its default.
 | `docs-loop-end` | `ask`, `auto-when-clean` | `auto-when-clean` | Whether the end of the documentation loop, before the PR is marked ready, waits for you. |
 | `code-review-max-rounds` | positive integer, `unlimited` | `10` | The most review rounds one run of the code loop runs. |
 | `docs-review-max-rounds` | positive integer, `unlimited` | `5` | The most review rounds one run of the documentation loop runs. |
-| `unfixed-finding-max-rounds` | positive integer | `3` | How many consecutive fix rounds, in any loop or stage, may leave one fix unfixed before it is put to you. It takes no `unlimited`, so no finding stays open with no path to you. |
+| `unfixed-finding-max-rounds` | positive integer | `3` | How many consecutive fix rounds may leave one fix unfixed before it is put to you. |
 | `independent-review` | `off`, `on` | `on` | Whether a PR gets an independent pass after merge readiness and before it is marked ready. |
 | `independent-review-reviewers` | list of one or more reviewer entries | `['code-review:high']` | The reviewers an independent pass runs, in list order. |
 | `merge-wait` | `monitor`, `skip` | `monitor` | Whether the run watches a ready PR until it merges. |
@@ -1251,8 +1276,8 @@ issue's state, and an issue whose state is unread counts as open.
 | --- | --- |
 | `sdlc-agent-result-persist` | Writes and reads the review pipeline's state, and derives from it where a round stands, each theorem's disposition and severity, the verdicts and the posted review. |
 | `sdlc-final-review-persist` | Stores a PR's independent passes: `begin` starts a pass on a head with the reviewers it expects, `result` stores one reviewer's verdict and detail, `print-pass` prints the latest pass, or the latest on a given head, with its verdict and each reviewer's, and `print-detail` prints one reviewer's detail. |
-| `sdlc-decision` | Checks and stores a decision record and prints its question, stores your answer, prints a record or its question again, and reports whether a design question still waits on you. `ask` requires `--detail <plain\|detailed>`, the view it prints the question in, and `--format <markdown\|text>`, the layout; without either, or with any other value, it exits 2 and stores nothing. Under either view it refuses a record with an option lacking evidence. It refuses, with exit 3, a problem of class `design-gap`, `outside-criteria-finding` or `loop-cap-reached` in which an option has no `purpose` slot, a `purpose` of any class that is not `holds`, `unmet` or `not-applicable`, and a recommendation naming an `unmet` option while another option of the problem is `holds`; the question shows each option's value beside its id, as `(purpose: <value>)`. Under `plain` it also refuses, with exit 3 and a message naming the slot and the form, a record whose problem, option text, cost or reason holds any of these, whatever quote marks surround it: a backticked literal; a `<path>:<line>`; a Markdown heading marker, two to six `#` and a space; or a placeholder, lowercase letters, digits, hyphens or underscores between `<` and `>`, such as `<url>`. A single `#` before a number, as in an issue reference, is no heading marker, and a placeholder holding an uppercase letter or a space, such as `<N>`, is not refused. The check keys on forms that are code wherever they appear, never on punctuation: whether a quote is worth showing is the writer's to judge. `question --detail <plain\|detailed> --format <markdown\|text>` prints any record in the view and layout named, whatever `ask` was given, and with neither flag prints the question as `ask` printed it. `question` takes the two flags together: either one without the other is a usage error, as is `--format` on `answer`, `print` or `pending`. The view and the layout change nothing else about a record: its option ids, its log, the files it stores, and what `answer`, `print` and `pending` do with it are the same under either. `ask --supersedes <n>` stores a record that stands in for record `<n>` and closes each problem still open on it as superseded, or does neither; it refuses when record `<n>` does not exist or has no open problem. A superseded problem is closed: `pending` does not report it, `answer` refuses it, and `print` shows it as `superseded by <m>`, `<m>` the record that replaced it. |
-| `sdlc-readiness-check` | Refuses an issue that is closed, closed by an open PR, named by a local branch or at a status not allowed; otherwise prints a gap line for a body with no `## Purpose` section or one that carries no text, grades the mechanical acceptance bullets of its body against the tree and prints one line per gap. It recognizes each heading of the body grammar by its exact text, and reports a section under any other heading only when every list item in it lists a path. |
+| `sdlc-decision` | Checks and stores a decision record and prints its question, stores your answer, prints a record or its question again, and reports whether a design question still waits on you. `ask` requires `--detail <plain\|detailed>`, the view it prints the question in, and `--format <markdown\|text>`, the layout; without either, or with any other value, it exits 2 and stores nothing. Under either view it refuses a record with an option lacking evidence. It refuses, with exit 3, a problem of any class in which an option has no `purpose` slot or one that is not `holds`, `unmet` or `not-applicable`, and a recommendation naming an `unmet` option while another option of the problem is `holds`; the question shows each option's value beside its id, as `(purpose: <value>)`. Under `plain` it also refuses, with exit 3 and a message naming the slot and the form, a record whose problem, option text, cost or reason holds any of these, whatever quote marks surround it: a backticked literal; a `<path>:<line>`; a Markdown heading marker, two to six `#` and a space; or a placeholder, lowercase letters, digits, hyphens or underscores between `<` and `>`, such as `<url>`. A single `#` before a number, as in an issue reference, is no heading marker, and a placeholder holding an uppercase letter or a space, such as `<N>`, is not refused. The check keys on forms that are code wherever they appear, never on punctuation: whether a quote is worth showing is the writer's to judge. `question --detail <plain\|detailed> --format <markdown\|text>` prints any record in the view and layout named, whatever `ask` was given, and with neither flag prints the question as `ask` printed it. `question` takes the two flags together: either one without the other is a usage error, as is `--format` on `answer`, `print` or `pending`. The view and the layout change nothing else about a record: its option ids, its log, the files it stores, and what `answer`, `print` and `pending` do with it are the same under either. `ask --supersedes <n>` stores a record that stands in for record `<n>` and closes each problem still open on it as superseded, or does neither; it refuses when record `<n>` does not exist or has no open problem. A superseded problem is closed: `pending` does not report it, `answer` refuses it, and `print` shows it as `superseded by <m>`, `<m>` the record that replaced it. |
+| `sdlc-readiness-check` | Refuses an issue that is closed, closed by an open PR, named by a local branch or at a status not allowed; otherwise parses the body with `cmark-gfm`, prints a gap line for a body with no `## Purpose` section or one that carries no text, grades the mechanical acceptance bullets of its body against the tree and prints one line per gap, a line break inside a quoted bullet or heading written as `\n`. It recognizes each heading of the body grammar by its exact text, and reports a section under any other heading only when every list item in it lists a path. It carries no Markdown parser of its own, and exits 1 before grading, naming `cmark-gfm`, when that is not on `PATH`. |
 | `sdlc-readiness-stamp` | `check` reads an issue's readiness stamp and prints whether a re-check can be skipped, narrowed to a diff, or has to run in full; `write` records a `ready` verdict as the stamp, refusing unless the working tree is clean and at the tip of the default branch; `write --fast-forward` brings the checkout to the tip of the default branch before stamping, and refuses when a file the stamp lists changed on the way there. |
 | `sdlc-orchestrate-cleanup` | Removes worktrees, local branches and scratch for one merged or closed PR, or for the whole repository, keeping what a running agent may still use, then brings the default branch up to date. |
 | `sdlc-orchestrate-analysis` | Prints the time report and the per-class decisions table behind `/sdlc:orchestrate-analysis`. Writes nothing. |
@@ -1406,3 +1431,7 @@ plugin for that name finds them all.
 `yq`, the mikefarah build at v4 or later, comes with no plugin and is
 installed on the machine. Without it `sdlc-decision` exits with an
 error in place of asking a question.
+
+`cmark-gfm`, GitHub's Markdown parser, comes with no plugin either.
+Without it `sdlc-readiness-check` exits with an error before it grades
+an issue, so neither grooming nor a run gets past its readiness check.
