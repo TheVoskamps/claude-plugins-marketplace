@@ -273,7 +273,7 @@ tree=$(printf '%s\n' "$body" |
 # each level-2 heading the grammar does not name over a section holding a
 # list item, every one of which lists a path (`N<TAB><heading>`, escaped
 # as a bullet is); whether a `## Purpose` heading is present, with the
-# count of its section's blocks that carry text
+# count of its section's blocks that make it carry text, as defined below
 # (`P<TAB><0|1><TAB><count>`).
 #
 # The awk reads the body's lines, each prefixed `B`, then the tree's XML
@@ -452,10 +452,11 @@ records=$({
     TXT[lb] = TXT[lb] s
     if (code1) { CODE1[lb] = s; code1 = 0 }
   }
-  # Walk node k: a heading that is a direct child of the document
-  # switches the section or sub-section, a block under `### Mechanical`
-  # is a bullet or an `X` record, an item is counted or read, and a
-  # purpose block carrying text is counted.
+  # Walk node k: a level-2 or level-3 heading that is a direct child of
+  # the document switches the section or sub-section, a block under
+  # `### Mechanical` is a bullet or an `X` record, an item is counted or
+  # read, and a purpose block that makes its section carry text is
+  # counted.
   function node(k,   ty, h, p, s) {
     ty = T[k]
     if (ty == "heading" && !PAR[k] && (LV[k] == 2 || LV[k] == 3)) {
