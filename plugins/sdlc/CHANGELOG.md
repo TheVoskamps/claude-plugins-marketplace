@@ -1,5 +1,19 @@
 # sdlc changelog
 
+## 0.121.1 — 2026-12-12
+
+`/sdlc:orchestrate`'s plan asks for a resolving install only when a
+member issue's files-affected section lists a lockfile —
+`pnpm-lock.yaml`, `package-lock.json` or `yarn.lock` — tagged `update`
+or `new`. A package manifest, such as `package.json` or
+`pnpm-workspace.yaml`, no longer raises the question, whatever its tag.
+
+A manifest tagged `update` says the manifest changes, not that the
+lockfile does, so a batch that only bumped a `version`, edited a script
+or changed metadata waited on an install nothing needed. An issue whose
+change does regenerate a lockfile must now list that lockfile in its
+files-affected section for the plan to ask.
+
 ## 0.121.0 — 2026-12-05
 
 A decision question is now laid out as Markdown. The old layout ran
