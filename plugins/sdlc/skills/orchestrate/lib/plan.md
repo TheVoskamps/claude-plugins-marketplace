@@ -77,10 +77,10 @@ The need is knowable from the issues, so the plan is where that
 direction is asked for, before any agent spawns.
 
 A batch needs one when any member's files-affected section, as
-`sdlc:orchestrate-readiness` defines it, lists a lockfile
-(`pnpm-lock.yaml`, `package-lock.json`, `yarn.lock`) or a package
-manifest (`package.json`, `pnpm-workspace.yaml`) tagged `update` or
-`new`. Read the section and nothing else: no prose decides it.
+`sdlc:orchestrate-readiness` defines it, lists `pnpm-lock.yaml`,
+`package-lock.json` or `yarn.lock` tagged `update` or `new`. No package
+manifest is a trigger: a manifest listed with no lockfile raises no
+item. Read the section and nothing else: no prose decides it.
 
 Such a batch is a decision item on the plan, whose problem states:
 

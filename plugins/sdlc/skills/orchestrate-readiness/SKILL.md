@@ -123,9 +123,15 @@ so the review can tell whether the change delivered them. The items:
   prose, it fails when the section is absent or departs from that
   grammar in any way the grammar states — in whether it carries a
   bullet, in a bullet's shape, or in what a bullet's tag asserts about
-  the tree at check time. The list is a floor and not a fence: the
-  implementer may touch paths outside it, and a listed path the change
-  ends up not touching is not a failure. Whether the list names a path
+  the tree at check time. The one exception, graded by reading the
+  body, since a specifier change shows only in the design prose: a body
+  whose design adds, removes or changes a dependency specifier in a
+  package manifest lists the lockfile that change regenerates, tagged
+  `update` or `new`, and fails the item otherwise; the gap line names
+  the specifier change and the lockfile to list. For every other path
+  the list is a floor and not a fence: the implementer may touch paths
+  outside it, and a listed path the change ends up not touching is not
+  a failure. Whether the list names a path
   changes nothing about that path's class, its owner, or how it is
   reviewed — those follow from the path alone.
 
