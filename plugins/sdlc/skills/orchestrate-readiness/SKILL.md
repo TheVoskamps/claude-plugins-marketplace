@@ -126,7 +126,9 @@ so the review can tell whether the change delivered them. The items:
   the tree at check time. The one exception, graded by reading the
   body, since a specifier change shows only in the design prose: a body
   whose design adds, removes or changes a dependency specifier in a
-  package manifest lists the lockfile that change regenerates, tagged
+  package manifest — a `package.json`, or a `catalog:` entry or
+  override in `pnpm-workspace.yaml` — lists the lockfile that change
+  regenerates, tagged
   `update` or `new`, and fails the item otherwise; the gap line names
   the specifier change and the lockfile to list. For every other path
   the list is a floor and not a fence: the implementer may touch paths
