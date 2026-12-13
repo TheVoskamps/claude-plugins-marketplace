@@ -125,11 +125,11 @@ so the review can tell whether the change delivered them. The items:
   bullet, in a bullet's shape, or in what a bullet's tag asserts about
   the tree at check time. The one exception, graded by reading the
   body, since a specifier change shows only in the design prose: a body
-  whose design adds, removes or changes a dependency specifier in a
-  package manifest — a `package.json`, or a `catalog:` entry or
-  override in `pnpm-workspace.yaml` — lists the lockfile that change
-  regenerates, tagged
-  `update` or `new`, and fails the item otherwise; the gap line names
+  whose design adds, removes or changes a dependency specifier — any
+  value the package manager resolves an installed version from, in
+  whatever file and under whatever key it lives — lists the lockfile
+  that change regenerates, tagged `update` or `new`, and fails the item
+  otherwise; the gap line names
   the specifier change and the lockfile to list. For every other path
   the list is a floor and not a fence: the implementer may touch paths
   outside it, and a listed path the change ends up not touching is not
