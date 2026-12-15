@@ -88,8 +88,10 @@
 # <account> being the --as name, or `default` without --as. cr runs
 # `cr-plugin-override prune`, its output on stderr, then
 # `cr-plugin-override list` from that script's text as read before prune,
-# which can delete it, and refuses when that read or either run fails;
-# prints each override left on stderr; with cr-plugin-overrides-confirm
+# which can delete it, and refuses when that read or either run fails,
+# except that a prune exiting 5, the account having no saved GitHub login,
+# is reported on stderr as skipped and the launch goes on with the set as
+# it is; prints each override left on stderr; with cr-plugin-overrides-confirm
 # true and an override left, waits for Enter; and passes
 # `--plugin-dir <set>` to claude when the set holds a plugin.
 # cr-plugin-override is the cc-tools override's when the set holds one,
@@ -508,7 +510,8 @@ fi
 
 # Under --as, prune sees the account's CLAUDE_CONFIG_DIR and reads the
 # account's gh token from its keychain itself, refusing a gh call or fetch
-# when the account has none, so its calls never run as another GitHub user.
+# when the account has none, so its calls never run as another GitHub user;
+# that refusal skips the prune rather than the launch.
 override_set=
 plugin_dir=()
 if [ "$plugin_overrides" = true ]; then
@@ -534,10 +537,18 @@ if [ "$plugin_overrides" = true ]; then
     echo "cr: cannot read $tool_root/bin/cr-plugin-override; launch with --no-plugin-overrides to skip the override set" >&2
     exit 1
   fi
-  if ! "$BASH" "$tool_root/bin/cr-plugin-override" prune >&2; then
-    echo "cr: $tool_root/bin/cr-plugin-override prune failed; launch with --no-plugin-overrides to skip the override set" >&2
-    exit 1
-  fi
+  prune_rc=0
+  "$BASH" "$tool_root/bin/cr-plugin-override" prune >&2 || prune_rc=$?
+  case "$prune_rc" in
+    0) ;;
+    # The account has no saved GitHub login: prune fetched and cleared
+    # nothing, and the launch goes on with the set as it is.
+    5) echo "cr: pruning the override set was skipped, ${account:-default} having no saved GitHub login; log it in with: cr-account-links gh-login ${account:-default}" >&2 ;;
+    *)
+      echo "cr: $tool_root/bin/cr-plugin-override prune failed; launch with --no-plugin-overrides to skip the override set" >&2
+      exit 1
+      ;;
+  esac
   if ! listed=$("$BASH" -c "$override_script" cr-plugin-override list); then
     echo "cr: $tool_root/bin/cr-plugin-override list failed; launch with --no-plugin-overrides to skip the override set" >&2
     exit 1

@@ -1146,13 +1146,21 @@ check "$(sort -u <<<"$GHT")" "stored-token" "--as work_1-a, a keychain: prune's 
 rm -r "$ACCOUNT/gh" "$SANDBOX/security.token"
 
 # An account with no saved GitHub login: prune refuses to reach gh or a
-# remote, and so cr refuses to load the set; with no override, it launches.
+# remote, and cr skips the prune and launches with the set as it is.
 GH_TOKEN=inherited run_cr "$REPO" --as work_1-a x
-check "$RC:$(no_claude):$GH" "1::" "--as, no keychain, an override in the set: cr refuses, prune making no gh call"
+check "$RC:$(ls "$SETS/work_1-a")" "0:beta" \
+  "--as, no keychain, an override in the set: cr launches, prune clearing nothing"
+check_lacks "$GH" "api graphql" "--as, no keychain, an override in the set: prune makes no gh call"
+check_contains "$ARGS" "--plugin-dir
+$SETS/work_1-a
+" "--as, no keychain, an override in the set: the set is loaded"
 check_contains "$ERR" "cr-plugin-override: work_1-a has no saved GitHub login" \
   "--as, no keychain, an override in the set: prune says the account has no login"
-check_contains "$ERR" "cr-account-links gh-login work_1-a" \
-  "--as, no keychain, an override in the set: prune says how to log the account in"
+check_contains "$ERR" "cr: pruning the override set was skipped, work_1-a having no saved GitHub login; log it in with: cr-account-links gh-login work_1-a" \
+  "--as, no keychain, an override in the set: cr says pruning was skipped and how to log the account in"
+check_contains "$ERR" "cr: plugin override: beta from #7 at abc" \
+  "--as, no keychain, an override in the set: the override kept is printed"
+check_lacks "$ERR" "prune failed" "--as, no keychain, an override in the set: no prune failure is reported"
 run_cr "$REPO" --as work_1-a --no-plugin-overrides x
 check "$RC" "0" "--as, no keychain, an override in the set, --no-plugin-overrides: cr launches"
 rm -r "$SETS/work_1-a"
@@ -1233,6 +1241,16 @@ check "$RC:$(cat "$SANDBOX/override-github-ref" 2>/dev/null)" "0:origin" \
   "github-tools overridden: its github-ref runs, with no installed github-tools needed"
 check "$(cat "$SANDBOX/override-cr-plugin-override" 2>/dev/null)" "$(lines prune list)" \
   "cc-tools overridden: its cr-plugin-override runs prune, then list"
+# A prune failing other than for a missing login still refuses the launch.
+cat >"$SET/cc-tools/bin/cr-plugin-override" <<EOF
+#!/bin/sh
+[ "\$1" != prune ] || exit 1
+EOF
+run_cr "$REPO" x
+check "$RC:$(no_claude)" "1:" "prune exits 1: claude does not run"
+check_contains "$ERR" "cr-plugin-override prune failed; launch with --no-plugin-overrides" \
+  "prune exits 1: cr says prune failed"
+check_lacks "$ERR" "pruning the override set was skipped" "prune exits 1: not reported as skipped"
 echo "$PLUGINS_WITH_GITHUB_TOOLS" >"$SANDBOX/plugins.json"
 rm -r "$SET"
 
