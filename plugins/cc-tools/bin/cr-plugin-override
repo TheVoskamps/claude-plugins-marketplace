@@ -80,7 +80,8 @@ export GIT_TERMINAL_PROMPT=0
 readonly MARKER=.cr-plugin-override.yml
 readonly USAGE="usage: cr-plugin-override [--as <name>] add [--replace] <source>… | clear [<name>…] | list | prune"
 # One lookup serves an issue and a pull request alike: GitHub numbers both
-# in one sequence.
+# in one sequence. Its `$` names are GraphQL variables, for gh to fill.
+# shellcheck disable=SC2016
 readonly ITEM_QUERY='query($owner: String!, $repo: String!, $number: Int!) {
   repository(owner: $owner, name: $repo) {
     defaultBranchRef { name }
@@ -175,7 +176,8 @@ set_dir="$state/plugin-overrides/$account"
 cache_root="$state/plugin-overrides-cache/$account"
 
 staging=
-# cleanup -- remove the staging folder, if any.
+# cleanup -- remove the staging folder, if any. The traps below call it.
+# shellcheck disable=SC2329
 cleanup() {
   if [ -n "$staging" ]; then rm -rf -- "$staging"; fi
   staging=
@@ -238,7 +240,8 @@ overrides() {
 cache_for() {
   CACHE="$cache_root/$1.git"
   if [ ! -d "$CACHE" ]; then
-    mkdir -p -- "$CACHE" && git init -q --bare -- "$CACHE" >/dev/null 2>&1 || die "cannot create $CACHE"
+    mkdir -p -- "$CACHE" || die "cannot create $CACHE"
+    git init -q --bare -- "$CACHE" >/dev/null 2>&1 || die "cannot create $CACHE"
   fi
 }
 
@@ -248,8 +251,10 @@ cache_for() {
 fetch() {
   local url=$1
   shift
-  git -C "$CACHE" -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
-    fetch --quiet --no-tags -- "$url" "$@" 2>&1 >/dev/null
+  {
+    git -C "$CACHE" -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
+      fetch --quiet --no-tags -- "$url" "$@" >/dev/null
+  } 2>&1
 }
 
 # lookup <host> <owner> <repo> <number> -- set ITEM to the JSON ITEM_QUERY

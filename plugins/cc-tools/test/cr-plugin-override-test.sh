@@ -51,6 +51,18 @@ check_contains() {
   esac
 }
 
+# entries <dir> [all]: the names in <dir>, each followed by a space, in glob
+# order; with `all`, the names beginning with `.` too, after the rest.
+entries() {
+  local path out=
+  local paths=("$1"/*)
+  if [ "${2-}" = all ]; then paths+=("$1"/.[!.]* "$1"/..?*); fi
+  for path in "${paths[@]}"; do
+    if [ -e "$path" ] || [ -L "$path" ]; then out="$out${path##*/} "; fi
+  done
+  printf '%s' "$out"
+}
+
 export HOME="$SANDBOX/home"
 export XDG_STATE_HOME="$SANDBOX/state"
 mkdir -p "$HOME"
@@ -358,10 +370,10 @@ run "$CHECKOUT" add '#14'
 check "$RC:$(ls "$SETS/default")" "0:see" "add: the plugin is named by its manifest's name"
 fresh
 run "$CHECKOUT" add '#11'
-check "$RC:$(ls "$SETS/default" | tr '\n' ' ')" "0:a b " "add: every plugin a source touches"
+check "$RC:$(entries "$SETS/default")" "0:a b " "add: every plugin a source touches"
 check "$(cat "$SETS/default/a/file"):$([ -x "$SETS/default/a/bin/tool" ] && echo x)" "four:x" \
   "add: the plugin's files as the source holds them, modes included"
-check "$(ls -A "$SETS/default" | tr '\n' ' ')" "a b " "add: no staging folder is left behind"
+check "$(entries "$SETS/default" all)" "a b " "add: no staging folder is left behind"
 check "$(sed 's/: .*//' "$SETS/default/a/.cr-plugin-override.yml" | tr '\n' ' ')" "source kind repository ref commit " \
   "add: the marker holds source, kind, repository, ref and commit"
 
@@ -470,7 +482,7 @@ fresh
 run "$CHECKOUT" add '#8' v1
 echo 1 >"$SANDBOX/gh.rc"
 run "$CHECKOUT" prune
-check "$RC:$OUT:$(ls "$SETS/default" | tr '\n' ' ')" "0::a b " "prune, gh unreachable: exit 0, everything kept"
+check "$RC:$OUT:$(entries "$SETS/default")" "0::a b " "prune, gh unreachable: exit 0, everything kept"
 check_contains "$ERR" "every override was kept" "prune, gh unreachable: a warning"
 rm "$SANDBOX/gh.rc"
 run "$CHECKOUT" clear
