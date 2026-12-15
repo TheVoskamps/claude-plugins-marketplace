@@ -250,8 +250,18 @@ checkout_state() {
 
 check "$([ -x "$OVERRIDE" ] && echo yes)" "yes" "bin/cr-plugin-override is executable"
 
+# keychain <account> -- give <account> a gh keychain; the stub security
+# answers stored-token for it.
+keychain() {
+  mkdir -p "$HOME/.claude.$1/gh"
+  : >"$HOME/.claude.$1/gh/$1.keychain-db"
+  echo stored-token >"$SANDBOX/security.token"
+}
+
 # --- the account --------------------------------------------------------------
 fresh
+keychain work
+keychain other
 run "$CHECKOUT" add '#7'
 check "$RC:$([ -d "$SETS/default/a" ] && echo a)" "0:a" "CLAUDE_CONFIG_DIR unset: the default set"
 CLAUDE_CONFIG_DIR="$HOME/.claude.work" run "$CHECKOUT" add '#7'
@@ -273,36 +283,70 @@ check "$([ -d "$CACHES/default/github.com/owner/repo.git" ] && echo there)" "the
   "the cache is plugin-overrides-cache/<account>/<host>/<owner>/<repo>.git"
 check "$(git -C "$CACHES/default/github.com/owner/repo.git" rev-parse refs/cr/pull/7/head)" "$A1" \
   "the pull request's head is fetched into the cache"
+rm -r "$HOME/.claude.work" "$HOME/.claude.other" "$SANDBOX/security.token"
 
 # --- the account's GitHub user --------------------------------------------------
 KEYCHAIN="$HOME/.claude.other/gh/other.keychain-db"
 fresh
-run "$CHECKOUT" --as other add '#7'
-check "$RC:$SEC:$GHT" "0::unset" "--as, no keychain: no security call, GH_TOKEN stays unset"
+GH_TOKEN=inherited run "$CHECKOUT" add '#7'
+check "$RC:$SEC:$GHT" "0::inherited" "the default account: no security call, an inherited GH_TOKEN is left as it is"
+run "$CHECKOUT" add '#7'
+check "$RC:$SEC:$GHT" "0::unset" "the default account: GH_TOKEN stays unset"
+
+# A named account with no keychain: every gh call and fetch is refused.
+NO_LOGIN="cr-plugin-override: other has no saved GitHub login, $KEYCHAIN being absent; log that account in first with: cr-account-links gh-login other"
+fresh
+GH_TOKEN=inherited run "$CHECKOUT" --as other add '#7'
+check "$RC:$ERR:$SEC:$GHT:$(entries "$SETS/other")" "1:$NO_LOGIN:::" \
+  "--as, no keychain: add refuses, saying to log the account in, with no gh call and nothing written"
+check "$([ -e "$CACHES/other" ] && echo fetched)" "" "--as, no keychain: add fetches nothing"
+GH_TOKEN=inherited CLAUDE_CONFIG_DIR="$HOME/.claude.other" run "$CHECKOUT" add '#7'
+check "$RC:$ERR:$GHT" "1:$NO_LOGIN:" "no --as, CLAUDE_CONFIG_DIR names an account with no keychain: add refuses alike"
+run "$CHECKOUT" --as other prune
+check "$RC:$ERR:$SEC" "0::" "--as, no keychain, an empty set: prune needs no fetch and succeeds"
+# The default set gains a branch override of a and a pull request override
+# of see, copied into the other account's set.
+run "$CHECKOUT" add local-a '#14'
+check "$RC:$(entries "$SETS/default")" "0:a see " "the default set holds a branch and a pull request override"
+mkdir -p "$SETS/other"
+cp -R "$SETS/default/a" "$SETS/default/see" "$SETS/other/"
 GH_TOKEN=inherited run "$CHECKOUT" --as other prune
-check "$RC:$SEC:$GHT" "0::inherited" "--as, no keychain: an inherited GH_TOKEN is left as it is"
-mkdir -p "${KEYCHAIN%/*}"
-: >"$KEYCHAIN"
-echo stored-token >"$SANDBOX/security.token"
+check "$RC:$ERR:$GHT:$(entries "$SETS/other")" "1:$NO_LOGIN::a see " \
+  "--as, no keychain, overrides in the set: prune refuses, with no gh call, keeping them"
+rm -r "$SETS/other/see"
+GH_TOKEN=inherited CLAUDE_CONFIG_DIR="$HOME/.claude.other" run "$CHECKOUT" prune
+check "$RC:$ERR:$(entries "$SETS/other")" "1:$NO_LOGIN:a " \
+  "no --as, CLAUDE_CONFIG_DIR names an account with no keychain: prune refuses a branch override's fetch alike"
+check "$([ -e "$CACHES/other" ] && echo fetched)" "" "--as, no keychain: prune fetches nothing"
+for sub in list clear; do
+  run "$CHECKOUT" --as other "$sub"
+  check "$RC:$SEC" "0:" "--as, no keychain: $sub needs no login"
+done
+
+# A named account with a keychain: its token, replacing an inherited one.
+keychain other
 fresh
 GH_TOKEN=inherited run "$CHECKOUT" --as other add '#7'
 check "$RC:$SEC" "0:find-generic-password -s cr-gh:github.com -a other -w $KEYCHAIN" \
   "--as, a keychain: add reads the token from the keychain named by its absolute path"
 check "$GHT" "stored-token" "--as, a keychain: add's gh calls run with the stored token, replacing an inherited one"
-run "$CHECKOUT" --as other prune
+GH_TOKEN=inherited run "$CHECKOUT" --as other prune
 check "$RC:$GHT" "0:stored-token" "--as, a keychain: prune's gh calls run with the stored token"
+GH_TOKEN=inherited CLAUDE_CONFIG_DIR="$HOME/.claude.other" run "$CHECKOUT" prune
+check "$RC:$GHT" "0:stored-token" "no --as, CLAUDE_CONFIG_DIR names an account with a keychain: prune runs with its token"
 for sub in list clear; do
   run "$CHECKOUT" --as other "$sub"
   check "$RC:$SEC" "0:" "--as, a keychain: $sub reads no token"
 done
-CLAUDE_CONFIG_DIR="$HOME/.claude.other" run "$CHECKOUT" prune
-check "$RC:$SEC" "0:" "no --as, an account with a keychain: no security call"
-KEYCHAIN_REFUSAL="cr-plugin-override: --as: no gh token for other in $KEYCHAIN; log in with: cr-account-links gh-login other"
+KEYCHAIN_REFUSAL="cr-plugin-override: no gh token for other in $KEYCHAIN; log that account in first with: cr-account-links gh-login other"
 echo 44 >"$SANDBOX/security.rc"
 run "$CHECKOUT" --as other add '#7'
 check "$RC:$ERR:$GHT" "1:$KEYCHAIN_REFUSAL:" "--as, the keychain read fails: exit 1 with the refusal, no gh call"
 rm "$SANDBOX/security.rc"
 : >"$SANDBOX/security.token"
+run "$CHECKOUT" add '#7'
+mkdir -p "$SETS/other"
+cp -R "$SETS/default/a" "$SETS/other/"
 run "$CHECKOUT" --as other prune
 check "$RC:$ERR:$GHT" "1:$KEYCHAIN_REFUSAL:" "--as, the keychain holds an empty token: exit 1 with the refusal"
 rm -r "$HOME/.claude.other" "$SANDBOX/security.token"

@@ -1132,14 +1132,33 @@ check_lacks "$ERR" "list failed" "prune clears the cc-tools override cr runs fro
 pr_state OPEN abc
 plugin_override "$SET" alpha pr refs/pull/7/head abc
 
-# The account's own set.
+# The account's own set, its prune running as the account's GitHub user.
 plugin_override "$SETS/work_1-a" beta pr refs/pull/7/head abc
-run_cr "$REPO" --as work_1-a x
+mkdir -p "$ACCOUNT/gh"
+: >"$ACCOUNT/gh/work_1-a.keychain-db"
+echo stored-token >"$SANDBOX/security.token"
+GH_TOKEN=inherited run_cr "$REPO" --as work_1-a x
 check_contains "$ARGS" "--plugin-dir
 $SETS/work_1-a
 " "--as work_1-a: the account's set"
 check_contains "$ERR" "cr: plugin override: beta from #7 at abc" "--as work_1-a: the account's overrides are printed"
+check "$(sort -u <<<"$GHT")" "stored-token" "--as work_1-a, a keychain: prune's gh calls run with the account's token"
+rm -r "$ACCOUNT/gh" "$SANDBOX/security.token"
+
+# An account with no saved GitHub login: prune refuses to reach gh or a
+# remote, and so cr refuses to load the set; with no override, it launches.
+GH_TOKEN=inherited run_cr "$REPO" --as work_1-a x
+check "$RC:$(no_claude):$GH" "1::" "--as, no keychain, an override in the set: cr refuses, prune making no gh call"
+check_contains "$ERR" "cr-plugin-override: work_1-a has no saved GitHub login" \
+  "--as, no keychain, an override in the set: prune says the account has no login"
+check_contains "$ERR" "cr-account-links gh-login work_1-a" \
+  "--as, no keychain, an override in the set: prune says how to log the account in"
+run_cr "$REPO" --as work_1-a --no-plugin-overrides x
+check "$RC" "0" "--as, no keychain, an override in the set, --no-plugin-overrides: cr launches"
 rm -r "$SETS/work_1-a"
+GH_TOKEN=inherited run_cr "$REPO" --as work_1-a x
+check "$RC:$(grep -c -- '--plugin-dir' "$SANDBOX/claude.args")" "0:0" \
+  "--as, no keychain, no override in the set: cr launches"
 
 # Overrides turned off, by flag or by the config.
 for flags in "--no-plugin-overrides" "--as work_1-a --no-plugin-overrides" "--no-plugin-overrides --cr-strict"; do

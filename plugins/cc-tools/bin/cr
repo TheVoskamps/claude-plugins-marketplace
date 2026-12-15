@@ -506,8 +506,9 @@ if [ -n "$account" ]; then
   fi
 fi
 
-# Pruned after the gh token is read, so prune's gh calls and fetches run
-# as the account's GitHub user.
+# Under --as, prune sees the account's CLAUDE_CONFIG_DIR and reads the
+# account's gh token from its keychain itself, refusing a gh call or fetch
+# when the account has none, so its calls never run as another GitHub user.
 override_set=
 plugin_dir=()
 if [ "$plugin_overrides" = true ]; then
