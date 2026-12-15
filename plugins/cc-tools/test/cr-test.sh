@@ -1111,6 +1111,27 @@ check "$RC:$ARGS" "0:$OVERRIDE_LAUNCH" "a stale override: kept and loaded"
 check_contains "$ERR" "alpha is stale" "a stale override: prune's warning reaches stderr"
 pr_state OPEN abc
 
+# The naming run loads the override set the session does.
+run_cr "$REPO" --issues 7
+check "$RC:$(cat "$SANDBOX/naming.args")" "0:$(lines -p "/sdlc:orchestrate-slug 7" --name "cr naming #7 my-repo" \
+  --plugin-dir "$SET" --output-format json)
+$NAMING_TOOLS" "an override in the set, --issues: the naming run gets --plugin-dir naming the set"
+
+# cr run from a cc-tools override, as the resolver execs it, whose prune
+# clears that override and so deletes the folder cr runs from.
+mkdir -p "$SET/cc-tools/bin"
+cp "$CR" "$TEST_DIR/../bin/cr-plugin-override" "$SET/cc-tools/bin/"
+plugin_override "$SET" cc-tools pr refs/pull/7/head abc
+pr_state MERGED abc
+CR="$SET/cc-tools/bin/cr" run_cr "$REPO" x
+check "$RC:$ARGS:$([ -e "$SET/cc-tools" ] && echo kept)" "0:$PLAIN_LAUNCH:" \
+  "prune clears the cc-tools override cr runs from: cr still lists the set and launches"
+check_contains "$ERR" "cleared cc-tools: pull request #7 was merged" \
+  "prune clears the cc-tools override cr runs from: prune's report reaches stderr"
+check_lacks "$ERR" "list failed" "prune clears the cc-tools override cr runs from: list does not fail"
+pr_state OPEN abc
+plugin_override "$SET" alpha pr refs/pull/7/head abc
+
 # The account's own set.
 plugin_override "$SETS/work_1-a" beta pr refs/pull/7/head abc
 run_cr "$REPO" --as work_1-a x

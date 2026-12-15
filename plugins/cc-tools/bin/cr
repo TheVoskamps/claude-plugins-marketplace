@@ -87,7 +87,9 @@
 # ${XDG_STATE_HOME:-~/.local/state}/cc-tools/plugin-overrides/<account>/,
 # <account> being the --as name, or `default` without --as. cr runs
 # `cr-plugin-override prune`, its output on stderr, then
-# `cr-plugin-override list`, and refuses when either fails; prints each
+# `cr-plugin-override list` from that script's text as read before prune,
+# which can delete it, and refuses when that read or either run fails;
+# prints each
 # override left on stderr; with
 # cr-plugin-overrides-confirm true and an override left, waits for Enter;
 # and passes `--plugin-dir <set>` to claude when the set holds a plugin.
@@ -116,8 +118,9 @@
 #
 # Issue-named sessions: at the repo root, under the account --as names,
 # cr runs `claude -p '/sdlc:orchestrate-slug <issue>…'` as a saved session
-# named `cr naming #<N>… <repo>`, allowing exactly the tool calls that
-# skill makes, and takes its result, trailing whitespace removed, as
+# named `cr naming #<N>… <repo>`, with the session's `--plugin-dir <set>`
+# when it gets one, allowing exactly the tool calls that skill makes, and
+# takes its result, trailing whitespace removed, as
 # <slug-line>, checking nothing about its content. It refuses when the
 # run exits non-zero, when it reports an error, when its output cannot be
 # read, and when the result is empty, saying the session-naming skill
@@ -523,14 +526,19 @@ if [ "$plugin_overrides" = true ]; then
   }
   tool_root=$own_root
   override_tool cc-tools
+  # prune can clear the cc-tools override the script runs from, deleting
+  # it, and with it this script when the resolver exec'd that override's
+  # bin/cr; list runs from the script's text, read before prune, by a
+  # builtin, since a restricted PATH may hold no cat.
+  if ! override_script=$(<"$tool_root/bin/cr-plugin-override"); then
+    echo "cr: cannot read $tool_root/bin/cr-plugin-override; launch with --no-plugin-overrides to skip the override set" >&2
+    exit 1
+  fi
   if ! "$BASH" "$tool_root/bin/cr-plugin-override" prune >&2; then
     echo "cr: $tool_root/bin/cr-plugin-override prune failed; launch with --no-plugin-overrides to skip the override set" >&2
     exit 1
   fi
-  # prune can clear the cc-tools override itself.
-  tool_root=$own_root
-  override_tool cc-tools
-  if ! listed=$("$BASH" "$tool_root/bin/cr-plugin-override" list); then
+  if ! listed=$("$BASH" -c "$override_script" cr-plugin-override list); then
     echo "cr: $tool_root/bin/cr-plugin-override list failed; launch with --no-plugin-overrides to skip the override set" >&2
     exit 1
   fi
@@ -782,12 +790,13 @@ prompt=()
 if [ -n "$issue_flag" ]; then
   # The naming run gets none of the session's settings, design or
   # passed-through arguments: only its prompt, JSON output, the name it is
-  # saved under and the tool calls /sdlc:orchestrate-slug makes.
+  # saved under, the session's override set, so an overridden sdlc names
+  # it, and the tool calls /sdlc:orchestrate-slug makes.
   make_scratch
   naming_err=$scratch_file
   naming_rc=0
   naming_out=$(claude -p "/sdlc:orchestrate-slug ${issues[*]}" --name "cr naming ${issue_refs[*]} $repo" \
-    --output-format json --allowedTools 'Skill(sdlc:reference-resolution)' 'Skill(issues:issue-view)' \
+    ${plugin_dir[@]+"${plugin_dir[@]}"} --output-format json --allowedTools 'Skill(sdlc:reference-resolution)' 'Skill(issues:issue-view)' \
     'Bash(github-ref item *)' 'Bash(issue-view *)' </dev/null 2>"$naming_err") || naming_rc=$?
   naming_stderr=$(cat -- "$naming_err")
   slug_read=1

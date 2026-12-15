@@ -4,7 +4,8 @@
 # of plugins `cr` passes to claude as `--plugin-dir`, each taken from a pull
 # request, a branch, a tag or a commit. Runs under the bash 3.2 macOS ships.
 # Needs git and jq on PATH; add needs gh and github-tools' github-ref too,
-# and prune gh.
+# and prune gh; add and prune under --as need macOS's security when the
+# account has a gh keychain.
 #
 # Usage: cr-plugin-override [--as <name>] add [--replace] <source>…
 #        cr-plugin-override [--as <name>] clear [<name>…]
@@ -38,7 +39,12 @@
 # $state/plugin-overrides-cache/<account>/<host>/<owner>/<repo>.git, never
 # into the current checkout. A remote fetch authenticates through
 # `gh auth git-credential`, so it runs as the GitHub user GH_TOKEN, or gh's
-# own login, names.
+# own login, names. For add and prune under --as <name>, when
+# $HOME/.claude.<name>/gh/<name>.keychain-db exists, the generic password
+# with service cr-gh:github.com and account <name> in that keychain is
+# exported as GH_TOKEN, replacing an inherited one, as cr does, and a
+# failed read or an empty token is refused; with no such keychain,
+# GH_TOKEN is left as it is.
 #
 #   add    takes each source as a pull request or issue reference that
 #          `github-ref item` accepts -- an issue resolving to the one open
@@ -168,6 +174,20 @@ else
   account=${CLAUDE_CONFIG_DIR#"$HOME/.claude."}
   if [ "$account" = "$CLAUDE_CONFIG_DIR" ] || ! valid_name "$account"; then
     die "CLAUDE_CONFIG_DIR is '$CLAUDE_CONFIG_DIR', which is no cr account's directory; name the account with --as <name>"
+  fi
+fi
+
+# Under --as, add's and prune's gh calls and fetches act as the account's
+# GitHub user, read from the account's gh keychain as cr reads it.
+if [ -n "$as" ] && { [ "$sub" = add ] || [ "$sub" = prune ]; }; then
+  keychain="$HOME/.claude.$as/gh/$as.keychain-db"
+  if [ -e "$keychain" ]; then
+    if ! token=$(security find-generic-password -s cr-gh:github.com -a "$as" -w "$keychain" 2>/dev/null) ||
+      [ -z "$token" ]; then
+      die "--as: no gh token for $as in $keychain; log in with: cr-account-links gh-login $as"
+    fi
+    export GH_TOKEN="$token"
+    unset token
   fi
 fi
 

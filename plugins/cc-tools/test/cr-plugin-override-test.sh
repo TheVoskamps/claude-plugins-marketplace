@@ -2,9 +2,10 @@
 #
 # cr-plugin-override-test.sh -- drive plugins/cc-tools/bin/cr-plugin-override
 # under the bash 3.2 macOS ships, with HOME and XDG_STATE_HOME pointed at
-# scratch directories, a stub gh and a stub ssh first on PATH beside this
-# checkout's github-ref, and git's https://github.com/ rewritten to bare
-# repositories in the sandbox: the account each run works on, add's source
+# scratch directories, a stub gh, a stub ssh and a stub security first on
+# PATH beside this checkout's github-ref, and git's https://github.com/
+# rewritten to bare repositories in the sandbox: the account each run works
+# on and the GitHub user its gh calls run as under --as, add's source
 # forms, its issue resolution, refusals, conflicts and exit statuses, the
 # plugins it finds, the marker it writes, the cache it fetches into and the
 # checkout it leaves alone; clear, list, and prune's verdicts.
@@ -83,12 +84,13 @@ CACHES="$XDG_STATE_HOME/cc-tools/plugin-overrides-cache"
 # as github-ref's origin lookup needs, and `api graphql` with
 # $GQL/<owner>/<repo>/<number>.json, or an item-less repository when that
 # is absent, appending the arguments of each call to $SANDBOX/gh.calls and
-# exiting with the status in $SANDBOX/gh.rc, 0 when absent. Any other call
-# exits 1.
+# GH_TOKEN, `unset` when it is, to $SANDBOX/gh.token, and exiting with the
+# status in $SANDBOX/gh.rc, 0 when absent. Any other call exits 1.
 mkdir -p "$SANDBOX/bin"
 cat >"$SANDBOX/bin/gh" <<EOF
 #!/bin/sh
 printf '%s\n' "\$*" >>"$SANDBOX/gh.calls"
+echo "\${GH_TOKEN-unset}" >>"$SANDBOX/gh.token"
 rc=\$(/bin/cat "$SANDBOX/gh.rc" 2>/dev/null || echo 0)
 [ "\$rc" -eq 0 ] || { echo "gh: unreachable" >&2; exit "\$rc"; }
 if [ "\$1 \$2" = "repo view" ]; then echo "\${3%.git}"; exit 0; fi
@@ -110,7 +112,17 @@ cat >"$SANDBOX/bin/ssh" <<EOF
 #!/bin/sh
 printf 'host %s\nhostname %s\n' "\$3" "\$3"
 EOF
-chmod +x "$SANDBOX/bin/gh" "$SANDBOX/bin/ssh"
+# The stub security stands in for the keychain: it appends its arguments,
+# one line per call, to $SANDBOX/security.calls, prints the contents of
+# $SANDBOX/security.token, and exits with the status in
+# $SANDBOX/security.rc, 0 when absent.
+cat >"$SANDBOX/bin/security" <<EOF
+#!/bin/sh
+printf '%s\n' "\$*" >>"$SANDBOX/security.calls"
+/bin/cat "$SANDBOX/security.token" 2>/dev/null
+exit "\$(/bin/cat "$SANDBOX/security.rc" 2>/dev/null || echo 0)"
+EOF
+chmod +x "$SANDBOX/bin/gh" "$SANDBOX/bin/ssh" "$SANDBOX/bin/security"
 ln -s "$GITHUB_REF" "$SANDBOX/bin/github-ref"
 export PATH="$SANDBOX/bin:$PATH"
 
@@ -206,14 +218,17 @@ NOORIGIN="$SANDBOX/noorigin"
 git clone -q "$REMOTES/owner/repo.git" "$NOORIGIN"
 git -C "$NOORIGIN" remote remove origin
 
-# run <dir> [<arg>…] -- run the script from <dir>; leaves OUT, ERR and RC.
+# run <dir> [<arg>…] -- run the script from <dir>; leaves OUT, ERR, RC,
+# GHT (GH_TOKEN at each gh call) and SEC (security's calls).
 run() {
   local dir=$1
   shift
-  rm -f "$SANDBOX/gh.calls"
+  rm -f "$SANDBOX/gh.calls" "$SANDBOX/gh.token" "$SANDBOX/security.calls"
   OUT=$(cd "$dir" && /bin/bash "$OVERRIDE" "$@" 2>"$SANDBOX/stderr")
   RC=$?
   ERR=$(cat "$SANDBOX/stderr")
+  GHT=$(sort -u "$SANDBOX/gh.token" 2>/dev/null)
+  SEC=$(cat "$SANDBOX/security.calls" 2>/dev/null)
 }
 
 # marker <set> <plugin> <key> -- the key's value in the plugin's marker.
@@ -258,6 +273,40 @@ check "$([ -d "$CACHES/default/github.com/owner/repo.git" ] && echo there)" "the
   "the cache is plugin-overrides-cache/<account>/<host>/<owner>/<repo>.git"
 check "$(git -C "$CACHES/default/github.com/owner/repo.git" rev-parse refs/cr/pull/7/head)" "$A1" \
   "the pull request's head is fetched into the cache"
+
+# --- the account's GitHub user --------------------------------------------------
+KEYCHAIN="$HOME/.claude.other/gh/other.keychain-db"
+fresh
+run "$CHECKOUT" --as other add '#7'
+check "$RC:$SEC:$GHT" "0::unset" "--as, no keychain: no security call, GH_TOKEN stays unset"
+GH_TOKEN=inherited run "$CHECKOUT" --as other prune
+check "$RC:$SEC:$GHT" "0::inherited" "--as, no keychain: an inherited GH_TOKEN is left as it is"
+mkdir -p "${KEYCHAIN%/*}"
+: >"$KEYCHAIN"
+echo stored-token >"$SANDBOX/security.token"
+fresh
+GH_TOKEN=inherited run "$CHECKOUT" --as other add '#7'
+check "$RC:$SEC" "0:find-generic-password -s cr-gh:github.com -a other -w $KEYCHAIN" \
+  "--as, a keychain: add reads the token from the keychain named by its absolute path"
+check "$GHT" "stored-token" "--as, a keychain: add's gh calls run with the stored token, replacing an inherited one"
+run "$CHECKOUT" --as other prune
+check "$RC:$GHT" "0:stored-token" "--as, a keychain: prune's gh calls run with the stored token"
+for sub in list clear; do
+  run "$CHECKOUT" --as other "$sub"
+  check "$RC:$SEC" "0:" "--as, a keychain: $sub reads no token"
+done
+CLAUDE_CONFIG_DIR="$HOME/.claude.other" run "$CHECKOUT" prune
+check "$RC:$SEC" "0:" "no --as, an account with a keychain: no security call"
+KEYCHAIN_REFUSAL="cr-plugin-override: --as: no gh token for other in $KEYCHAIN; log in with: cr-account-links gh-login other"
+echo 44 >"$SANDBOX/security.rc"
+run "$CHECKOUT" --as other add '#7'
+check "$RC:$ERR:$GHT" "1:$KEYCHAIN_REFUSAL:" "--as, the keychain read fails: exit 1 with the refusal, no gh call"
+rm "$SANDBOX/security.rc"
+: >"$SANDBOX/security.token"
+run "$CHECKOUT" --as other prune
+check "$RC:$ERR:$GHT" "1:$KEYCHAIN_REFUSAL:" "--as, the keychain holds an empty token: exit 1 with the refusal"
+rm -r "$HOME/.claude.other" "$SANDBOX/security.token"
+fresh
 
 # --- usage errors -------------------------------------------------------------
 for args in "" "bogus" "add" "add --replace" "add --bogus #7" "list x" "prune x" "--as" "--as=x list"; do
