@@ -258,7 +258,8 @@ fetch() {
 }
 
 # lookup <host> <owner> <repo> <number> -- set ITEM to the JSON ITEM_QUERY
-# returns for the item. Returns 1, with gh's error in ITEM, when gh fails.
+# returns for the item. Returns 1 when gh fails, with gh's error in ITEM,
+# or when its answer names no repository.
 lookup() {
   ITEM=$(gh api graphql --hostname "$1" -f query="$ITEM_QUERY" -f owner="$2" -f repo="$3" \
     -F number="$4" 2>&1) || return 1

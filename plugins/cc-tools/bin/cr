@@ -145,8 +145,9 @@
 # `claude plugin list --json` reports for the enabled github-tools, and
 # refuses to launch when the list fails or names no enabled github-tools.
 # With no `origin`, after a `git init`, or when gh cannot resolve the
-# `origin`, the identity is `local` and the <host> layers do not apply. cr refuses an identity whose <host>, <owner> or
-# <repo> github-ref refuses.
+# `origin`, the identity is `local` and the <host> layers do not apply.
+# cr refuses an identity whose <host>, <owner> or <repo> github-ref
+# refuses.
 # Merging concatenates lists, dropping an entry equal to an earlier one,
 # merges objects key by key, and lets a later scalar override an earlier
 # one. cr refuses when a layer is not a single JSON value, or when a key
@@ -361,8 +362,9 @@ split_words() {
   if [ "$inword" -eq 1 ]; then words+=("$word"); fi
 }
 
-# The config, read whenever it exists and under --design: the two
-# override keys, and design_verdict, cr-design-args's verdict below.
+# The config, read whenever it exists, its yq checked then and under
+# --design even with no file: the two override keys, and design_verdict,
+# cr-design-args's verdict below.
 # hooks/cr-resolver reads the override keys by these same rules and
 # messages.
 cc_config="${XDG_CONFIG_HOME:-$HOME/.config}/cc-tools/config.yml"

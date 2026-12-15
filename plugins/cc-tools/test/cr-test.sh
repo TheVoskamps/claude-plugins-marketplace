@@ -17,8 +17,8 @@
 # overridden tools, and exit status; the resolver's exec of the enabled
 # cc-tools or the overridden one, its --as and override flags, behind
 # --design and --name-prefix too, its config, its refusals and its failed
-# execs; and the deploy hook's missing,
-# differing, current and unwritable targets and its unset or empty HOME.
+# execs; and the deploy hook's missing, differing, current and unwritable
+# targets and its unset or empty HOME.
 #
 # Needs git, jq and mikefarah yq v4+ on PATH, and
 # plugins/github-tools/bin/github-ref in the same checkout. Reaches no
