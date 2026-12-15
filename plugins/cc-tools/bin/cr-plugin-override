@@ -131,7 +131,7 @@ valid_name() {
 }
 
 # plugin_name_ok <name> -- whether <name> can name a folder in the set:
-# one path component that does not begin with `.`.
+# one path component that does not begin with `.` and holds no newline.
 plugin_name_ok() {
   case "$1" in
     '' | .* | */* | *$'\n'*) return 1 ;;
@@ -220,7 +220,7 @@ json_string() {
 
 # read_marker <folder> -- set M_SOURCE, M_KIND, M_REPOSITORY, M_REF and
 # M_COMMIT from the folder's marker. Returns 1 when the marker is missing,
-# unreadable or lacks a key.
+# unreadable or lacks a key, or a line's value is not a JSON string.
 read_marker() {
   local file=$1/$MARKER line key value
   M_SOURCE=

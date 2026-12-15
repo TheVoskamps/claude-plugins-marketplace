@@ -89,10 +89,9 @@
 # `cr-plugin-override prune`, its output on stderr, then
 # `cr-plugin-override list` from that script's text as read before prune,
 # which can delete it, and refuses when that read or either run fails;
-# prints each
-# override left on stderr; with
-# cr-plugin-overrides-confirm true and an override left, waits for Enter;
-# and passes `--plugin-dir <set>` to claude when the set holds a plugin.
+# prints each override left on stderr; with cr-plugin-overrides-confirm
+# true and an override left, waits for Enter; and passes
+# `--plugin-dir <set>` to claude when the set holds a plugin.
 # cr-plugin-override is the cc-tools override's when the set holds one,
 # and the cc-tools this file belongs to otherwise, which is the installed
 # one whenever the resolver chose it; github-ref is the github-tools
@@ -175,8 +174,6 @@ if [ -n "${CLAUDE_CONFIG_DIR+set}" ]; then
   exit 1
 fi
 
-# The letters are spelled out because a bracket range can follow the
-# locale's collation.
 strict=0
 account=
 design=0
@@ -264,6 +261,8 @@ while [ "$#" -gt 0 ]; do
         echo "cr: --as needs an account name" >&2
         exit 1
       fi
+      # The letters are spelled out because a bracket range can follow the
+      # locale's collation.
       case "$2" in
         '' | backup | default | *[!abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-]*)
           echo "cr: --as: '$2' is not a valid account name" >&2
