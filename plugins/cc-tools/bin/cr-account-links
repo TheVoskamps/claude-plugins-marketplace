@@ -34,9 +34,10 @@
 #             print the GitHub user it belongs to. `cr --as <name>`
 #             exports that token as GH_TOKEN.
 #
-# <name> holds only ASCII letters, digits, `_` and `-`, and is not
-# `backup`. An account is a directory, or a symlink to one. An account's
-# gh keychain is $HOME/.claude.<name>/gh/<name>.keychain-db, holding the
+# <name> holds only ASCII letters, digits, `_` and `-`, and is neither
+# `backup` nor `default`, so list never reports $HOME/.claude.backup or
+# $HOME/.claude.default. An account is a directory, or a symlink to one.
+# An account's gh keychain is $HOME/.claude.<name>/gh/<name>.keychain-db, holding the
 # token as the generic password with service cr-gh:github.com and account
 # <name>. Every security command here names that keychain by its absolute
 # path, and the token reaches security on stdin only, and comes back from
@@ -65,7 +66,7 @@ die() {
 # spelled out because a bracket range can follow the locale's collation.
 valid_name() {
   case "$1" in
-    '' | backup | *[!abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-]*) return 1 ;;
+    '' | backup | default | *[!abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-]*) return 1 ;;
   esac
   return 0
 }
