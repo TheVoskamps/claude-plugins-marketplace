@@ -143,9 +143,9 @@
 # so on every launch, before it resolves anything, cr finds it in the
 # github-tools override, or else under the installPath
 # `claude plugin list --json` reports for the enabled github-tools, and
-# refuses to launch when the list fails or names no enabled github-tools. With no `origin`, after a `git init`, or when gh
-# cannot resolve the `origin`, the identity is `local` and the <host>
-# layers do not apply. cr refuses an identity whose <host>, <owner> or
+# refuses to launch when the list fails or names no enabled github-tools.
+# With no `origin`, after a `git init`, or when gh cannot resolve the
+# `origin`, the identity is `local` and the <host> layers do not apply. cr refuses an identity whose <host>, <owner> or
 # <repo> github-ref refuses.
 # Merging concatenates lists, dropping an entry equal to an earlier one,
 # merges objects key by key, and lets a later scalar override an earlier

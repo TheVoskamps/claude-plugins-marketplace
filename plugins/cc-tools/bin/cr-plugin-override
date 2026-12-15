@@ -48,9 +48,11 @@
 #          against the pull request's base branch, or against the
 #          repository's default branch: a changed file belongs to the
 #          nearest folder above it holding .claude-plugin/plugin.json in the
-#          source's tree. Then it writes each plugin, with its marker, over
-#          that plugin's folder with one rename. A plugin overridden from
-#          another source is replaced only under --replace.
+#          source's tree. Then it builds each plugin, with its marker, in a
+#          staging folder inside the set, moves any folder already holding
+#          that plugin out of the set, and renames the new one into its
+#          place. A plugin overridden from another source is replaced only
+#          under --replace.
 #   clear  removes the named overrides, or every override when none is
 #          named, and nothing outside the override set.
 #   list   prints one line per override, its fields separated by a tab:
@@ -240,8 +242,9 @@ cache_for() {
   fi
 }
 
-# fetch <url> <refspec>… -- fetch into CACHE, authenticating through gh,
-# with git's error on stderr when it fails.
+# fetch <url> <refspec>… -- fetch into CACHE, authenticating through gh.
+# Prints git's stderr on stdout, for the caller to capture as the error,
+# and returns git's status.
 fetch() {
   local url=$1
   shift

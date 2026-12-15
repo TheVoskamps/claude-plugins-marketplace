@@ -37,11 +37,12 @@
 # <name> holds only ASCII letters, digits, `_` and `-`, and is neither
 # `backup` nor `default`, so list never reports $HOME/.claude.backup or
 # $HOME/.claude.default. An account is a directory, or a symlink to one.
-# An account's gh keychain is $HOME/.claude.<name>/gh/<name>.keychain-db, holding the
-# token as the generic password with service cr-gh:github.com and account
-# <name>. Every security command here names that keychain by its absolute
-# path, and the token reaches security on stdin only, and comes back from
-# it only into a variable, never in an argument, a file or the output.
+# An account's gh keychain is $HOME/.claude.<name>/gh/<name>.keychain-db,
+# holding the token as the generic password with service cr-gh:github.com
+# and account <name>. Every security command here names that keychain by
+# its absolute path, and the token reaches security on stdin only, and
+# comes back from it only into a variable, never in an argument, a file or
+# the output.
 #
 # The whitelist is $HOME/.claude/.cc-tools/account-symlinks.yml, whatever
 # CLAUDE_CONFIG_DIR holds: `schema-version`, 1 or higher, and `symlinks`, a
