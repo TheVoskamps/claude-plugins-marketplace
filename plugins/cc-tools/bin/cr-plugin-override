@@ -501,6 +501,10 @@ resolve_local() {
 resolve() {
   local source=$1 out rc=0 host owner repo number rest
   case "$source" in '' | *$'\n'*) not_a_source "$source" ;; esac
+  # github-ref item exits 2 printing `shape` when the text has no form of
+  # the type asked for, and `part|<kind>|<value>` when it has one but a
+  # part is refused. An issue URL is a shape only --type issue accepts;
+  # text neither type accepts is taken as a branch, tag or commit.
   out=$(github-ref item --type pr -- "$source") || rc=$?
   if [ "$rc" -eq 2 ] && [ "$out" = shape ]; then
     rc=0
