@@ -547,7 +547,11 @@ if [ "$plugin_overrides" = true ]; then
     done <<<"$listed"
     if [ "$overrides_confirm" = true ]; then
       echo "cr: press Enter to launch with these overrides" >&2
-      read -r _ || true
+      # A stdin that closes before Enter never confirmed the overrides.
+      if ! read -r _; then
+        echo "cr: stdin closed before Enter; not launching with these overrides" >&2
+        exit 1
+      fi
     fi
   fi
   for d in "$override_set"/*; do

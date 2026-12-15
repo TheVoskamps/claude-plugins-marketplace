@@ -1185,6 +1185,10 @@ exec 7>&-
 wait "$cr_pid"
 check "$?:$(no_claude)" "0:ran" "confirm true: Enter launches claude"
 rm "$SANDBOX/enter"
+run_cr "$REPO" x </dev/null
+check "$RC:$(no_claude)" "1:" "confirm true, stdin closed: claude does not run"
+check_contains "$ERR" "cr: stdin closed before Enter; not launching with these overrides" \
+  "confirm true, stdin closed: cr says why"
 for confirm in false absent; do
   if [ "$confirm" = false ]; then design_config "cr-plugin-overrides-confirm: false"; else rm "$CC_CONFIG"; fi
   run_cr "$REPO" x </dev/null
