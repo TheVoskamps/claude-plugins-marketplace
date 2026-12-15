@@ -65,7 +65,7 @@ topics:
   rows to a `cc-watchlist` report.
 - **`cr-design-args`** — optional, a string of `claude` arguments
   written as they would be typed in a shell. Its only reader is `cr`,
-  which reads it under `--design` only; absent, it is
+  which uses it under `--design` only; absent, it is
   `--effort medium --settings '{"autoCompactEnabled": false, "idleCompaction": false}'`.
 - **`cr-plugin-overrides`** — optional, a boolean, default `true`:
   whether `cr` loads the account's plugin override set.
