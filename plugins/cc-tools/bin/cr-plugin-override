@@ -80,12 +80,12 @@ export GIT_TERMINAL_PROMPT=0
 readonly MARKER=.cr-plugin-override.yml
 readonly USAGE="usage: cr-plugin-override [--as <name>] add [--replace] <source>… | clear [<name>…] | list | prune"
 # One lookup serves an issue and a pull request alike: GitHub numbers both
-# in one sequence. Its `$` names are GraphQL variables, for gh to fill.
-# shellcheck disable=SC2016
-readonly ITEM_QUERY='query($owner: String!, $repo: String!, $number: Int!) {
-  repository(owner: $owner, name: $repo) {
+# in one sequence. Its escaped `$` names are GraphQL variables, for gh to
+# fill.
+readonly ITEM_QUERY="query(\$owner: String!, \$repo: String!, \$number: Int!) {
+  repository(owner: \$owner, name: \$repo) {
     defaultBranchRef { name }
-    issueOrPullRequest(number: $number) {
+    issueOrPullRequest(number: \$number) {
       __typename
       ... on PullRequest { number state baseRefName headRefOid }
       ... on Issue {
@@ -95,7 +95,7 @@ readonly ITEM_QUERY='query($owner: String!, $repo: String!, $number: Int!) {
       }
     }
   }
-}'
+}"
 
 # die <message> -- print <message> on stderr and exit 1.
 die() {
@@ -177,7 +177,6 @@ cache_root="$state/plugin-overrides-cache/$account"
 
 staging=
 # cleanup -- remove the staging folder, if any. The traps below call it.
-# shellcheck disable=SC2329
 cleanup() {
   if [ -n "$staging" ]; then rm -rf -- "$staging"; fi
   staging=
@@ -656,4 +655,3 @@ while [ "$i" -lt "${#P_NAME[@]}" ]; do
   printf '%s  from %s at %s\n' "$name" "${S_SOURCE[s]}" "${S_COMMIT[s]}"
   i=$((i + 1))
 done
-exit 0
