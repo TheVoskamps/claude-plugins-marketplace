@@ -34,8 +34,8 @@
 # repository and ref are the same. The set may be a symlink to another
 # account's set; every write goes through it. Every fetch goes into the
 # bare repository <state>/plugin-overrides-cache/<account>/<host>/<owner>/<repo>.git,
-# through gh's git credential helper, and nothing is fetched into the
-# current checkout.
+# a fetch from a remote through gh's git credential helper, and nothing is
+# fetched into the current checkout.
 #
 #   add    takes each source in turn:
 #          - a text `github-ref item --type pr` accepts, or, when that
@@ -105,6 +105,7 @@ warn() {
   printf 'cr-plugin-override: warning: %s\n' "$1" >&2
 }
 
+# usage -- exit 2 with the usage line on stderr.
 usage() {
   die "usage: cr-plugin-override [--as <name>] add [--replace] <source>… | clear [<plugin>…] | list | prune" 2
 }
@@ -199,6 +200,7 @@ trap cleanup EXIT
 trap 'cleanup; exit 130' INT
 trap 'cleanup; exit 143' TERM
 
+# make_work -- set work to a new scratch folder, or exit 1.
 make_work() {
   work=$(mktemp -d "${TMPDIR:-/tmp}/cr-plugin-override.XXXXXX") || die "cannot create a temporary folder"
 }

@@ -2,8 +2,8 @@
 #
 # cr-plugin-override-test.sh -- drive plugins/cc-tools/bin/cr-plugin-override
 # under the bash 3.2 macOS ships, with HOME and XDG_STATE_HOME pointed at
-# scratch directories, a stub gh answering from files and a stub security
-# first on PATH, this checkout's github-tools bin/ after them, and a git
+# scratch directories, a stub gh answering from files, a stub ssh and a
+# stub security first on PATH, this checkout's github-tools bin/ after them, and a git
 # config that turns https://github.com/ into bare repositories in the
 # sandbox: the account and its override set, every source form, issue
 # resolution, the plugins a source touches, the conflicts and their exit
