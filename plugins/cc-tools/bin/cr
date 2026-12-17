@@ -89,10 +89,11 @@
 # `cr-plugin-override prune`, its output on stderr, then
 # `cr-plugin-override list` from that script's text as read before prune,
 # which can delete it, and refuses when that read or either run fails,
-# except that a failed prune for an --as account with no saved GitHub login
-# -- no gh keychain -- is reported on stderr as skipped and the launch goes on with the set as
-# it is; prints each override left on stderr; with cr-plugin-overrides-confirm
-# true and an override left, waits for Enter; and passes
+# except that a failed prune for an --as account with no saved GitHub
+# login -- no gh keychain -- is reported on stderr as skipped and the
+# launch goes on with the set as it is; prints each override left on
+# stderr; with cr-plugin-overrides-confirm true and an override left,
+# waits for Enter; and passes
 # `--plugin-dir <set>` to claude when the set holds a plugin.
 # cr-plugin-override is the cc-tools override's when the set holds one,
 # and the cc-tools this file belongs to otherwise, which is the installed
@@ -371,7 +372,7 @@ split_words() {
 # --design even with no file: the two override keys, and design_verdict,
 # cr-design-args's verdict below.
 # hooks/cr-resolver reads the override keys by these same rules and
-# messages.
+# messages, without the `--design: ` prefix config_label adds.
 cc_config="${XDG_CONFIG_HOME:-$HOME/.config}/cc-tools/config.yml"
 config_label=
 if [ "$design" -eq 1 ]; then config_label="--design: "; fi

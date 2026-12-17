@@ -182,8 +182,8 @@ fi
 # account_login -- before the first gh call or remote fetch, export a named
 # account's GitHub token, read from its gh keychain as cr reads it, as
 # GH_TOKEN; refuse when the account has no keychain, or the read fails or
-# yields an empty token. The default
-# account's calls run as GH_TOKEN, or gh's own login, names.
+# yields an empty token. The default account's calls run as the user
+# GH_TOKEN, or gh's own login, names.
 logged_in=0
 account_login() {
   local keychain token
