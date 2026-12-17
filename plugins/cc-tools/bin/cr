@@ -366,8 +366,6 @@ split_words() {
   if [ "$inword" -eq 1 ]; then words+=("$word"); fi
 }
 
-# Under --design, the arguments cr-design-args adds: design_args pass to
-# claude, design_settings are settings layer values.
 # The config, read whenever it exists; --design needs yq without it too,
 # and its refusals then say so. hooks/cr-resolver reads the config by these
 # same rules and messages, so a change here belongs there too.
@@ -440,6 +438,8 @@ case "$overrides_flag" in
   --no-plugin-overrides) plugin_overrides=false ;;
 esac
 
+# Under --design, the arguments cr-design-args adds: design_args pass to
+# claude, design_settings are settings layer values.
 design_args=()
 design_settings=()
 design_source=

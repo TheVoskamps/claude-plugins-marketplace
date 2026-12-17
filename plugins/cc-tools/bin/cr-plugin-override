@@ -4,8 +4,8 @@
 # `claude --plugin-dir`: plugins taken from a pull request, a branch, a tag
 # or a commit, loaded ahead of the installed plugins of the same name. Runs
 # under the bash 3.2 macOS ships. add and prune need git, gh and jq on
-# PATH, add needs github-ref, the github-tools plugin's, too, list needs
-# jq, and under --as security for an account with a gh keychain.
+# PATH, and security under --as for an account with a gh keychain; add
+# needs github-ref, the github-tools plugin's, too; list needs jq.
 #
 # Usage: cr-plugin-override [--as <name>] add [--replace] <source>…
 #        cr-plugin-override [--as <name>] clear [<plugin>…]
@@ -121,7 +121,7 @@ valid_account() {
 }
 
 # valid_plugin <name> -- whether <name> can name a folder in the set: no
-# `/`, and no leading `.`, which the staging folders take.
+# `/`, and no leading `.`, which the staging and trash folders take.
 valid_plugin() {
   case "$1" in
     '' | .* | */*) return 1 ;;
