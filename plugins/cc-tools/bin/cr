@@ -4,16 +4,20 @@
 # runs in, from that repo's root, with remote control on, a debug log
 # under the config directory's logs/, created when absent, Grep and Glob
 # allowed without a prompt, and the settings layers below merged into one
-# file passed as `--settings`. The config directory is
-# ${CLAUDE_CONFIG_DIR:-$HOME/.claude}. When GIT_CONFIG_GLOBAL is unset or
+# file passed as `--settings`. The config directory is $HOME/.claude, or
+# the account's under --as. cr refuses to start when CLAUDE_CONFIG_DIR is
+# set in the environment it is started in, with or without --as: it sets
+# that variable itself, from --as only. When GIT_CONFIG_GLOBAL is unset or
 # empty and ~/.gitconfig-claude is readable, cr exports GIT_CONFIG_GLOBAL
 # pointing at that file for itself and the session. Runs under the bash
 # 3.2 macOS ships. Needs claude, git, gh and jq on PATH, security too
-# under --as for an account with a gh keychain, yq under --design, and the
-# github-tools plugin installed and enabled; an issue flag needs the sdlc
-# plugin enabled.
+# under --as for an account with a gh keychain, yq whenever
+# ${XDG_CONFIG_HOME:-~/.config}/cc-tools/config.yml exists and under
+# --design, and the github-tools plugin installed and enabled, or
+# overridden; an issue flag needs the sdlc plugin enabled.
 #
 # Usage: cr [--cr-strict] [--as <name>] [--design] [--name-prefix <text>]
+#           [--plugin-overrides | --no-plugin-overrides]
 #           [--issues | --orchestrate | --orchestrate-ready]
 #           [<issue>… | <name-word>…] [<claude-argument>…]
 #
@@ -23,8 +27,8 @@
 #                $HOME/.claude.<name>, which must be a directory or a
 #                symlink to one, and add the account's settings layer.
 #                <name> holds only ASCII letters, digits, `_` and `-`, and
-#                is not `backup`. Without it, an inherited
-#                CLAUDE_CONFIG_DIR and GH_TOKEN are left as they are.
+#                is neither `backup` nor `default`. Without it, an
+#                inherited GH_TOKEN is left as it is.
 #                When $HOME/.claude.<name>/gh/<name>.keychain-db exists,
 #                cr reads the generic password with service
 #                cr-gh:github.com and account <name> from that keychain,
@@ -41,6 +45,10 @@
 #   --design     add the claude arguments the cr-design-args key of
 #                ${XDG_CONFIG_HOME:-~/.config}/cc-tools/config.yml holds,
 #                read with mikefarah yq v4+; see "Design mode" below
+#   --plugin-overrides, --no-plugin-overrides
+#                load the account's plugin override set for this launch,
+#                or do not, whatever the cr-plugin-overrides key says; see
+#                "Plugin overrides" below
 #   --name-prefix <text>
 #                with an issue flag only: name the session
 #                `<text>: <slug-line> <repo>`
@@ -58,12 +66,41 @@
 #   the next `-`-prefixed argument and everything after it pass to
 #   claude unchanged, after cr's own arguments and the design arguments
 #
-# --cr-strict, --as, --design and --name-prefix come first, in any order,
-# then at most one issue flag; after the first name word or other argument
-# each passes to claude. Before it, cr refuses a second --as, --design or
-# --name-prefix, `--as=<name>`, `--name-prefix=<text>`, an empty
-# --name-prefix, --name-prefix without an issue flag, an issue flag with
-# no issue, an issue not N or #N, and a second issue flag.
+# --cr-strict, --as, --design, --name-prefix, --plugin-overrides and
+# --no-plugin-overrides come first, in any order, then at most one issue
+# flag; after the first name word or other argument each passes to
+# claude. Before it, cr refuses a second --as, --design, --name-prefix,
+# --plugin-overrides or --no-plugin-overrides, both of the last two,
+# `--as=<name>`, `--name-prefix=<text>`, an empty --name-prefix,
+# --name-prefix without an issue flag, an issue flag with no issue, an
+# issue not N or #N, and a second issue flag.
+#
+# The config: whenever config.yml exists, cr reads it with mikefarah yq
+# v4+, and refuses a missing yq or one that is not v4 or higher, an
+# unreadable or malformed file, a schema-version that is not an integer of
+# at least 1, and a cr-plugin-overrides or cr-plugin-overrides-confirm
+# that is not a boolean. With no file, both keys take their defaults, true
+# and false, and no yq is needed outside --design. cr never writes it.
+#
+# Plugin overrides: with overrides on -- cr-plugin-overrides, unless a
+# flag above says otherwise -- the override set is
+# ${XDG_STATE_HOME:-~/.local/state}/cc-tools/plugin-overrides/<account>/,
+# <account> being the --as name, or `default` without --as. cr runs
+# `cr-plugin-override prune`, its output on stderr, then
+# `cr-plugin-override list` from that script's text as read before prune,
+# which can delete it, and refuses when that read or either run fails,
+# except that a failed prune for an --as account with no saved GitHub
+# login -- no gh keychain -- is reported on stderr as skipped and the
+# launch goes on with the set as it is; prints each override left on
+# stderr; with cr-plugin-overrides-confirm true and an override left,
+# waits for Enter; and passes
+# `--plugin-dir <set>` to claude when the set holds a plugin.
+# cr-plugin-override is the cc-tools override's when the set holds one,
+# and the cc-tools this file belongs to otherwise, which is the installed
+# one whenever the resolver chose it; github-ref is the github-tools
+# override's when the set holds one, and the installed github-tools'
+# otherwise. With overrides off, or no plugin in the set, the claude
+# command line is the one cr builds with no override set at all.
 #
 # Design mode: cr-design-args is a string of claude arguments written as
 # they would be typed in a shell; with no config file or no such key it is
@@ -75,17 +112,17 @@
 # unbalanced quote. The values of its `--settings <value>` and
 # `--settings=<value>` arguments become the last settings layers, in
 # order, each a JSON object given inline or else the path of a file
-# holding one; every other argument passes to claude. cr refuses a
-# missing yq or one that is not mikefarah yq v4 or higher, an unreadable
-# or malformed config, a schema-version that is not an integer of at
-# least 1, a cr-design-args that is not a string, and a design --settings
-# with no value or one that is neither form. cr never writes the config,
-# and reads it under --design only.
+# holding one; every other argument passes to claude. Under --design, cr
+# refuses a missing yq or one that is not mikefarah yq v4 or higher even
+# with no config, and its refusals of the config above say `--design:`;
+# it refuses too a cr-design-args that is not a string, and a design
+# --settings with no value or one that is neither form.
 #
 # Issue-named sessions: at the repo root, under the account --as names,
 # cr runs `claude -p '/sdlc:orchestrate-slug <issue>…'` as a saved session
-# named `cr naming #<N>… <repo>`, allowing exactly the tool calls that
-# skill makes, and takes its result, trailing whitespace removed, as
+# named `cr naming #<N>… <repo>`, with the session's `--plugin-dir <set>`
+# when it gets one, allowing exactly the tool calls that skill makes, and
+# takes its result, trailing whitespace removed, as
 # <slug-line>, checking nothing about its content. It refuses when the
 # run exits non-zero, when it reports an error, when its output cannot be
 # read, and when the result is empty, saying the session-naming skill
@@ -109,13 +146,14 @@
 # <host>, <owner> and <repo> are the repository `github-ref origin`
 # resolves the `origin` remote to. github-ref is the github-tools
 # plugin's, and cr runs before any session puts a plugin's bin/ on PATH,
-# so on every launch, before it resolves anything, cr finds it under the
-# installPath `claude plugin list --json` reports for the enabled
-# github-tools, and refuses to launch when the list fails or names no
-# enabled github-tools. With no `origin`, after a `git init`, or when gh
-# cannot resolve the `origin`, the identity is `local` and the <host>
-# layers do not apply. cr refuses an identity whose <host>, <owner> or
-# <repo> github-ref refuses.
+# so on every launch, before it resolves anything, cr finds it in the
+# github-tools override, or else under the installPath
+# `claude plugin list --json` reports for the enabled github-tools, and
+# refuses to launch when the list fails or names no enabled github-tools.
+# With no `origin`, after a `git init`, or when gh cannot resolve the
+# `origin`, the identity is `local` and the <host> layers do not apply.
+# cr refuses an identity whose <host>, <owner> or <repo> github-ref
+# refuses.
 # Merging concatenates lists, dropping an entry equal to an earlier one,
 # merges objects key by key, and lets a later scalar override an earlier
 # one. cr refuses when a layer is not a single JSON value, or when a key
@@ -131,12 +169,18 @@
 # included.
 set -uo pipefail
 
-# hooks/cr-resolver parses --as by these same rules and messages before it
-# execs this script, so a change here belongs there too. The letters are
-# spelled out because a bracket range can follow the locale's collation.
+# hooks/cr-resolver applies this same refusal, and parses --as and the
+# override flags by these same rules and messages, before it execs this
+# script, so a change here belongs there too.
+if [ -n "${CLAUDE_CONFIG_DIR+set}" ]; then
+  echo "cr: CLAUDE_CONFIG_DIR is set; unset it, and name an account with --as <name>" >&2
+  exit 1
+fi
+
 strict=0
 account=
 design=0
+overrides_flag=
 prefix=
 prefix_set=0
 issue_flag=
@@ -151,6 +195,17 @@ while [ "$#" -gt 0 ]; do
         exit 1
       fi
       design=1
+      ;;
+    --plugin-overrides | --no-plugin-overrides)
+      if [ "$overrides_flag" = "$1" ]; then
+        echo "cr: $1 is given twice" >&2
+        exit 1
+      fi
+      if [ -n "$overrides_flag" ]; then
+        echo "cr: give at most one of --plugin-overrides and --no-plugin-overrides" >&2
+        exit 1
+      fi
+      overrides_flag=$1
       ;;
     --name-prefix=*)
       echo "cr: spell the prefix as '--name-prefix <text>', not '$1'" >&2
@@ -209,8 +264,10 @@ while [ "$#" -gt 0 ]; do
         echo "cr: --as needs an account name" >&2
         exit 1
       fi
+      # The letters are spelled out because a bracket range can follow the
+      # locale's collation.
       case "$2" in
-        '' | backup | *[!abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-]*)
+        '' | backup | default | *[!abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-]*)
           echo "cr: --as: '$2' is not a valid account name" >&2
           exit 1
           ;;
@@ -311,69 +368,104 @@ split_words() {
   if [ "$inword" -eq 1 ]; then words+=("$word"); fi
 }
 
+# The config, read whenever it exists, its yq checked then and under
+# --design even with no file: the two override keys, and design_verdict,
+# cr-design-args's verdict below.
+# hooks/cr-resolver reads the override keys by these same rules and
+# messages, without the `--design: ` prefix config_label adds.
+cc_config="${XDG_CONFIG_HOME:-$HOME/.config}/cc-tools/config.yml"
+config_label=
+if [ "$design" -eq 1 ]; then config_label="--design: "; fi
+plugin_overrides=true
+overrides_confirm=false
+design_verdict=default
+if [ "$design" -eq 1 ] || [ -e "$cc_config" ]; then
+  if ! command -v yq >/dev/null 2>&1; then
+    echo "cr: ${config_label}yq is not on PATH; it needs mikefarah yq v4 or higher" >&2
+    exit 1
+  fi
+  yq_version=$(yq --version 2>&1)
+  yq_re='mikefarah.* version v?([0-9]+)'
+  if ! [[ $yq_version =~ $yq_re ]] || [ "${BASH_REMATCH[1]}" -lt 4 ]; then
+    echo "cr: ${config_label}yq is not mikefarah yq v4 or higher: $yq_version" >&2
+    exit 1
+  fi
+fi
+if [ -e "$cc_config" ]; then
+  if [ ! -r "$cc_config" ]; then
+    echo "cr: ${config_label}cannot read $cc_config" >&2
+    exit 1
+  fi
+  if ! config_json=$(yq -o=json -I=0 . "$cc_config" 2>/dev/null); then
+    echo "cr: ${config_label}$cc_config is malformed: $(yq -o=json . "$cc_config" 2>&1 >/dev/null)" >&2
+    exit 1
+  fi
+  # `malformed`, `no-schema`, `low-schema <v>`, `not-boolean <key>`, or
+  # `ok <overrides> <confirm> ` followed by cr-design-args's verdict:
+  # `not-string`, `default`, or `string` followed by the key's value, which
+  # can span lines.
+  verdict=$(printf '%s' "$config_json" | jq -rs '
+    if length > 1 or (length == 1 and (.[0] | type) != "object") then "malformed"
+    else (.[0] // {}) as $c
+      | ($c["schema-version"]) as $v
+      | ([("cr-plugin-overrides", "cr-plugin-overrides-confirm")
+          | select(. as $k | $c | has($k) and (.[$k] | type) != "boolean")] | first) as $bad
+      | if ($v | type) != "number" or $v != ($v | floor) then "no-schema"
+        elif $v < 1 then "low-schema \($v)"
+        elif $bad != null then "not-boolean \($bad)"
+        else "ok \(if $c | has("cr-plugin-overrides") then $c["cr-plugin-overrides"] else true end) \(
+          if $c | has("cr-plugin-overrides-confirm") then $c["cr-plugin-overrides-confirm"] else false end) \(
+          if ($c | has("cr-design-args") | not) then "default"
+          elif ($c["cr-design-args"] | type) != "string" then "not-string"
+          else "string \($c["cr-design-args"])" end)" end
+    end' 2>/dev/null) || verdict=malformed
+  case "$verdict" in
+    malformed)
+      echo "cr: ${config_label}$cc_config is malformed: it is not a single YAML mapping" >&2
+      exit 1
+      ;;
+    no-schema)
+      echo "cr: ${config_label}$cc_config has no integer schema-version" >&2
+      exit 1
+      ;;
+    low-schema*)
+      echo "cr: ${config_label}$cc_config has schema-version ${verdict#low-schema }, lower than 1" >&2
+      exit 1
+      ;;
+    not-boolean*)
+      echo "cr: ${verdict#not-boolean } in $cc_config is not a boolean" >&2
+      exit 1
+      ;;
+  esac
+  verdict=${verdict#ok }
+  plugin_overrides=${verdict%% *}
+  verdict=${verdict#* }
+  overrides_confirm=${verdict%% *}
+  design_verdict=${verdict#* }
+fi
+case "$overrides_flag" in
+  --plugin-overrides) plugin_overrides=true ;;
+  --no-plugin-overrides) plugin_overrides=false ;;
+esac
+
 # Under --design, the arguments cr-design-args adds: design_args pass to
 # claude, design_settings are settings layer values.
 design_args=()
 design_settings=()
 design_source=
 if [ "$design" -eq 1 ]; then
-  cc_config="${XDG_CONFIG_HOME:-$HOME/.config}/cc-tools/config.yml"
-  if ! command -v yq >/dev/null 2>&1; then
-    echo "cr: --design: yq is not on PATH; it needs mikefarah yq v4 or higher" >&2
-    exit 1
-  fi
-  yq_version=$(yq --version 2>&1)
-  yq_re='mikefarah.* version v?([0-9]+)'
-  if ! [[ $yq_version =~ $yq_re ]] || [ "${BASH_REMATCH[1]}" -lt 4 ]; then
-    echo "cr: --design: yq is not mikefarah yq v4 or higher: $yq_version" >&2
-    exit 1
-  fi
   design_source="the default cr-design-args"
   design_string='--effort medium --settings '\''{"autoCompactEnabled": false, "idleCompaction": false}'\'''
-  if [ -e "$cc_config" ]; then
-    if [ ! -r "$cc_config" ]; then
-      echo "cr: --design: cannot read $cc_config" >&2
+  case "$design_verdict" in
+    not-string)
+      echo "cr: --design: cr-design-args in $cc_config is not a string" >&2
       exit 1
-    fi
-    if ! config_json=$(yq -o=json -I=0 . "$cc_config" 2>/dev/null); then
-      echo "cr: --design: $cc_config is malformed: $(yq -o=json . "$cc_config" 2>&1 >/dev/null)" >&2
-      exit 1
-    fi
-    # `malformed`, `no-schema`, `low-schema <v>`, `not-string`, `default`,
-    # or `string` followed by the key's value, which can span lines.
-    verdict=$(printf '%s' "$config_json" | jq -rs '
-      if length > 1 or (length == 1 and (.[0] | type) != "object") then "malformed"
-      else (.[0] // {}) as $c
-        | ($c["schema-version"]) as $v
-        | if ($v | type) != "number" or $v != ($v | floor) then "no-schema"
-          elif $v < 1 then "low-schema \($v)"
-          elif ($c | has("cr-design-args") | not) then "default"
-          elif ($c["cr-design-args"] | type) != "string" then "not-string"
-          else "string \($c["cr-design-args"])" end
-      end' 2>/dev/null) || verdict=malformed
-    case "$verdict" in
-      malformed)
-        echo "cr: --design: $cc_config is malformed: it is not a single YAML mapping" >&2
-        exit 1
-        ;;
-      no-schema)
-        echo "cr: --design: $cc_config has no integer schema-version" >&2
-        exit 1
-        ;;
-      low-schema*)
-        echo "cr: --design: $cc_config has schema-version ${verdict#low-schema }, lower than 1" >&2
-        exit 1
-        ;;
-      not-string)
-        echo "cr: --design: cr-design-args in $cc_config is not a string" >&2
-        exit 1
-        ;;
-      string*)
-        design_source="cr-design-args in $cc_config"
-        design_string=${verdict#string }
-        ;;
-    esac
-  fi
+      ;;
+    string*)
+      design_source="cr-design-args in $cc_config"
+      design_string=${design_verdict#string }
+      ;;
+  esac
   if ! split_words "$design_string"; then
     echo "cr: --design: $design_source has an unbalanced quote" >&2
     exit 1
@@ -417,19 +509,89 @@ if [ -n "$account" ]; then
   fi
 fi
 
+# Under --as, prune sees the account's CLAUDE_CONFIG_DIR and reads the
+# account's gh token from its keychain itself, refusing a gh call or fetch
+# when the account has none, so its calls never run as another GitHub user;
+# that refusal skips the prune rather than the launch.
+override_set=
+plugin_dir=()
+if [ "$plugin_overrides" = true ]; then
+  override_set="${XDG_STATE_HOME:-$HOME/.local/state}/cc-tools/plugin-overrides/${account:-default}"
+  # override_tool <plugin> -- set tool_root to the plugin's override when
+  # the set holds one, and leave it as it is otherwise.
+  override_tool() {
+    if [ -d "$override_set/$1" ]; then tool_root="$override_set/$1"; fi
+  }
+  own_bin=.
+  case "${BASH_SOURCE[0]}" in */*) own_bin=${BASH_SOURCE[0]%/*} ;; esac
+  own_root=$(cd -- "$own_bin/.." && pwd) || {
+    echo "cr: cannot find the cc-tools that holds ${BASH_SOURCE[0]}" >&2
+    exit 1
+  }
+  tool_root=$own_root
+  override_tool cc-tools
+  # prune can clear the cc-tools override the script runs from, deleting
+  # it, and with it this script when the resolver exec'd that override's
+  # bin/cr; list runs from the script's text, read before prune, by a
+  # builtin, since a restricted PATH may hold no cat.
+  if ! override_script=$(<"$tool_root/bin/cr-plugin-override"); then
+    echo "cr: cannot read $tool_root/bin/cr-plugin-override; launch with --no-plugin-overrides to skip the override set" >&2
+    exit 1
+  fi
+  if ! "$BASH" "$tool_root/bin/cr-plugin-override" prune >&2; then
+    # A named account with no keychain has no saved GitHub login, and prune
+    # refuses its first gh call or fetch before clearing anything, so the
+    # launch goes on with the set as it is.
+    if [ -n "$account" ] && [ ! -e "$keychain" ]; then
+      echo "cr: pruning the override set was skipped, $account having no saved GitHub login; log it in with: cr-account-links gh-login $account" >&2
+    else
+      echo "cr: $tool_root/bin/cr-plugin-override prune failed; launch with --no-plugin-overrides to skip the override set" >&2
+      exit 1
+    fi
+  fi
+  if ! listed=$("$BASH" -c "$override_script" cr-plugin-override list); then
+    echo "cr: $tool_root/bin/cr-plugin-override list failed; launch with --no-plugin-overrides to skip the override set" >&2
+    exit 1
+  fi
+  if [ -n "$listed" ]; then
+    while IFS=$'\t' read -r o_name o_source _ _ o_commit; do
+      echo "cr: plugin override: $o_name from $o_source at $o_commit" >&2
+    done <<<"$listed"
+    if [ "$overrides_confirm" = true ]; then
+      echo "cr: press Enter to launch with these overrides" >&2
+      # A stdin that closes before Enter never confirmed the overrides.
+      if ! read -r _; then
+        echo "cr: stdin closed before Enter; not launching with these overrides" >&2
+        exit 1
+      fi
+    fi
+  fi
+  for d in "$override_set"/*; do
+    if [ -d "$d" ]; then
+      plugin_dir=(--plugin-dir "$override_set")
+      break
+    fi
+  done
+fi
+
 # Found whether or not this directory has an `origin` to resolve, so a
 # launch without github-tools fails the same way everywhere rather than
 # silently dropping the owner and repo layers where it has one.
-github_tools_needed="cr: cc-tools needs the github-tools plugin installed and enabled; install or enable github-tools@thevoskamps to use cr"
-if ! plugins=$(claude plugin list --json 2>/dev/null); then
-  echo "$github_tools_needed" >&2
-  exit 1
-fi
-github_tools=$(printf '%s' "$plugins" |
-  jq -r 'first(.[]? | select(.id == "github-tools@thevoskamps" and .enabled == true) | .installPath) // empty' 2>/dev/null)
-if [ -z "$github_tools" ]; then
-  echo "$github_tools_needed" >&2
-  exit 1
+github_tools=
+if [ -n "$override_set" ] && [ -d "$override_set/github-tools" ]; then
+  github_tools="$override_set/github-tools"
+else
+  github_tools_needed="cr: cc-tools needs the github-tools plugin installed and enabled; install or enable github-tools@thevoskamps to use cr"
+  if ! plugins=$(claude plugin list --json 2>/dev/null); then
+    echo "$github_tools_needed" >&2
+    exit 1
+  fi
+  github_tools=$(printf '%s' "$plugins" |
+    jq -r 'first(.[]? | select(.id == "github-tools@thevoskamps" and .enabled == true) | .installPath) // empty' 2>/dev/null)
+  if [ -z "$github_tools" ]; then
+    echo "$github_tools_needed" >&2
+    exit 1
+  fi
 fi
 
 if [ -z "${GIT_CONFIG_GLOBAL:-}" ] && [ -r "$HOME/.gitconfig-claude" ]; then
@@ -643,12 +805,13 @@ prompt=()
 if [ -n "$issue_flag" ]; then
   # The naming run gets none of the session's settings, design or
   # passed-through arguments: only its prompt, JSON output, the name it is
-  # saved under and the tool calls /sdlc:orchestrate-slug makes.
+  # saved under, the session's override set, so an overridden sdlc names
+  # it, and the tool calls /sdlc:orchestrate-slug makes.
   make_scratch
   naming_err=$scratch_file
   naming_rc=0
   naming_out=$(claude -p "/sdlc:orchestrate-slug ${issues[*]}" --name "cr naming ${issue_refs[*]} $repo" \
-    --output-format json --allowedTools 'Skill(sdlc:reference-resolution)' 'Skill(issues:issue-view)' \
+    ${plugin_dir[@]+"${plugin_dir[@]}"} --output-format json --allowedTools 'Skill(sdlc:reference-resolution)' 'Skill(issues:issue-view)' \
     'Bash(github-ref item *)' 'Bash(issue-view *)' </dev/null 2>"$naming_err") || naming_rc=$?
   naming_stderr=$(cat -- "$naming_err")
   slug_read=1
@@ -709,6 +872,7 @@ fi
 # once claude has returned, and from here on that trap cleans up without
 # exiting, so a signal claude survives leaves claude's status as cr's.
 trap cleanup INT TERM
-claude --name "$name" --remote-control ${early_tools[@]+"${early_tools[@]}"} --debug-file "$logs/$name" \
+claude --name "$name" --remote-control ${plugin_dir[@]+"${plugin_dir[@]}"} ${early_tools[@]+"${early_tools[@]}"} \
+  --debug-file "$logs/$name" \
   ${prompt[@]+"${prompt[@]}"} ${settings[@]+"${settings[@]}"} ${late_tools[@]+"${late_tools[@]}"} \
   ${design_args[@]+"${design_args[@]}"} ${claude_args[@]+"${claude_args[@]}"}

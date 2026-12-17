@@ -1,44 +1,72 @@
 #!/usr/bin/env bash
 #
-# cr -- the resolver cc-tools deploys to ~/.local/bin/cr. It asks Claude
-# Code where the enabled cc-tools is installed and execs that version's
-# bin/cr with its own arguments, so a cc-tools update reaches the next
-# `cr` with no redeploy. It carries no launcher logic, with one exception:
-# it sets CLAUDE_CONFIG_DIR from --as, because the plugin lookup reads it.
-# It never falls back to plain claude. Runs under the bash 3.2 macOS
-# ships.
+# cr -- the resolver cc-tools deploys to ~/.local/bin/cr. It execs the
+# bin/cr of the cc-tools in the account's plugin override set, when
+# overrides are on and the set holds one, and otherwise asks Claude Code
+# where the enabled cc-tools is installed and execs that version's bin/cr,
+# with its own arguments either way, so a cc-tools update reaches the next
+# `cr` with no redeploy. It carries no launcher logic beyond what that
+# choice needs: the --as, override flag and config rules below. It never
+# falls back to plain claude. Runs under the bash 3.2 macOS ships.
 #
 # Usage: cr [--cr-strict] [--as <name>] [--design] [--name-prefix <text>]
+#           [--plugin-overrides | --no-plugin-overrides]
 #           [--issues | --orchestrate | --orchestrate-ready]
 #           [<issue>… | <name-word>…] [<claude-argument>…]
 #
-# It accepts and refuses --as by the rules bin/cr applies, wherever it
-# stands among --cr-strict, --design and --name-prefix <text>, passes it
-# on with the other arguments, and reads nothing else in them but those
-# it steps over to find it.
+# It refuses to start when CLAUDE_CONFIG_DIR is set in its environment. It
+# accepts and refuses --as, --plugin-overrides and --no-plugin-overrides
+# by the rules bin/cr applies, wherever they stand among --cr-strict,
+# --design and --name-prefix <text>, passes them on with the other
+# arguments, and reads nothing else in them but those it steps over to
+# find them. Overrides are on unless a flag or the cr-plugin-overrides key
+# of ${XDG_CONFIG_HOME:-~/.config}/cc-tools/config.yml turns them off; it
+# reads that file, when it exists, with mikefarah yq v4+, and refuses it
+# as bin/cr does. The override set is
+# ${XDG_STATE_HOME:-~/.local/state}/cc-tools/plugin-overrides/<account>/,
+# <account> being the --as name, or `default` without --as. It sets
+# CLAUDE_CONFIG_DIR from --as on its `claude plugin list` call alone, so
+# bin/cr starts with it unset.
 #
 # The deploy hook copies this file byte for byte, so it must not depend
 # on where it lives. It sits under hooks/ rather than bin/ because bin/ is
 # what sessions get on PATH, and this file is only ever run from the
 # shell.
 #
-# Exit status: bin/cr's own; 1 when --as is refused, jq is missing, the
-# plugin list cannot be read, or no enabled cc-tools is installed, with
-# stderr saying which; or, under bash 3.2, 126 when the exec fails,
-# whether bin/cr is absent, its install directory is missing, or it is
-# not executable.
+# Exit status: bin/cr's own; 1 when CLAUDE_CONFIG_DIR is set, an argument
+# or the config is refused, jq is missing, the plugin list cannot be read,
+# or no enabled cc-tools is installed, with stderr saying which; or, under
+# bash 3.2, 126 when the exec fails, whether bin/cr is absent, its install
+# directory is missing, or it is not executable.
 set -uo pipefail
 
-# apply_as <arg>… -- export CLAUDE_CONFIG_DIR for the --as among the
-# arguments before the issue flag or name words, or exit 1 refusing it. A
-# function, so that its shifts leave the script's own arguments whole for
-# the exec. The letters are spelled out because a bracket range can follow
-# the locale's collation.
-apply_as() {
-  local account=
+if [ -n "${CLAUDE_CONFIG_DIR+set}" ]; then
+  echo "cr: CLAUDE_CONFIG_DIR is set; unset it, and name an account with --as <name>" >&2
+  exit 1
+fi
+
+# parse_leading <arg>… -- set account and overrides_flag from the
+# arguments before the issue flag or name words, or exit 1 refusing them.
+# A function, so that its shifts leave the script's own arguments whole
+# for the exec. The letters are spelled out because a bracket range can
+# follow the locale's collation.
+account=
+overrides_flag=
+parse_leading() {
   while [ "$#" -gt 0 ]; do
     case "$1" in
       --cr-strict | --design) ;;
+      --plugin-overrides | --no-plugin-overrides)
+        if [ "$overrides_flag" = "$1" ]; then
+          echo "cr: $1 is given twice" >&2
+          exit 1
+        fi
+        if [ -n "$overrides_flag" ]; then
+          echo "cr: give at most one of --plugin-overrides and --no-plugin-overrides" >&2
+          exit 1
+        fi
+        overrides_flag=$1
+        ;;
       --name-prefix)
         # bin/cr refuses a --name-prefix with no text; stop here and let
         # it.
@@ -59,7 +87,7 @@ apply_as() {
           exit 1
         fi
         case "$2" in
-          '' | backup | *[!abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-]*)
+          '' | backup | default | *[!abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-]*)
             echo "cr: --as: '$2' is not a valid account name" >&2
             exit 1
             ;;
@@ -73,7 +101,6 @@ apply_as() {
           echo "cr: --as: no account directory $HOME/.claude.$account" >&2
           exit 1
         fi
-        export CLAUDE_CONFIG_DIR="$HOME/.claude.$account"
         shift
         ;;
       *) break ;;
@@ -81,17 +108,87 @@ apply_as() {
     shift
   done
 }
-apply_as "$@"
+parse_leading "$@"
 
 if ! command -v jq >/dev/null 2>&1; then
   echo "cr: jq is not on PATH; cr needs it to find the installed cc-tools" >&2
   exit 1
 fi
 
-if ! list=$(claude plugin list --json); then
+plugin_overrides=true
+cc_config="${XDG_CONFIG_HOME:-$HOME/.config}/cc-tools/config.yml"
+if [ -e "$cc_config" ]; then
+  if ! command -v yq >/dev/null 2>&1; then
+    echo "cr: yq is not on PATH; it needs mikefarah yq v4 or higher" >&2
+    exit 1
+  fi
+  yq_version=$(yq --version 2>&1)
+  yq_re='mikefarah.* version v?([0-9]+)'
+  if ! [[ $yq_version =~ $yq_re ]] || [ "${BASH_REMATCH[1]}" -lt 4 ]; then
+    echo "cr: yq is not mikefarah yq v4 or higher: $yq_version" >&2
+    exit 1
+  fi
+  if [ ! -r "$cc_config" ]; then
+    echo "cr: cannot read $cc_config" >&2
+    exit 1
+  fi
+  if ! config_json=$(yq -o=json -I=0 . "$cc_config" 2>/dev/null); then
+    echo "cr: $cc_config is malformed: $(yq -o=json . "$cc_config" 2>&1 >/dev/null)" >&2
+    exit 1
+  fi
+  # `malformed`, `no-schema`, `low-schema <v>`, `not-boolean <key>`, or
+  # `ok <overrides>`.
+  verdict=$(printf '%s' "$config_json" | jq -rs '
+    if length > 1 or (length == 1 and (.[0] | type) != "object") then "malformed"
+    else (.[0] // {}) as $c
+      | ($c["schema-version"]) as $v
+      | ([("cr-plugin-overrides", "cr-plugin-overrides-confirm")
+          | select(. as $k | $c | has($k) and (.[$k] | type) != "boolean")] | first) as $bad
+      | if ($v | type) != "number" or $v != ($v | floor) then "no-schema"
+        elif $v < 1 then "low-schema \($v)"
+        elif $bad != null then "not-boolean \($bad)"
+        else "ok \(if $c | has("cr-plugin-overrides") then $c["cr-plugin-overrides"] else true end)" end
+    end' 2>/dev/null) || verdict=malformed
+  case "$verdict" in
+    malformed)
+      echo "cr: $cc_config is malformed: it is not a single YAML mapping" >&2
+      exit 1
+      ;;
+    no-schema)
+      echo "cr: $cc_config has no integer schema-version" >&2
+      exit 1
+      ;;
+    low-schema*)
+      echo "cr: $cc_config has schema-version ${verdict#low-schema }, lower than 1" >&2
+      exit 1
+      ;;
+    not-boolean*)
+      echo "cr: ${verdict#not-boolean } in $cc_config is not a boolean" >&2
+      exit 1
+      ;;
+  esac
+  plugin_overrides=${verdict#ok }
+fi
+case "$overrides_flag" in
+  --plugin-overrides) plugin_overrides=true ;;
+  --no-plugin-overrides) plugin_overrides=false ;;
+esac
+
+if [ "$plugin_overrides" = true ]; then
+  override="${XDG_STATE_HOME:-$HOME/.local/state}/cc-tools/plugin-overrides/${account:-default}/cc-tools"
+  if [ -d "$override" ]; then
+    exec "$override/bin/cr" "$@"
+  fi
+fi
+
+if [ -n "$account" ]; then
+  list=$(CLAUDE_CONFIG_DIR="$HOME/.claude.$account" claude plugin list --json)
+else
+  list=$(claude plugin list --json)
+fi || {
   echo "cr: \`claude plugin list --json\` failed" >&2
   exit 1
-fi
+}
 
 install_path=$(printf '%s\n' "$list" |
   jq -r 'first(.[] | select(.id=="cc-tools@thevoskamps" and .enabled) | .installPath) // empty')
