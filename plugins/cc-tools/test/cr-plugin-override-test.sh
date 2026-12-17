@@ -297,11 +297,11 @@ check "$RC:$SEC:$GHT" "0::unset" "the default account: GH_TOKEN stays unset"
 NO_LOGIN="cr-plugin-override: other has no saved GitHub login, $KEYCHAIN being absent; log that account in first with: cr-account-links gh-login other"
 fresh
 GH_TOKEN=inherited run "$CHECKOUT" --as other add '#7'
-check "$RC:$ERR:$SEC:$GHT:$(entries "$SETS/other")" "5:$NO_LOGIN:::" \
-  "--as, no keychain: add refuses with exit 5, saying to log the account in, with no gh call and nothing written"
+check "$RC:$ERR:$SEC:$GHT:$(entries "$SETS/other")" "1:$NO_LOGIN:::" \
+  "--as, no keychain: add fails with exit 1, saying to log the account in, with no gh call and nothing written"
 check "$([ -e "$CACHES/other" ] && echo fetched)" "" "--as, no keychain: add fetches nothing"
 GH_TOKEN=inherited CLAUDE_CONFIG_DIR="$HOME/.claude.other" run "$CHECKOUT" add '#7'
-check "$RC:$ERR:$GHT" "5:$NO_LOGIN:" "no --as, CLAUDE_CONFIG_DIR names an account with no keychain: add refuses alike"
+check "$RC:$ERR:$GHT" "1:$NO_LOGIN:" "no --as, CLAUDE_CONFIG_DIR names an account with no keychain: add refuses alike"
 run "$CHECKOUT" --as other prune
 check "$RC:$ERR:$SEC" "0::" "--as, no keychain, an empty set: prune needs no fetch and succeeds"
 # The default set gains a branch override of a and a pull request override
@@ -311,11 +311,11 @@ check "$RC:$(entries "$SETS/default")" "0:a see " "the default set holds a branc
 mkdir -p "$SETS/other"
 cp -R "$SETS/default/a" "$SETS/default/see" "$SETS/other/"
 GH_TOKEN=inherited run "$CHECKOUT" --as other prune
-check "$RC:$ERR:$GHT:$(entries "$SETS/other")" "5:$NO_LOGIN::a see " \
-  "--as, no keychain, overrides in the set: prune refuses with exit 5, with no gh call, keeping them"
+check "$RC:$ERR:$GHT:$(entries "$SETS/other")" "1:$NO_LOGIN::a see " \
+  "--as, no keychain, overrides in the set: prune fails with exit 1, with no gh call, keeping them"
 rm -r "$SETS/other/see"
 GH_TOKEN=inherited CLAUDE_CONFIG_DIR="$HOME/.claude.other" run "$CHECKOUT" prune
-check "$RC:$ERR:$(entries "$SETS/other")" "5:$NO_LOGIN:a " \
+check "$RC:$ERR:$(entries "$SETS/other")" "1:$NO_LOGIN:a " \
   "no --as, CLAUDE_CONFIG_DIR names an account with no keychain: prune refuses a branch override's fetch alike"
 check "$([ -e "$CACHES/other" ] && echo fetched)" "" "--as, no keychain: prune fetches nothing"
 for sub in list clear; do

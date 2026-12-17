@@ -1252,7 +1252,26 @@ check_contains "$ERR" "cr-plugin-override prune failed; launch with --no-plugin-
   "prune exits 1: cr says prune failed"
 check_lacks "$ERR" "pruning the override set was skipped" "prune exits 1: not reported as skipped"
 echo "$PLUGINS_WITH_GITHUB_TOOLS" >"$SANDBOX/plugins.json"
+# Under --as, only an account with no keychain has its failed prune skipped.
+plugin_override "$SETS/work_1-a" cc-tools pr refs/pull/7/head abc
+mkdir "$SETS/work_1-a/cc-tools/bin"
+cp "$SET/cc-tools/bin/cr-plugin-override" "$SETS/work_1-a/cc-tools/bin/"
 rm -r "$SET"
+mkdir -p "$ACCOUNT/gh"
+: >"$ACCOUNT/gh/work_1-a.keychain-db"
+echo stored-token >"$SANDBOX/security.token"
+run_cr "$REPO" --as work_1-a x
+check "$RC:$(no_claude)" "1:" "--as, a keychain, prune exits 1: claude does not run"
+check_contains "$ERR" "cr-plugin-override prune failed; launch with --no-plugin-overrides" \
+  "--as, a keychain, prune exits 1: cr says prune failed"
+check_lacks "$ERR" "pruning the override set was skipped" "--as, a keychain, prune exits 1: not reported as skipped"
+rm -r "$ACCOUNT/gh" "$SANDBOX/security.token"
+run_cr "$REPO" --as work_1-a x
+check "$RC:$(no_claude)" "0:ran" "--as, no keychain, prune exits 1: cr launches"
+check_contains "$ERR" "cr: pruning the override set was skipped, work_1-a having no saved GitHub login" \
+  "--as, no keychain, prune exits 1: cr says pruning was skipped"
+check_lacks "$ERR" "prune failed" "--as, no keychain, prune exits 1: no prune failure is reported"
+rm -r "$SETS/work_1-a"
 
 # --- bin/cr: a repo with no origin ------------------------------------------
 run_cr "$LOCAL" x

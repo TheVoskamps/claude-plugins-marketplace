@@ -89,8 +89,8 @@
 # `cr-plugin-override prune`, its output on stderr, then
 # `cr-plugin-override list` from that script's text as read before prune,
 # which can delete it, and refuses when that read or either run fails,
-# except that a prune exiting 5, the account having no saved GitHub login,
-# is reported on stderr as skipped and the launch goes on with the set as
+# except that a failed prune for an --as account with no saved GitHub login
+# -- no gh keychain -- is reported on stderr as skipped and the launch goes on with the set as
 # it is; prints each override left on stderr; with cr-plugin-overrides-confirm
 # true and an override left, waits for Enter; and passes
 # `--plugin-dir <set>` to claude when the set holds a plugin.
@@ -537,18 +537,17 @@ if [ "$plugin_overrides" = true ]; then
     echo "cr: cannot read $tool_root/bin/cr-plugin-override; launch with --no-plugin-overrides to skip the override set" >&2
     exit 1
   fi
-  prune_rc=0
-  "$BASH" "$tool_root/bin/cr-plugin-override" prune >&2 || prune_rc=$?
-  case "$prune_rc" in
-    0) ;;
-    # The account has no saved GitHub login: prune fetched and cleared
-    # nothing, and the launch goes on with the set as it is.
-    5) echo "cr: pruning the override set was skipped, ${account:-default} having no saved GitHub login; log it in with: cr-account-links gh-login ${account:-default}" >&2 ;;
-    *)
+  if ! "$BASH" "$tool_root/bin/cr-plugin-override" prune >&2; then
+    # A named account with no keychain has no saved GitHub login, and prune
+    # refuses its first gh call or fetch before clearing anything, so the
+    # launch goes on with the set as it is.
+    if [ -n "$account" ] && [ ! -e "$keychain" ]; then
+      echo "cr: pruning the override set was skipped, $account having no saved GitHub login; log it in with: cr-account-links gh-login $account" >&2
+    else
       echo "cr: $tool_root/bin/cr-plugin-override prune failed; launch with --no-plugin-overrides to skip the override set" >&2
       exit 1
-      ;;
-  esac
+    fi
+  fi
   if ! listed=$("$BASH" -c "$override_script" cr-plugin-override list); then
     echo "cr: $tool_root/bin/cr-plugin-override list failed; launch with --no-plugin-overrides to skip the override set" >&2
     exit 1

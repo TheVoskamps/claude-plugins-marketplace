@@ -76,9 +76,7 @@
 # other failure, stderr naming it; 2 on a usage error, nothing done; for
 # add, 3 when two sources touch the same plugin and 4 when a plugin is
 # overridden from another source and --replace is absent, nothing written
-# on either; for add and prune, 5 when a gh call or remote fetch is needed
-# for a named account whose keychain is absent, nothing written, cleared
-# or fetched.
+# on either.
 set -uo pipefail
 
 # A set CDPATH would let cd resolve a relative path elsewhere.
@@ -184,7 +182,7 @@ fi
 # account_login -- before the first gh call or remote fetch, export a named
 # account's GitHub token, read from its gh keychain as cr reads it, as
 # GH_TOKEN; refuse when the account has no keychain, or the read fails or
-# yields an empty token, exiting 5 when the keychain is absent. The default
+# yields an empty token. The default
 # account's calls run as GH_TOKEN, or gh's own login, names.
 logged_in=0
 account_login() {
@@ -193,10 +191,8 @@ account_login() {
   logged_in=1
   [ "$account" != default ] || return 0
   keychain="$HOME/.claude.$account/gh/$account.keychain-db"
-  if [ ! -e "$keychain" ]; then
-    warn "$account has no saved GitHub login, $keychain being absent; log that account in first with: cr-account-links gh-login $account"
-    exit 5
-  fi
+  [ -e "$keychain" ] ||
+    die "$account has no saved GitHub login, $keychain being absent; log that account in first with: cr-account-links gh-login $account"
   if ! token=$(security find-generic-password -s cr-gh:github.com -a "$account" -w "$keychain" 2>/dev/null) ||
     [ -z "$token" ]; then
     die "no gh token for $account in $keychain; log that account in first with: cr-account-links gh-login $account"
