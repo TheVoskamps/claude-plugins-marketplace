@@ -543,6 +543,12 @@ resolve_checkout() {
 }
 
 for src in "$@"; do
+  case "$src" in
+    refs/heads/*)
+      resolve_checkout "$src"
+      continue
+      ;;
+  esac
   rc=0
   item=$(github-ref item --type pr -- "$src") || rc=$?
   if [ "$rc" -eq 2 ] && [ "$item" = shape ]; then
@@ -562,10 +568,10 @@ for src in "$@"; do
       case "$item" in
         part'|'*)
           what=${item#part|}
-          die "\`$src\` is not a valid reference: its ${what%%|*} '${what#*|}' is not a valid ${what%%|*} name"
+          die "\`$src\` is not a valid reference: its ${what%%|*} '${what#*|}' is not a valid ${what%%|*} name" 2
           ;;
       esac
-      die "\`$src\` is not a valid reference"
+      die "\`$src\` is not a valid reference" 2
       ;;
     3) die "\`$src\` leaves its repository out, and this checkout's origin does not resolve to one" ;;
     *) die "github-ref failed on \`$src\` (exit $rc)" ;;

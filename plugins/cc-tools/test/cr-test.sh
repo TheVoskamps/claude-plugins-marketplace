@@ -1165,6 +1165,19 @@ check "$(cat "$SANDBOX/ghref.calls" 2>/dev/null)" "origin" "github-tools in the 
 run_ovr x
 check "$RC:$CPO" "0:$(lines "override prune ccd=unset" "installed list ccd=unset")" \
   "prune clears the set's cc-tools: the installed cr-plugin-override lists"
+# The installed cc-tools predates cr-plugin-override: nothing can list the
+# set after prune clears the set's cc-tools, so claude runs without it.
+make_cpo "$SET_DEFAULT/cc-tools" override
+mkdir -p "$SANDBOX/cc-old/bin"
+echo "[$(entry github-tools@thevoskamps true "$GITHUB_TOOLS")," \
+  "$(entry cc-tools@thevoskamps true "$SANDBOX/cc-old")]" >"$SANDBOX/plugins.json"
+run_ovr x
+check "$RC:$CPO:$ARGS" "0:override prune ccd=unset:$PLAIN_ARGS" \
+  "prune clears the set's cc-tools, the installed one has no cr-plugin-override: claude runs without the set"
+check_contains "$ERR" "cr: no cr-plugin-override after prune at $SANDBOX/cc-old/bin/cr-plugin-override; launching without the plugin overrides" \
+  "prune clears the set's cc-tools, the installed one has no cr-plugin-override: stderr says so"
+echo "[$(entry github-tools@thevoskamps true "$GITHUB_TOOLS")," \
+  "$(entry cc-tools@thevoskamps true "$SANDBOX/cc-installed")]" >"$SANDBOX/plugins.json"
 rm -r "$SANDBOX/cpo.selfclear" "$SET_DEFAULT"
 rm -f "$SANDBOX/ghref.calls"
 run_ovr x

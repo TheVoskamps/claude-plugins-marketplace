@@ -1,6 +1,6 @@
 ---
 name: cr-plugin-override-prune
-description: Clear this account's cr plugin overrides whose pull request is merged or closed, or whose branch, tag or commit is on the default branch, and warn of a pull request whose head moved on.
+description: Clear this account's cr plugin overrides whose source is done with, and warn of the ones it keeps that need attention.
 disable-model-invocation: true
 allowed-tools: Bash(cr-plugin-override prune)
 ---

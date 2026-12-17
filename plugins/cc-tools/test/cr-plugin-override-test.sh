@@ -245,8 +245,9 @@ pull 9 open null "$HEAD_SHA" main
 # A pull request whose head was never pushed: its fetch fails.
 pull 99 open null 0000000000000000000000000000000000000000 main
 
-# The checkout, with a branch, an annotated tag and a branch named with
-# digits; its origin resolves to owner/repo.
+# The checkout, with a branch, an annotated tag, a branch named with
+# digits and a branch named like an item; its origin resolves to
+# owner/repo.
 CO="$SANDBOX/checkout"
 git clone -q "$REMOTE" "$CO"
 git -C "$CO" remote set-url origin git@github.com:owner/repo.git
@@ -261,6 +262,11 @@ echo digits >"$CO/plugins/beta/digits"
 git -C "$CO" add -A
 git -C "$CO" commit -qm digits
 DIGITS=$(git -C "$CO" rev-parse HEAD)
+git -C "$CO" checkout -q -b 'fix#12' main
+echo item >"$CO/plugins/alpha/item"
+git -C "$CO" add -A
+git -C "$CO" commit -qm item
+ITEM=$(git -C "$CO" rev-parse HEAD)
 git -C "$CO" checkout -q main
 
 # checkout_state -- every ref and every object file in the checkout.
@@ -379,6 +385,9 @@ check "$RC:$(marker beta)" "0:$(added beta refs/heads/123 branch "$DIGITS" refs/
 run "$CO" add 123
 check "$RC:$ERR" "1:cr-plugin-override: cannot look up #123 in github.com/owner/repo for \`123\`: gh: Not Found (HTTP 404)" \
   "add, a branch named with digits given bare: read as an item"
+run "$CO" add --replace 'refs/heads/fix#12'
+check "$RC:$(marker alpha)" "0:$(added alpha 'refs/heads/fix#12' branch "$ITEM" 'refs/heads/fix#12')" \
+  "add, refs/heads/<a name that reads as an item>: the branch"
 check "$(checkout_state)" "$CO_BEFORE" "add of branches, tags and commits: the checkout gains no ref or object"
 check "$(git -C "$CACHE" cat-file -t "$FEATURE")" "commit" "add of a branch: its commit is in the cache"
 
@@ -389,10 +398,10 @@ for dir in "$CO" "$PLAIN"; do
     "add, neither an item nor a branch, tag or commit (${dir##*/}): refused"
 done
 run "$CO" add 'bad--owner/repo#5'
-check "$RC:$ERR" "1:cr-plugin-override: \`bad--owner/repo#5\` is not a valid reference: its owner 'bad--owner' is not a valid owner name" \
+check "$RC:$ERR" "2:cr-plugin-override: \`bad--owner/repo#5\` is not a valid reference: its owner 'bad--owner' is not a valid owner name" \
   "add, a part github-ref refuses: refused naming the source"
 run "$CO" add 'https://github.com/bad--owner/repo/issues/5'
-check "$RC:$ERR" "1:cr-plugin-override: \`https://github.com/bad--owner/repo/issues/5\` is not a valid reference: its owner 'bad--owner' is not a valid owner name" \
+check "$RC:$ERR" "2:cr-plugin-override: \`https://github.com/bad--owner/repo/issues/5\` is not a valid reference: its owner 'bad--owner' is not a valid owner name" \
   "add, an issue URL with a part github-ref refuses: refused naming the source"
 run "$PLAIN" add '#5'
 check "$RC:$ERR" "1:cr-plugin-override: \`#5\` leaves its repository out, and this checkout's origin does not resolve to one" \

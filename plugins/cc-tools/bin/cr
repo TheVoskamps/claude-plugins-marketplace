@@ -93,7 +93,9 @@
 # cr-plugin-override and github-ref from the set's cc-tools and
 # github-tools when it holds them, and otherwise from the installed
 # plugins, cr-plugin-override from beside this script when no enabled
-# cc-tools is listed. With them off, or the set empty or absent, the claude
+# cc-tools is listed. When prune clears the set's cc-tools and no
+# cr-plugin-override is left to list the set, cr says so and launches
+# without it. With them off, or the set empty or absent, the claude
 # command line is the one cr builds without them.
 #
 # Design mode: cr-design-args is a string of claude arguments written as
@@ -555,7 +557,13 @@ if [ "$plugin_overrides" = true ]; then
     echo "cr: cr-plugin-override prune failed; give --no-plugin-overrides to launch without the overrides" >&2
     exit 1
   fi
-  if ! listing=$("$BASH" "$(from_set cc-tools bin/cr-plugin-override "$cc_tools")" list); then
+  # When prune cleared the cc-tools override and no installed cc-tools has
+  # cr-plugin-override, nothing can list the set, so launch without it.
+  lister=$(from_set cc-tools bin/cr-plugin-override "$cc_tools")
+  listing=
+  if [ ! -f "$lister" ]; then
+    echo "cr: no cr-plugin-override after prune at $lister; launching without the plugin overrides" >&2
+  elif ! listing=$("$BASH" "$lister" list); then
     echo "cr: cr-plugin-override list failed; give --no-plugin-overrides to launch without the overrides" >&2
     exit 1
   fi
