@@ -236,8 +236,8 @@ load_names() {
 
 # marker_value <file> <key> -- the value of <key> in the marker <file>,
 # which marker_line wrote as a JSON string. Returns 1 when the file has no
-# such key, and jq's status, with jq's error on stderr, when the value is
-# not a JSON string.
+# such key, and jq's non-zero status when the value is not a JSON string,
+# with jq's error on stderr when it is not JSON at all.
 marker_value() {
   local line
   while IFS= read -r line || [ -n "$line" ]; do

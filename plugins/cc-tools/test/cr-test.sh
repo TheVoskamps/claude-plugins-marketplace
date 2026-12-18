@@ -3,15 +3,15 @@
 # cr-test.sh -- drive plugins/cc-tools/bin/cr, hooks/cr-resolver and
 # hooks/cr-deploy.sh under the bash 3.2 macOS ships, with HOME,
 # XDG_CONFIG_HOME and XDG_STATE_HOME pointed at scratch directories and a
-# stub claude, a stub gh, a stub ssh and a stub security first on PATH --
-# and, for the config cases, a yq spy that records its calls and runs the
-# real yq, or one of two fake yqs that are not mikefarah v4+, ahead of
-# them -- and the stub claude's plugin list naming this checkout's
-# github-tools and cc-tools, and for the override cases a stub cc-tools whose
-# cr-plugin-override records its calls: cr's argument handling, repo
-# detection, repository identity, ssh host aliases included, settings
-# layers and their merge,
-# its refusals, a missing or disabled github-tools among them,
+# stub claude, a stub gh, a stub ssh, a stub security and a stub sleep
+# first on PATH -- and, for the config cases, a yq spy that records its
+# calls and runs the real yq, or one of two fake yqs that are not mikefarah
+# v4+, ahead of them -- and the stub claude's plugin list naming this
+# checkout's github-tools and cc-tools, and for the override cases a stub
+# cc-tools whose cr-plugin-override records its calls: cr's argument
+# handling, repo detection, repository identity, ssh host aliases
+# included, settings layers and their merge, its refusals, a missing or
+# disabled github-tools among them,
 # GIT_CONFIG_GLOBAL, --as and the config directory, the refusal of an
 # inherited CLAUDE_CONFIG_DIR, --as and the account's gh token, the config
 # and its refusals, --design, the issue flags, their naming run and their

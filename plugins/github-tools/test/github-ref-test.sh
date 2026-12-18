@@ -3,10 +3,10 @@
 # github-ref-test.sh -- drive plugins/github-tools/bin/github-ref under the
 # bash 3.2 macOS ships, with a stub gh, a stub ssh and a stub sleep first on
 # PATH: every item and repository form, every part rule, --type, --in and
-# --prefix, `name`, exit 1 for each prerequisite missing from PATH, exits 2
-# and 3 with nothing on stderr, gh's retries and
-# its last error on stderr when it keeps failing, the locale case, and
-# `origin` for each URL shape, an ssh alias, a second remote and each exit.
+# --prefix, `name`, exit 1 for each prerequisite missing from PATH, exit 2
+# with nothing on stderr, exit 3 with git's or gh's error on stderr, gh's
+# retries, the locale case, and `origin` for each URL shape, an ssh alias,
+# a second remote and each exit.
 #
 # Needs git on PATH. Reaches no network.
 #

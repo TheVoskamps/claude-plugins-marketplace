@@ -294,9 +294,8 @@ https_url() {
 # https_url does, ssh_hostname having written why; and 2 when a part of
 # what gh returned is refused, with O_URL the URL gh returned, O_PART the
 # refused part and O_WHY the reason line a short form prints for it. A
-# failed gh call is
-# tried again after each wait in `waits`, its stderr discarded; the last
-# attempt's stderr is the caller's.
+# failed gh call is tried again after each wait in `waits`, its stderr
+# discarded; the last attempt's stderr is the caller's.
 resolve_origin() {
   local url https rest waits="10 10"
   git rev-parse --is-inside-work-tree >/dev/null || return 3
