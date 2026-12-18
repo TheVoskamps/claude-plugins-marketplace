@@ -1495,6 +1495,77 @@ cr: cannot tell whether $PLAIN is inside a git repo" "repo check fails otherwise
 check "$(cat "$SANDBOX/claude.args" 2>/dev/null):$([ -e "$PLAIN/.git" ] && echo git)" ":" \
   "repo check fails otherwise: no claude, no git init"
 
+# A .git git cannot use refuses the launch and is left as it was: an empty
+# directory, a file and a symlink that name nothing, and one in a parent
+# directory.
+DAMAGED="$SANDBOX/damaged"
+mkdir -p "$DAMAGED/dir/.git" "$DAMAGED/file" "$DAMAGED/link" "$DAMAGED/parent/.git" "$DAMAGED/parent/sub"
+echo keep >"$DAMAGED/dir/.git/keep"
+echo "gitdir: /nowhere" >"$DAMAGED/file/.git"
+ln -s /nowhere "$DAMAGED/link/.git"
+# Git names the path at fault for all but the file, whose path some versions
+# print as (null).
+for c in "dir:'$DAMAGED/dir/.git'" "file:" "link:'$DAMAGED/link/.git'" "parent/sub:'$DAMAGED/parent/.git'"; do
+  d="$DAMAGED/${c%%:*}"
+  run_cr "$d" x
+  check_contains "$ERR" "fatal: not a git repository: ${c#*:}" "unusable .git, ${c%%:*}: git's own error is shown"
+  check "$RC:$ARGS:$(tail -n 1 "$SANDBOX/stderr")" "1::cr: cannot tell whether $d is inside a git repo" \
+    "unusable .git, ${c%%:*}: refused, no claude"
+done
+check "$(ls -A "$DAMAGED/dir/.git"):$(cat "$DAMAGED/file/.git"):$(readlink "$DAMAGED/link/.git")" \
+  "keep:gitdir: /nowhere:/nowhere" "unusable .git: left as it was"
+check "$([ -d "$DAMAGED/parent/.git" ] && echo kept):$(ls -A "$DAMAGED/parent/.git")$(ls -A "$DAMAGED/parent/sub")" "kept:" \
+  "unusable .git in a parent: left as it was, and no git init"
+
+# A GIT_DIR that names no repo refuses the launch, an empty one included.
+for gd in /nowhere .git ""; do
+  GIT_DIR=$gd run_cr "$PLAIN" x
+  check "$RC:$ARGS:$ERR" "1::fatal: not a git repository: '$gd'
+cr: cannot tell whether $PLAIN is inside a git repo" "GIT_DIR='$gd' naming no repo: refused below git's error"
+  check "$([ -e "$PLAIN/.git" ] && echo git)" "" "GIT_DIR='$gd' naming no repo: no git init"
+done
+
+# A usable repo above a ceiling is one git was told not to look for, so the
+# directory below it is outside a repo.
+git init -q "$SANDBOX/ceiling"
+mkdir -p "$SANDBOX/ceiling/sub"
+GIT_CEILING_DIRECTORIES="$SANDBOX/ceiling" run_cr "$SANDBOX/ceiling/sub" x
+check "$RC:$(sed -n 2p "$SANDBOX/claude.args")" "0:x (local)" "a usable repo above the ceiling: outside a repo"
+check "$([ -d "$SANDBOX/ceiling/.git" ] && echo kept):$([ -e "$SANDBOX/ceiling/sub/.git" ] && echo left)" "kept:" \
+  "a usable repo above the ceiling: kept, and cr's own .git removed"
+
+# A git whose `init` fails leaves a partial .git, which cr removes; a .git
+# another program creates after the repo check is not cr's to remove.
+# run_init_cr <name> -- run bin/cr from the empty $SANDBOX/<name>-dir with the
+# git on stdin first on PATH; leaves RC, and stderr in $SANDBOX/stderr.
+run_init_cr() {
+  mkdir -p "$SANDBOX/$1" "$SANDBOX/$1-dir"
+  cat >"$SANDBOX/$1/git"
+  chmod +x "$SANDBOX/$1/git"
+  reset
+  (cd "$SANDBOX/$1-dir" && PATH="$SANDBOX/$1:$SANDBOX/bin:$PATH" /bin/bash "$CR" x) >/dev/null 2>"$SANDBOX/stderr"
+  RC=$?
+}
+REAL_GIT=$(command -v git)
+run_init_cr init-fails <<EOF
+#!/bin/sh
+if [ "\$1" = init ]; then "$REAL_GIT" -c init.defaultBranch=bad..name init; exit; fi
+exec "$REAL_GIT" "\$@"
+EOF
+check "$RC:$(tail -n 1 "$SANDBOX/stderr"):$(ls -A "$SANDBOX/init-fails-dir")" "1:cr: git init failed:" \
+  "git init fails: refused, and the partial .git is removed"
+run_init_cr init-raced <<EOF
+#!/bin/sh
+"$REAL_GIT" "\$@"
+rc=\$?
+[ "\$1" != rev-parse ] || "$REAL_GIT" init -q
+exit "\$rc"
+EOF
+check "$RC:$(cat "$SANDBOX/stderr")" \
+  "1:cr: $SANDBOX/init-raced-dir/.git was created while cr was starting; launching nothing" \
+  "a .git created after the repo check: refused"
+check "$([ -f "$SANDBOX/init-raced-dir/.git/HEAD" ] && echo kept)" "kept" "a .git created after the repo check: left alone"
+
 local_layers "$PLAIN"
 run_cr "$PLAIN" x
 check "$RC:$(merged .order)" '0:["host","committed"]' "git init directory: only the host and committed layers apply"

@@ -141,7 +141,9 @@
 # session has a repo, and removes that .git again on exit, interrupt or
 # termination, printing nothing of git's "not a git repository" error. Any
 # other failure to tell whether the directory is in a git repo refuses the
-# launch, below git's own error.
+# launch, below git's own error: a GIT_DIR that names no repo, and a .git
+# here or in a parent directory that git cannot use, are such failures. cr
+# never removes a .git that was there before its own `git init`.
 #
 # Settings layers, each optional, applied in this order, where <config>
 # is ${XDG_CONFIG_HOME:-~/.config}/cc-tools/cr-settings:
@@ -669,12 +671,36 @@ trap 'cleanup; exit 130' INT
 trap 'cleanup; exit 143' TERM
 
 identity=local
-# "Not a git repository" is the answer the `git init` below expects, so git's
-# error is held back for it alone; any other failure refuses the launch below
-# git's own error. LC_ALL=C keeps git's wording of that answer untranslated.
+# "Not a git repository (or any ...)" says git searched upward and found no
+# repo, which is the answer the `git init` below expects, so git's error is
+# held back for it alone. Any other failure refuses the launch below git's own
+# error, "not a git repository: ..." included: git gives that one for a
+# GIT_DIR or a .git file that names no repo. LC_ALL=C keeps git's wording
+# untranslated.
 in_repo=1
+outside=0
 git_err=$(LC_ALL=C git rev-parse --is-inside-work-tree 2>&1 >/dev/null) || in_repo=0
-if [ "$in_repo" -eq 0 ] && [[ $git_err != "fatal: not a git repository"* ]]; then
+if [ "$in_repo" -eq 0 ] && [[ $git_err == "fatal: not a git repository (or any "* ]]; then
+  outside=1
+  # git's search passes over a .git it cannot use without a word, so ask git
+  # about each one from here up. One git can use is a repo the search was kept
+  # from reaching, by GIT_CEILING_DIRECTORIES or a mount point.
+  dir=$(pwd -P)
+  while :; do
+    dot_git="${dir%/}/.git"
+    if [ -e "$dot_git" ] || [ -L "$dot_git" ]; then
+      if ! probe_err=$(LC_ALL=C git --git-dir="$dot_git" rev-parse --git-dir 2>&1 >/dev/null); then
+        git_err=$probe_err
+        outside=0
+        break
+      fi
+    fi
+    [ "$dir" != / ] || break
+    dir=${dir%/*}
+    dir=${dir:-/}
+  done
+fi
+if [ "$in_repo" -eq 0 ] && [ "$outside" -eq 0 ]; then
   [ -z "$git_err" ] || printf '%s\n' "$git_err" >&2
   echo "cr: cannot tell whether $PWD is inside a git repo" >&2
   exit 1
@@ -739,9 +765,14 @@ elif [ "$strict" -eq 1 ]; then
   echo "cr: --cr-strict: not inside a git repo" >&2
   exit 1
 else
+  # cleanup removes $initdir/.git, so initdir is set only while there is none.
+  # It stays set when `git init` fails, which can leave a partial .git.
+  if [ -e "$PWD/.git" ] || [ -L "$PWD/.git" ]; then
+    echo "cr: $PWD/.git was created while cr was starting; launching nothing" >&2
+    exit 1
+  fi
   initdir=$PWD
   git init >/dev/null || {
-    initdir=
     echo "cr: git init failed" >&2
     exit 1
   }
