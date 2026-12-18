@@ -10,10 +10,8 @@
 # set in the environment it starts in. When GIT_CONFIG_GLOBAL is unset or
 # empty and ~/.gitconfig-claude is readable, cr exports GIT_CONFIG_GLOBAL
 # pointing at that file for itself and the session. Runs under the bash
-# 3.2 macOS ships. Needs claude, git, gh and jq on PATH, security too
-# under --as for an account with a gh keychain, yq under --design and
-# whenever the cc-tools config exists, and the github-tools plugin
-# installed and enabled; an issue flag needs the sdlc plugin enabled.
+# 3.2 macOS ships. See "Prerequisites" below for what it needs; an issue
+# flag needs the sdlc plugin enabled too.
 #
 # Usage: cr [--cr-strict] [--as <name>] [--design] [--name-prefix <text>]
 #           [--plugin-overrides | --no-plugin-overrides]
@@ -74,9 +72,19 @@
 # empty --name-prefix, --name-prefix without an issue flag, an issue flag
 # with no issue, an issue not N or #N, and a second issue flag.
 #
+# Prerequisites: cr checks every one of them on every launch, whatever its
+# arguments and whether or not this launch would use it, and refuses,
+# naming each one missing, before it does anything else: CLAUDE_CONFIG_DIR
+# unset, HOME set, and claude, git, gh, jq, security and mikefarah yq v4 or
+# higher on PATH. Once its arguments name the account, and before it
+# reads anything else, it refuses, naming what is missing, unless the
+# account's plugin list names an enabled github-tools, and either an
+# enabled cc-tools or the account's override set holds cc-tools, and
+# cr-plugin-override is where the plugin overrides below run it from.
+# Nothing is looked for elsewhere when one is missing.
+#
 # The config: ${XDG_CONFIG_HOME:-~/.config}/cc-tools/config.yml, read with
-# mikefarah yq v4+ on every launch whenever it exists. cr refuses a missing
-# yq or one that is not mikefarah yq v4 or higher, an unreadable or
+# yq on every launch whenever it exists. cr refuses an unreadable or
 # malformed config, a schema-version that is not an integer of at least 1,
 # and a cr-plugin-overrides or cr-plugin-overrides-confirm that is not a
 # boolean. cr never writes the config.
@@ -92,11 +100,12 @@
 # <account> being the --as name, or `default` without --as. cr runs
 # cr-plugin-override and github-ref from the set's cc-tools and
 # github-tools when it holds them, and otherwise from the installed
-# plugins, cr-plugin-override from beside this script when no enabled
-# cc-tools is listed. When prune clears the set's cc-tools and no
-# cr-plugin-override is left to list the set, cr says so and launches
-# without it. With them off, or the set empty or absent, the claude
-# command line is the one cr builds without them.
+# plugins, with that github-ref's bin/ first on cr-plugin-override's PATH.
+# When this script is the set's cc-tools bin/cr and prune clears that
+# override, cr refuses the launch, saying so: run cr again to launch the
+# installed cc-tools, or add another cc-tools override and run cr again.
+# With them off, or the set empty or absent, the claude command line is the
+# one cr builds without them.
 #
 # Design mode: cr-design-args is a string of claude arguments written as
 # they would be typed in a shell; with no config file or no such key it is
@@ -109,10 +118,9 @@
 # `--settings=<value>` arguments become the last settings layers, in
 # order, each a JSON object given inline or else the path of a file
 # holding one; every other argument passes to claude. Beyond the config's
-# own refusals, cr refuses, under --design, a missing yq or one that is not
-# mikefarah yq v4 or higher with no config file, a cr-design-args that is
-# not a string, and a design --settings with no value or one that is
-# neither form.
+# own refusals, cr refuses, under --design, a cr-design-args that is not a
+# string, and a design --settings with no value or one that is neither
+# form.
 #
 # Issue-named sessions: at the repo root, under the account --as names,
 # cr runs `claude -p '/sdlc:orchestrate-slug <issue>…'` as a saved session
@@ -141,10 +149,10 @@
 # <host>, <owner> and <repo> are the repository `github-ref origin`
 # resolves the `origin` remote to. github-ref is the github-tools
 # plugin's, and cr runs before any session puts a plugin's bin/ on PATH,
-# so on every launch, before it resolves anything, cr finds it under the
-# installPath `claude plugin list --json` reports for the enabled
-# github-tools, and refuses to launch when the list fails or names no
-# enabled github-tools. With no `origin`, after a `git init`, or when gh
+# so cr finds it under the installPath `claude plugin list --json`
+# reports for the enabled github-tools, or in the override set, per
+# "Prerequisites" and "Plugin overrides" above. With no `origin`, after a
+# `git init`, or when gh
 # cannot resolve the `origin`, the identity is `local` and the <host>
 # layers do not apply. cr refuses an identity whose <host>, <owner> or
 # <repo> github-ref refuses.
@@ -159,17 +167,40 @@
 # is written.
 #
 # Exit status: claude's own; or 1 when cr refuses or a step before claude
-# fails, with stderr saying which, the plugin list a missing claude fails
-# included.
+# fails, with stderr saying which.
 set -uo pipefail
 
-# hooks/cr-resolver applies this refusal, and parses --as and the override
-# flags by these same rules and messages, before it execs this script, so a
-# change here belongs there too.
+# The prerequisites no argument changes, each missing one named before cr
+# exits. hooks/cr-resolver checks the ones it needs by the same messages,
+# and parses --as and the override flags by these same rules and messages,
+# before it execs this script, so a change here belongs there too.
+missing=0
 if [ -n "${CLAUDE_CONFIG_DIR+set}" ]; then
   echo "cr: CLAUDE_CONFIG_DIR is set to '$CLAUDE_CONFIG_DIR'; cr sets it itself from --as, so unset it and give --as <name> to run under an account" >&2
-  exit 1
+  missing=1
 fi
+if [ -z "${HOME-}" ]; then
+  echo "cr: HOME is not set" >&2
+  missing=1
+fi
+for tool in claude git gh jq security; do
+  if ! command -v "$tool" >/dev/null 2>&1; then
+    echo "cr: $tool is not on PATH" >&2
+    missing=1
+  fi
+done
+if ! command -v yq >/dev/null 2>&1; then
+  echo "cr: yq is not on PATH; it needs mikefarah yq v4 or higher" >&2
+  missing=1
+else
+  yq_version=$(yq --version 2>&1)
+  yq_re='mikefarah.* version v?([0-9]+)'
+  if ! [[ $yq_version =~ $yq_re ]] || [ "${BASH_REMATCH[1]}" -lt 4 ]; then
+    echo "cr: yq is not mikefarah yq v4 or higher: $yq_version" >&2
+    missing=1
+  fi
+fi
+[ "$missing" -eq 0 ] || exit 1
 
 # The letters are spelled out because a bracket range can follow the
 # locale's collation.
@@ -266,10 +297,6 @@ while [ "$#" -gt 0 ]; do
           exit 1
           ;;
       esac
-      if [ -z "${HOME-}" ]; then
-        echo "cr: --as: HOME is not set" >&2
-        exit 1
-      fi
       account=$2
       if [ ! -d "$HOME/.claude.$account" ]; then
         echo "cr: --as: no account directory $HOME/.claude.$account" >&2
@@ -282,21 +309,50 @@ while [ "$#" -gt 0 ]; do
   esac
   shift
 done
-if [ -z "${HOME-}" ]; then
-  echo "cr: HOME is not set" >&2
-  exit 1
-fi
 if [ "$prefix_set" -eq 1 ] && [ -z "$issue_flag" ]; then
   echo "cr: --name-prefix needs one of --issues, --orchestrate and --orchestrate-ready" >&2
   exit 1
 fi
 
-for tool in git gh jq; do
-  if ! command -v "$tool" >/dev/null 2>&1; then
-    echo "cr: $tool is not on PATH" >&2
-    exit 1
+# The prerequisites the account decides, checked before anything else
+# reads: github-tools, found whether or not this directory has an `origin`
+# to resolve, and cc-tools' cr-plugin-override, whether or not this launch
+# loads the overrides. The plugin list runs under the CLAUDE_CONFIG_DIR
+# --as exported.
+github_tools_needed="cr: cc-tools needs the github-tools plugin installed and enabled; install or enable github-tools@thevoskamps to use cr"
+if ! plugins=$(claude plugin list --json 2>/dev/null); then
+  echo "$github_tools_needed" >&2
+  exit 1
+fi
+github_tools=$(printf '%s' "$plugins" |
+  jq -r 'first(.[]? | select(.id == "github-tools@thevoskamps" and .enabled == true) | .installPath) // empty' 2>/dev/null)
+if [ -z "$github_tools" ]; then
+  echo "$github_tools_needed" >&2
+  exit 1
+fi
+override_set="${XDG_STATE_HOME:-$HOME/.local/state}/cc-tools/plugin-overrides/${account:-default}"
+cc_tools=$(printf '%s' "$plugins" |
+  jq -r 'first(.[]? | select(.id == "cc-tools@thevoskamps" and .enabled == true) | .installPath) // empty' 2>/dev/null)
+if [ -z "$cc_tools" ] && [ ! -e "$override_set/cc-tools" ]; then
+  echo "cr: no enabled cc-tools@thevoskamps is installed and the plugin override set $override_set holds no cc-tools; install or enable cc-tools@thevoskamps to use cr" >&2
+  exit 1
+fi
+
+# from_set <plugin> <path> <installed-root> -- <path> in the set's
+# <plugin> when the set holds it, and under <installed-root> otherwise.
+from_set() {
+  if [ -e "$override_set/$1/$2" ]; then
+    printf '%s\n' "$override_set/$1/$2"
+  else
+    printf '%s\n' "$3/$2"
   fi
-done
+}
+
+pruner=$(from_set cc-tools bin/cr-plugin-override "$cc_tools")
+if [ ! -f "$pruner" ]; then
+  echo "cr: cc-tools has no cr-plugin-override at $pruner; update cc-tools@thevoskamps to use cr" >&2
+  exit 1
+fi
 
 # split_words <string> -- set words to <string> split by shell quoting
 # rules: single quotes, double quotes and backslash escapes, with nothing
@@ -366,27 +422,12 @@ split_words() {
   if [ "$inword" -eq 1 ]; then words+=("$word"); fi
 }
 
-# The config, read whenever it exists; --design needs yq without it too,
-# and its refusals then say so. hooks/cr-resolver reads the config by these
-# same rules and messages, so a change here belongs there too.
+# The config, read whenever it exists. hooks/cr-resolver reads the config
+# by these same rules and messages, so a change here belongs there too.
 cc_config="${XDG_CONFIG_HOME:-$HOME/.config}/cc-tools/config.yml"
 config_json=
 plugin_overrides=true
 overrides_confirm=false
-if [ -e "$cc_config" ] || [ "$design" -eq 1 ]; then
-  yq_for=
-  if [ ! -e "$cc_config" ]; then yq_for='--design: '; fi
-  if ! command -v yq >/dev/null 2>&1; then
-    echo "cr: ${yq_for}yq is not on PATH; it needs mikefarah yq v4 or higher" >&2
-    exit 1
-  fi
-  yq_version=$(yq --version 2>&1)
-  yq_re='mikefarah.* version v?([0-9]+)'
-  if ! [[ $yq_version =~ $yq_re ]] || [ "${BASH_REMATCH[1]}" -lt 4 ]; then
-    echo "cr: ${yq_for}yq is not mikefarah yq v4 or higher: $yq_version" >&2
-    exit 1
-  fi
-fi
 if [ -e "$cc_config" ]; then
   if [ ! -r "$cc_config" ]; then
     echo "cr: cannot read $cc_config" >&2
@@ -508,62 +549,30 @@ if [ -n "$account" ]; then
   fi
 fi
 
-# Found whether or not this directory has an `origin` to resolve, so a
-# launch without github-tools fails the same way everywhere rather than
-# silently dropping the owner and repo layers where it has one.
-github_tools_needed="cr: cc-tools needs the github-tools plugin installed and enabled; install or enable github-tools@thevoskamps to use cr"
-if ! plugins=$(claude plugin list --json 2>/dev/null); then
-  echo "$github_tools_needed" >&2
-  exit 1
-fi
-github_tools=$(printf '%s' "$plugins" |
-  jq -r 'first(.[]? | select(.id == "github-tools@thevoskamps" and .enabled == true) | .installPath) // empty' 2>/dev/null)
-if [ -z "$github_tools" ]; then
-  echo "$github_tools_needed" >&2
-  exit 1
-fi
-
 if [ -z "${GIT_CONFIG_GLOBAL:-}" ] && [ -r "$HOME/.gitconfig-claude" ]; then
   export GIT_CONFIG_GLOBAL="$HOME/.gitconfig-claude"
 fi
 
 # With overrides on: prune the set, print what remains, and load it.
 # cr-plugin-override reads the account from CLAUDE_CONFIG_DIR, which --as
-# exported. prune can clear the cc-tools override this script runs from, so
-# list is found anew after it.
+# exported, and finds github-ref on its PATH. prune can clear the cc-tools
+# and github-tools overrides, so list and github-ref are found anew after
+# it.
 plugin_dir=()
 if [ "$plugin_overrides" = true ]; then
-  override_set="${XDG_STATE_HOME:-$HOME/.local/state}/cc-tools/plugin-overrides/${account:-default}"
-  cc_tools=$(printf '%s' "$plugins" |
-    jq -r 'first(.[]? | select(.id == "cc-tools@thevoskamps" and .enabled == true) | .installPath) // empty' 2>/dev/null)
-  if [ -z "$cc_tools" ]; then
-    case "${BASH_SOURCE[0]}" in
-      */*) cc_tools="${BASH_SOURCE[0]%/*}/.." ;;
-      *) cc_tools=.. ;;
-    esac
-  fi
-
-  # from_set <plugin> <path> <installed-root> -- <path> in the set's
-  # <plugin> when the set holds it, and under <installed-root> otherwise.
-  from_set() {
-    if [ -e "$override_set/$1/$2" ]; then
-      printf '%s\n' "$override_set/$1/$2"
-    else
-      printf '%s\n' "$3/$2"
-    fi
-  }
-
-  if ! "$BASH" "$(from_set cc-tools bin/cr-plugin-override "$cc_tools")" prune >&2; then
+  self_in_set=0
+  if [ "${BASH_SOURCE[0]}" -ef "$override_set/cc-tools/bin/cr" ]; then self_in_set=1; fi
+  github_ref=$(from_set github-tools bin/github-ref "$github_tools")
+  if ! PATH="${github_ref%/github-ref}:$PATH" "$BASH" "$pruner" prune >&2; then
     echo "cr: cr-plugin-override prune failed; give --no-plugin-overrides to launch without the overrides" >&2
     exit 1
   fi
-  # When prune cleared the cc-tools override and no installed cc-tools has
-  # cr-plugin-override, nothing can list the set, so launch without it.
-  lister=$(from_set cc-tools bin/cr-plugin-override "$cc_tools")
-  listing=
-  if [ ! -f "$lister" ]; then
-    echo "cr: no cr-plugin-override after prune at $lister; launching without the plugin overrides" >&2
-  elif ! listing=$("$BASH" "$lister" list); then
+  if [ "$self_in_set" -eq 1 ] && [ ! -e "$override_set/cc-tools/bin/cr" ]; then
+    echo "cr: cr-plugin-override prune cleared the cc-tools override this cr runs from, so it launches nothing; run cr again to launch the installed cc-tools, or add another cc-tools override and run cr again" >&2
+    exit 1
+  fi
+  github_ref=$(from_set github-tools bin/github-ref "$github_tools")
+  if ! listing=$(PATH="${github_ref%/github-ref}:$PATH" "$BASH" "$(from_set cc-tools bin/cr-plugin-override "$cc_tools")" list); then
     echo "cr: cr-plugin-override list failed; give --no-plugin-overrides to launch without the overrides" >&2
     exit 1
   fi
@@ -577,8 +586,7 @@ if [ "$plugin_overrides" = true ]; then
     fi
     plugin_dir=(--plugin-dir "$override_set")
   fi
-  github_tools=$(from_set github-tools bin/github-ref "$github_tools")
-  github_tools=${github_tools%/bin/github-ref}
+  github_tools=${github_ref%/bin/github-ref}
 fi
 
 name_words=()

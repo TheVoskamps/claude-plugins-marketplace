@@ -1,6 +1,6 @@
 ---
 name: cr-plugin-override-prune
-description: Clear this account's cr plugin overrides whose source is done with, and warn of the ones it keeps that need attention.
+description: Prune cr plugin overrides, by running `cr-plugin-override prune`.
 disable-model-invocation: true
 allowed-tools: Bash(cr-plugin-override prune)
 ---
@@ -12,7 +12,7 @@ allowed-tools: Bash(cr-plugin-override prune)
 ```
 
 No arguments. Run this without asking first, and print its stdout and
-its stderr warnings as they stand:
+its stderr as they stand:
 
 ```bash
 cr-plugin-override prune

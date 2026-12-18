@@ -7,7 +7,7 @@
 # and, for the config cases, a yq spy that records its calls and runs the
 # real yq, or one of two fake yqs that are not mikefarah v4+, ahead of
 # them -- and the stub claude's plugin list naming this checkout's
-# github-tools, and for the override cases a stub cc-tools whose
+# github-tools and cc-tools, and for the override cases a stub cc-tools whose
 # cr-plugin-override records its calls: cr's argument handling, repo
 # detection, repository identity, ssh host aliases included, settings
 # layers and their merge,
@@ -242,10 +242,11 @@ entry() {
 }
 
 # The plugin list bin/cr reads: this checkout's github-tools, enabled,
-# after a disabled install of it.
+# after a disabled install of it, and this checkout's cc-tools, enabled.
 GITHUB_TOOLS="$(cd "$TEST_DIR/../../github-tools" && pwd)"
+CC_TOOLS="$(cd "$TEST_DIR/.." && pwd)"
 PLUGINS_WITH_GITHUB_TOOLS="[$(entry github-tools@thevoskamps false /nowhere), \
-$(entry github-tools@thevoskamps true "$GITHUB_TOOLS")]"
+$(entry github-tools@thevoskamps true "$GITHUB_TOOLS"), $(entry cc-tools@thevoskamps true "$CC_TOOLS")]"
 echo "$PLUGINS_WITH_GITHUB_TOOLS" >"$SANDBOX/plugins.json"
 
 # run_cr <dir> [<arg>…] -- run bin/cr from <dir> with the stub claude,
@@ -490,18 +491,26 @@ for case in "https://github.com/owner/..|.." "https://github.com/own%20er/my-rep
 done
 rm "$SANDBOX/gh.url"
 
-# PATHs holding every tool cr runs but one; the stubs stand in for claude
-# and gh.
-for tool in git gh jq; do
+# PATHs holding every tool cr runs but one; the stubs stand in for claude,
+# gh and security. Each tool is a prerequisite of every launch, so each
+# refusal comes with no flag that would use the tool, and before the
+# plugin list is read.
+for tool in claude git gh jq security yq; do
   d="$SANDBOX/no-$tool"
   mkdir -p "$d"
-  for t in claude gh; do ln -s "$SANDBOX/bin/$t" "$d/$t"; done
-  for t in git jq date mkdir rm; do ln -s "$(command -v "$t")" "$d/$t"; done
+  for t in claude gh security; do ln -s "$SANDBOX/bin/$t" "$d/$t"; done
+  for t in git jq yq date mkdir rm; do ln -s "$(command -v "$t")" "$d/$t"; done
   mv "$d/$tool" "$SANDBOX/aside-$tool"
-  reset
-  (cd "$REPO" && PATH="$d" /bin/bash "$CR" x) >/dev/null 2>"$SANDBOX/stderr"
-  check "$?:$(no_claude)" "1:" "$tool not on PATH: exit 1, claude does not run"
-  check "$(cat "$SANDBOX/stderr")" "cr: $tool is not on PATH" "$tool not on PATH: stderr names it"
+  message="cr: $tool is not on PATH"
+  if [ "$tool" = yq ]; then message="$message; it needs mikefarah yq v4 or higher"; fi
+  for flags in x "--no-plugin-overrides x"; do
+    read -ra words <<<"$flags"
+    reset
+    (cd "$REPO" && PATH="$d" /bin/bash "$CR" "${words[@]}") >/dev/null 2>"$SANDBOX/stderr"
+    check "$?:$(no_claude)$([ -e "$SANDBOX/list.ccd" ] && echo asked)" "1:" \
+      "$tool not on PATH, $flags: exit 1, neither claude nor its plugin list runs"
+    check "$(cat "$SANDBOX/stderr")" "$message" "$tool not on PATH, $flags: stderr names it"
+  done
   mv "$SANDBOX/aside-$tool" "$d/$tool"
 done
 # The same PATH with the tool put back launches claude, so the refusals
@@ -509,6 +518,13 @@ done
 reset
 (cd "$REPO" && PATH="$SANDBOX/no-jq" /bin/bash "$CR" x) >/dev/null 2>&1
 check "$?:$(no_claude)" "0:ran" "every tool on a restricted PATH: claude runs"
+# Every missing prerequisite is named, together, in one refusal.
+mv "$SANDBOX/no-jq/gh" "$SANDBOX/no-jq/yq" "$SANDBOX"
+ERR=$(cd "$REPO" && env -u HOME PATH="$SANDBOX/no-jq" /bin/bash "$CR" x 2>&1)
+check "$?:$ERR" "1:$(lines "cr: HOME is not set" "cr: gh is not on PATH" \
+  "cr: yq is not on PATH; it needs mikefarah yq v4 or higher")" \
+  "HOME unset, gh and yq missing: exit 1 naming all three"
+mv "$SANDBOX/gh" "$SANDBOX/yq" "$SANDBOX/no-jq"
 
 # github-tools missing, disabled, or unlisted because the list fails: cr
 # refuses on every launch, before it resolves anything, writing no merged
@@ -649,8 +665,14 @@ bad_as_cases() {
 }
 bad_as_cases "cr --as" run_cr "$REPO"
 
-ERR=$(cd "$REPO" && env -u HOME PATH="$SANDBOX/bin:$PATH" /bin/bash "$CR" --as work_1-a x 2>&1)
-check "$?:$ERR" "1:cr: --as: HOME is not set" "cr --as, HOME unset: exit 1 with a message"
+# HOME is a prerequisite of every launch, checked before the arguments.
+for flags in "--as work_1-a x" "x" "--no-plugin-overrides x" "--as bad.name x"; do
+  read -ra words <<<"$flags"
+  reset
+  ERR=$(cd "$REPO" && env -u HOME PATH="$SANDBOX/bin:$PATH" /bin/bash "$CR" "${words[@]}" 2>&1)
+  check "$?:$ERR:$(no_claude)$([ -e "$SANDBOX/list.ccd" ] && echo asked)" "1:cr: HOME is not set:" \
+    "cr $flags, HOME unset: exit 1 naming HOME, nothing runs"
+done
 
 # The account layer sits between the host and owner layers.
 mkdir -p "$CFG/accounts" "$CFG/github.com/owner" "$REPO/.cc-tools"
@@ -897,35 +919,33 @@ chmod 000 "$CC_CONFIG"
 config_refusal "an unreadable config" "cannot read $CC_CONFIG"
 chmod 644 "$CC_CONFIG"
 
-# yq missing, or not mikefarah v4+: the no-jq PATH holds every tool cr runs
-# but yq.
-for flags in --design --cr-strict; do
-  reset
-  (cd "$REPO" && PATH="$SANDBOX/no-jq" /bin/bash "$CR" "$flags" x) >/dev/null 2>"$SANDBOX/stderr"
-  check "$?:$(cat "$SANDBOX/stderr"):$(no_claude)" "1:cr: yq is not on PATH; it needs mikefarah yq v4 or higher:" \
-    "a config, no yq, $flags: exit 1 naming yq, claude does not run"
+# yq missing, or not mikefarah v4+, is refused on every launch, with a
+# config or without one, with --design or without it. The no-yq PATH holds
+# every tool cr runs but yq.
+for config in yes no; do
+  if [ "$config" = no ]; then rm "$CC_CONFIG"; fi
+  for flags in --design --cr-strict; do
+    mv "$SANDBOX/no-yq/yq" "$SANDBOX/aside-yq"
+    reset
+    (cd "$REPO" && PATH="$SANDBOX/no-yq" /bin/bash "$CR" "$flags" x) >/dev/null 2>"$SANDBOX/stderr"
+    check "$?:$(cat "$SANDBOX/stderr"):$(no_claude)" "1:cr: yq is not on PATH; it needs mikefarah yq v4 or higher:" \
+      "config $config, no yq, $flags: exit 1 naming yq, claude does not run"
+    mv "$SANDBOX/aside-yq" "$SANDBOX/no-yq/yq"
+    for fake in "yq-python|yq 3.2.3" "yq-v3|yq (https://github.com/mikefarah/yq/) version 3.4.1"; do
+      PATH="$SANDBOX/${fake%%|*}:$PATH" run_cr "$REPO" "$flags" x
+      check "$RC:$ERR:$(no_claude)" "1:cr: yq is not mikefarah yq v4 or higher: ${fake#*|}:" \
+        "config $config, ${fake%%|*}, $flags: exit 1 naming the yq, claude does not run"
+    done
+  done
 done
-PATH="$SANDBOX/yq-python:$PATH" config_refusal "a yq that is not mikefarah's" "yq is not mikefarah yq v4 or higher: yq 3.2.3"
-PATH="$SANDBOX/yq-v3:$PATH" config_refusal "mikefarah yq v3" \
-  "yq is not mikefarah yq v4 or higher: yq (https://github.com/mikefarah/yq/) version 3.4.1"
-rm "$CC_CONFIG"
-reset
-(cd "$REPO" && PATH="$SANDBOX/no-jq" /bin/bash "$CR" --design x) >/dev/null 2>"$SANDBOX/stderr"
-check "$?:$(cat "$SANDBOX/stderr"):$(no_claude)" "1:cr: --design: yq is not on PATH; it needs mikefarah yq v4 or higher:" \
-  "no config, --design, no yq: exit 1 naming yq and --design, claude does not run"
-PATH="$SANDBOX/yq-v3:$PATH" design_refusal "no config, mikefarah yq v3" \
-  "yq is not mikefarah yq v4 or higher: yq (https://github.com/mikefarah/yq/) version 3.4.1"
-reset
-(cd "$REPO" && PATH="$SANDBOX/no-jq" /bin/bash "$CR" x) >/dev/null 2>&1
-check "$?:$(no_claude)" "0:ran" "no config, no --design, no yq: claude runs"
 
-# Without the config, cr runs no yq unless --design asks for it; with it,
-# cr reads it on every launch.
+# Without the config, cr runs yq only for its version; with it, cr reads
+# the config with yq on every launch.
 PATH="$SANDBOX/yq-spy:$PATH" run_cr "$REPO" x --model opus
-check "$RC:$(cat "$SANDBOX/yq.calls" 2>/dev/null)" "0:" "no config, no --design: no yq call"
+check "$RC:$(cat "$SANDBOX/yq.calls" 2>/dev/null)" "0:--version" "no config, no --design: yq runs only for its version"
 check "$(sed -n '9,$p' "$SANDBOX/claude.args")" "$(lines --model opus)" "no --design: no design argument"
 PATH="$SANDBOX/yq-spy:$PATH" run_cr "$REPO" --design x
-check "$RC:$([ -s "$SANDBOX/yq.calls" ] && echo called)" "0:called" "--design: cr runs yq"
+check "$RC:$(cat "$SANDBOX/yq.calls" 2>/dev/null)" "0:--version" "no config, --design: yq runs only for its version"
 design_config 'cr-design-args: "--effort high"'
 PATH="$SANDBOX/yq-spy:$PATH" run_cr "$REPO" x --model opus
 check "$RC:$([ -s "$SANDBOX/yq.calls" ] && echo called):$(sed -n '9,$p' "$SANDBOX/claude.args")" \
@@ -1164,21 +1184,41 @@ check "$(cat "$SANDBOX/ghref.calls" 2>/dev/null)" "origin" "github-tools in the 
 : >"$SANDBOX/cpo.selfclear"
 run_ovr x
 check "$RC:$CPO" "0:$(lines "override prune ccd=unset" "installed list ccd=unset")" \
-  "prune clears the set's cc-tools: the installed cr-plugin-override lists"
-# The installed cc-tools predates cr-plugin-override: nothing can list the
-# set after prune clears the set's cc-tools, so claude runs without it.
-make_cpo "$SET_DEFAULT/cc-tools" override
+  "prune clears the set's cc-tools, cr not run from it: the installed cr-plugin-override lists"
+
+# cr run from the set's cc-tools, as the resolver runs it: when prune
+# clears that override, cr refuses the launch, whatever cc-tools is
+# installed -- one with cr-plugin-override, one predating it, or none.
+SELF_REFUSAL="cr: cr-plugin-override prune cleared the cc-tools override this cr runs from, so it launches nothing; run cr again to launch the installed cc-tools, or add another cc-tools override and run cr again"
 mkdir -p "$SANDBOX/cc-old/bin"
-echo "[$(entry github-tools@thevoskamps true "$GITHUB_TOOLS")," \
-  "$(entry cc-tools@thevoskamps true "$SANDBOX/cc-old")]" >"$SANDBOX/plugins.json"
-run_ovr x
-check "$RC:$CPO:$ARGS" "0:override prune ccd=unset:$PLAIN_ARGS" \
-  "prune clears the set's cc-tools, the installed one has no cr-plugin-override: claude runs without the set"
-check_contains "$ERR" "cr: no cr-plugin-override after prune at $SANDBOX/cc-old/bin/cr-plugin-override; launching without the plugin overrides" \
-  "prune clears the set's cc-tools, the installed one has no cr-plugin-override: stderr says so"
+for installed in cc-installed cc-old none; do
+  make_cpo "$SET_DEFAULT/cc-tools" override
+  cp "$CR" "$SET_DEFAULT/cc-tools/bin/cr"
+  if [ "$installed" = none ]; then
+    echo "[$(entry github-tools@thevoskamps true "$GITHUB_TOOLS")]" >"$SANDBOX/plugins.json"
+  else
+    echo "[$(entry github-tools@thevoskamps true "$GITHUB_TOOLS")," \
+      "$(entry cc-tools@thevoskamps true "$SANDBOX/$installed")]" >"$SANDBOX/plugins.json"
+  fi
+  rm -f "$SANDBOX/cpo.calls"
+  reset
+  (cd "$REPO" && PATH="$SANDBOX/bin:$PATH" /bin/bash "$SET_DEFAULT/cc-tools/bin/cr" x) >/dev/null 2>"$SANDBOX/stderr"
+  RC=$?
+  check "$RC:$(no_claude):$(cat "$SANDBOX/cpo.calls")" "1::override prune ccd=unset" \
+    "prune clears the cc-tools override cr runs from, installed $installed: exit 1, nothing listed, claude does not run"
+  check "$(sed '$!d' "$SANDBOX/stderr")" "$SELF_REFUSAL" \
+    "prune clears the cc-tools override cr runs from, installed $installed: stderr says so and names both ways on"
+done
+# With the override kept, cr run from it launches.
+rm "$SANDBOX/cpo.selfclear"
+make_cpo "$SET_DEFAULT/cc-tools" override
+cp "$CR" "$SET_DEFAULT/cc-tools/bin/cr"
+reset
+(cd "$REPO" && PATH="$SANDBOX/bin:$PATH" /bin/bash "$SET_DEFAULT/cc-tools/bin/cr" x) >/dev/null 2>"$SANDBOX/stderr"
+check "$?:$(no_claude)" "0:ran" "cr run from the set's cc-tools, prune keeps it: claude runs"
 echo "[$(entry github-tools@thevoskamps true "$GITHUB_TOOLS")," \
   "$(entry cc-tools@thevoskamps true "$SANDBOX/cc-installed")]" >"$SANDBOX/plugins.json"
-rm -r "$SANDBOX/cpo.selfclear" "$SET_DEFAULT"
+rm -r "$SET_DEFAULT"
 rm -f "$SANDBOX/ghref.calls"
 run_ovr x
 check "$(cat "$SANDBOX/ghref.calls" 2>/dev/null)" "" "github-tools not in the set: the installed github-ref"
@@ -1222,9 +1262,29 @@ check_lacks "$ERR" "press Enter" "cr-plugin-overrides-confirm true, an empty set
 rm "$CC_CONFIG"
 echo "$PLUGINS_WITH_GITHUB_TOOLS" >"$SANDBOX/plugins.json"
 
-# With no cc-tools listed, the cr-plugin-override beside bin/cr runs: an
-# override its prune keeps, gh being unreachable, is loaded, and after its
-# clear the next launch loads nothing.
+# No enabled cc-tools listed and none in the set, or a cc-tools with no
+# cr-plugin-override: cr refuses, naming what is missing, before it reads
+# anything else, whatever the flags.
+for flags in x "--no-plugin-overrides x"; do
+  read -ra words <<<"$flags"
+  echo "[$(entry github-tools@thevoskamps true "$GITHUB_TOOLS"), $(entry cc-tools@thevoskamps false "$CC_TOOLS")]" \
+    >"$SANDBOX/plugins.json"
+  run_cr "$REPO" "${words[@]}"
+  check "$RC:$ERR:$(no_claude):$GH" \
+    "1:cr: no enabled cc-tools@thevoskamps is installed and the plugin override set $SET_DEFAULT holds no cc-tools; install or enable cc-tools@thevoskamps to use cr::" \
+    "$flags, no cc-tools installed or in the set: exit 1 naming cc-tools, nothing runs"
+  echo "[$(entry github-tools@thevoskamps true "$GITHUB_TOOLS"), $(entry cc-tools@thevoskamps true "$SANDBOX/cc-old")]" \
+    >"$SANDBOX/plugins.json"
+  run_cr "$REPO" "${words[@]}"
+  check "$RC:$ERR:$(no_claude):$GH" \
+    "1:cr: cc-tools has no cr-plugin-override at $SANDBOX/cc-old/bin/cr-plugin-override; update cc-tools@thevoskamps to use cr::" \
+    "$flags, the installed cc-tools has no cr-plugin-override: exit 1 naming it, nothing runs"
+done
+echo "$PLUGINS_WITH_GITHUB_TOOLS" >"$SANDBOX/plugins.json"
+
+# This checkout's cr-plugin-override, as the installed one: an override its
+# prune keeps, gh being unreachable, is loaded, and after its clear the
+# next launch loads nothing.
 mkdir -p "$SET_DEFAULT/alpha/.claude-plugin"
 printf 'source: "#5"\nkind: "pr"\nrepository: "github.com/o/r"\ncommit: "%s"\nref: "refs/pull/5/head"\n' \
   "$OVERRIDE_SHA" >"$SET_DEFAULT/alpha/.cr-plugin-override.yml"
@@ -1233,7 +1293,7 @@ run_cr "$REPO" x
 check "$RC:$ARGS" "0:$SET_ARGS" "the real cr-plugin-override, an override kept: --plugin-dir names the set"
 check_contains "$ERR" "cr: plugin override: alpha from #5 at $OVERRIDE_SHA" \
   "the real cr-plugin-override, an override kept: printed on stderr"
-(cd "$REPO" && PATH="$SANDBOX/bin:$PATH" /bin/bash "$TEST_DIR/../bin/cr-plugin-override" clear) >/dev/null
+(cd "$REPO" && PATH="$SANDBOX/bin:$GITHUB_TOOLS/bin:$PATH" /bin/bash "$TEST_DIR/../bin/cr-plugin-override" clear) >/dev/null
 run_cr "$REPO" x
 check "$RC:$ARGS" "0:$PLAIN_ARGS" "the real cr-plugin-override, after clear: no --plugin-dir"
 rm "$SANDBOX/gh.rc"
@@ -1340,11 +1400,13 @@ EOF
   chmod +x "$SANDBOX/install/$v/bin/cr"
 done
 
-# PATHs for the resolver: the stub claude, with and without jq.
-mkdir -p "$SANDBOX/withjq" "$SANDBOX/nojq"
-ln -s "$SANDBOX/bin/claude" "$SANDBOX/withjq/claude"
-ln -s "$SANDBOX/bin/claude" "$SANDBOX/nojq/claude"
-ln -s "$JQ" "$SANDBOX/withjq/jq"
+# PATHs for the resolver: withjq holds the stub claude, jq and yq, every
+# tool the resolver needs; nojq, noyq and noclaude each lack the one they
+# name.
+mkdir -p "$SANDBOX/withjq" "$SANDBOX/nojq" "$SANDBOX/noyq" "$SANDBOX/noclaude"
+for d in withjq nojq noyq; do ln -s "$SANDBOX/bin/claude" "$SANDBOX/$d/claude"; done
+for d in withjq noyq noclaude; do ln -s "$JQ" "$SANDBOX/$d/jq"; done
+for d in withjq nojq noclaude; do ln -s "$(command -v yq)" "$SANDBOX/$d/yq"; done
 
 # run_resolver <path> [<arg>…] -- run the resolver with PATH=<path>;
 # leaves ERR and RC.
@@ -1466,7 +1528,7 @@ run_resolver "$SANDBOX/withyq" a
 check "$RC:$(ran_what)" "5:|asked|installed" "resolver, cr-plugin-overrides false: the installed bin/cr runs"
 run_resolver "$SANDBOX/withyq" --plugin-overrides a
 check "$RC:$(ran_what)" "6:$OVR_DEFAULT unset||" "resolver, cr-plugin-overrides false, --plugin-overrides: the override runs"
-run_resolver "$SANDBOX/withjq" a
+run_resolver "$SANDBOX/noyq" a
 check "$RC:$ERR:$(ran_what)" "1:cr: yq is not on PATH; it needs mikefarah yq v4 or higher:||" \
   "resolver, a config and no yq: exit 1 naming yq, nothing runs"
 design_config "cr-plugin-overrides: 'no'"
@@ -1483,13 +1545,30 @@ check "$RC:$(ran_what)" "5:|asked|installed" "resolver, no set: the installed bi
 
 bad_as_cases "resolver --as" run_resolver "$SANDBOX/withjq"
 
-ERR=$(env -u HOME PATH="$SANDBOX/withjq" /bin/bash "$RESOLVER" --as work_1-a x 2>&1)
-check "$?:$ERR" "1:cr: --as: HOME is not set" "resolver --as, HOME unset: exit 1 with a message"
-
-run_resolver "$SANDBOX/nojq" a
-check "$RC" "1" "resolver, no jq: exit 1"
-check_contains "$ERR" "cr: jq is not on PATH" "resolver, no jq: stderr says so"
-check "$([ -f "$SANDBOX/enabled.args" ] && echo ran)" "" "resolver, no jq: bin/cr does not run"
+# Every prerequisite is checked before the arguments, whatever they are,
+# with no config, and with cc-tools in the set, so that a launch that
+# would exec the set's bin/cr without using any of them is refused too.
+OVR_KEPT="$XDG_STATE_HOME/cc-tools/plugin-overrides/default/cc-tools"
+mkdir -p "$OVR_KEPT/bin"
+cp "$SANDBOX/install/enabled/bin/cr" "$OVR_KEPT/bin/cr"
+for flags in "--as work_1-a x" "x" "--no-plugin-overrides x" "--as bad.name x"; do
+  read -ra words <<<"$flags"
+  reset
+  rm -f "$SANDBOX/enabled.args" "$SANDBOX/override.which"
+  ERR=$(env -u HOME PATH="$SANDBOX/withjq" /bin/bash "$RESOLVER" "${words[@]}" 2>&1)
+  check "$?:$ERR:$(ran_what)" "1:cr: HOME is not set:||" "resolver $flags, HOME unset: exit 1 naming HOME, nothing runs"
+  for case in "nojq|cr: jq is not on PATH" "noyq|cr: yq is not on PATH; it needs mikefarah yq v4 or higher" \
+    "noclaude|cr: claude is not on PATH"; do
+    run_resolver "$SANDBOX/${case%%|*}" "${words[@]}"
+    check "$RC:$ERR:$(ran_what)" "1:${case#*|}:||" "resolver $flags, ${case%%|*}: exit 1 naming it, nothing runs"
+  done
+done
+run_resolver "$SANDBOX/yq-v3:$SANDBOX/withjq" x
+check "$RC:$ERR:$(ran_what)" "1:cr: yq is not mikefarah yq v4 or higher: yq (https://github.com/mikefarah/yq/) version 3.4.1:||" \
+  "resolver, mikefarah yq v3, no config: exit 1 naming it, nothing runs"
+ERR=$(env -u HOME PATH="$SANDBOX/nojq" /bin/bash "$RESOLVER" x 2>&1)
+check "$?:$ERR" "1:$(lines "cr: HOME is not set" "cr: jq is not on PATH")" "resolver, HOME unset and no jq: both named"
+rm -r "$XDG_STATE_HOME/cc-tools/plugin-overrides"
 
 echo "[$(entry cc-tools@thevoskamps false "$SANDBOX/install/disabled")]" >"$SANDBOX/plugins.json"
 run_resolver "$SANDBOX/withjq" a

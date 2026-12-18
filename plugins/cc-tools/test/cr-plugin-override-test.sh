@@ -5,7 +5,7 @@
 # scratch directories, a stub gh answering from files, a stub ssh and a
 # stub security first on PATH, this checkout's github-tools bin/ after them, and a git
 # config that turns https://github.com/ into bare repositories in the
-# sandbox: the account and its override set, every source form, issue
+# sandbox: the prerequisites, the account and its override set, every source form, issue
 # resolution, the plugins a source touches, the conflicts and their exit
 # statuses, the marker, the cache and the untouched checkout, clear, list
 # and every prune verdict.
@@ -299,6 +299,34 @@ done
 run "$CO" --as=work list
 check "$RC:$ERR" "2:cr-plugin-override: spell the account as '--as <name>', not '--as=work'" "--as=<name>: exit 2"
 check "$(ls -A "$XDG_STATE_HOME" 2>/dev/null)" "" "usage errors: nothing written"
+
+# --- prerequisites ----------------------------------------------------------
+# PATHs holding every tool the script checks for but one. Each is checked
+# before the arguments, for every subcommand, whether or not it uses it.
+for tool in git gh jq security github-ref; do
+  d="$SANDBOX/no-$tool"
+  mkdir -p "$d"
+  for t in gh security; do ln -s "$SANDBOX/bin/$t" "$d/$t"; done
+  for t in git jq; do ln -s "$(command -v "$t")" "$d/$t"; done
+  ln -s "$GITHUB_TOOLS_BIN/github-ref" "$d/github-ref"
+  mv "$d/$tool" "$SANDBOX/aside-$tool"
+  for args in list "clear" prune "add 5" bogus; do
+    read -ra words <<<"$args"
+    ERR=$(cd "$CO" && PATH="$d" /bin/bash "$CPO" "${words[@]}" 2>&1 >/dev/null)
+    check "$?:$ERR" "1:cr-plugin-override: $tool is not on PATH" "$tool not on PATH, '$args': exit 1 naming it"
+  done
+  mv "$SANDBOX/aside-$tool" "$d/$tool"
+done
+ERR=$(cd "$CO" && PATH="$SANDBOX/no-jq" /bin/bash "$CPO" list 2>&1 >/dev/null)
+check "$?:$ERR" "0:" "every tool on a restricted PATH: list runs"
+rm "$SANDBOX/no-jq/git"
+for args in list bogus; do
+  read -ra words <<<"$args"
+  ERR=$(cd "$CO" && env -u HOME PATH="$SANDBOX/no-jq" /bin/bash "$CPO" "${words[@]}" 2>&1 >/dev/null)
+  check "$?:$ERR" "1:$(printf 'cr-plugin-override: HOME is not set\ncr-plugin-override: git is not on PATH')" \
+    "HOME unset and git missing, '$args': exit 1 naming both"
+done
+check "$(ls -A "$XDG_STATE_HOME" 2>/dev/null)" "" "missing prerequisites: nothing written"
 
 # --- the account ------------------------------------------------------------
 mkdir -p "$STATE/plugin-overrides/work/p/.claude-plugin" "$STATE/plugin-overrides/other/q/.claude-plugin" "$SET/d"

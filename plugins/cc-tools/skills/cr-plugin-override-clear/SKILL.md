@@ -1,6 +1,6 @@
 ---
 name: cr-plugin-override-clear
-description: Remove the named plugin overrides from this account's cr override set, or every override when none is named, leaving each plugin's Claude Code data folder alone.
+description: Clear cr plugin overrides, by running `cr-plugin-override clear` with the given plugin names.
 disable-model-invocation: true
 allowed-tools: Bash(cr-plugin-override clear:*), Bash(cr-plugin-override clear)
 ---

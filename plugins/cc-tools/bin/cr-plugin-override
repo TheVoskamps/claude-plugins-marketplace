@@ -3,9 +3,11 @@
 # cr-plugin-override -- manage the plugin override set `cr` loads with
 # `claude --plugin-dir`: plugins taken from a pull request, a branch, a tag
 # or a commit, loaded ahead of the installed plugins of the same name. Runs
-# under the bash 3.2 macOS ships. add and prune need git, gh and jq on
-# PATH, and security under --as for an account with a gh keychain; add
-# needs github-ref, the github-tools plugin's, too; list needs jq.
+# under the bash 3.2 macOS ships. Before anything else, whatever its
+# arguments and whether or not its subcommand would use each, it checks
+# every prerequisite it has and exits 1, naming each one missing: HOME set,
+# and git, gh, jq, security and github-ref, the github-tools plugin's, on
+# PATH.
 #
 # Usage: cr-plugin-override [--as <name>] add [--replace] <source>…
 #        cr-plugin-override [--as <name>] clear [<plugin>…]
@@ -110,6 +112,19 @@ usage() {
   die "usage: cr-plugin-override [--as <name>] add [--replace] <source>… | clear [<plugin>…] | list | prune" 2
 }
 
+missing=0
+if [ -z "${HOME-}" ]; then
+  printf 'cr-plugin-override: HOME is not set\n' >&2
+  missing=1
+fi
+for tool in git gh jq security github-ref; do
+  if ! command -v "$tool" >/dev/null 2>&1; then
+    printf 'cr-plugin-override: %s is not on PATH\n' "$tool" >&2
+    missing=1
+  fi
+done
+[ "$missing" -eq 0 ] || exit 1
+
 # valid_account <name> -- whether <name> can name an account. The letters
 # are spelled out because a bracket range can follow the locale's
 # collation.
@@ -160,7 +175,6 @@ for arg in "$@"; do
   case "$arg" in -*) usage ;; esac
 done
 
-[ -n "${HOME-}" ] || die "HOME is not set"
 if [ -z "$account" ]; then
   if [ -z "${CLAUDE_CONFIG_DIR-}" ]; then
     account=default
@@ -177,15 +191,6 @@ set_dir="$state/plugin-overrides/$account"
 cache_root="$state/plugin-overrides-cache/$account"
 
 shopt -s nullglob
-
-# need <tool>… -- exit 1 naming the tools missing from PATH.
-need() {
-  local tool missing=
-  for tool in "$@"; do
-    command -v "$tool" >/dev/null 2>&1 || missing="$missing $tool"
-  done
-  [ -z "$missing" ] || die "$sub needs $* on PATH, and these are missing:$missing"
-}
 
 # Scratch files, and the staging folder add writes into, removed on exit.
 work=
@@ -317,7 +322,6 @@ gh_api() {
 if [ "$sub" = list ]; then
   load_names
   [ "${#names[@]}" -gt 0 ] || exit 0
-  need jq
   for name in "${names[@]}"; do
     read_marker "$name"
     printf '%s\t%s\t%s\t%s\t%s\n' "$name" "$m_source" "$m_kind" "$m_repo" "$m_commit"
@@ -349,7 +353,6 @@ fi
 if [ "$sub" = prune ]; then
   load_names
   [ "${#names[@]}" -gt 0 ] || exit 0
-  need git gh jq
   make_work
   use_account_token
   unreachable=0
@@ -423,7 +426,6 @@ if [ "$sub" = prune ]; then
 fi
 
 # --- add ---------------------------------------------------------------------
-need git gh jq github-ref
 make_work
 use_account_token
 
