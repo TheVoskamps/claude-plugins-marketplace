@@ -1495,9 +1495,9 @@ cr: cannot tell whether $PLAIN is inside a git repo" "repo check fails otherwise
 check "$(cat "$SANDBOX/claude.args" 2>/dev/null):$([ -e "$PLAIN/.git" ] && echo git)" ":" \
   "repo check fails otherwise: no claude, no git init"
 
-# A .git git cannot use refuses the launch and is left as it was: an empty
-# directory, a file and a symlink that name nothing, and one in a parent
-# directory.
+# A .git git cannot use refuses the launch and is left as it was: a
+# directory that holds no repo, a file and a symlink that name nothing, and
+# an empty directory in a parent directory.
 DAMAGED="$SANDBOX/damaged"
 mkdir -p "$DAMAGED/dir/.git" "$DAMAGED/file" "$DAMAGED/link" "$DAMAGED/parent/.git" "$DAMAGED/parent/sub"
 echo keep >"$DAMAGED/dir/.git/keep"
