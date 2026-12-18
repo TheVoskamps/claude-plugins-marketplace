@@ -85,6 +85,12 @@ Refusals that are new:
 - `cr` refuses the launch when `prune` fails, when `prune` clears the
   cc-tools override that `cr` itself runs from, and when input ends
   before Enter is pressed at the override confirmation.
+- Outside a repo, `cr` creates the `.git` directory itself before
+  `git init` fills it, and refuses the launch when one appears while
+  it is starting or when it cannot create one. It removes only the
+  `.git` it created, never one that was there before or that replaced
+  its own, and it cleans up on a hangup as it does on an interrupt or
+  a termination.
 
 Errors shown:
 
@@ -97,9 +103,7 @@ Errors shown:
   reason but the directory being outside one, `cr` refuses the launch
   below git's error. A `.git` that git cannot use, in the directory or
   above it, and a `GIT_DIR` that names no repo are such failures;
-  before, `cr` ran `git init` there. `cr` never removes a `.git` it
-  did not create, and refuses the launch when one appears while it is
-  starting.
+  before, `cr` ran `git init` there.
 - `cr-plugin-override` tries every `gh` call and remote fetch three
   times, ten seconds apart, and quotes the last error.
 

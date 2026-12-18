@@ -147,7 +147,7 @@ plugin also writes:
   `cr-plugin-override` creates and removes when it exits.
 - **A `.git` directory in the directory `cr` is started in**, when that
   directory is outside any repo and `--cr-strict` is not given. `cr`
-  removes it when it exits.
+  removes it when it exits, unless another `.git` has taken its place.
 - **The config directory's `logs/`**, which `cr` creates when absent,
   and in it the debug log `cr` has each session write, named after the
   session, which nothing here removes. The context status entry adds a
@@ -194,7 +194,8 @@ path component
 of the `origin` URL without `.git`, or `(local)` when there is no
 `origin`. Outside any repo, `cr` runs `git init` in the current
 directory so the session has a repo, and removes that `.git` again
-when the session ends, on an interrupt or a termination included;
+when the session ends, on a hangup, an interrupt or a termination
+included;
 `--cr-strict` before the first name word refuses instead, and also
 refuses a repo with no `origin`. On the `git init` path `cr` prints
 nothing of git's "not a git repository" error, since that is the
@@ -208,13 +209,22 @@ repo that is only broken. A repo that `GIT_CEILING_DIRECTORIES` or a
 mount point keeps git from reaching is one git was told not to look
 for, so the directory below it counts as outside any repo.
 
-The only `.git` `cr` removes is the one its own `git init` made, a
-partial one a failed `git init` left included. It never removes a
-`.git` that was there before, and when one appears in the directory
-between the repo check and the `git init`, `cr` refuses the launch and
-leaves it alone.
+The only `.git` `cr` removes is the one it created, a partial one a
+failed `git init` left included. `cr` creates the `.git` directory
+itself, in one step that fails when anything of that name is already
+there, and only then has `git init` fill it: `git init` alone accepts
+a `.git` that already exists, so it cannot say whose the directory is.
+When something named `.git` appears in the directory between the repo
+check and that step, `cr` refuses the launch and leaves it alone, and
+it refuses, below the system's own error, when it cannot create the
+directory. `cr` marks the `.git` it created with a file named `cr-`
+and its process ID, and on the way out removes the `.git` only while
+that file is still in it, so a `.git` put in place of `cr`'s own
+during the session is left alone too.
 
-A signal that arrives while `claude`
+A hangup, an interrupt or a termination that arrives before `claude`
+starts ends `cr` once it has removed what it created, with exit 129,
+130 or 143. One that arrives while `claude`
 runs is `claude`'s to handle: when `claude` survives it, `cr` cleans up
 once `claude` returns and exits with `claude`'s status. The session
 gets `--remote-control`, a debug log under the config directory's
@@ -375,8 +385,8 @@ with `<state>` `${XDG_STATE_HOME:-~/.local/state}`, `cc-tools/local/`
 in place of the identity for a `local` one, `<stamp>` the launch time
 as `%Y%m%dT%H%M%S` and `<pid>` `cr`'s process ID. It is keyed on the
 launch because a later launch that read it would act on a wrong
-value, and `cr` removes it when the session ends, on an interrupt or a
-termination included. With no layer present `cr` writes nothing and
+value, and `cr` removes it when the session ends, on a hangup, an
+interrupt or a termination included. With no layer present `cr` writes nothing and
 passes no `--settings`. `cr`'s `--settings`
 precedes the arguments it passes through, and `claude` keeps only the
 last `--settings` it is given, so one you pass replaces the layers for
