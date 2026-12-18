@@ -135,12 +135,15 @@ printf 'host %s\nhostname %s\n' "$3" "$3"
 EOF
 chmod +x "$SANDBOX/bin/ssh"
 
-# The stub security appends its arguments to $SANDBOX/security.calls and
-# prints $SANDBOX/security.token.
+# The stub security appends its arguments to $SANDBOX/security.calls,
+# prints $SANDBOX/security.token, and $SANDBOX/security.err on stderr, and
+# exits with the status in $SANDBOX/security.rc, 0 when absent.
 cat >"$SANDBOX/bin/security" <<EOF
 #!/bin/sh
 printf '%s\n' "\$*" >>"$SANDBOX/security.calls"
 /bin/cat "$SANDBOX/security.token" 2>/dev/null
+[ ! -f "$SANDBOX/security.err" ] || /bin/cat "$SANDBOX/security.err" >&2
+exit "\$(/bin/cat "$SANDBOX/security.rc" 2>/dev/null || echo 0)"
 EOF
 chmod +x "$SANDBOX/bin/security"
 
@@ -548,6 +551,13 @@ check "$(cat "$SANDBOX/security.calls")" \
 GH_TOKEN=inherited CLAUDE_CONFIG_DIR="$HOME/.claude.work" run "$CO" add 6
 check "$RC:$(sort -u <<<"$GHT"):$([ -e "$SANDBOX/security.calls" ] && echo read)" "0:inherited:" \
   "add without --as: the inherited GH_TOKEN, no keychain read"
+echo 44 >"$SANDBOX/security.rc"
+echo "security: SecKeychainSearchCopyNext: The specified item could not be found in the keychain." >"$SANDBOX/security.err"
+run "$CO" --as work add 6
+check "$RC:$ERR:$GH" "1:$(cat "$SANDBOX/security.err")
+cr-plugin-override: --as: no gh token for work in $HOME/.claude.work/gh/work.keychain-db; log in with: cr-account-links gh-login work:" \
+  "add --as, the keychain read fails: exit 1 with security's error above the refusal, no gh call"
+rm "$SANDBOX/security.rc" "$SANDBOX/security.err"
 
 # --- clear and list ---------------------------------------------------------
 rm -rf "$STATE"

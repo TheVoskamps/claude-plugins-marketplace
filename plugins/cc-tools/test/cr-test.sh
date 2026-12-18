@@ -235,12 +235,13 @@ chmod +x "$SANDBOX/bin/ssh"
 
 # The stub security stands in for the keychain: it appends its arguments,
 # one line per call, to $SANDBOX/security.calls, prints the contents of
-# $SANDBOX/security.token, and exits with the status in
-# $SANDBOX/security.rc, 0 when absent.
+# $SANDBOX/security.token, and $SANDBOX/security.err on stderr, and exits
+# with the status in $SANDBOX/security.rc, 0 when absent.
 cat >"$SANDBOX/bin/security" <<EOF
 #!/bin/sh
 printf '%s\n' "\$*" >>"$SANDBOX/security.calls"
 /bin/cat "$SANDBOX/security.token" 2>/dev/null
+[ ! -f "$SANDBOX/security.err" ] || /bin/cat "$SANDBOX/security.err" >&2
 exit "\$(/bin/cat "$SANDBOX/security.rc" 2>/dev/null || echo 0)"
 EOF
 chmod +x "$SANDBOX/bin/security"
@@ -778,16 +779,28 @@ check "$GHT" "stored-token" "--as, a keychain, inherited GH_TOKEN: github-ref's 
 run_cr "$REPO" x
 check "$RC:$SEC" "0:" "no --as, an account has a keychain: no security call"
 check_contains "$ENV" "ght=unset" "no --as: GH_TOKEN stays unset"
-GH_TOKEN=inherited run_cr "$REPO" x
-check_contains "$ENV" "ght=inherited" "no --as, inherited GH_TOKEN: left as it is"
-check "$GHT" "inherited" "no --as, inherited GH_TOKEN: github-ref's gh runs with it"
 
-# The read fails, or finds an empty token.
+# Without --as, an inherited GH_TOKEN, empty included, refuses the launch.
+GH_TOKEN_REFUSAL="cr: GH_TOKEN is set; cr hands the session only the token --as reads from the account's gh keychain, so unset it, or give --as <name> to run under an account"
+for flags in "x" "--no-plugin-overrides x" "--cr-strict --design x" "--issues 5"; do
+  read -ra words <<<"$flags"
+  for ght in inherited ""; do
+    GH_TOKEN="$ght" run_cr "$REPO" "${words[@]}"
+    check "$RC:$ERR:$(no_claude)$([ -e "$SANDBOX/list.ccd" ] && echo asked):$GH:$SEC" "1:$GH_TOKEN_REFUSAL:::" \
+      "cr $flags, inherited GH_TOKEN '$ght': exit 1 naming the variable, nothing runs"
+  done
+done
+
+# The read fails, with security's own error above cr's line, or finds an
+# empty token.
 REFUSAL="cr: --as: no gh token for work_1-a in $KEYCHAIN; log in with: cr-account-links gh-login work_1-a"
 echo 44 >"$SANDBOX/security.rc"
+echo "security: SecKeychainSearchCopyNext: The specified item could not be found in the keychain." >"$SANDBOX/security.err"
 GH_TOKEN=inherited run_cr "$REPO" --as work_1-a x
-check "$RC:$ERR:$(no_claude):$GH" "1:$REFUSAL::" "--as, the keychain read fails: exit 1 with the refusal, claude does not run"
-rm "$SANDBOX/security.rc"
+check "$RC:$ERR:$(no_claude):$GH" \
+  "1:$(cat "$SANDBOX/security.err")
+$REFUSAL::" "--as, the keychain read fails: exit 1 with security's error and the refusal, claude does not run"
+rm "$SANDBOX/security.rc" "$SANDBOX/security.err"
 : >"$SANDBOX/security.token"
 run_cr "$REPO" --as work_1-a x
 check "$RC:$ERR:$(no_claude)" "1:$REFUSAL:" "--as, the keychain holds an empty token: exit 1 with the refusal"

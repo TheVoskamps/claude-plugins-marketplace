@@ -284,14 +284,15 @@ remove_override() {
 }
 
 # use_account_token -- under --as, export the account's GitHub token from
-# its gh keychain as GH_TOKEN, once; exit 1 when the read fails.
+# its gh keychain as GH_TOKEN, once; exit 1 when the read fails, with
+# security's own error above the script's line.
 token_done=0
 use_account_token() {
   local token
   [ "$token_done" -eq 0 ] || return 0
   token_done=1
   [ "$as_given" -eq 1 ] || return 0
-  if ! token=$(security find-generic-password -s cr-gh:github.com -a "$account" -w "$keychain" 2>/dev/null) ||
+  if ! token=$(security find-generic-password -s cr-gh:github.com -a "$account" -w "$keychain") ||
     [ -z "$token" ]; then
     die "--as: no gh token for $account in $keychain; log in with: cr-account-links gh-login $account"
   fi
