@@ -9,11 +9,11 @@
 # v4+, ahead of them -- and the stub claude's plugin list naming this
 # checkout's github-tools and cc-tools, and for the override cases a stub
 # cc-tools whose cr-plugin-override records its calls: cr's argument
-# handling, repo detection, repository identity, ssh host aliases
-# included, settings layers and their merge, its refusals, a missing or
-# disabled github-tools among them,
-# GIT_CONFIG_GLOBAL, --as and the config directory, the refusal of an
-# inherited CLAUDE_CONFIG_DIR, --as and the account's gh token, the config
+# handling, repo detection, the .git it creates and removes outside a repo,
+# on a signal too, repository identity, ssh host aliases included, settings
+# layers and their merge, its refusals, a missing or disabled github-tools
+# among them, GIT_CONFIG_GLOBAL, --as and the config directory, the refusal of
+# an inherited CLAUDE_CONFIG_DIR, --as and the account's gh token, the config
 # and its refusals, --design, the issue flags, their naming run and their
 # prompts, the plugin overrides -- prune, the listing, the confirmation,
 # --plugin-dir, the flags and the tools taken from the set -- and exit
@@ -1628,8 +1628,8 @@ EOF
   check "$RC:$(ls -A "$SANDBOX/claim-$sig-dir"):$([ -e "$SANDBOX/claude.args" ] && echo claude)" "${c#*:}::" \
     "$sig as cr creates the .git: cr stops and the .git is removed"
 
-  # A second signal during the cleanup that the first one, or claude's
-  # return, began.
+  # A signal during the cleanup that runs once claude is gone, whether a
+  # first signal ended claude or it returned on its own.
   for first in signal return; do
     reset
     if [ "$first" = signal ]; then echo "$sig" >"$SANDBOX/claude.signal"; fi
