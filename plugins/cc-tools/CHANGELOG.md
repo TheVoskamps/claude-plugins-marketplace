@@ -93,9 +93,9 @@ Errors shown:
   failed keychain read, `claude`'s or `jq`'s after a plugin list that
   fails or cannot be read, `yq`'s for a malformed whitelist, and
   `github-ref`'s when `origin` does not resolve.
-- Outside a repo, `cr` no longer prints git's "not a git repository"
-  error before its `git init`. Any other failure to tell whether the
-  directory is in a repo refuses the launch below git's error.
+- When git fails to say whether the directory is in a repo, for any
+  reason but the directory being outside one, `cr` refuses the launch
+  below git's error.
 - `cr-plugin-override` tries every `gh` call and remote fetch three
   times, ten seconds apart, and quotes the last error.
 

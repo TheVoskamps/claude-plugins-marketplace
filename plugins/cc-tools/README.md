@@ -136,9 +136,10 @@ plugin also writes:
   long as that launch; the directories `cr` creates to hold it stay.
 - **The plugin override sets and their caches**, under
   `${XDG_STATE_HOME:-~/.local/state}/cc-tools/plugin-overrides/` and
-  `plugin-overrides-cache/`, which only `cr-plugin-override add`
-  creates. `clear` and `prune` remove overrides from a set; nothing
-  here removes a cache.
+  `plugin-overrides-cache/`. `cr-plugin-override add` creates both, and
+  `prune` creates a cache that is missing when it judges a branch, tag
+  or commit override. `clear` and `prune` remove overrides from a set;
+  nothing here removes a cache.
 - **Temporary files under `${TMPDIR:-/tmp}`**, named `cr.` and a random
   suffix, which `cr` creates for an inline design `--settings` object
   and for the errors of the naming run, and removes when it exits, and a
@@ -776,9 +777,16 @@ name and relays what it prints:
 invoke any of them — and act without asking first, the replace
 question aside. `list` changes nothing, and a model may run it.
 
-A change to the set reaches a session at its next `/reload-plugins`
-when `cr` launched it with the set loaded, and at the next `cr`
-otherwise.
+A change to the set reaches a running session only when `cr` launched
+it with the set loaded; any other session takes it up at the next
+`cr`. In a session with the set loaded, Claude Code decides when:
+
+- An override added for a plugin the set did not hold loads on its
+  own, and one that is cleared or pruned unloads on its own, each with
+  a message. When that would invalidate the prompt cache, Claude Code
+  holds the change, and the message says to run `/reload-plugins`.
+- An override that replaces one already loaded, a new push picked up
+  included, loads at the next `/reload-plugins`.
 
 **The script.**
 
