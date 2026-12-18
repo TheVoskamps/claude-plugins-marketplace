@@ -27,19 +27,20 @@
 #                is neither `backup` nor `default`, which names the
 #                override set of a launch without --as. Without it, an
 #                inherited GH_TOKEN is left as it is.
-#                When $HOME/.claude.<name>/gh/<name>.keychain-db exists,
-#                cr reads the generic password with service
-#                cr-gh:github.com and account <name> from that keychain,
-#                named by its absolute path, and exports it as GH_TOKEN,
-#                replacing an inherited one, before it resolves the
-#                origin, so gh and its git credential helper act as that
-#                account's GitHub user; it refuses when the read fails or
-#                yields an empty token. A locked keychain makes macOS ask
-#                for its password. With no
-#                such keychain, cr leaves GH_TOKEN as it is and runs no
-#                security command. cr never writes to the keychain and
-#                never changes gh's stored logins;
-#                `cr-account-links gh-login <name>` stores the token.
+#                The account needs its gh keychain,
+#                $HOME/.claude.<name>/gh/<name>.keychain-db: cr refuses
+#                --as <name>, naming the keychain, when it is absent,
+#                while it reads its arguments. cr reads the generic
+#                password with service cr-gh:github.com and account
+#                <name> from that keychain, named by its absolute path,
+#                and exports it as GH_TOKEN, replacing an inherited one,
+#                before it resolves the origin, so gh and its git
+#                credential helper act as that account's GitHub user; it
+#                refuses when the read fails or yields an empty token. A
+#                locked keychain makes macOS ask for its password. cr
+#                never writes to the keychain and never changes gh's
+#                stored logins; `cr-account-links gh-login <name>` creates
+#                the keychain and stores the token.
 #   --design     add the claude arguments the cr-design-args key of
 #                ${XDG_CONFIG_HOME:-~/.config}/cc-tools/config.yml holds,
 #                read with mikefarah yq v4+; see "Design mode" below
@@ -303,6 +304,11 @@ while [ "$#" -gt 0 ]; do
         echo "cr: --as: no account directory $HOME/.claude.$account" >&2
         exit 1
       fi
+      keychain="$HOME/.claude.$account/gh/$account.keychain-db"
+      if [ ! -e "$keychain" ]; then
+        echo "cr: --as: no gh keychain for $account at $keychain; log in with: cr-account-links gh-login $account" >&2
+        exit 1
+      fi
       export CLAUDE_CONFIG_DIR="$HOME/.claude.$account"
       shift
       ;;
@@ -551,18 +557,16 @@ if [ "$design" -eq 1 ]; then
 fi
 
 # Read before anything resolves the origin, so github-ref's gh call runs
-# as the account's GitHub user too.
+# as the account's GitHub user too. The --as parse above refused an account
+# with no keychain.
 if [ -n "$account" ]; then
-  keychain="$HOME/.claude.$account/gh/$account.keychain-db"
-  if [ -e "$keychain" ]; then
-    if ! token=$(security find-generic-password -s cr-gh:github.com -a "$account" -w "$keychain" 2>/dev/null) ||
-      [ -z "$token" ]; then
-      echo "cr: --as: no gh token for $account in $keychain; log in with: cr-account-links gh-login $account" >&2
-      exit 1
-    fi
-    export GH_TOKEN="$token"
-    unset token
+  if ! token=$(security find-generic-password -s cr-gh:github.com -a "$account" -w "$keychain" 2>/dev/null) ||
+    [ -z "$token" ]; then
+    echo "cr: --as: no gh token for $account in $keychain; log in with: cr-account-links gh-login $account" >&2
+    exit 1
   fi
+  export GH_TOKEN="$token"
+  unset token
 fi
 
 if [ -z "${GIT_CONFIG_GLOBAL:-}" ] && [ -r "$HOME/.gitconfig-claude" ]; then
@@ -723,7 +727,8 @@ candidates+=("$PWD/.cc-tools/cr-settings.json")
 layers=()
 for f in "${candidates[@]}"; do
   if [ -f "$f" ]; then
-    if ! jq -se 'length == 1' "$f" >/dev/null 2>&1; then
+    # A parse error is jq's, on stderr above cr's line.
+    if ! jq -se 'length == 1' "$f" >/dev/null; then
       echo "cr: $f is not valid JSON" >&2
       exit 1
     fi
@@ -733,10 +738,13 @@ done
 
 # The design --settings values are the last layers, in order: an inline
 # JSON object is written to a scratch file, and the conflict message below
-# names it by where it came from rather than by that file.
+# names it by where it came from rather than by that file. A value is read
+# as inline JSON, then, when that fails and it names a readable file, as
+# that file; a refusal quotes jq's error from the last reading above cr's
+# line.
 inline_layers=()
 for v in ${design_settings[@]+"${design_settings[@]}"}; do
-  if printf '%s' "$v" | jq -se 'length == 1 and (.[0] | type) == "object"' >/dev/null 2>&1; then
+  if inline_err=$(printf '%s' "$v" | jq -se 'length == 1 and (.[0] | type) == "object"' 2>&1 >/dev/null); then
     make_scratch
     printf '%s\n' "$v" >"$scratch_file" || {
       echo "cr: cannot write $scratch_file" >&2
@@ -744,9 +752,15 @@ for v in ${design_settings[@]+"${design_settings[@]}"}; do
     }
     layers+=("$scratch_file")
     inline_layers+=("$scratch_file")
-  elif [ -f "$v" ] && [ -r "$v" ] && jq -se 'length == 1 and (.[0] | type) == "object"' "$v" >/dev/null 2>&1; then
+  elif [ -f "$v" ] && [ -r "$v" ]; then
+    if ! file_err=$(jq -se 'length == 1 and (.[0] | type) == "object"' "$v" 2>&1 >/dev/null); then
+      if [ -n "$file_err" ]; then printf '%s\n' "$file_err" >&2; fi
+      echo "cr: --design: the --settings value '$v' in $design_source is neither a JSON object nor a readable file holding one" >&2
+      exit 1
+    fi
     layers+=("$v")
   else
+    if [ -n "$inline_err" ]; then printf '%s\n' "$inline_err" >&2; fi
     echo "cr: --design: the --settings value '$v' in $design_source is neither a JSON object nor a readable file holding one" >&2
     exit 1
   fi
@@ -826,19 +840,31 @@ if [ -n "$issue_flag" ]; then
     ${plugin_dir[@]+"${plugin_dir[@]}"} --output-format json --allowedTools 'Skill(sdlc:reference-resolution)' 'Skill(issues:issue-view)' \
     'Bash(github-ref item *)' 'Bash(issue-view *)' </dev/null 2>"$naming_err") || naming_rc=$?
   naming_stderr=$(cat -- "$naming_err")
+  # A refusal for output cr cannot read quotes jq's own error above cr's
+  # lines.
+  make_scratch
+  slug_err=$scratch_file
+  make_scratch
+  error_err=$scratch_file
   slug_read=1
-  slug=$(printf '%s' "$naming_out" | jq -er '.result | strings' 2>/dev/null) || slug_read=0
+  slug=$(printf '%s' "$naming_out" | jq -er '.result | strings' 2>"$slug_err") || slug_read=0
   # Strip the trailing whitespace: the longest suffix holding no
   # non-space character.
   slug=${slug%"${slug##*[![:space:]]}"}
-  naming_error=$(printf '%s' "$naming_out" | jq -r 'objects | .is_error == true' 2>/dev/null) || naming_error=
+  error_read=1
+  naming_error=$(printf '%s' "$naming_out" | jq -r 'objects | .is_error == true' 2>"$error_err") || error_read=0
   if [ "$naming_rc" -ne 0 ]; then
     naming_failed "the naming run exited $naming_rc"
+  fi
+  if [ "$error_read" -eq 0 ]; then
+    cat -- "$error_err" >&2
+    naming_failed "cr cannot read the naming run's output"
   fi
   if [ "$naming_error" = true ]; then
     naming_failed "the naming run reported an error"
   fi
   if [ "$slug_read" -eq 0 ]; then
+    cat -- "$slug_err" >&2
     naming_failed "cr cannot read the naming run's output"
   fi
   if [ -z "$slug" ]; then

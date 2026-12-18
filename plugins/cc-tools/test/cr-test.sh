@@ -492,6 +492,8 @@ echo '{"order": [' >"$OWNER_L"
 run_cr "$REPO" x
 check "$RC:$(no_claude)" "1:" "a layer that is not valid JSON: exit 1, claude does not run"
 check_contains "$ERR" "cr: $OWNER_L is not valid JSON" "a layer that is not valid JSON: stderr names the file"
+check_contains "$ERR" "$("$JQ" -se 'length == 1' "$OWNER_L" 2>&1 >/dev/null)
+cr: $OWNER_L is not valid JSON" "a layer that is not valid JSON: jq's own error comes above cr's line"
 write_layers
 
 echo '{"permissions": {"allow": {"x": 1}}}' >"$MACHINE_L"
@@ -624,6 +626,16 @@ mkdir "$ACCOUNT" "$HOME/elsewhere" "$HOME/.claude.backup" "$HOME/.claude.a.b"
 ln -s "$HOME/elsewhere" "$HOME/.claude.linked"
 ln -s "$HOME/nowhere" "$HOME/.claude.dangling"
 echo '{}' >"$HOME/.claude.json"
+# --as needs the account's gh keychain, so each account the launches below
+# run under has one, holding account-token.
+# keychain <name> -- create the gh keychain of the account <name>.
+keychain() {
+  mkdir -p "$HOME/.claude.$1/gh"
+  : >"$HOME/.claude.$1/gh/$1.keychain-db"
+}
+keychain work_1-a
+keychain linked
+echo account-token >"$SANDBOX/security.token"
 
 rm -rf "$HOME/.claude"
 run_cr "$REPO" x
@@ -672,6 +684,7 @@ for ccd in "$HOME/inherited" "$ACCOUNT" ""; do
 done
 
 mkdir "$HOME/.claude.nologs"
+keychain nologs
 echo "a file" >"$HOME/.claude.nologs/logs"
 run_cr "$REPO" --as nologs x
 check "$RC:$(no_claude)" "1:" "logs/ cannot be created: exit 1, claude does not run"
@@ -705,6 +718,16 @@ bad_as_cases() {
     "$run" "$arg" --cr-strict --as=work_1-a x
 }
 bad_as_cases "cr --as" run_cr "$REPO"
+# bin/cr alone runs gh, so it alone needs the account's gh keychain.
+mkdir "$HOME/.claude.nokey"
+for flags in "--as nokey x" "--as nokey --no-plugin-overrides x" "--cr-strict --as nokey x"; do
+  read -ra words <<<"$flags"
+  GH_TOKEN=inherited bad_as "cr $flags, no gh keychain" \
+    "--as: no gh keychain for nokey at $HOME/.claude.nokey/gh/nokey.keychain-db; log in with: cr-account-links gh-login nokey" \
+    run_cr "$REPO" "${words[@]}"
+  check "$SEC:$GH" ":" "cr $flags, no gh keychain: no security or gh call"
+done
+rmdir "$HOME/.claude.nokey"
 
 # HOME is a prerequisite of every launch, checked before the arguments.
 for flags in "--as work_1-a x" "x" "--no-plugin-overrides x" "--as bad.name x"; do
@@ -740,18 +763,7 @@ rm -r "$CFG" "$REPO/.cc-tools"
 KEYCHAIN="$ACCOUNT/gh/work_1-a.keychain-db"
 DETECTED="cr: detected existing git repo; cd to repo root $REPO"
 
-# No keychain: GH_TOKEN as cr found it, no security call, nothing about gh.
-run_cr "$REPO" --as work_1-a x
-check "$RC:$SEC:$ERR" "0::$DETECTED" "--as, no keychain: no security call, nothing printed about gh"
-check_contains "$ENV" "ght=unset" "--as, no keychain: GH_TOKEN stays unset"
-check "$GHT" "unset" "--as, no keychain: github-ref's gh runs with no GH_TOKEN"
-GH_TOKEN=inherited run_cr "$REPO" --as work_1-a x
-check "$RC:$SEC:$ERR" "0::$DETECTED" "--as, no keychain, inherited GH_TOKEN: no security call, nothing printed about gh"
-check_contains "$ENV" "ght=inherited" "--as, no keychain, inherited GH_TOKEN: left as it is"
-
 # The keychain holds the token.
-mkdir -p "$ACCOUNT/gh"
-: >"$KEYCHAIN"
 echo stored-token >"$SANDBOX/security.token"
 run_cr "$REPO" --as work_1-a x
 check "$RC:$SEC" "0:find-generic-password -s cr-gh:github.com -a work_1-a -w $KEYCHAIN" \
@@ -779,7 +791,7 @@ rm "$SANDBOX/security.rc"
 : >"$SANDBOX/security.token"
 run_cr "$REPO" --as work_1-a x
 check "$RC:$ERR:$(no_claude)" "1:$REFUSAL:" "--as, the keychain holds an empty token: exit 1 with the refusal"
-rm -r "$ACCOUNT/gh" "$SANDBOX/security.token"
+echo account-token >"$SANDBOX/security.token"
 
 # --- bin/cr: exit status ----------------------------------------------------
 reset
@@ -912,10 +924,15 @@ design_config 'cr-design-args: "--effort high --settings"'
 design_refusal "--settings with no value" "--settings in cr-design-args in $CC_CONFIG has no value"
 design_config 'cr-design-args: "--settings="'
 design_refusal "--settings= with no value" "--settings in cr-design-args in $CC_CONFIG has no value"
-AFTER_ROOT=$ROOT_LINE
+# A value that is neither: jq's error from reading it inline, when it has
+# one, comes above cr's line.
+AFTER_ROOT="$ROOT_LINE$(printf '%s' "$SANDBOX/nothere.json" | "$JQ" -se . 2>&1 >/dev/null)
+"
+check_contains "$AFTER_ROOT" "jq: parse error" "--settings naming no file: jq has an error of its own to show"
 design_config "cr-design-args: \"--settings $SANDBOX/nothere.json\""
 design_refusal "--settings naming no file" \
   "the --settings value '$SANDBOX/nothere.json' in cr-design-args in $CC_CONFIG is neither a JSON object nor a readable file holding one"
+AFTER_ROOT=$ROOT_LINE
 design_config "cr-design-args: \"--settings '[1]'\""
 design_refusal "--settings an inline list" \
   "the --settings value '[1]' in cr-design-args in $CC_CONFIG is neither a JSON object nor a readable file holding one"
@@ -923,6 +940,13 @@ echo '[1]' >"$SANDBOX/list-settings.json"
 design_config "cr-design-args: \"--settings $SANDBOX/list-settings.json\""
 design_refusal "--settings a file holding a list" \
   "the --settings value '$SANDBOX/list-settings.json' in cr-design-args in $CC_CONFIG is neither a JSON object nor a readable file holding one"
+echo '{"a": ' >"$SANDBOX/broken-settings.json"
+AFTER_ROOT="$ROOT_LINE$("$JQ" -se . "$SANDBOX/broken-settings.json" 2>&1 >/dev/null)
+"
+design_config "cr-design-args: \"--settings $SANDBOX/broken-settings.json\""
+design_refusal "--settings a file holding broken JSON, jq's error from reading the file first" \
+  "the --settings value '$SANDBOX/broken-settings.json' in cr-design-args in $CC_CONFIG is neither a JSON object nor a readable file holding one"
+AFTER_ROOT=$ROOT_LINE
 AFTER_ROOT=
 check "$(state_files)" "" "--design refusals write no merged file"
 
@@ -1077,15 +1101,11 @@ check "$RC:$(merged .):$(ls -A "$SANDBOX/tmp")" "0:$DESIGN_DEFAULT:" \
   "--design --orchestrate: the scratch files under TMPDIR are removed on exit"
 
 # The naming run runs as the --as account and its GitHub user.
-mkdir -p "$ACCOUNT/gh"
-: >"$KEYCHAIN"
-echo stored-token >"$SANDBOX/security.token"
 run_cr "$REPO" --design --as work_1-a --name-prefix p --orchestrate 7
-check "$RC:$(cat "$SANDBOX/naming.env")" "0:$(lines "pwd=$REPO" "ccd=$ACCOUNT" ght=stored-token)" \
+check "$RC:$(cat "$SANDBOX/naming.env")" "0:$(lines "pwd=$REPO" "ccd=$ACCOUNT" ght=account-token)" \
   "--as before the issue flag: the naming run has the account's CLAUDE_CONFIG_DIR and GH_TOKEN"
 check "$(sed -n '/^--debug-file$/{n;p;}' "$SANDBOX/claude.args")" "$ACCOUNT/logs/p: Fix the thing #7 my-repo" \
   "--as with an issue flag: the debug log is the account's"
-rm -r "$ACCOUNT/gh" "$SANDBOX/security.token"
 
 # The naming run fails, prints what cr cannot read, returns nothing, or
 # reports an error.
@@ -1098,13 +1118,20 @@ cr: the naming run's stderr: boom
 cr: the naming run's result: Fix the thing #7:" \
   "the naming run exits non-zero: exit 1 naming the step and quoting the run's stderr and result, the session does not launch"
 rm "$SANDBOX/naming.rc"
+# jq's own error, when it has one, comes above cr's lines: output that is
+# not JSON fails the is_error read, and JSON with no string result fails
+# the result read with no error of jq's.
 for out in "not json" '{"result": 5}' '{"other": "x"}'; do
   echo "$out" >"$SANDBOX/naming.out"
+  jq_err=$(printf '%s' "$out" | "$JQ" -r 'objects | .is_error == true' 2>&1 >/dev/null)
   run_cr "$REPO" --issues 7
-  check "$RC:$ERR:$(no_claude)" "1:${ROOT_LINE}$NAMING_FAILED 7: cr cannot read the naming run's output; launching nothing
+  check "$RC:$ERR:$(no_claude)" "1:${ROOT_LINE}${jq_err:+$jq_err
+}$NAMING_FAILED 7: cr cannot read the naming run's output; launching nothing
 cr: the naming run's stderr: boom:" \
-    "the naming run prints '$out': exit 1 quoting its stderr, the session does not launch"
+    "the naming run prints '$out': exit 1 with jq's error, if any, quoting its stderr, the session does not launch"
 done
+check_contains "$(printf '%s' "not json" | "$JQ" -r 'objects | .is_error == true' 2>&1 >/dev/null)" "jq: parse error" \
+  "the naming run prints 'not json': jq has an error of its own to show"
 printf '%s\n' '{"result": " \n\t"}' >"$SANDBOX/naming.out"
 run_cr "$REPO" --issues 7
 check "$RC:$ERR:$(no_claude)" "1:${ROOT_LINE}$NAMING_FAILED 7: the naming run returned an empty result; launching nothing
