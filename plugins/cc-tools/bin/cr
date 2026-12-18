@@ -791,7 +791,10 @@ else
   trap 'held=129' HUP
   trap 'held=130' INT
   trap 'held=143' TERM
-  if mkdir_err=$(trap '' HUP INT TERM; mkdir .git 2>&1); then made_git=1; fi
+  if mkdir_err=$(
+    trap '' HUP INT TERM
+    mkdir .git 2>&1
+  ); then made_git=1; fi
   exit_on_signals
   [ -z "$held" ] || exit "$held"
   if [ "$made_git" -eq 0 ]; then
