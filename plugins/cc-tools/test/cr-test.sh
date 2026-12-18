@@ -519,13 +519,13 @@ done
 rm "$SANDBOX/gh.url"
 
 # PATHs holding every tool cr runs but one; the stubs stand in for claude,
-# gh and security. Each tool is a prerequisite of every launch, so each
+# gh, security and ssh. Each tool is a prerequisite of every launch, so each
 # refusal comes with no flag that would use the tool, and before the
 # plugin list is read.
-for tool in claude git gh jq security yq; do
+for tool in claude git gh jq security ssh yq; do
   d="$SANDBOX/no-$tool"
   mkdir -p "$d"
-  for t in claude gh security; do ln -s "$SANDBOX/bin/$t" "$d/$t"; done
+  for t in claude gh security ssh; do ln -s "$SANDBOX/bin/$t" "$d/$t"; done
   for t in git jq yq date mkdir rm; do ln -s "$(command -v "$t")" "$d/$t"; done
   mv "$d/$tool" "$SANDBOX/aside-$tool"
   message="cr: $tool is not on PATH"
@@ -1471,6 +1471,23 @@ check_contains "$ENV" "git=yes" "outside a repo: claude runs inside a fresh git 
 check_contains "$ENV" "pwd=$PLAIN
 " "outside a repo: claude runs from the current directory"
 check "$([ -e "$PLAIN/.git" ] && echo left)" "" "outside a repo: the .git is removed on exit"
+check "$(grep -c 'not a git repository' "$SANDBOX/stderr")" "0" "outside a repo: git's 'not a git repository' is not shown"
+
+# Any other failure of the repo check refuses the launch, below git's error.
+mkdir -p "$SANDBOX/badgit"
+cat >"$SANDBOX/badgit/git" <<'EOF'
+#!/bin/sh
+echo "fatal: detected dubious ownership in repository at '/x'" >&2
+exit 128
+EOF
+chmod +x "$SANDBOX/badgit/git"
+reset
+(cd "$PLAIN" && PATH="$SANDBOX/badgit:$SANDBOX/bin:$PATH" /bin/bash "$CR" x) >/dev/null 2>"$SANDBOX/stderr"
+RC=$?
+check "$RC:$(cat "$SANDBOX/stderr")" "1:fatal: detected dubious ownership in repository at '/x'
+cr: cannot tell whether $PLAIN is inside a git repo" "repo check fails otherwise: refused below git's error"
+check "$(cat "$SANDBOX/claude.args" 2>/dev/null):$([ -e "$PLAIN/.git" ] && echo git)" ":" \
+  "repo check fails otherwise: no claude, no git init"
 
 local_layers "$PLAIN"
 run_cr "$PLAIN" x

@@ -77,8 +77,8 @@
 # Prerequisites: cr checks every one of them on every launch, whatever its
 # arguments and whether or not this launch would use it, and refuses,
 # naming each one missing, before it does anything else: CLAUDE_CONFIG_DIR
-# unset, HOME set, and claude, git, gh, jq, security and mikefarah yq v4 or
-# higher on PATH. Once its arguments name the account, and before it
+# unset, HOME set, and claude, git, gh, jq, security, ssh and mikefarah yq
+# v4 or higher on PATH. Once its arguments name the account, and before it
 # reads anything else, it refuses, naming what is missing, unless
 # GH_TOKEN is unset or --as is given, and
 # `claude plugin list --json` succeeds and jq reads it, and the
@@ -138,7 +138,9 @@
 #
 # Outside a git repo, cr runs `git init` in the current directory so the
 # session has a repo, and removes that .git again on exit, interrupt or
-# termination.
+# termination, printing nothing of git's "not a git repository" error. Any
+# other failure to tell whether the directory is in a git repo refuses the
+# launch, below git's own error.
 #
 # Settings layers, each optional, applied in this order, where <config>
 # is ${XDG_CONFIG_HOME:-~/.config}/cc-tools/cr-settings:
@@ -187,7 +189,7 @@ if [ -z "${HOME-}" ]; then
   echo "cr: HOME is not set" >&2
   missing=1
 fi
-for tool in claude git gh jq security; do
+for tool in claude git gh jq security ssh; do
   if ! command -v "$tool" >/dev/null 2>&1; then
     echo "cr: $tool is not on PATH" >&2
     missing=1
@@ -665,9 +667,18 @@ trap 'cleanup; exit 130' INT
 trap 'cleanup; exit 143' TERM
 
 identity=local
-# git's error shows when this is not a work tree, so a failure for another
-# reason is not taken silently for that.
-if git rev-parse --is-inside-work-tree >/dev/null; then
+# "Not a git repository" is the answer the `git init` below expects, so git's
+# error is held back for it alone; any other failure refuses the launch below
+# git's own error. LC_ALL=C keeps git's wording of that answer untranslated.
+in_repo=1
+git_err=$(LC_ALL=C git rev-parse --is-inside-work-tree 2>&1 >/dev/null) || in_repo=0
+if [ "$in_repo" -eq 0 ] && [[ $git_err != "fatal: not a git repository"* ]]; then
+  [ -z "$git_err" ] || printf '%s\n' "$git_err" >&2
+  echo "cr: cannot tell whether $PWD is inside a git repo" >&2
+  exit 1
+fi
+if [ "$in_repo" -eq 1 ]; then
+  [ -z "$git_err" ] || printf '%s\n' "$git_err" >&2
   # A repo without 'origin' is told apart from a failure to read it, which
   # refuses the launch below git's own error.
   remotes=$(git remote) || {
@@ -722,6 +733,7 @@ if git rev-parse --is-inside-work-tree >/dev/null; then
     repo="(local)"
   fi
 elif [ "$strict" -eq 1 ]; then
+  printf '%s\n' "$git_err" >&2
   echo "cr: --cr-strict: not inside a git repo" >&2
   exit 1
 else

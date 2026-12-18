@@ -70,8 +70,9 @@
 #      applies and stdout is empty
 #   1  an App entry applies and the mint failed or the entry defines no App
 #      for the role, an API call failed while trying an enterprise: entry,
-#      or yq, github-ref, openssl or curl is missing, or the yq is not
-#      mikefarah yq v4 or higher; stderr names the cause
+#      or yq, github-ref, openssl or curl is missing, the yq is not
+#      mikefarah yq v4 or higher, or github-ref repo fails other than by
+#      refusing; stderr names the cause
 #   2  a usage error, a --role other than contributor or approver included,
 #      or a host, owner or repository github-ref's part rules refuse; no
 #      network call is made
@@ -143,8 +144,18 @@ case "$repo" in
   */*) usage ;;
 esac
 # github-ref checks a host and an owner only alongside a repository name.
-github-ref repo -- "$host/$owner/${repo:-x}" >/dev/null 2>&1 ||
-  die 2 "github-ref refuses the $target_kind $target"
+# Only its exit 2 is a refusal; any other failure, such as a prerequisite it
+# finds missing, shows its stderr.
+rc=0
+err=$(github-ref repo -- "$host/$owner/${repo:-x}" 2>&1 >/dev/null) || rc=$?
+case "$rc" in
+  0) ;;
+  2) die 2 "github-ref refuses the $target_kind $target" ;;
+  *)
+    [ -z "$err" ] || printf '%s\n' "$err" >&2
+    die 1 "github-ref repo failed (exit $rc)"
+    ;;
+esac
 
 need_yq
 

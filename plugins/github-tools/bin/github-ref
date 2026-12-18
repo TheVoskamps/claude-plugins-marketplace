@@ -63,9 +63,8 @@
 #      of an ssh URL -- an scp-like one, or one whose scheme is ssh, git+ssh
 #      or ssh+git -- is the hostname `ssh -G <host>` reports, so an alias a
 #      `Host` block renames becomes the host it reaches, and ssh.github.com
-#      becomes github.com; where ssh is not on PATH, fails or reports no
-#      hostname, the host is used as written, below a failing ssh's error
-#      on stderr;
+#      becomes github.com; where ssh fails or reports no hostname, the host
+#      is used as written, below a failing ssh's error on stderr;
 #   3. hands that URL to `gh repo view <url> --json url --jq .url`, which
 #      keeps gh from choosing another remote by its own priority rules,
 #      trying it three times, ten seconds apart, before it gives up;
@@ -96,11 +95,13 @@
 #      Nothing is printed on stdout. When git failed, its error is written
 #      to stderr; when gh failed, its last attempt's stderr; when gh
 #      answered with nothing, stderr says so.
+#   1  git, gh or ssh is not on PATH. github-ref checks all three before it
+#      reads its arguments, whichever subcommand it is given, writes a line
+#      to stderr naming each one missing, and runs nothing else.
 # Nothing else is ever written to stderr, so each caller words its own
 # refusal.
 #
-# Runs under the bash 3.2 macOS ships, and needs git and gh on PATH only
-# where the context repository is resolved.
+# Runs under the bash 3.2 macOS ships.
 
 set -u
 
@@ -217,11 +218,11 @@ refuse() {
 
 # ssh_hostname <host> -- the hostname ssh connects to for <host>, as
 # `ssh -G` reports it, with ssh.github.com, in any case, as github.com;
-# <host> itself when ssh is not on PATH, fails, or reports no hostname. A
-# failing ssh's error shows on stderr.
+# <host> itself when ssh fails or reports no hostname. A failing ssh's
+# error shows on stderr.
 ssh_hostname() {
   local out key value real=
-  if command -v ssh >/dev/null 2>&1 && out=$(ssh -G -- "$1" </dev/null); then
+  if out=$(ssh -G -- "$1" </dev/null); then
     while read -r key value; do
       if [ "$key" = hostname ]; then real=$value; fi
     done <<<"$out"
@@ -324,6 +325,15 @@ resolve_origin() {
   O_WHY="part|repo|$O_REPO"
   valid_name "$O_REPO" || return 2
 }
+
+missing=
+for tool in git gh ssh; do
+  if ! command -v "$tool" >/dev/null 2>&1; then
+    echo "github-ref: $tool is not on PATH" >&2
+    missing=1
+  fi
+done
+[ -z "$missing" ] || exit 1
 
 # context -- set C_HOST, C_OWNER and C_REPO to the context repository:
 # --in's, or else the checkout's. Exits as resolve_origin returns when the

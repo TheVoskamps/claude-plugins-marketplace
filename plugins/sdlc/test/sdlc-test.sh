@@ -3293,8 +3293,9 @@ done
 # signed/ as it was handed and under posted/ with its signature and the
 # blank line above it taken off. The real sdlc-posted-by signs each chunk,
 # asking a stub github-whoami ahead of the real one for the name. PATH
-# holds the stubs, github-ref and the system directories alone, so no real
-# pr-comment is reachable and bash is the one /usr/bin/env finds there.
+# holds the stubs, a failing stub gh among them, github-ref and the system
+# directories alone, so no real pr-comment or gh is reachable and bash is
+# the one /usr/bin/env finds there.
 
 POST="$TEST_DIR/../bin/sdlc-pr-post-theorem-records"
 POST_PATH_TAIL=$GITHUB_TOOLS_BIN:/usr/bin:/bin
@@ -3333,8 +3334,11 @@ awk '{ l[NR] = \$0 } END { n = NR; if (n && index(l[n], "Posted by ") == 1) n--;
 echo "pr-comment \$1 \$2" >>"$CASE/calls"
 echo "https://h.example/o/r/pull/7#issuecomment-\$n"
 STUB
+  # github-ref needs gh on PATH; every reference here names its repository,
+  # so a gh call is a failure.
+  printf '#!/bin/sh\necho "stub gh: not expected" >&2\nexit 1\n' >"$CASE/bin/gh"
   link_persist "$CASE/bin"
-  chmod +x "$CASE/bin/sdlc-records-chain" "$CASE/bin/pr-comment"
+  chmod +x "$CASE/bin/sdlc-records-chain" "$CASE/bin/pr-comment" "$CASE/bin/gh"
 }
 
 # state_file <round>/<file> <bytes> [<first line>]: writes a state file

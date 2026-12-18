@@ -244,9 +244,10 @@ done
 
 # --- yq ---------------------------------------------------------------------
 mkdir -p "$SANDBOX/noyq"
-for tool in bash git tr; do
+for tool in bash git ssh tr; do
   ln -s "$(command -v "$tool")" "$SANDBOX/noyq/$tool"
 done
+ln -s "$SANDBOX/bin/gh" "$SANDBOX/noyq/gh"
 ln -s "$BIN/github-ref" "$SANDBOX/noyq/github-ref"
 config 'schema-version: 1
 users:
@@ -263,6 +264,17 @@ check "$RC|$OUT|$ERR" "5||github-whoami: the yq on PATH is not mikefarah yq v4 o
   "a config and another yq: exit 5 naming yq"
 rm -f "$CONFIG"
 names "Global Name" --path "$SANDBOX/noyq" github.com/acme/widgets
+
+# github-ref failing other than by a refusal: exit 1 below its stderr.
+mkdir -p "$SANDBOX/nossh"
+for tool in bash git tr; do
+  ln -s "$(command -v "$tool")" "$SANDBOX/nossh/$tool"
+done
+ln -s "$SANDBOX/bin/gh" "$SANDBOX/nossh/gh"
+ln -s "$BIN/github-ref" "$SANDBOX/nossh/github-ref"
+whoami --path "$SANDBOX/nossh" github.com/acme/widgets
+check "$RC|$OUT|$ERR" "1||github-ref: ssh is not on PATH
+github-whoami: github-ref repo failed (exit 1)" "github-ref repo failing with exit 1: exit 1 below its stderr"
 
 # --- gh ---------------------------------------------------------------------
 rm -f "$SANDBOX/gh.calls"

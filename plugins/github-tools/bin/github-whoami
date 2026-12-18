@@ -33,7 +33,8 @@
 #   1  github-ref is not on PATH, XDG_CONFIG_HOME is empty or unset and HOME
 #      is unset, git config user.name holds a line break, or a command
 #      failed in a way no status below covers, github-ref origin's exit
-#      statuses other than 0 and 3 included; stderr names it
+#      statuses other than 0 and 3 and github-ref repo's other than 0 and 2
+#      included; stderr names it
 #   2  a usage error, or a repository github-ref's part rules refuse
 #   3  nothing resolved: no name, or no repository given and the checkout's
 #      did not resolve; one line on stdout says which
@@ -79,7 +80,18 @@ fi
 command -v github-ref >/dev/null 2>&1 || die 1 "github-ref is not on PATH; enable the github-tools plugin"
 
 if [ "$#" -eq 1 ]; then
-  github-ref repo -- "$1" >/dev/null 2>&1 || die 2 "github-ref refuses the repository $1"
+  # Only exit 2 is a refusal; any other failure, such as a prerequisite
+  # github-ref finds missing, shows github-ref's stderr.
+  rc=0
+  err=$(github-ref repo -- "$1" 2>&1 >/dev/null) || rc=$?
+  case "$rc" in
+    0) ;;
+    2) die 2 "github-ref refuses the repository $1" ;;
+    *)
+      [ -z "$err" ] || printf '%s\n' "$err" >&2
+      die 1 "github-ref repo failed (exit $rc)"
+      ;;
+  esac
   target=$1
 else
   rc=0

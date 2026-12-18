@@ -3,7 +3,8 @@
 # github-ref-test.sh -- drive plugins/github-tools/bin/github-ref under the
 # bash 3.2 macOS ships, with a stub gh, a stub ssh and a stub sleep first on
 # PATH: every item and repository form, every part rule, --type, --in and
-# --prefix, `name`, exits 2 and 3 with nothing on stderr, gh's retries and
+# --prefix, `name`, exit 1 for each prerequisite missing from PATH, exits 2
+# and 3 with nothing on stderr, gh's retries and
 # its last error on stderr when it keeps failing, the locale case, and
 # `origin` for each URL shape, an ssh alias, a second remote and each exit.
 #
@@ -382,6 +383,28 @@ check "$RC|$OUT|$ERR" "0|github-work|acme|widgets|stub ssh: refused" \
   "ssh -G fails: the origin's host as written, below ssh's error"
 rm "$SANDBOX/ssh.rc"
 git -C "$REPO" remote set-url origin git@github.com:acme/widgets.git
+
+# Each prerequisite missing from PATH: exit 1 naming it, before any
+# argument is read, whichever subcommand, and nothing on stdout. PATH holds
+# only links to the tools the case keeps.
+mkdir -p "$SANDBOX/prereq"
+for missing in git gh ssh "git gh ssh"; do
+  rm -f "$SANDBOX/prereq/"*
+  want=
+  for tool in git gh ssh; do
+    case " $missing " in
+      *" $tool "*) want="${want:+$want
+}github-ref: $tool is not on PATH" ;;
+      *) ln -s "$(PATH="$SANDBOX/bin:$PATH" command -v "$tool")" "$SANDBOX/prereq/$tool" ;;
+    esac
+  done
+  for args in "name widgets" "origin" "bogus"; do
+    # shellcheck disable=SC2086
+    OUT=$(cd "$REPO" && PATH="$SANDBOX/prereq" /bin/bash "$REF" $args 2>"$SANDBOX/stderr")
+    RC=$?
+    check "$RC|$OUT|$(cat "$SANDBOX/stderr")" "1||$want" "$missing not on PATH, $args: exit 1 naming it"
+  done
+done
 
 # A second remote: gh asked with no URL would pick `upstream`.
 git -C "$REPO" remote add upstream git@github.com:upstream/upstream-repo.git

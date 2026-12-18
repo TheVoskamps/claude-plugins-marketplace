@@ -327,6 +327,11 @@ rm -f "$CONFIG"
 mkdir -p "$SANDBOX/noyq"
 ln -s "$(command -v bash)" "$SANDBOX/noyq/bash"
 ln -s "$GITHUB_TOOLS_BIN/github-ref" "$SANDBOX/noyq/github-ref"
+# github-ref's prerequisites; this mint makes no gh call, so its gh fails.
+ln -s "$(command -v git)" "$SANDBOX/noyq/git"
+ln -s "$(command -v ssh)" "$SANDBOX/noyq/ssh"
+printf '#!/bin/sh\necho "stub gh: not expected" >&2\nexit 1\n' >"$SANDBOX/noyq/gh"
+chmod +x "$SANDBOX/noyq/gh"
 mint --path "$SANDBOX/noyq" github.com acme widgets
 check "$RC|$OUT|$ERR" "1||gh-cc-id-app-token-mint: yq is not on PATH; mikefarah yq v4 or higher is needed" \
   "no yq: exit 1 naming yq, before the absent config"
@@ -336,6 +341,12 @@ chmod +x "$SANDBOX/oldyq/yq"
 mint --path "$SANDBOX/oldyq:$SANDBOX/noyq" github.com acme widgets
 check "$RC|$OUT|$ERR" "1||gh-cc-id-app-token-mint: the yq on PATH is not mikefarah yq v4 or higher: yq 3.4.3" \
   "another yq: exit 1 naming yq"
+mv "$SANDBOX/noyq/ssh" "$SANDBOX/noyq-ssh"
+mint --path "$SANDBOX/noyq" github.com acme widgets
+check "$RC|$OUT|$ERR" "1||github-ref: ssh is not on PATH
+gh-cc-id-app-token-mint: github-ref repo failed (exit 1)" \
+  "github-ref repo failing other than by refusing: exit 1 below its stderr"
+mv "$SANDBOX/noyq-ssh" "$SANDBOX/noyq/ssh"
 
 # --- config validation ------------------------------------------------------
 mint github.com acme widgets
