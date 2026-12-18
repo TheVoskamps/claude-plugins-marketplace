@@ -1,5 +1,13 @@
 # memory-tools changelog
 
+## 0.1.2 — 2026-12-18
+
+Nothing the plugin does changed. `github-ref` now fails where `ssh`
+is missing, fails or reports no hostname for an SSH `origin`, while the
+capture hook goes on filing the record under the host as written, so
+a comment in the hook and the README no longer say the two fold a host
+alike in that case.
+
 ## 0.1.1 — 2026-12-09
 
 A capture's host is now folded as `github-ref` folds it. For an SSH

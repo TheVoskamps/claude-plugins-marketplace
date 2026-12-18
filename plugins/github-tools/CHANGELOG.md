@@ -1,5 +1,27 @@
 # github-tools changelog
 
+## 0.3.1 — 2026-12-18
+
+`github-ref` fails loud where it used to fall back or stay silent, and
+the scripts that run it tell its refusals from its failures.
+
+- `github-ref` checks for `git`, `gh` and `ssh` before it reads its
+  arguments, whichever subcommand it is given, and exits 1 naming each
+  one missing. `ssh` was optional before.
+- For an ssh `origin`, `github-ref` exits 1 with `ssh`'s error when
+  `ssh -G` fails or reports no hostname. Before, it used the host as
+  written.
+- Resolving `origin`, it tries a failed `gh` call twice more, ten
+  seconds apart, and passes the last try's error through on stderr.
+- Outside a git work tree, or in one with no `origin`, it prints git's
+  own error on stderr. Before, it wrote nothing to stderr on any exit;
+  a refusal, exit 2, still writes nothing there.
+- `github-whoami` and `github-repo-view` show `github-ref`'s error
+  above their own line, and treat only its exit 2 as a refusal.
+  `github-whoami` given a repository now exits 1, not 2, when
+  `github-ref` fails for a reason other than refusing it, and the same
+  holds for the config keys and values it checks.
+
 ## 0.3.0 — 2026-11-30
 
 `github-repo-view [<repo>] --json <fields> [--jq <expr>]` is new, with

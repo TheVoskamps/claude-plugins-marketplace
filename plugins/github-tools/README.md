@@ -45,15 +45,19 @@ repository on every call, host included.
 ## Requirements
 
 - bash 3.2 or later, the version macOS ships.
-- `git` and `gh`, authenticated for the checkout's host, where the
-  checkout's repository has to be resolved. `github-ref` needs neither
-  for a reference that names every part.
+- `git`, `gh` and `ssh` on `PATH`, for every `github-ref` run.
+  `github-ref` checks for all of them before it reads its arguments,
+  whichever subcommand it is given, and exits 1 naming each one
+  missing. It runs them only where the checkout's repository has to be
+  resolved, which is also the only place `gh` has to be authenticated,
+  for the checkout's host; a reference that names every part runs
+  none. The check comes first all the same, so a machine missing one
+  fails on its first run rather than on the first short reference.
 - `gh`, authenticated for the host of the repository asked about, for
   every `github-repo-view` run.
 - `git`, for `github-whoami` wherever the config gives no name for the
   repository, an argument that names every part included: the name is
   then git's.
-- `ssh` is optional. It is used to resolve the host of an ssh `origin`.
 - [mikefarah `yq`](https://github.com/mikefarah/yq) v4 or later, for
   `github-whoami` on a machine that has its config file. Without that
   file `yq` is never run.
@@ -169,9 +173,13 @@ up:
    `git+ssh` or `ssh+git`, the host becomes the hostname
    `ssh -G <host>` reports. An alias that a `Host` block in the ssh
    config renames becomes the host it reaches, and `ssh.github.com`
-   becomes `github.com`. Where `ssh` is not on `PATH`, fails or reports
-   no hostname, the host is used as written.
-4. It hands that URL to `gh repo view <url> --json url --jq .url`.
+   becomes `github.com`. Where `ssh -G` fails or reports no hostname,
+   `github-ref` exits 1. It does not use the host as written: an alias
+   taken for a host would name a repository on a host that does not
+   exist, or on the wrong one.
+4. It hands that URL to `gh repo view <url> --json url --jq .url`. A
+   failed call is tried again twice, ten seconds apart, so a passing
+   network or API fault does not read as "no repository".
 5. It splits the URL `gh` returned, one trailing `/` ignored, into
    host, owner and repository at its first two `/` after `https://`,
    and checks each against the part rules, in that order. Whatever
@@ -191,11 +199,22 @@ rewritten.
 | Exit | Meaning | Stdout |
 | --- | --- | --- |
 | 0 | The reference is well formed, or `origin` resolved. | One line, described below; nothing for `name`. |
+| 1 | `git`, `gh` or `ssh` is not on `PATH`; or the checkout's repository is needed, its `origin` is an ssh URL, and `ssh -G` fails for its host or reports no hostname. | Nothing. |
 | 2 | The text or an argument is malformed, the subcommand is missing or unknown, `item` has no `--type`, a URL names the other type, or the checkout's repository has a part the rules refuse. | A reason line for `item` and `repo`, the refused URL and part for `origin` when the checkout's repository is refused, nothing otherwise. |
-| 3 | The checkout's repository is needed and cannot be resolved: the directory is not in a git work tree, it has no `origin` remote, or `gh` cannot resolve its URL. | Nothing. |
+| 3 | The checkout's repository is needed and cannot be resolved: the directory is not in a git work tree, it has no `origin` remote, or `gh` cannot resolve its URL after the retries. | Nothing. |
 
-`github-ref` never writes to stderr, on any exit, so each caller words
-its own refusal.
+Exit 2 is a refusal and writes nothing to stderr, so each caller words
+its own. Exits 1 and 3 are failures, and say why on stderr:
+
+- On exit 1, a line naming each missing tool, or `ssh`'s own error,
+  when it failed, and a line naming the host and saying whether
+  `ssh -G` failed or reported no hostname.
+- On exit 3, git's own error when git failed, `gh`'s error from its
+  last try when `gh` failed, the earlier tries' being discarded, or a
+  line saying that `gh` answered with no URL.
+
+A caller therefore tells a refusal from a failure by the status, and
+shows a failure's stderr rather than replacing it.
 
 On exit 0 the line's fields are separated by `|`:
 
@@ -276,12 +295,12 @@ costs the one `gh` call. A short form, or no `<repo>`, costs
 | Exit | Meaning |
 | --- | --- |
 | 0 | Stdout is `gh`'s output. |
-| 1 | `github-ref` is not on `PATH`, `github-ref` failed in a way statuses 2 and 3 do not cover, or `gh repo view` failed. In the last case `gh`'s own stderr stands above the script's line. |
+| 1 | `github-ref` is not on `PATH`, `github-ref` failed in a way statuses 2 and 3 do not cover, or `gh repo view` failed. `github-ref`'s or `gh`'s own stderr stands above the script's line. |
 | 2 | A usage error, or a repository `github-ref` refuses: the one given, or the checkout's, when none was given or a short form resolves through it. The script's own `gh repo view` was not run, though `github-ref`'s resolving `gh` call may have been. |
-| 3 | The checkout's repository is needed, because no repository or a short form was given, and it does not resolve. |
+| 3 | The checkout's repository is needed, because no repository or a short form was given, and it does not resolve. `github-ref`'s stderr, saying why, stands above the script's line. |
 
-On every exit but 0 the script's own line is on stderr and begins
-`github-repo-view:`. On exit 2 for a refused repository it says whether
+On every exit but 0 the script's own line is the last on stderr and
+begins `github-repo-view:`. On exit 2 for a refused repository it says whether
 the refused one is the argument or the checkout's, and ends with the
 reason `github-ref` printed.
 
@@ -377,15 +396,19 @@ unset.
 | Exit | Meaning | Output |
 | --- | --- | --- |
 | 0 | A name resolved. | Stdout is the name. |
-| 1 | A command failed in a way no status below covers: `github-ref` is not on `PATH`, `github-ref origin` exited with a status other than 0 or 3, `XDG_CONFIG_HOME` is empty or unset while `HOME` is unset, `git config user.name` failed for a reason other than being unset, or `user.name` holds a line break. | Stderr names the command or the condition. |
+| 1 | A command failed in a way no status below covers: `github-ref` is not on `PATH`, `github-ref origin` exited with a status other than 0 or 3, `github-ref repo` exited with a status other than 0 or 2 on the argument or on a config key or value it checks, `XDG_CONFIG_HOME` is empty or unset while `HOME` is unset, `git config user.name` failed for a reason other than being unset, or `user.name` holds a line break. | Stderr names the command or the condition, below `github-ref`'s own stderr where `github-ref` failed. |
 | 2 | A usage error: more than one argument, or an argument that is not `<host>/<owner>/<repo>` or has a part the part rules refuse. | Stderr says why. |
-| 3 | Nothing resolved: no config key matches and `user.name` is unset, or no argument was given and `github-ref origin` exited 3. | One line on stdout says which. |
+| 3 | Nothing resolved: no config key matches and `user.name` is unset, or no argument was given and `github-ref origin` exited 3. | One line on stdout says which. In the second case `github-ref`'s stderr says why. |
 | 4 | The config cannot be read, is malformed YAML, or breaks a rule under "The config". | Stderr names the config's path, and the key where one is at fault. |
 | 5 | The config file exists and `yq` is not on `PATH`, or is not mikefarah `yq` v4 or later. The config is not read. | Stderr names `yq`. |
 
 A refusal goes to stdout and an abort to stderr. Exit 3 is a refusal: a
 caller can show its line as the reason no name was found. Exits 1, 2, 4
-and 5 leave stdout empty, and stderr begins `github-whoami:`. A message
+and 5 leave stdout empty, and the script's own line on stderr begins
+`github-whoami:`. Only exit 2 means `github-ref` refused the
+repository: a `github-ref` that fails for another reason, such as a
+missing prerequisite, is exit 1, so a broken machine is not reported
+as a bad argument. A message
 quotes the text at fault as it was given, such as the argument or a
 config key, so stderr is one line only where that text holds no line
 break, and a line after the first carries no prefix.

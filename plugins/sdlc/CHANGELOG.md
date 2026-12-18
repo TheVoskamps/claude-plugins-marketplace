@@ -1,5 +1,23 @@
 # sdlc changelog
 
+## 0.121.2 — 2026-12-18
+
+`sdlc-orchestrate-cleanup`, `sdlc-readiness-check` and
+`sdlc-readiness-stamp` tell a `github-ref` that refuses a reference
+from one that fails. Before, each reported any non-zero exit of it as
+a refusal or as a checkout with no repository, so a missing tool or a
+failed lookup read as a bad reference.
+
+- `sdlc-orchestrate-cleanup` says `github-ref` refused the PR
+  reference only on its exit 2, and that it failed, with the status,
+  on any other.
+- `sdlc-readiness-check` and `sdlc-readiness-stamp` say the checkout
+  resolved no repository only on `github-ref origin`'s exit 3, and
+  that it failed on any other. The stamp does the same for a
+  blocked-by reference.
+
+Each still exits 1 on all of these.
+
 ## 0.121.1 — 2026-12-12
 
 `/sdlc:orchestrate`'s plan asks for a resolving install only when a

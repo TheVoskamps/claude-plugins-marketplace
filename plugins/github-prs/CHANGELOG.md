@@ -1,5 +1,12 @@
 # github-prs changelog
 
+## 0.14.2 — 2026-12-18
+
+No verb changed. When a verb cannot resolve the checkout's repository,
+its stderr now carries `gh`'s last error above the verb's own line,
+because `github-tools`' `github-ref` passes that error through; a test
+expectation follows it.
+
 ## 0.14.1 — 2026-12-09
 
 The `gh auth token` call behind a PR-body read now names the

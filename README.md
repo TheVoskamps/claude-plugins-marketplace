@@ -30,10 +30,12 @@ The marketplace currently ships these plugins (one entry each in
   machine's Claude configuration on your yes; plus the `cr` session
   launcher, kept current at `~/.local/bin/cr` by a `SessionStart`
   hook, which runs Claude Code under a named account with `--as`, as
-  that account's own GitHub user when it holds a token for one, and
+  that account's own GitHub user,
   merges per-user host, account, owner and repo settings layers
   under `~/.config/cc-tools/cr-settings/` with a repo's
-  `.cc-tools/cr-settings.json` into one `--settings` file; and skills
+  `.cc-tools/cr-settings.json` into one `--settings` file, and loads
+  plugins taken from a pull request, branch, tag or commit ahead of the
+  installed ones; and skills
   that list, add and remove an account directory's symlinks into
   `~/.claude`.
 - **`gh-cc-id`** — GitHub identity for Claude Code: mint GitHub App

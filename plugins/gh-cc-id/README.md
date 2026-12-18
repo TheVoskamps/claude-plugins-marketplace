@@ -455,7 +455,7 @@ in their own way.
 | Exit | Meaning |
 | --- | --- |
 | 0 | The token is on stdout. Under `--dry-run`, an App applies and stdout is empty. |
-| 1 | An App entry applies and the mint failed, an API call failed while an `enterprise:` entry was tried, or a required tool is missing. stderr names the cause. |
+| 1 | An App entry applies and the mint failed, an API call failed while an `enterprise:` entry was tried, a required tool is missing, or `github-ref` fails other than by refusing the host, owner or repository, as it does when a tool of its own is missing. stderr names the cause, below `github-ref`'s own error in the last case. |
 | 2 | A usage error, such as a `--role` other than `contributor` or `approver` or a fourth argument, or a host, owner or repository `github-ref` refuses. No network call is made. |
 | 3 | No App here: no entry applies to the repository, or the entry that applies is `user`. |
 | 4 | The config is invalid. stderr names its path, and the key where one is at fault. |
@@ -913,6 +913,13 @@ such reference's repository:
 - Exit 3, no App: it writes no grant and changes nothing.
 - Any other exit: it blocks the command, and the agent is shown the
   mint command's stderr.
+
+It also blocks the command, and the agent is shown `github-ref`'s
+error, when `github-ref` fails other than by refusing: on a word of
+the command it is asked to read as a pull-request reference, or on a
+key of the config. A failure says nothing about whether the command
+names a pull request, so the hook does not let the command run in the
+default role on a guess.
 
 In every other case, an absent or invalid config included, it writes
 no grant, prints nothing and blocks nothing.

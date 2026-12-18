@@ -1,5 +1,21 @@
 # gh-cc-id changelog
 
+## 0.4.1 — 2026-12-18
+
+A `github-ref` that fails is no longer read as a `github-ref` that
+refuses. Before, any non-zero exit of it counted as "not a valid host,
+owner or repository", so a machine where `github-ref` could not run
+reported bad arguments and invalid config keys.
+
+- The mint command, the owner checks of the App scripts and the
+  config-key check exit 1, showing `github-ref`'s own error, when it
+  fails other than by refusing. Exit 2, and exit 4 for a config key,
+  now mean a refusal alone.
+- `grant-write.sh` blocks the command, with `github-ref`'s error as
+  the reason the agent is shown, when `github-ref` fails on a word of
+  the command or on a config key.
+- The `git` shim shows `github-ref`'s error above its own refusal.
+
 ## 0.4.0 — 2026-12-09
 
 The plugin can now apply its identities to a session. A session

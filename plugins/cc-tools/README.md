@@ -3,7 +3,9 @@
 Tools for running Claude Code itself: launch a session named after the
 repo it runs in, under a named account when you keep more than one,
 with settings layers for this machine, that account, the repo's owner
-and the repo itself merged on top of your global ones; load the global
+and the repo itself merged on top of your global ones, and with
+plugins taken from unmerged pull requests loaded ahead of the installed
+ones; load the global
 rules a session should be working under; see how full the session's
 context is and what each compaction did to it; and
 find out what changed in the harness and in the issues you track.
@@ -33,8 +35,15 @@ Each of these gets worse the longer you leave it:
   whichever login is active machine-wide at the moment a command runs.
   With a second GitHub user on the machine, a session's writes go out
   under whichever login was switched to last, and `gh auth switch`
-  changes every running session at once. An account can hold a GitHub
+  changes every running session at once. An account holds a GitHub
   token of its own, which `cr --as <name>` hands to that session alone.
+- **An unmerged plugin change cannot be tried without installing it.**
+  A change can span several plugins on separate pull request branches,
+  and one checkout holds one branch, so
+  `claude --plugin-dir <checkout>/plugins` cannot combine them. `cr`
+  loads a set of plugin overrides, each taken from a pull request, a
+  branch, a tag or a commit, ahead of the installed plugins of the same
+  name.
 - **Your global rules are on disk but not in the session.** The
   `CLAUDE.md` in your config directory pulls in files with `@~/` lines
   that are not expanded for a model reading it with a file tool, so
@@ -66,12 +75,20 @@ Each of these gets worse the longer you leave it:
   cc-tools is installed, and the launcher merges the settings layers
   with it; each refuses with a message on stderr without it, rather
   than guessing a path or launching with the layers dropped.
-- **mikefarah `yq`, v4 or higher**, if you want the account link
-  skills or `cr --design`. The skills parse the whitelist with it, and
-  `cr --design` reads the cc-tools config with it; each exits 1 naming
-  `yq` when it is missing, or when the `yq` on `PATH` is another tool
-  or an older version. Without `--design`, `cr` runs no `yq`, `--as`
-  included.
+- **mikefarah `yq`, v4 or higher**, if you want `cr` or the account
+  link skills. `cr` reads the cc-tools config with it, and the skills
+  parse the whitelist with it; each exits 1 naming `yq` when it is
+  missing, or when the `yq` on `PATH` is another tool or an older
+  version. `cr` checks for it on every launch, whether or not a config
+  file exists.
+- **`claude`, `git`, `ssh` and macOS's `security`**, if you want `cr`.
+  With `gh`, `jq` and `yq` they are `cr`'s prerequisites: it checks
+  for every one on every launch, whether or not that launch would run
+  it, and refuses naming each one missing. `security` makes `cr`
+  macOS only.
+- **Claude Code 2.1.265 or later**, if you want plugin overrides. That
+  is the first version whose `--plugin-dir` loads every plugin in a
+  folder of plugins.
 - **The `sdlc` plugin, enabled**, if you want `cr --issues`,
   `cr --orchestrate` or `cr --orchestrate-ready`. They name the session
   with its `/sdlc:orchestrate-slug`, and the last two start its
@@ -82,12 +99,12 @@ Each of these gets worse the longer you leave it:
 - **A whitelist at `~/.claude/.cc-tools/account-symlinks.yml`**, if you
   want the account link skills. The plugin ships none and never writes
   it; its shape is under "Managing an account's links" below.
-- **macOS's `security`, with `curl` and `jq`**, if you want an account
-  to hold a GitHub token of its own. The token lives in a macOS
-  keychain: `cr-account-links gh-login` needs all of them to store it,
-  and exits 1 naming each one missing before it creates or contacts
-  anything; `cr --as <name>` reads it with `security`. An account with
-  no such token needs none of this.
+- **A GitHub token for each account**, if you want `cr --as`. The
+  token lives in a macOS keychain: `cr-account-links gh-login` needs
+  `security`, `curl` and `jq` to store it, and exits 1 naming each one
+  missing before it creates or contacts anything; `cr --as <name>`
+  reads it with `security`, and refuses an account that has no
+  keychain.
 - **`~/.local/bin` on your `PATH`**, if you want `cr`. The deploy hook
   writes the resolver there and says so when the directory is not on
   `PATH`; it never edits `PATH` for you.
@@ -117,9 +134,16 @@ plugin also writes:
 - **The merged settings file** `cr` builds for each launch under
   `${XDG_STATE_HOME:-~/.local/state}/cc-tools/`. The file lives only as
   long as that launch; the directories `cr` creates to hold it stay.
+- **The plugin override sets and their caches**, under
+  `${XDG_STATE_HOME:-~/.local/state}/cc-tools/plugin-overrides/` and
+  `plugin-overrides-cache/`, which only `cr-plugin-override add`
+  creates. `clear` and `prune` remove overrides from a set; nothing
+  here removes a cache.
 - **Temporary files under `${TMPDIR:-/tmp}`**, named `cr.` and a random
   suffix, which `cr` creates for an inline design `--settings` object
-  and for the naming run's stderr, and removes when it exits.
+  and for the errors of the naming run, and removes when it exits, and a
+  folder named `cr-plugin-override.` and a random suffix, which
+  `cr-plugin-override` creates and removes when it exits.
 - **A `.git` directory in the directory `cr` is started in**, when that
   directory is outside any repo and `--cr-strict` is not given. `cr`
   removes it when it exits.
@@ -146,11 +170,13 @@ repo you are in, named after that repo. Its shape:
 
 ```text
 cr [--cr-strict] [--as <name>] [--design] [--name-prefix <text>]
+   [--plugin-overrides | --no-plugin-overrides]
    [--issues | --orchestrate | --orchestrate-ready]
    [<issue>… | <name-word>…] [<claude-argument>…]
 ```
 
-`--cr-strict`, `--as <name>`, `--design` and `--name-prefix <text>`
+`--cr-strict`, `--as <name>`, `--design`, `--name-prefix <text>`,
+`--plugin-overrides` and `--no-plugin-overrides`
 are `cr`'s own flags, and come first, in any order. At most one of
 `--issues`, `--orchestrate` and `--orchestrate-ready` follows them, and
 names the session after the issues given, per "Naming a session after
@@ -169,7 +195,11 @@ of the `origin` URL without `.git`, or `(local)` when there is no
 directory so the session has a repo, and removes that `.git` again
 when the session ends, on an interrupt or a termination included;
 `--cr-strict` before the first name word refuses instead, and also
-refuses a repo with no `origin`. A signal that arrives while `claude`
+refuses a repo with no `origin`. On the `git init` path `cr` prints
+nothing of git's "not a git repository" error, since that is the
+answer it expects there. When git fails to say whether the directory
+is in a repo for any other reason, `cr` refuses the launch, below
+git's own error. A signal that arrives while `claude`
 runs is `claude`'s to handle: when `claude` survives it, `cr` cleans up
 once `claude` returns and exits with `claude`'s status. The session
 gets `--remote-control`, a debug log under the config directory's
@@ -178,52 +208,80 @@ a prompt; `cr` creates that `logs/` when it is absent, and refuses to
 launch when it cannot. When
 `GIT_CONFIG_GLOBAL` is unset and `~/.gitconfig-claude` is readable,
 `cr` exports it pointing there, so git inside the session reads that
-file as its global config. `cr` needs `git`, `gh` and `jq` on `PATH`,
-and refuses before launching, naming the tool, when one is missing;
-under `--design` it needs mikefarah `yq` too, on the same terms.
-Under `--as <name>` for an account with a GitHub keychain it needs
-macOS's `security` too, and does not name that one: a missing
-`security` gets the "no gh token" refusal below. It needs the
-`github-tools` plugin as well, per "Repository identity" below.
+file as its global config.
+
+**What `cr` checks before it launches.** `cr` checks every
+prerequisite on every launch, whatever its arguments and whether or
+not that launch would use it, and refuses with exit 1 before it does
+anything else, naming each one missing: `CLAUDE_CONFIG_DIR` unset,
+`HOME` set, and `claude`, `git`, `gh`, `jq`, `security`, `ssh` and
+mikefarah `yq` v4 or higher on `PATH`. Nothing is looked for elsewhere
+when one is missing, and no launch goes ahead on part of them: a
+launch that started without a tool would fail later, at whichever step
+first needed it, or would quietly drop what the tool was for.
+
+Once its arguments name the account, `cr` also needs that account's
+plugin list to hold an enabled `github-tools`, per "Repository
+identity" below, and an enabled cc-tools unless the account's override
+set holds cc-tools. A `claude plugin list --json` that fails, or whose
+output `jq` cannot read, refuses the launch below `claude`'s or `jq`'s
+own error.
+
+`cr` sets `CLAUDE_CONFIG_DIR` itself, from `--as` and from nothing
+else, so it refuses one it inherits, with or without `--as`, naming
+the variable and its value. An inherited value would run the session
+in a config directory no `--as` named, with no account's settings
+layer and no account's token.
 
 **Running under an account.** `cr --as <name>` exports
 `CLAUDE_CONFIG_DIR=~/.claude.<name>` for the launch, so `claude` reads
 and writes that account's directory, the debug log lands in its
 `logs/`, and the account's settings layer applies. A name holds only
-ASCII letters, digits, `_` and `-`, and is not `backup`, so a
-`~/.claude.backup.<stamp>` directory is never an account; neither is a
-plain file such as `~/.claude.json`, since the account
+ASCII letters, digits, `_` and `-`, and is neither `backup` nor
+`default`. Both are reserved: a `~/.claude.backup.<stamp>` directory
+is never an account, and `default` names the plugin override set of a
+launch without `--as`. A plain file such as `~/.claude.json` is no
+account either, since the account
 directory must already exist, as a directory or a symlink to one;
 `cr` creates none, and `/cc-tools:cr-account-add` does. Before the
 first name word `cr` refuses each of these with a message and exit 1,
-launching nothing: `--as` with no name, an invalid name, a name with
-no account directory, a second `--as`, `--as=<name>` in place of
-`--as <name>`, and `--as` with `HOME` unset. Without `--as`, `cr`
-leaves an inherited `CLAUDE_CONFIG_DIR` as it is, and the session runs
-in whatever config directory it names.
+launching nothing: `--as` with no name, an invalid or reserved name, a
+name with no account directory, an account with no GitHub keychain, a
+second `--as`, and `--as=<name>` in place of `--as <name>`.
 
-**Acting on GitHub as the account.** When the account holds a GitHub
-token of its own, `cr --as <name>` exports it as `GH_TOKEN` for itself
-and the session, replacing an inherited one. `gh` and
+**Acting on GitHub as the account.** `cr --as <name>` reads the
+account's GitHub token from its keychain and exports it as `GH_TOKEN`
+for itself and the session, replacing an inherited one. `gh` and
 `gh auth git-credential` use `GH_TOKEN` ahead of the machine's active
 login, so the session's `gh` commands and its git pushes act as that
 account's GitHub user, whatever `gh auth switch` does elsewhere. `cr`
 reads the token before it resolves the repository identity, so that
-lookup runs as the same user. The account opts in by holding the
-keychain "Giving an account its own GitHub token" below describes;
-when macOS has that keychain locked, it asks for its password. When
-the keychain is there and `cr` cannot read a token from it — a
-cancelled unlock and an empty token included — `cr` exits 1 without
-launching `claude`, printing:
+lookup runs as the same user.
+
+The keychain is the one "Giving an account its own GitHub token" below
+describes, and `--as` requires it. `cr` refuses an account without
+one while it reads its arguments, printing:
+
+```text
+cr: --as: no gh keychain for <name> at <keychain>; log in with: cr-account-links gh-login <name>
+```
+
+When macOS has the keychain locked, it asks for its password. When
+`cr` cannot read a token from it — a cancelled unlock and an empty
+token included — `cr` exits 1 without launching `claude`, printing
+this below `security`'s own error, when it gave one:
 
 ```text
 cr: --as: no gh token for <name> in <keychain>; log in with: cr-account-links gh-login <name>
 ```
 
-An account with no such keychain launches as it always has: `cr`
-exports no `GH_TOKEN`, leaves an inherited one as it is, runs no
-`security` command and says nothing about `gh`. Without `--as`, `cr`
-leaves `GH_TOKEN` as it found it too.
+`--as` is the only source of the session's token. Without `--as`, `cr`
+exports no `GH_TOKEN` and runs no `security` command, so the session
+uses the machine's active `gh` login, and `cr` refuses to start when
+`GH_TOKEN` is set in the environment it is started in, naming the
+variable. An inherited token would otherwise reach the session
+unannounced, and its writes would go out as whichever user the token
+belongs to.
 
 **The settings layers.** `cr` applies these settings files, each
 optional, in this order, where `<config>` is
@@ -246,11 +304,10 @@ name them — has one home in the owner layer rather than a copy in each
 repo, and a setting that belongs to one machine, or to a repo that
 must not carry a committed file (a fork whose branches become upstream
 pull requests), has the per-machine layers. The account layer is
-selected by `--as` and by nothing else: a `CLAUDE_CONFIG_DIR` that
-`cr` inherits names a config directory but no account, so no account
-layer applies. A scalar in it overrides `host.json`'s and is overridden
-by the owner layer's and both repo layers'. This is the one route by
-which a per-repo setting reaches `autoMode` — a repo's
+selected by `--as` and by nothing else. A scalar in it overrides
+`host.json`'s and is overridden by the owner layer's and both repo
+layers'. This is the one route by which a per-repo setting reaches
+`autoMode` — a repo's
 `.claude/settings.json` does not — and an `autoMode.environment` line
 passed this way lands in every model request of the session, subagent
 requests included. Only the committed file at the repo root counts;
@@ -266,22 +323,27 @@ becomes the host the alias reaches. `cr` refuses an identity whose
 host, owner or name `github-ref` refuses, naming the part and the URL,
 or the whole URL as the part when it cannot be split into the three.
 The identity is `local`, and the owner and per-machine repo layers do
-not apply, in a repo with no `origin`, in the directory `cr` ran
-`git init` in, and when `gh` cannot resolve the `origin`, an `origin`
-not hosted on GitHub included; the first two resolve nothing, and the
-last says so on stderr.
+not apply, in a repo with no `origin` and in the directory `cr` ran
+`git init` in; neither resolves anything.
+
+An `origin` that is there and cannot be resolved refuses the launch,
+with exit 1 and `github-ref`'s own error above `cr`'s line: `gh` cannot
+resolve it after `github-ref`'s retries, an `origin` not hosted on
+GitHub included, or `ssh -G` fails or reports no hostname for an ssh
+`origin`. So does a failure to list the repo's remotes or to read
+`origin`'s URL, below git's error. `cr` does not fall back to the
+`local` identity in any of these, because a session launched that way
+would silently lose its owner and repo layers.
 
 `cr` runs before any session exists, so no plugin's `bin/` is on its
 `PATH`. It finds `github-ref` under the install path that
 `claude plugin list --json` reports for the enabled
-`github-tools@thevoskamps`, on every launch and before it resolves
-anything: inside a repo with an `origin`, inside one with none, and
-outside any repo. When the list cannot be read, or names no enabled
+`github-tools@thevoskamps`, on every launch and before it
+resolves anything: inside a repo with an `origin`, inside one with
+none, and outside any repo. When the list names no enabled
 `github-tools`, `cr` exits 1 without launching, saying that cc-tools
-needs the `github-tools` plugin installed and enabled. It does not
-fall back to the `local` identity, because a session launched that way
-would silently lose its owner and repo layers. Under `--as <name>` the
-list is that account's.
+needs the `github-tools` plugin installed and enabled, for the same
+reason. Under `--as <name>` the list is that account's.
 
 **The merged file.** `claude` honours exactly one `--settings`, so
 `cr` merges the layers that exist into one file with `jq` and passes
@@ -338,16 +400,20 @@ merged file" above gives; with more than one, they apply in the order
 written. With design settings and no other layer, `cr` writes the
 merged file and passes it all the same.
 
-`cr` reads the config under `--design` only, with mikefarah `yq`, and
-never creates or writes it. It refuses each of these with exit 1,
-launching nothing, and a message naming what is at fault:
+`cr` reads the config on every launch whenever the file exists, with
+mikefarah `yq`, and never creates or writes it. With or without
+`--design`, it refuses each of these with exit 1, launching nothing,
+and a message naming what is at fault:
 
-- a second `--design`;
-- a `yq` that is missing, another tool, or older than v4, config file
-  or no;
 - a config file that exists and cannot be read, or is malformed —
   unparseable, or not a single YAML mapping;
 - a `schema-version` that is absent, not an integer, or below 1;
+- a `cr-plugin-overrides` or `cr-plugin-overrides-confirm` that is not
+  a boolean.
+
+Under `--design` it refuses these too, on the same terms:
+
+- a second `--design`;
 - a `cr-design-args` that is not a string, or holds an unbalanced
   quote;
 - a `--settings` in it with no value, or with one that is neither a
@@ -395,9 +461,10 @@ session named `cr naming <issues> <repo>`, with `<issues>` each issue
 as `#N` in the order given — `cr naming #887 #12 my-repo` — so it
 appears in `/resume` under that name. The run is allowed
 exactly the tool calls the skill makes, so it finishes without a
-permission prompt, and it gets nothing else of the session's: no
-settings layers, no design arguments and none of the arguments you
-pass through.
+permission prompt, and it loads the plugin override set the session
+loads, so an overridden `sdlc` names the session. It gets nothing else
+of the session's: no settings layers, no design arguments and none of
+the arguments you pass through.
 
 `cr` takes the run's result, trailing whitespace removed, as
 `<slug-line>` and checks nothing about its content: any result that is
@@ -431,22 +498,86 @@ and exit 1:
   text;
 - `--name-prefix` without an issue flag.
 
+**Loading plugin overrides.** With plugin overrides on, `cr` loads the
+account's override set, per "Overriding plugins from pull requests"
+below, ahead of the installed plugins. They are on unless the
+`cr-plugin-overrides` key of the cc-tools config is `false`;
+`--plugin-overrides` and `--no-plugin-overrides` decide for one launch,
+whatever the key says. `cr` refuses both together, and either one
+given twice. The config keys, both optional booleans beside
+`cr-design-args`:
+
+```yaml
+schema-version: 1
+cr-plugin-overrides: true
+cr-plugin-overrides-confirm: false
+```
+
+- `cr-plugin-overrides`, default `true`: whether `cr` loads the
+  override set.
+- `cr-plugin-overrides-confirm`, default `false`: whether `cr` waits
+  for Enter after printing the overrides it is about to load.
+
+With overrides on, `cr`:
+
+- runs `cr-plugin-override prune`, so an override whose change has
+  merged gives way to the installed plugin, and relays what it cleared
+  and warned of on stderr;
+- prints each override that remains on stderr, as
+  `cr: plugin override: <plugin> from <source> at <commit>`, so no
+  session runs an override unannounced;
+- under `cr-plugin-overrides-confirm`, and only when an override
+  remains, waits for Enter;
+- passes `--plugin-dir <set>` to the session, and to the naming run,
+  when the set holds a plugin.
+
+With overrides off, or the set empty or absent, `cr` runs no prune,
+prints and asks nothing, and builds the `claude` command line it would
+without this feature.
+
+`cr` refuses the launch, with exit 1, rather than launch without
+overrides it was asked to load:
+
+- when the prune fails, which it does whenever it cannot judge an
+  override. `cr`'s line names `--no-plugin-overrides` as the way to
+  launch without them.
+- when reading the set afterwards fails, on the same terms.
+- when input ends before Enter is pressed at the confirmation, as it
+  does with stdin closed or redirected from an empty file.
+- when the prune clears the cc-tools override that this very `cr` runs
+  from. `cr` launches nothing and says so: run `cr` again for the
+  installed cc-tools, or add another cc-tools override first.
+
+An overridden `github-tools` or `cc-tools` reaches `cr` itself, not
+only the session: with overrides on, `cr` runs `github-ref` and
+`cr-plugin-override` from the set when it holds their plugin, and from
+the installed plugin otherwise.
+
 **How `cr` reaches the shell.** The launcher lives in the plugin as
 `bin/cr`, which puts it on `PATH` inside sessions — but the plugin
 cache path changes with every cc-tools version, so nothing in a shell
 profile can name it. What the shell runs is a resolver, deployed to
-`~/.local/bin/cr`, that carries no launcher logic, with one exception:
-it sets `CLAUDE_CONFIG_DIR` from `--as`, because the plugin lookup
-reads it. It asks
+`~/.local/bin/cr`, that carries no launcher logic beyond what choosing
+a launcher takes. With plugin overrides on and the account's override
+set holding cc-tools, it execs that override's `bin/cr`. Otherwise it
+asks
 `claude plugin list --json` where the enabled `cc-tools@thevoskamps` is
-installed and execs that install's `bin/cr` with its arguments, `--as`
+installed and execs that install's `bin/cr`. Either gets the resolver's
+arguments unchanged, `--as`
 included, so a
 cc-tools update reaches the very next `cr` with nothing redeployed.
-The lookup therefore answers for the account being launched, and the
-resolver accepts and refuses `--as` exactly as `bin/cr` does, so a bad
-`--as` fails the same way whichever of the two meets it first.
-When `--as` is refused, no enabled cc-tools is installed, `jq` is
-missing, or the plugin
+
+To make that choice the resolver reads what `bin/cr` reads, by the
+same rules and with the same messages, so a launch fails the same way
+whichever of the two meets the fault first: the prerequisites under
+"What `cr` checks before it launches", `--as` and the account's
+keychain, the two override flags, an inherited `GH_TOKEN` without
+`--as`, and the config's `schema-version` and override keys. Under
+`--as` it sets `CLAUDE_CONFIG_DIR` on its `claude plugin list` call
+alone, so the lookup answers for the account being launched and
+`bin/cr` still starts with the variable unset.
+When any of those is refused, no enabled cc-tools is installed, or the
+plugin
 list cannot be read, the resolver says which on stderr and exits 1; it
 never falls back to plain `claude`, because a session launched without
 the settings layers would look like one launched with them.
@@ -465,6 +596,13 @@ exits 0 on every path, so it never blocks a session, and it works
 without `jq`. A change to the resolver therefore reaches a machine at
 its next session start, and a change to the launcher reaches it at the
 next `cr`.
+
+The hook deploys the resolver of the cc-tools the session loaded. A
+session with cc-tools overridden therefore deploys that override's
+resolver as `cr`, and the next session without the override restores
+the installed one. An override that changes the resolver is thereby
+tested as the `cr` the shell runs, and stays deployed until a session
+without the override starts.
 
 ### Managing an account's links
 
@@ -498,7 +636,7 @@ break.
   account's GitHub token; it reports whether the file exists, not
   whether a token is in it. An account is a `~/.claude.<name>`
   directory whose name passes the rule `--as` applies, so no backup
-  directory is listed.
+  directory is listed, and neither is `~/.claude.default`.
 - `/cc-tools:cr-account-add <name>` creates the account directory if
   absent and each missing link, and reports each real file or directory
   standing where a link would go as kept — that is how an account
@@ -534,12 +672,12 @@ cr-account-links gh-login <name>
 
 ### Giving an account its own GitHub token
 
-This is optional, and most accounts need none: an account without a
-token uses the machine's active `gh` login, as every session did
-before. It is for a machine that holds more than one GitHub user —
-your own and one Claude works as, say — where a session should write
-to GitHub as the user its account stands for. It covers `github.com`
-only, and needs macOS.
+`cr --as <name>` requires this: it refuses an account with no
+keychain, so a session never runs under an account while writing to
+GitHub as whichever `gh` login is active machine-wide. It is what lets
+a machine hold more than one GitHub user — your own and one Claude
+works as, say — with each account's session writing as the user the
+account stands for. It covers `github.com` only, and needs macOS.
 
 Run this once per account, yourself:
 
@@ -581,10 +719,199 @@ saying the token is stored.
 From then on `cr --as <name>` exports the token as `GH_TOKEN`, per
 "Acting on GitHub as the account" above.
 
-To undo it, delete `~/.claude.<name>/gh/`: the account goes back to
-the machine's active `gh` login. That leaves the token valid at
-GitHub: revoke it in the GitHub user's settings, under the GitHub CLI
-authorization.
+To undo it, delete `~/.claude.<name>/gh/`: `cr --as <name>` then
+refuses the account until `gh-login` runs again. That leaves the token
+valid at GitHub: revoke it in the GitHub user's settings, under the
+GitHub CLI authorization.
+
+### Overriding plugins from pull requests
+
+A **plugin override** is a copy of one plugin, taken from a pull
+request, a branch, a tag or a commit, that `cr` loads ahead of the
+installed plugin of the same name. Overrides from different sources
+combine, which is the point: a change spanning several plugins on
+separate pull request branches runs in one session, with no branch
+checked out and nothing installed.
+
+Claude Code decides the precedence: a plugin loaded with
+`--plugin-dir` wins over an installed plugin of the same name. The one
+exception is a plugin that managed settings force on or off, which
+cannot be overridden.
+
+**The override set.** Each account has its own, at
+`${XDG_STATE_HOME:-~/.local/state}/cc-tools/plugin-overrides/<account>/`,
+where `<account>` is the `--as` name, and `default` for a launch
+without `--as` — which is why `default` is reserved as an account
+name. The set holds one folder per overridden plugin, named by the
+`name` in the plugin's manifest. To have two accounts share one set,
+make one account's folder a symlink to the other's: every write goes
+through the link and never replaces it.
+
+Each override folder holds a marker, `.cr-plugin-override.yml`, saying
+where the plugin came from:
+
+- `source` — the source as you gave it.
+- `kind` — `pr`, `branch`, `tag` or `commit`.
+- `repository` — the `<host>/<owner>/<repo>` it came from.
+- `commit` — the full commit the plugin was taken from.
+- `ref` — `refs/pull/<N>/head`, the branch's or tag's full ref, or the
+  commit. Two overrides come from the same source when their
+  `repository` and `ref` match.
+
+**The skills.** Each runs the `cr-plugin-override` subcommand of its
+name and relays what it prints:
+
+- `/cc-tools:cr-plugin-override-add <source>…` adds or refreshes
+  overrides. When a plugin is already overridden from another source
+  it asks whether to replace that override, and replaces it only on a
+  yes.
+- `/cc-tools:cr-plugin-override-list` prints each override's plugin,
+  source, kind, repository and commit.
+- `/cc-tools:cr-plugin-override-clear [<plugin>…]` removes the named
+  overrides, or every override with none named.
+- `/cc-tools:cr-plugin-override-prune` removes the overrides whose
+  change has reached the default branch or was abandoned.
+
+`add`, `clear` and `prune` run only when you type them — a model cannot
+invoke any of them — and act without asking first, the replace
+question aside. `list` changes nothing, and a model may run it.
+
+A change to the set reaches a session at its next `/reload-plugins`
+when `cr` launched it with the set loaded, and at the next `cr`
+otherwise.
+
+**The script.**
+
+```text
+cr-plugin-override [--as <name>] add [--replace] <source>…
+cr-plugin-override [--as <name>] clear [<plugin>…]
+cr-plugin-override [--as <name>] list
+cr-plugin-override [--as <name>] prune
+```
+
+It works on the set of the account it runs under: `<name>` when
+`CLAUDE_CONFIG_DIR` is `~/.claude.<name>`, as it is in a session
+`cr --as <name>` launched, and `default` when `CLAUDE_CONFIG_DIR` is
+unset. `--as <name>` names an account outright, and requires its
+GitHub keychain, as `cr --as` does. Without `--as`, any other
+`CLAUDE_CONFIG_DIR`, `~/.claude` spelled out included, is refused,
+naming the value: it names no account, so there is no set to pick.
+
+It needs `git`, `gh`, `jq`, `security` and `github-tools`'
+`github-ref` on `PATH`, and exits 1 naming each one missing before it
+reads its arguments. Its `gh` calls and fetches run as the account's
+GitHub user: under `--as` it reads the account's token as `cr --as`
+does, and without `--as` it uses the `GH_TOKEN` it inherits, which
+`cr --as` set for the session. Every `gh` call and every fetch from a
+remote is tried three times, ten seconds apart, and a failure quotes
+`gh`'s or git's error from the last try.
+
+**What a source is.** `add` reads each source as an item reference
+first — `N`, `#N`, `repo#N`, `owner/repo#N`, `host/owner/repo#N`, a
+pull request URL or an issue URL:
+
+- A pull request is used as given, one opened from a fork included.
+- An issue stands for the one open pull request whose closing
+  references name it. An issue with none, or with more than one, is
+  refused, listing the closing pull requests found. Several issues
+  closed by one pull request add it once.
+
+Any other text is a branch, a tag or a commit in the current checkout,
+whose repository is the one the checkout's `origin` resolves to. The
+item reading wins an overlap, so a branch named only with digits is
+given as `refs/heads/<name>`, and a digits-only commit prefix as a
+longer hash. `add` refuses:
+
+- a text that is none of these, as "`<source>` is not a PR reference,
+  branch, tag or commit in this checkout";
+- a remote-tracking branch, such as `origin/main`, which is neither a
+  branch, a tag nor a commit of the checkout;
+- a branch, tag or commit in a checkout whose `origin` does not
+  resolve, telling an `origin` that `github-ref` refuses or cannot
+  resolve from a lookup that failed;
+- a reference with a host, owner or repository name that is not
+  valid, and a short one in a checkout whose `origin` does not
+  resolve, each naming the source;
+- a pull request whose head cannot be fetched, as "cannot fetch pull
+  request `<source>`" with git's error.
+
+**Which plugins a source overrides.** `add` takes the files the source
+changes — a pull request's against its base branch, a branch's, tag's
+or commit's against the repository's default branch. Each changed file
+belongs to the plugin whose root is the nearest folder above it, in
+the source's tree, holding `.claude-plugin/plugin.json`, and that
+manifest's `name` names the plugin. A changed file under no manifest
+is skipped, and so is a plugin the source deletes. A source that
+touches no plugin is refused. The whole plugin is copied as it stands
+at the source's commit, not the changed files alone.
+
+**Conflicts.** `add` checks every source before it writes anything:
+
+- Two sources touching the same plugin are refused, with exit 3.
+- A plugin already overridden from another source is refused, with
+  exit 4, unless `--replace` is given.
+- A plugin overridden from the same source is replaced without
+  `--replace`, which is how a new push is picked up.
+
+A conflict names the plugin and both sources, and leaves the set as it
+was.
+
+**Where the fetches go.** Every fetch goes into a bare cache
+repository, one per account and repository, at
+`${XDG_STATE_HOME:-~/.local/state}/cc-tools/plugin-overrides-cache/<account>/<host>/<owner>/<repo>.git`.
+Nothing is fetched into your checkout, which gains no object and no
+ref from any source, a pull request of its own repository included.
+Fetches from a remote authenticate through `gh`'s git credential
+helper.
+
+Each plugin is written into a staging folder inside the set and
+renamed into place, so a session that reloads its plugins meanwhile
+never loads a partly written one, though it can find the plugin
+briefly absent.
+
+**Pruning.** `prune` judges each override:
+
+| The override's source | What `prune` does |
+| --- | --- |
+| A pull request merged into the default branch | Clears it, and says so. |
+| A pull request closed without merging | Clears it, and says so. |
+| A pull request merged into another branch | Keeps it, warning and naming that branch. |
+| An open pull request whose head moved past `commit` | Keeps it, warning that it is stale; `add` the source again to pick the new head up. |
+| A branch, tag or commit whose `commit` is on the default branch | Clears it, and says so. |
+
+Merged means merged into the repository's default branch, whether or
+not the installed marketplace has picked the change up yet. A pull
+request merged into another branch has not reached what a marketplace
+installs from, so its override is still the only way to run it. The
+ancestry test for a branch, tag or commit holds because these
+repositories never squash merge: a squash would put the change on the
+default branch under another commit.
+
+`prune` fails loud. When it cannot judge an override — `gh` or the
+remote is still unreachable after the retries, `gh`'s answer cannot be
+read, or the ancestry test itself fails — it clears nothing, not even
+the overrides it could judge, names each one it could not and why,
+and exits 1. Guessing either way would be wrong: keeping silently
+leaves a session on a plugin that may have been superseded, and
+clearing drops one that may still be needed.
+
+**Exit statuses.**
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | Done. |
+| 1 | A failure; stderr names it. |
+| 2 | A usage error, an invalid `--as` name or a malformed reference included; nothing was done. |
+| 3 | `add`: two of the sources touch the same plugin; nothing was written. |
+| 4 | `add`: a plugin is overridden from another source and `--replace` is absent; nothing was written. |
+
+**The plugin's data folder.** Claude Code gives an override a data
+folder of its own, `<config-dir>/plugins/data/<name>-inline`, separate
+from the installed plugin's. It is empty the first time the override
+loads, so the override starts without the state the installed plugin
+has built up, and every source of that plugin shares it: replacing an
+override from one pull request with one from another keeps the data.
+`clear` and `prune` leave it alone.
 
 ### Finding the config directory
 
@@ -701,6 +1028,15 @@ takes its own yes. Decline everything and no topic changes.
   and removing an older `cr()` function are yours.
 - **`cr --as` does not create an account.** It refuses a name with no
   account directory; `cr-account-add` makes one.
+- **`cr` does not launch on a fallback.** A missing tool, an `origin`
+  it cannot resolve, a prune that cannot judge an override and an
+  account with no token each refuse the launch, with the failing
+  command's own error above `cr`'s line where it gave one. A session
+  launched on a substitute would look like one launched as asked.
+- **Plugin overrides are never installed.** An override is a folder
+  `cr` hands to `claude --plugin-dir`; no marketplace, no installed
+  plugin and no settings file changes, and clearing the override is all
+  it takes to go back.
 - **The link skills do not decide what an account shares.** The
   whitelist does, and nothing here writes it. `cr-account-remove`
   deletes symlinks only, never a real file, a real directory or the

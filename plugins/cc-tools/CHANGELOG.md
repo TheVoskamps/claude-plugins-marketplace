@@ -1,5 +1,104 @@
 # cc-tools changelog
 
+## 0.18.0 — 2026-12-18
+
+`cr` can load plugins taken from pull requests, branches, tags and
+commits ahead of the installed plugins of the same name, so an
+unmerged change spanning several plugins on separate pull request
+branches runs in one session. `cr` also stops falling back: where it
+used to launch on a substitute, it now refuses and shows the failing
+command's own error. Several launches that worked before are refused
+now, listed under "Refusals that are new".
+
+Plugin overrides:
+
+- `cr-plugin-override` is new, with the skills
+  `/cc-tools:cr-plugin-override-add`, `-clear`, `-list` and `-prune`
+  that run it. `add <source>…` takes each source as a pull request, an
+  issue standing for the one open pull request that closes it, or a
+  branch, tag or commit in the current checkout, and copies every
+  plugin the source changes into the account's override set.
+- Each account has its own set, at
+  `${XDG_STATE_HOME:-~/.local/state}/cc-tools/plugin-overrides/<account>/`,
+  `<account>` being the `--as` name, or `default` without `--as`.
+  Fetches go into a per-account cache beside it and never into your
+  checkout.
+- `add` refuses two sources touching one plugin, and a plugin already
+  overridden from another source unless `--replace` is given; the add
+  skill asks before replacing. Adding the same source again picks up a
+  new push. It tells an `origin` that is refused, or that does not
+  resolve, from a lookup that failed, and refuses a remote-tracking
+  branch.
+- `prune` clears an override whose pull request is merged into the
+  default branch or closed, or whose branch, tag or commit is on the
+  default branch. It keeps, with a warning, a pull request whose head
+  moved and one merged into another branch, naming that branch.
+- `prune` fails loud: when `gh` or a remote is still unreachable
+  after two retries ten seconds apart, `gh`'s answer cannot be read, or
+  the ancestry test fails, it changes nothing and exits 1, naming each
+  override it could not judge.
+- With overrides on, `cr` runs `prune`, prints each remaining override
+  on stderr, and passes `--plugin-dir <set>` to the session and the
+  naming run. It runs `github-ref` and `cr-plugin-override` from the
+  set when it overrides their plugin, and the resolver at
+  `~/.local/bin/cr` execs an overridden cc-tools' launcher.
+- Overrides are on by default. The new config key
+  `cr-plugin-overrides`, a boolean, turns them off, and
+  `--plugin-overrides` and `--no-plugin-overrides` decide for one
+  launch. `cr-plugin-overrides-confirm`, a boolean, default `false`,
+  makes `cr` wait for Enter after printing the overrides.
+- An override uses a Claude Code data folder of its own,
+  `<config-dir>/plugins/data/<name>-inline`, and a plugin that managed
+  settings force on or off cannot be overridden.
+- A session with cc-tools overridden deploys that override's resolver
+  as `cr`; the next session without the override restores the
+  installed one.
+
+Refusals that are new:
+
+- `default` is a reserved account name, as `backup` is: `cr --as
+  default` is refused, and `~/.claude.default` is never listed or
+  linked as an account.
+- `cr` refuses to start when `CLAUDE_CONFIG_DIR` is set in its
+  environment, with or without `--as`. It sets the variable itself,
+  from `--as` alone. Before, a `cr` without `--as` ran the session in
+  whatever directory an inherited value named; that was a bug.
+- `cr` without `--as` refuses to start when `GH_TOKEN` is set in its
+  environment. The session's token comes only from the account's
+  keychain, under `--as`.
+- `cr --as <name>` refuses an account with no GitHub keychain. Before,
+  such an account launched under the machine's active `gh` login. Run
+  `cr-account-links gh-login <name>` once per account.
+- `cr` and the resolver check every prerequisite up front, on every
+  launch, and refuse naming each one missing: `claude`, `git`, `gh`,
+  `jq`, `security`, `ssh` and mikefarah `yq` v4 or higher on `PATH`,
+  and `HOME` set. `yq` and `ssh` are new requirements, and `yq` is no
+  longer needed under `--design` alone: `cr` reads the config, with
+  `yq`, on every launch whenever the file exists, and refuses a
+  malformed one, a bad `schema-version`, or an override key that is not
+  a boolean.
+- `cr` refuses the launch when it cannot read `origin`'s URL, when
+  `gh` cannot resolve it — an `origin` not hosted on GitHub included —
+  and when `ssh -G` fails for an ssh `origin`. Before, an `origin`
+  that `gh` could not resolve launched with the `local` identity,
+  without the owner and repo settings layers.
+- `cr` refuses the launch when `prune` fails, when `prune` clears the
+  cc-tools override that `cr` itself runs from, and when input ends
+  before Enter is pressed at the override confirmation.
+
+Errors shown:
+
+- `cr`, `cr-account-links` and `cr-plugin-override` print the failing
+  command's own error above their own line: `security`'s after a
+  failed keychain read, `claude`'s or `jq`'s after a plugin list that
+  fails or cannot be read, `yq`'s for a malformed whitelist, and
+  `github-ref`'s when `origin` does not resolve.
+- Outside a repo, `cr` no longer prints git's "not a git repository"
+  error before its `git init`. Any other failure to tell whether the
+  directory is in a repo refuses the launch below git's error.
+- `cr-plugin-override` tries every `gh` call and remote fetch three
+  times, ten seconds apart, and quotes the last error.
+
 ## 0.17.1 — 2026-12-09
 
 Documentation only; `cr` behaves as before. The README now gives the

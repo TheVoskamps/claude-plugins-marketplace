@@ -84,11 +84,13 @@ kinds, and of the session's working directory for the other two.
 Records are therefore filed by repository and not by checkout, and a
 memory written in a worktree outlives it.
 
-An SSH URL's host is folded as `github-ref` folds it: it is the
-hostname `ssh -G` reports, with `ssh.github.com` as `github.com`, and
-the host as written when `ssh` is missing or reports none. A
-repository reached through an SSH alias and the same one reached over
-HTTPS therefore share a directory.
+An SSH URL's host is folded to the hostname `ssh -G` reports, with
+`ssh.github.com` as `github.com`, which is the host `github-ref` gives
+that remote. A repository reached through an SSH alias and the same
+one reached over HTTPS therefore share a directory. When `ssh` is
+missing, fails or reports no hostname, the hook files the record under
+the host as written, where `github-ref` fails instead: a hook that
+only observes records what it can rather than dropping the write.
 
 `<captured-at>` is the UTC capture time as `YYYYMMDDTHHMMSSZ`, so a
 directory listing is in capture order.
