@@ -200,7 +200,21 @@ refuses a repo with no `origin`. On the `git init` path `cr` prints
 nothing of git's "not a git repository" error, since that is the
 answer it expects there. When git fails to say whether the directory
 is in a repo for any other reason, `cr` refuses the launch, below
-git's own error. A signal that arrives while `claude`
+git's own error. A `.git` that git cannot use, in the directory or in
+any directory above it, is such a failure, and so is a `GIT_DIR` that
+names no repo: git's search passes over a damaged `.git` in silence,
+and a `git init` there would build a repo on top of it or inside a
+repo that is only broken. A repo that `GIT_CEILING_DIRECTORIES` or a
+mount point keeps git from reaching is one git was told not to look
+for, so the directory below it counts as outside any repo.
+
+The only `.git` `cr` removes is the one its own `git init` made, a
+partial one a failed `git init` left included. It never removes a
+`.git` that was there before, and when one appears in the directory
+between the repo check and the `git init`, `cr` refuses the launch and
+leaves it alone.
+
+A signal that arrives while `claude`
 runs is `claude`'s to handle: when `claude` survives it, `cr` cleans up
 once `claude` returns and exits with `claude`'s status. The session
 gets `--remote-control`, a debug log under the config directory's

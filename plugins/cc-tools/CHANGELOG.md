@@ -95,7 +95,11 @@ Errors shown:
   `github-ref`'s when `origin` does not resolve.
 - When git fails to say whether the directory is in a repo, for any
   reason but the directory being outside one, `cr` refuses the launch
-  below git's error.
+  below git's error. A `.git` that git cannot use, in the directory or
+  above it, and a `GIT_DIR` that names no repo are such failures;
+  before, `cr` ran `git init` there. `cr` never removes a `.git` it
+  did not create, and refuses the launch when one appears while it is
+  starting.
 - `cr-plugin-override` tries every `gh` call and remote fetch three
   times, ten seconds apart, and quotes the last error.
 
