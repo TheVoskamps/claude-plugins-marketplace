@@ -47,6 +47,17 @@ check_contains() {
   esac
 }
 
+# last_line <text> -- the text's last line.
+last_line() {
+  printf '%s\n' "${1##*$'\n'}"
+}
+
+# above_last <text> -- every line of the text but its last, nothing for one
+# line.
+above_last() {
+  case "$1" in *$'\n'*) printf '%s\n' "${1%$'\n'*}" ;; esac
+}
+
 export HOME="$SANDBOX/home"
 CLAUDE="$HOME/.claude"
 WHITELIST="$CLAUDE/.cc-tools/account-symlinks.yml"
@@ -332,15 +343,22 @@ run remove none
 check "$RC:$ERR" "1:cr-account-links: no account directory $HOME/.claude.none" "remove, no such account: refused"
 
 # --- the whitelist ----------------------------------------------------------
-# refused_whitelist <label> <message> -- every mode exits 1 with the
-# message, which names the whitelist, and changes nothing.
+# refused_whitelist <label> <message> [<tool error>] -- every mode exits 1
+# with the message, which names the whitelist, below the tool error when
+# one is given, and changes nothing. The tool error is matched as a prefix
+# of yq's own line.
 refused_whitelist() {
   local mode before
   before=$(tree)
   for mode in list "add work" "add other" "remove work"; do
     read -ra words <<<"$mode"
     run "${words[@]}"
-    check "$RC:$OUT:$ERR" "1::cr-account-links: $2" "$1, $mode: exit 1 naming the whitelist"
+    check "$RC:$OUT:$(last_line "$ERR")" "1::cr-account-links: $2" "$1, $mode: exit 1 naming the whitelist"
+    if [ -n "${3-}" ]; then
+      check_contains "|$(above_last "$ERR")" "|$3" "$1, $mode: yq's own error above the message"
+    else
+      check "$(above_last "$ERR")" "" "$1, $mode: nothing above the message"
+    fi
   done
   check "$(tree)" "$before" "$1: nothing changed"
 }
@@ -354,8 +372,13 @@ mkdir "$WHITELIST"
 refused_whitelist "whitelist a directory" "no whitelist at $WHITELIST"
 rmdir "$WHITELIST"
 
-# Each malformed whitelist, as printf's %b takes it.
-for text in '' 'schema-version: [1\n' '- rules\n' 'text\n' 'schema-version: 1\n' 'schema-version: 1\nsymlinks: rules\n' \
+# Each malformed whitelist, as printf's %b takes it. yq cannot parse the
+# first, nor index the second, and its error shows.
+printf 'schema-version: [1\n' >"$WHITELIST"
+refused_whitelist "whitelist 'schema-version: [1\n'" "$WHITELIST is malformed" "Error: bad file '$WHITELIST'"
+printf -- '- rules\n' >"$WHITELIST"
+refused_whitelist "whitelist '- rules\n'" "$WHITELIST is malformed" "Error: cannot index array with 'schema-version'"
+for text in '' 'text\n' 'schema-version: 1\n' 'schema-version: 1\nsymlinks: rules\n' \
   'schema-version: 1\nsymlinks: {rules: 1}\n' 'schema-version: 1\nsymlinks: [rules, 42]\n' \
   'schema-version: 1\nsymlinks: [[rules]]\n' 'schema-version: 1\nsymlinks: [~]\n' \
   'schema-version: one\nsymlinks: [rules]\n' 'schema-version: 1.5\nsymlinks: [rules]\n' \
@@ -415,8 +438,9 @@ done
 # names, keeps the token an `add-generic-password` line on its stdin
 # carries in $SANDBOX/stored, recording that stdin to $SANDBOX/security.stdin,
 # and has find-generic-password succeed once a token is stored, printing it
-# under -w. While $SANDBOX/security.fail exists, security -i exits 1 at its
-# first line and stores nothing. sleep returns at once.
+# under -w, and fail with an error before. While $SANDBOX/security.fail
+# exists, security -i exits 1 with an error at its first line and stores
+# nothing. sleep returns at once.
 GHBIN="$SANDBOX/ghbin"
 mkdir -p "$GHBIN"
 for t in jq mkdir chmod; do ln -s "$(command -v "$t")" "$GHBIN/$t"; done
@@ -445,13 +469,19 @@ case "\$1" in
   -i)
     while IFS= read -r line; do
       printf '%s\n' "\$line" >>"$SANDBOX/security.stdin"
-      [ ! -f "$SANDBOX/security.fail" ] || exit 1
+      if [ -f "$SANDBOX/security.fail" ]; then
+        echo 'stub security -i: refused' >&2
+        exit 1
+      fi
       set -- \$line
       [ "\$1" != add-generic-password ] || printf '%s\n' "\$8" >"$SANDBOX/stored"
     done
     ;;
   find-generic-password)
-    [ -f "$SANDBOX/stored" ] || exit 44
+    if [ ! -f "$SANDBOX/stored" ]; then
+      echo 'stub security: the item could not be found' >&2
+      exit 44
+    fi
     case " \$* " in *" -w "*) /bin/cat "$SANDBOX/stored" ;; esac
     ;;
 esac
@@ -539,11 +569,23 @@ printf '%s\n' '{"access_token": "gho_third"}' >"$SANDBOX/token.responses"
 : >"$SANDBOX/security.fail"
 gh_run "$GHBIN" gh-login work
 rm "$SANDBOX/security.fail"
-check "$RC:$ERR" "1:cr-account-links: cannot store the token in $KC" \
-  "gh-login again, security -i fails: exit 1, the old token still stored"
+check "$RC:$ERR" "1:stub security -i: refused
+cr-account-links: cannot store the token in $KC" \
+  "gh-login again, security -i fails: exit 1 below security's error, the old token still stored"
 check "$(cat "$SANDBOX/stored")" "gho_second" "gh-login again, security -i fails: the old token is untouched"
 check_contains "$OUT" "ABCD-1234" "gh-login again, security -i fails: the device flow ran"
 check "$(printf '%s\n' "$OUT" | grep -c 'now acts on')" "0" "gh-login again, security -i fails: no login is reported"
+
+# With no token stored before, the read-back fails too, and its error shows.
+mv "$SANDBOX/stored" "$SANDBOX/stored.kept"
+: >"$SANDBOX/security.fail"
+gh_run "$GHBIN" gh-login work
+rm "$SANDBOX/security.fail"
+mv "$SANDBOX/stored.kept" "$SANDBOX/stored"
+check "$RC:$ERR" "1:stub security -i: refused
+stub security: the item could not be found
+cr-account-links: cannot store the token in $KC" \
+  "gh-login, security -i and the read-back failing: exit 1 below both of security's errors"
 
 # A device flow that ends in an error stores nothing.
 for error in access_denied expired_token incorrect_device_code; do
@@ -560,20 +602,26 @@ check "$RC:$ERR:$SLEEP" "1:cr-account-links: github.com refused the device code 
   "gh-login, the device code request refused: exit 1 with GitHub's error_description, no polling"
 
 # An answer that is not one JSON object -- empty, whitespace only, not JSON,
-# or JSON of another type -- is refused as such.
+# or JSON of another type -- is refused as such, below jq's own error, which
+# never quotes the answer.
+NOT_OBJECT='jq: error (at <stdin>:0): not exactly one JSON object'
 for body in '' '   ' 'not json' '"a string"' '{} {}'; do
+  jq_err=$NOT_OBJECT
+  [ "$body" != 'not json' ] || jq_err='jq: parse error: Invalid numeric literal at line 1, column 4'
   printf '%s\n' "$body" >"$SANDBOX/device.json"
   gh_run "$GHBIN" gh-login work
   check "$RC:$ERR:$SLEEP" \
-    "1:cr-account-links: github.com answered the device code request with something other than a JSON object:" \
-    "gh-login, device code answer '$body': exit 1 naming a non-object answer, no polling"
+    "1:$jq_err
+cr-account-links: github.com answered the device code request with something other than a JSON object:" \
+    "gh-login, device code answer '$body': exit 1 naming a non-object answer below jq's error, no polling"
   echo "$DEVICE" >"$SANDBOX/device.json"
   rm -f "$SANDBOX/stored"
   printf '%s\n' "$PENDING" "$body" >"$SANDBOX/token.responses"
   gh_run "$GHBIN" gh-login work
   check "$RC:$ERR" \
-    "1:cr-account-links: github.com answered the token request with something other than a JSON object; nothing was stored" \
-    "gh-login, token answer '$body': exit 1 naming a non-object answer"
+    "1:$jq_err
+cr-account-links: github.com answered the token request with something other than a JSON object; nothing was stored" \
+    "gh-login, token answer '$body': exit 1 naming a non-object answer below jq's error"
   check "$([ -f "$SANDBOX/stored" ] && echo stored):$SEC" ":" "gh-login, token answer '$body': nothing reaches the keychain"
 done
 
@@ -596,8 +644,9 @@ check "$RC:$ERR" \
 echo '<html>' >"$SANDBOX/user.json"
 gh_run "$GHBIN" gh-login work
 check "$RC:$ERR" \
-  "1:cr-account-links: the token is stored in $KC, but GET https://api.github.com/user answered with something other than a JSON object" \
-  "gh-login, GET /user not JSON: exit 1 naming a non-object answer"
+  "1:jq: parse error: Invalid numeric literal at EOF at line 1, column 6
+cr-account-links: the token is stored in $KC, but GET https://api.github.com/user answered with something other than a JSON object" \
+  "gh-login, GET /user not JSON: exit 1 naming a non-object answer below jq's error"
 echo "$USER_JSON" >"$SANDBOX/user.json"
 
 # No account directory.

@@ -1461,7 +1461,8 @@ PLAIN="$SANDBOX/plain"
 mkdir -p "$PLAIN"
 run_cr "$PLAIN" --cr-strict x
 check "$RC" "1" "--cr-strict outside a repo: exit 1"
-check "$ERR" "cr: --cr-strict: not inside a git repo" "--cr-strict outside a repo: stderr says why"
+check "$ERR" "fatal: not a git repository (or any of the parent directories): .git
+cr: --cr-strict: not inside a git repo" "--cr-strict outside a repo: stderr says why, below git's error"
 check "$ARGS:$([ -e "$PLAIN/.git" ] && echo git)" ":" "--cr-strict outside a repo: no claude, no git init"
 
 run_cr "$PLAIN" x

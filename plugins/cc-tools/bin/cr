@@ -665,8 +665,24 @@ trap 'cleanup; exit 130' INT
 trap 'cleanup; exit 143' TERM
 
 identity=local
-if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-  url=$(git remote get-url origin 2>/dev/null)
+# git's error shows when this is not a work tree, so a failure for another
+# reason is not taken silently for that.
+if git rev-parse --is-inside-work-tree >/dev/null; then
+  # A repo without 'origin' is told apart from a failure to read it, which
+  # refuses the launch below git's own error.
+  remotes=$(git remote) || {
+    echo "cr: cannot list this git repo's remotes" >&2
+    exit 1
+  }
+  url=
+  case $'\n'"$remotes"$'\n' in
+    *$'\n'origin$'\n'*)
+      url=$(git remote get-url origin) || {
+        echo "cr: cannot read this git repo's 'origin' remote" >&2
+        exit 1
+      }
+      ;;
+  esac
   if [ -z "$url" ] && [ "$strict" -eq 1 ]; then
     echo "cr: --cr-strict: this git repo has no 'origin' remote" >&2
     exit 1

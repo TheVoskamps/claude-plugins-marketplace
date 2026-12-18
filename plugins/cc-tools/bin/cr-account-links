@@ -73,11 +73,13 @@ valid_name() {
 
 # json <filter> -- the jq filter's raw value over the JSON object in
 # $response, fed through a pipe so a token in it reaches no file and no
-# argument. Fails when $response is not exactly one JSON object, which an
-# empty or whitespace-only $response is not either: jq slurps it to [].
+# argument. Fails, with jq's error on stderr, when $response is not exactly
+# one JSON object, which an empty or whitespace-only $response is not
+# either: jq slurps it to []. The error is a fixed message rather than
+# jq's default, which would print the response itself.
 json() {
   printf '%s' "$response" |
-    jq -rs "if length == 1 and (.[0] | type) == \"object\" then .[0] | ($1) else error end" 2>/dev/null
+    jq -rs "if length == 1 and (.[0] | type) == \"object\" then .[0] | ($1) else error(\"not exactly one JSON object\") end"
 }
 
 # gh_login <name> -- the gh-login mode, for the account <name>. Returns
@@ -142,8 +144,8 @@ gh_login() {
   # back and compared rather than trusting the pipeline's status, so a
   # failed replacement that leaves the old token is caught.
   printf 'add-generic-password -U -s cr-gh:github.com -a %s -w %s "%s"\n' "$1" "$token" "$keychain" |
-    security -i >/dev/null 2>&1
-  stored=$(security find-generic-password -s cr-gh:github.com -a "$1" -w "$keychain" 2>/dev/null)
+    security -i >/dev/null
+  stored=$(security find-generic-password -s cr-gh:github.com -a "$1" -w "$keychain")
   [ "$stored" = "$token" ] || die "cannot store the token in $keychain"
 
   # curl reads the header from its config on stdin, for the same reason.
@@ -187,9 +189,9 @@ yq_version=$(yq --version 2>&1)
 [ -r "$whitelist" ] || die "cannot read $whitelist"
 
 # query <expression> -- the yq expression's value over the whitelist, or
-# exit 1 when yq cannot evaluate it.
+# exit 1, below yq's own error, when yq cannot evaluate it.
 query() {
-  yq eval "$1" "$whitelist" 2>/dev/null || die "$whitelist is malformed"
+  yq eval "$1" "$whitelist" || die "$whitelist is malformed"
 }
 
 # A second YAML document adds lines to this value, so it fails the test too.

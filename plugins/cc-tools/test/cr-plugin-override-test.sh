@@ -447,10 +447,15 @@ check "$RC:$(marker alpha)" "0:$(added alpha 'refs/heads/fix#12' branch "$ITEM" 
 check "$(checkout_state)" "$CO_BEFORE" "add of branches, tags and commits: the checkout gains no ref or object"
 check "$(git -C "$CACHE" cat-file -t "$FEATURE")" "commit" "add of a branch: its commit is in the cache"
 
-# Refusals of the source.
+# Refusals of the source. Outside a checkout, and where github-ref cannot
+# read the origin, git's own error shows above the refusal.
+NO_REPO_ERR="fatal: not a git repository (or any of the parent directories): .git"
 for dir in "$CO" "$PLAIN"; do
+  above=
+  [ "$dir" != "$PLAIN" ] || above="$NO_REPO_ERR
+"
   run "$dir" add no-such-thing
-  check "$RC:$ERR" "1:cr-plugin-override: \`no-such-thing\` is not a PR reference, branch, tag or commit in this checkout" \
+  check "$RC:$ERR" "1:${above}cr-plugin-override: \`no-such-thing\` is not a PR reference, branch, tag or commit in this checkout" \
     "add, neither an item nor a branch, tag or commit (${dir##*/}): refused"
 done
 run "$CO" add 'bad--owner/repo#5'
@@ -460,10 +465,12 @@ run "$CO" add 'https://github.com/bad--owner/repo/issues/5'
 check "$RC:$ERR" "2:cr-plugin-override: \`https://github.com/bad--owner/repo/issues/5\` is not a valid reference: its owner 'bad--owner' is not a valid owner name" \
   "add, an issue URL with a part github-ref refuses: refused naming the source"
 run "$PLAIN" add '#5'
-check "$RC:$ERR" "1:cr-plugin-override: \`#5\` leaves its repository out, and this checkout's origin does not resolve to one" \
+check "$RC:$ERR" "1:$NO_REPO_ERR
+cr-plugin-override: \`#5\` leaves its repository out, and this checkout's origin does not resolve to one" \
   "add, a short reference outside a checkout: refused naming the source"
 run "$NOORIGIN" add main
-check "$RC:$ERR" "1:cr-plugin-override: \`main\` is a branch in this checkout, but its origin does not resolve to a GitHub repository" \
+check "$RC:$ERR" "1:error: No such remote 'origin'
+cr-plugin-override: \`main\` is a branch in this checkout, but its origin does not resolve to a GitHub repository" \
   "add, a branch in a checkout whose origin does not resolve: refused"
 run "$CO" add 99
 check "$RC" "1" "add, a pull request whose head cannot be fetched: exit 1"

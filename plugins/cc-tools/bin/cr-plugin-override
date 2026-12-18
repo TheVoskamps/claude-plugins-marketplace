@@ -512,7 +512,7 @@ resolve_pr() {
   open_cache "$repo"
   fetch_remote "+refs/pull/$number/head:refs/cr/pull/$number" "+refs/heads/$base:refs/cr/base" ||
     die "cannot fetch pull request \`$src\`: $fetch_err"
-  commit=$(git -C "$cache" rev-parse --verify --quiet "refs/cr/pull/$number^{commit}") ||
+  commit=$(git -C "$cache" rev-parse --verify "refs/cr/pull/$number^{commit}") ||
     die "cannot fetch pull request \`$src\`: no commit at refs/pull/$number/head"
   merge_base=$(git -C "$cache" merge-base refs/cr/base "$commit") ||
     die "pull request \`$src\` shares no history with its base branch $base"
@@ -554,9 +554,9 @@ resolve_item() {
 # current checkout, copy its commit and its repository's default branch
 # into the cache, and record it.
 resolve_checkout() {
-  local src=$1 kind ref commit origin rc top merge_base
+  local src=$1 kind ref full commit origin rc top merge_base
   local neither="\`$src\` is not a PR reference, branch, tag or commit in this checkout"
-  git rev-parse --is-inside-work-tree >/dev/null 2>&1 || die "$neither"
+  git rev-parse --is-inside-work-tree >/dev/null || die "$neither"
   kind=
   case "$src" in
     refs/heads/*) if git show-ref --verify --quiet "$src"; then kind=branch ref=$src; fi ;;
@@ -570,7 +570,8 @@ resolve_checkout() {
     elif ref=$(git rev-parse --verify --quiet "$src^{commit}"); then
       # rev-parse reads a remote-tracking branch's name as its commit too;
       # such a name is neither a branch, a tag nor a commit.
-      case "$(git rev-parse --symbolic-full-name "$src" 2>/dev/null)" in
+      full=$(git rev-parse --symbolic-full-name "$src") || die "cannot read the full name of \`$src\`"
+      case "$full" in
         refs/remotes/*)
           die "\`$src\` names a remote-tracking branch; give a branch, a tag or a commit in this checkout"
           ;;
@@ -580,7 +581,7 @@ resolve_checkout() {
       die "$neither"
     fi
   fi
-  commit=$(git rev-parse --verify --quiet "$ref^{commit}") || die "$neither"
+  commit=$(git rev-parse --verify "$ref^{commit}") || die "$neither"
   rc=0
   origin=$(github-ref origin) || rc=$?
   [ "$rc" -eq 0 ] || die "\`$src\` is a $kind in this checkout, but its origin does not resolve to a GitHub repository"

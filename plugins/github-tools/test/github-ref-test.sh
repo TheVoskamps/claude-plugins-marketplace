@@ -56,10 +56,12 @@ EOF
 # The stub ssh answers `-G -- <host>` as `ssh -G` does, naming github.com
 # for the alias github-work, ssh.github.com for the alias github-443, and
 # <host> itself otherwise; it logs each call to $SANDBOX/ssh.calls and exits
-# with the status in $SANDBOX/ssh.rc, 0 when absent.
+# with the status in $SANDBOX/ssh.rc, 0 when absent, writing an error to
+# stderr when that file is present.
 cat >"$SANDBOX/bin/ssh" <<EOF
 #!/bin/sh
 printf '%s\n' "\$*" >>"$SANDBOX/ssh.calls"
+[ ! -e "$SANDBOX/ssh.rc" ] || echo 'stub ssh: refused' >&2
 case "\$3" in
   github-work) h=github.com ;;
   github-443) h=ssh.github.com ;;
@@ -131,6 +133,18 @@ refuses() {
   case "$want:$sub" in 2:item | 2:repo) why=shape ;; esac
   ref "$@"
   check "$RC|$OUT|$ERR" "$want|$why|" "refuses $* with $want"
+}
+
+# git_fails <dir> <arg>... -- run from <dir>, where git cannot read the
+# origin: exit 3, nothing on stdout, git's error on stderr.
+NO_REMOTE_ERR="error: No such remote 'origin'"
+NO_REPO_ERR="fatal: not a git repository (or any of the parent directories): .git"
+git_fails() {
+  local dir=$1 want=$NO_REMOTE_ERR
+  shift
+  [ "$dir" != "$PLAIN" ] || want=$NO_REPO_ERR
+  ref --dir "$dir" "$@"
+  check "$RC|$OUT|$ERR" "3||$want" "refuses $* from ${dir##*/} with 3 and git's error"
 }
 
 # refuses_part <kind>|<value> <arg>... -- exit 2 with the one stdout line
@@ -310,8 +324,8 @@ check "$GH" "" "a reference naming every part makes no gh call"
 refuses 2 item --type issue 'other#x'
 check "$GH" "" "a malformed short form is refused before any gh call"
 
-refuses 3 --dir "$NO_ORIGIN" item --type issue 7
-refuses 3 --dir "$PLAIN" item --type issue other#7
+git_fails "$NO_ORIGIN" item --type issue 7
+git_fails "$PLAIN" item --type issue other#7
 check "$GH" "" "outside a work tree: no gh call"
 accepts "h.example|o|r|7|issue" --dir "$PLAIN" item --type issue h.example/o/r#7
 echo 1 >"$SANDBOX/gh.rc"
@@ -364,7 +378,8 @@ check "$RC|$OUT|$([ -e "$SANDBOX/ssh.calls" ] && echo ssh)" "0|github-work|acme|
 git -C "$REPO" remote set-url origin git@github-work:acme/widgets.git
 echo 255 >"$SANDBOX/ssh.rc"
 ref origin
-check "$RC|$OUT" "0|github-work|acme|widgets" "ssh -G fails: the origin's host as written"
+check "$RC|$OUT|$ERR" "0|github-work|acme|widgets|stub ssh: refused" \
+  "ssh -G fails: the origin's host as written, below ssh's error"
 rm "$SANDBOX/ssh.rc"
 git -C "$REPO" remote set-url origin git@github.com:acme/widgets.git
 
@@ -378,8 +393,8 @@ echo https://github.com/acme/widgets/ >"$SANDBOX/gh.url"
 accepts "github.com|acme|widgets" origin
 rm "$SANDBOX/gh.url"
 
-refuses 3 --dir "$NO_ORIGIN" origin
-refuses 3 --dir "$PLAIN" origin
+git_fails "$NO_ORIGIN" origin
+git_fails "$PLAIN" origin
 check "$GH" "" "origin outside a work tree: no gh call"
 echo 1 >"$SANDBOX/gh.rc"
 gh_fails "origin, gh failing" origin
