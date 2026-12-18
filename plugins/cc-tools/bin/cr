@@ -138,14 +138,15 @@
 # check of its own for the sdlc plugin.
 #
 # Outside a git repo, cr runs `git init` in the current directory so the
-# session has a repo, and removes that .git again on exit, interrupt or
-# termination, printing nothing of git's "not a git repository" error. Any
-# other failure to tell whether the directory is in a git repo refuses the
-# launch, below git's own error: a GIT_DIR that names no repo, and a .git
-# here or in a parent directory that git cannot use, are such failures. cr
-# creates the .git itself, in one step that fails when one is already there,
-# and then refuses the launch. It removes only the .git it created, never
-# one that was there before or that replaced its own.
+# session has a repo, and removes that .git again on exit, hangup, interrupt
+# or termination, printing nothing of git's "not a git repository" error.
+# Any other failure to tell whether the directory is in a git repo refuses
+# the launch, below git's own error: a GIT_DIR that names no repo, and a
+# .git here or in a parent directory that git cannot use, are such failures.
+# cr creates the .git directory itself, before `git init` fills it, and
+# refuses the launch when something named .git has appeared there first. It
+# removes only the .git it created, never one that was there before or that
+# replaced its own.
 #
 # Settings layers, each optional, applied in this order, where <config>
 # is ${XDG_CONFIG_HOME:-~/.config}/cc-tools/cr-settings:
@@ -173,7 +174,7 @@
 # path is a list, an object or a scalar in one layer and another kind in
 # another. The merged file is written under
 # ${XDG_STATE_HOME:-~/.local/state}/cc-tools/<host>/<owner>/<repo>/, or
-# .../cc-tools/local/, and removed on exit, interrupt or termination.
+# .../cc-tools/local/, and removed on exit, hangup, interrupt or termination.
 # With no layer present, claude gets no `--settings` and no merged file
 # is written.
 #
