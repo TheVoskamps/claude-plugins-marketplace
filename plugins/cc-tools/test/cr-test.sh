@@ -1566,13 +1566,119 @@ check "$RC:$(cat "$SANDBOX/stderr")" \
   "a .git created after the repo check: refused"
 check "$([ -f "$SANDBOX/init-raced-dir/.git/HEAD" ] && echo kept)" "kept" "a .git created after the repo check: left alone"
 
+# run_tool_cr <name> <tool> -- run bin/cr from the empty $SANDBOX/<name>-dir
+# with the <tool> on stdin first on PATH; leaves RC, and stderr in
+# $SANDBOX/stderr.
+run_tool_cr() {
+  mkdir -p "$SANDBOX/$1" "$SANDBOX/$1-dir"
+  cat >"$SANDBOX/$1/$2"
+  chmod +x "$SANDBOX/$1/$2"
+  (cd "$SANDBOX/$1-dir" && PATH="$SANDBOX/$1:$SANDBOX/bin:$PATH" /bin/bash "$CR" x) >/dev/null 2>"$SANDBOX/stderr"
+  RC=$?
+}
+
+# A .git of any kind that appears as cr creates its own, the last instant one
+# can: mkdir makes it and then runs.
+for c in "dir:/bin/mkdir .git; echo mine >.git/mine" "file:echo mine >.git" "link:/bin/ln -s /nowhere .git"; do
+  kind=${c%%:*}
+  reset
+  run_tool_cr "claim-$kind" mkdir <<EOF
+#!/bin/sh
+if [ "\$*" = .git ]; then ${c#*:}; fi
+exec /bin/mkdir "\$@"
+EOF
+  d="$SANDBOX/claim-$kind-dir"
+  check "$RC:$(cat "$SANDBOX/stderr"):$([ -e "$SANDBOX/claude.args" ] && echo claude)" \
+    "1:cr: $d/.git was created while cr was starting; launching nothing:" "a $kind .git created as cr creates its own: refused"
+  case "$kind" in
+    dir) kept=$(ls -A "$d/.git") ;;
+    file) kept=$(cat "$d/.git") ;;
+    link) kept=$(readlink "$d/.git") ;;
+  esac
+  case "$kind" in link) want=/nowhere ;; *) want=mine ;; esac
+  check "$kept" "$want" "a $kind .git created as cr creates its own: left as it was"
+done
+
+reset
+run_tool_cr claim-fails mkdir <<'EOF'
+#!/bin/sh
+if [ "$*" = .git ]; then echo "mkdir: .git: Permission denied" >&2; exit 1; fi
+exec /bin/mkdir "$@"
+EOF
+check "$RC:$(cat "$SANDBOX/stderr")" "1:mkdir: .git: Permission denied
+cr: cannot create $SANDBOX/claim-fails-dir/.git" "a .git that cannot be created: refused below mkdir's error"
+
+# A signal that reaches cr and mkdir once the .git is there, before cr has
+# mkdir's status, still removes it. The mkdir runs in a subshell of cr, so cr
+# is its grandparent.
+for c in HUP:129 INT:130 TERM:143; do
+  sig=${c%%:*}
+  reset
+  run_tool_cr "claim-$sig" mkdir <<EOF
+#!/bin/sh
+/bin/mkdir "\$@" || exit
+if [ "\$*" = .git ]; then
+  for p in \$PPID \$(/bin/ps -o ppid= -p \$PPID); do
+    case "\$(/bin/ps -o command= -p \$p)" in *"$CR"*) kill -$sig \$p ;; esac
+  done
+  kill -$sig \$\$
+fi
+exit 0
+EOF
+  check "$RC:$(ls -A "$SANDBOX/claim-$sig-dir"):$([ -e "$SANDBOX/claude.args" ] && echo claude)" "${c#*:}::" \
+    "$sig as cr creates the .git: cr stops and the .git is removed"
+
+  # A second signal during the cleanup that the first one, or claude's
+  # return, began.
+  for first in signal return; do
+    reset
+    if [ "$first" = signal ]; then echo "$sig" >"$SANDBOX/claude.signal"; fi
+    run_tool_cr "cleanup-$sig-$first" rm <<EOF
+#!/bin/sh
+case "\$*" in
+  *.git) kill -$sig \$PPID; kill -$sig \$\$ ;;
+esac
+exec /bin/rm "\$@"
+EOF
+    check "$(grep -c git=yes "$SANDBOX/claude.env"):$(ls -A "$SANDBOX/cleanup-$sig-$first-dir")" "1:" \
+      "$sig during the cleanup after claude's $first: the .git is removed"
+  done
+done
+
+# The session can replace the .git, or move the directory and put another in
+# its place; cr removes only the .git it made.
+# run_session_cr <name> -- run_tool_cr with a claude that runs the stub claude
+# and then, at launch, the commands on stdin.
+run_session_cr() {
+  local act
+  act=$(cat)
+  reset
+  run_tool_cr "$1" claude <<EOF
+#!/bin/sh
+"$SANDBOX/bin/claude" "\$@"
+rc=\$?
+[ "\$1" != --name ] || { $act
+}
+exit "\$rc"
+EOF
+}
+run_session_cr replaced <<'EOF'
+/bin/rm -rf .git; git init -q; echo mine >.git/mine
+EOF
+check "$RC:$(cat "$SANDBOX/replaced-dir/.git/mine" 2>/dev/null)" "0:mine" "a .git that replaced cr's own: left alone"
+run_session_cr moved <<'EOF'
+/bin/mv ../moved-dir ../moved-away; /bin/mkdir ../moved-dir; git init -q ../moved-dir
+EOF
+check "$RC:$([ -f "$SANDBOX/moved-dir/.git/HEAD" ] && echo kept):$(ls -A "$SANDBOX/moved-away")" "0:kept:" \
+  "the directory renamed: cr's own .git is removed, and the one at the old path is left alone"
+
 local_layers "$PLAIN"
 run_cr "$PLAIN" x
 check "$RC:$(merged .order)" '0:["host","committed"]' "git init directory: only the host and committed layers apply"
 check "$GH" "" "git init directory: no gh call"
 check "$(dirname "$(settings_arg)")" "$XDG_STATE_HOME/cc-tools/local" "git init directory: the merged file is under local/"
 
-for sig in INT TERM; do
+for sig in HUP INT TERM; do
   reset
   echo "$sig" >"$SANDBOX/claude.signal"
   (cd "$PLAIN" && PATH="$SANDBOX/bin:$PATH" /bin/bash "$CR" x) >/dev/null 2>&1
@@ -1587,7 +1693,7 @@ done
 
 # A signal claude survives: cr leaves the files in place until claude
 # returns, then removes them and exits with claude's status.
-for sig in INT TERM; do
+for sig in HUP INT TERM; do
   reset
   echo "$sig" >"$SANDBOX/claude.signal"
   : >"$SANDBOX/claude.survive"
