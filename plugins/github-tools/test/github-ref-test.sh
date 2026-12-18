@@ -413,8 +413,8 @@ for missing in git gh ssh "git gh ssh"; do
     esac
   done
   for args in "name widgets" "origin" "bogus"; do
-    # shellcheck disable=SC2086
-    OUT=$(cd "$REPO" && PATH="$SANDBOX/prereq" /bin/bash "$REF" $args 2>"$SANDBOX/stderr")
+    read -ra argv <<<"$args"
+    OUT=$(cd "$REPO" && PATH="$SANDBOX/prereq" /bin/bash "$REF" "${argv[@]}" 2>"$SANDBOX/stderr")
     RC=$?
     check "$RC|$OUT|$(cat "$SANDBOX/stderr")" "1||$want" "$missing not on PATH, $args: exit 1 naming it"
   done

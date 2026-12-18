@@ -933,7 +933,10 @@ esac
 EOF
 # An ssh with no configuration, whose `-G -- <host>` names <host> itself, as
 # a real one does; github-ref fails where ssh -G does.
-printf '#!/bin/sh\nprintf "user git\\nhostname %%s\\nport 22\\n" "$3"\n' >"$SANDBOX/real/ssh"
+cat >"$SANDBOX/real/ssh" <<'EOF'
+#!/bin/sh
+printf 'user git\nhostname %s\nport 22\n' "$3"
+EOF
 cp "$SANDBOX/real/ssh" "$SANDBOX/plain-ssh"
 cat >"$SANDBOX/real/sleep" <<'EOF'
 #!/bin/sh
