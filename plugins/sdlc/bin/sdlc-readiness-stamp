@@ -296,8 +296,13 @@ blocked=$(awk '
 canonical=
 while IFS= read -r ref; do
   [ -n "$ref" ] || continue
-  parts=$(github-ref item --type issue --in "$host/$owner/$repo" -- "$ref") ||
-    fail 1 "issue-view $issue printed a blocked-by reference github-ref refuses: $ref"
+  rc=0
+  parts=$(github-ref item --type issue --in "$host/$owner/$repo" -- "$ref") || rc=$?
+  case "$rc" in
+    0) ;;
+    2) fail 1 "issue-view $issue printed a blocked-by reference github-ref refuses: $ref" ;;
+    *) fail 1 "github-ref item failed on the blocked-by reference $ref (exit $rc)" ;;
+  esac
   IFS='|' read -r b_host b_owner b_repo b_n _ <<<"$parts"
   canonical="$canonical$b_host/$b_owner/$b_repo#$b_n"$'\n'
 done <<<"$blocked"

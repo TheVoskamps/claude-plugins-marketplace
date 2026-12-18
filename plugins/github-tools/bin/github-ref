@@ -63,8 +63,8 @@
 #      of an ssh URL -- an scp-like one, or one whose scheme is ssh, git+ssh
 #      or ssh+git -- is the hostname `ssh -G <host>` reports, so an alias a
 #      `Host` block renames becomes the host it reaches, and ssh.github.com
-#      becomes github.com; where ssh fails or reports no hostname, the host
-#      is used as written, below a failing ssh's error on stderr;
+#      becomes github.com; where ssh fails or reports no hostname,
+#      github-ref exits 1;
 #   3. hands that URL to `gh repo view <url> --json url --jq .url`, which
 #      keeps gh from choosing another remote by its own priority rules,
 #      trying it three times, ten seconds apart, before it gives up;
@@ -98,6 +98,10 @@
 #   1  git, gh or ssh is not on PATH. github-ref checks all three before it
 #      reads its arguments, whichever subcommand it is given, writes a line
 #      to stderr naming each one missing, and runs nothing else.
+#      Also, the checkout's repository is needed, its `origin` is an ssh
+#      URL, and `ssh -G` fails for its host or reports no hostname. Nothing
+#      is printed on stdout; stderr holds ssh's own error, when it failed,
+#      and a line naming the host and saying which.
 # Nothing else is ever written to stderr, so each caller words its own
 # refusal.
 #
@@ -217,18 +221,24 @@ refuse() {
 }
 
 # ssh_hostname <host> -- the hostname ssh connects to for <host>, as
-# `ssh -G` reports it, with ssh.github.com, in any case, as github.com;
-# <host> itself when ssh fails or reports no hostname. A failing ssh's
-# error shows on stderr.
+# `ssh -G` reports it, with ssh.github.com, in any case, as github.com.
+# Returns 1 when ssh fails, below ssh's own error, or reports no hostname,
+# with a line on stderr saying which.
 ssh_hostname() {
-  local out key value real=
-  if out=$(ssh -G -- "$1" </dev/null); then
-    while read -r key value; do
-      if [ "$key" = hostname ]; then real=$value; fi
-    done <<<"$out"
+  local out key value real='' rc=0
+  out=$(ssh -G -- "$1" </dev/null) || rc=$?
+  if [ "$rc" -ne 0 ]; then
+    echo "github-ref: ssh -G $1 failed (exit $rc)" >&2
+    return 1
   fi
+  while read -r key value; do
+    if [ "$key" = hostname ]; then real=$value; fi
+  done <<<"$out"
   case "$real" in
-    '') real=$1 ;;
+    '')
+      echo "github-ref: ssh -G $1 reported no hostname" >&2
+      return 1
+      ;;
     [Ss][Ss][Hh].[Gg][Ii][Tt][Hh][Uu][Bb].[Cc][Oo][Mm]) real=github.com ;;
   esac
   printf '%s\n' "$real"
@@ -238,9 +248,10 @@ ssh_hostname() {
 # dropping any scheme, user and port, for a `<scheme>://` URL and for an
 # scp-like `[<user>@]<host>:<path>` one, and printing any other URL as it
 # is. An ssh URL's host -- an scp-like one's, or one whose scheme is ssh,
-# git+ssh or ssh+git -- is the one ssh_hostname reports. gh's argument
-# parser takes an scp-like URL only when it begins `git@`, and splits any
-# other one as OWNER/REPO, so every one is rewritten.
+# git+ssh or ssh+git -- is the one ssh_hostname reports, and returns 1
+# where ssh_hostname does. gh's argument parser takes an scp-like URL only
+# when it begins `git@`, and splits any other one as OWNER/REPO, so every
+# one is rewritten.
 https_url() {
   local host path ssh=0
   case "$1" in
@@ -273,16 +284,17 @@ https_url() {
   esac
   host=${host##*@}
   host=${host%%:*}
-  if [ "$ssh" -eq 1 ]; then host=$(ssh_hostname "$host"); fi
+  if [ "$ssh" -eq 1 ]; then host=$(ssh_hostname "$host") || return 1; fi
   printf 'https://%s/%s\n' "$host" "${path#/}"
 }
 
 # resolve_origin -- set O_HOST, O_OWNER and O_REPO to the checkout's
 # repository. Returns 3 when it cannot be resolved, writing git's error to
-# stderr when git failed and gh's last error when gh failed, and 2 when a
-# part of what gh returned is
-# refused, with O_URL the URL gh returned, O_PART the refused part and
-# O_WHY the reason line a short form prints for it. A failed gh call is
+# stderr when git failed and gh's last error when gh failed; 1 when
+# https_url does, ssh_hostname having written why; and 2 when a part of
+# what gh returned is refused, with O_URL the URL gh returned, O_PART the
+# refused part and O_WHY the reason line a short form prints for it. A
+# failed gh call is
 # tried again after each wait in `waits`, its stderr discarded; the last
 # attempt's stderr is the caller's.
 resolve_origin() {
@@ -290,7 +302,7 @@ resolve_origin() {
   git rev-parse --is-inside-work-tree >/dev/null || return 3
   url=$(git remote get-url origin) || return 3
   [ -n "$url" ] || return 3
-  https=$(https_url "$url")
+  https=$(https_url "$url") || return 1
   until O_URL=$(gh repo view "$https" --json url --jq .url 2>/dev/null); do
     sleep "${waits%% *}"
     case "$waits" in

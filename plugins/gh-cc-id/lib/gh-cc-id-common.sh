@@ -82,13 +82,29 @@ valid_role() {
   return 1
 }
 
+# ref_accepts <repository> -- whether `github-ref repo` accepts
+# <repository>. Only its exit 2 is a refusal; on any other failure, such as
+# a prerequisite github-ref finds missing, exit 1 below github-ref's
+# stderr.
+ref_accepts() {
+  local rc=0 err
+  err=$(github-ref repo -- "$1" 2>&1 >/dev/null) || rc=$?
+  case "$rc" in
+    0) return 0 ;;
+    2) return 1 ;;
+  esac
+  [ -z "$err" ] || printf '%s\n' "$err" >&2
+  die 1 "github-ref repo failed (exit $rc)"
+}
+
 # valid_owner <host> <owner> -- whether github-ref accepts <host> and
-# <owner>, which it checks only alongside a repository name.
+# <owner>, which it checks only alongside a repository name; exits as
+# ref_accepts does.
 valid_owner() {
   case "$1$2" in
     '' | */*) return 1 ;;
   esac
-  github-ref repo -- "$1/$2/x" >/dev/null 2>&1
+  ref_accepts "$1/$2/x"
 }
 
 # need <tool>... -- exit 1 naming the first tool absent from PATH.

@@ -384,8 +384,14 @@ check "$SSH:$GH" ":repo view https://github-work/owner/my-repo.git --json url --
 git -C "$REPO" remote set-url origin git@github-work:owner/my-repo.git
 echo 255 >"$SANDBOX/ssh.rc"
 run_cr "$REPO" x
-check "$GH" "repo view https://github-work/owner/my-repo.git --json url --jq .url" \
-  "ssh -G fails: the origin's host is left as it is"
+check "$RC|$GH|$ARGS" "1||" "ssh -G fails: exit 1, no gh call and no launch"
+case "$ERR" in
+  *"github-ref: ssh -G github-work failed (exit 255)"*"cr: $GITHUB_TOOLS/bin/github-ref origin failed (exit 1)"*)
+    check ok ok "ssh -G fails: github-ref's error, then cr's line naming it"
+    ;;
+  *) check "$ERR" "...github-ref: ssh -G github-work failed (exit 255)...cr: .../github-ref origin failed (exit 1)" \
+    "ssh -G fails: github-ref's error, then cr's line naming it" ;;
+esac
 rm "$SANDBOX/ssh.rc"
 git -C "$REPO" remote set-url origin git@github.com:owner/my-repo.git
 

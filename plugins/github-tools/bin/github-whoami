@@ -33,11 +33,14 @@
 #   1  github-ref is not on PATH, XDG_CONFIG_HOME is empty or unset and HOME
 #      is unset, git config user.name holds a line break, or a command
 #      failed in a way no status below covers, github-ref origin's exit
-#      statuses other than 0 and 3 and github-ref repo's other than 0 and 2
-#      included; stderr names it
+#      statuses other than 0 and 3 and github-ref repo's other than 0 and 2,
+#      on any of the repositories and config values it checks, included;
+#      stderr names it, below github-ref's own stderr where github-ref
+#      failed
 #   2  a usage error, or a repository github-ref's part rules refuse
 #   3  nothing resolved: no name, or no repository given and the checkout's
-#      did not resolve; one line on stdout says which
+#      did not resolve; one line on stdout says which, and in the second
+#      case github-ref's stderr says why
 #   4  the config cannot be read, is malformed or fails validation; stderr
 #      names the path, and the key where one is at fault
 #   5  a config exists and yq is absent or not mikefarah yq v4 or higher;
@@ -66,6 +69,21 @@ lower() {
   printf '%s' "$1" | tr ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz
 }
 
+# ref_accepts <repository> -- whether `github-ref repo` accepts
+# <repository>. Only its exit 2 is a refusal; on any other failure, such as
+# a prerequisite github-ref finds missing, exit 1 below github-ref's
+# stderr.
+ref_accepts() {
+  local rc=0 err
+  err=$(github-ref repo -- "$1" 2>&1 >/dev/null) || rc=$?
+  case "$rc" in
+    0) return 0 ;;
+    2) return 1 ;;
+  esac
+  [ -z "$err" ] || printf '%s\n' "$err" >&2
+  die 1 "github-ref repo failed (exit $rc)"
+}
+
 [ "$#" -le 1 ] || die 2 "usage: $PROG [<host>/<owner>/<repo>]"
 
 # A misshapen argument is a usage error whether or not github-ref is on PATH.
@@ -80,22 +98,11 @@ fi
 command -v github-ref >/dev/null 2>&1 || die 1 "github-ref is not on PATH; enable the github-tools plugin"
 
 if [ "$#" -eq 1 ]; then
-  # Only exit 2 is a refusal; any other failure, such as a prerequisite
-  # github-ref finds missing, shows github-ref's stderr.
-  rc=0
-  err=$(github-ref repo -- "$1" 2>&1 >/dev/null) || rc=$?
-  case "$rc" in
-    0) ;;
-    2) die 2 "github-ref refuses the repository $1" ;;
-    *)
-      [ -z "$err" ] || printf '%s\n' "$err" >&2
-      die 1 "github-ref repo failed (exit $rc)"
-      ;;
-  esac
+  ref_accepts "$1" || die 2 "github-ref refuses the repository $1"
   target=$1
 else
   rc=0
-  line=$(github-ref origin 2>/dev/null) || rc=$?
+  line=$(github-ref origin) || rc=$?
   case "$rc" in
     0) ;;
     3) refuse "no repository was given, and the checkout's repository did not resolve" ;;
@@ -152,7 +159,7 @@ if [ -e "$config" ]; then
   valid_user() {
     [ "$(query "$1 | tag")" = '!!str' ] || return 1
     query_value "$1"
-    github-ref repo -- "x/$VALUE/x" >/dev/null 2>&1
+    ref_accepts "x/$VALUE/x"
   }
 
   [ -r "$config" ] || bad "cannot read the config file"
@@ -211,7 +218,7 @@ if [ -e "$config" ]; then
       */*) ref=$key/x rank=2 ;;
       *) ref=$key/x/x rank=1 ;;
     esac
-    github-ref repo -- "$ref" >/dev/null 2>&1 || bad "$shape"
+    ref_accepts "$ref" || bad "$shape"
     valid_user "$entry.value" || bad "users.$key is not a valid GitHub user name"
     if [ "$rank" -gt "$best" ]; then
       case "$rank:$(lower "$key")" in

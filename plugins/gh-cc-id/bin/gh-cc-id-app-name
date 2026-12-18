@@ -14,8 +14,8 @@
 #
 # Exit status:
 #   0  the name is on stdout
-#   1  the name is longer than 34 characters, GitHub's limit; stderr names
-#      it and its length
+#   1  the name is longer than 34 characters, GitHub's limit, or github-ref
+#      repo fails other than by refusing; stderr names the cause
 #   2  a usage error, or a flag value that is refused
 
 set -uo pipefail

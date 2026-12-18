@@ -584,7 +584,12 @@ resolve_checkout() {
   commit=$(git rev-parse --verify "$ref^{commit}") || die "$neither"
   rc=0
   origin=$(github-ref origin) || rc=$?
-  [ "$rc" -eq 0 ] || die "\`$src\` is a $kind in this checkout, but its origin does not resolve to a GitHub repository"
+  case "$rc" in
+    0) ;;
+    2) die "\`$src\` is a $kind in this checkout, but github-ref refuses '${origin#*|}' in its origin, ${origin%%|*}" ;;
+    3) die "\`$src\` is a $kind in this checkout, but its origin does not resolve to a GitHub repository" ;;
+    *) die "github-ref origin failed (exit $rc)" ;;
+  esac
   top=$(git rev-parse --show-toplevel) || die "cannot find the top of this checkout"
   open_cache "${origin//|//}"
   git -C "$cache" fetch --quiet --no-tags --no-write-fetch-head "$top" "+$commit:refs/cr/commit/$commit" ||

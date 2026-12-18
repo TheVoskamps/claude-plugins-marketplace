@@ -61,8 +61,8 @@ names_apps() {
 }
 
 # read_config -- validate the config, exiting 4 when it is absent, malformed
-# or invalid, and set default_role, count, the number of identities entries,
-# and the E_ arrays.
+# or invalid, and 1 where ref_accepts does, and set default_role, count, the
+# number of identities entries, and the E_ arrays.
 #
 # Every entry is read by its index, so no key is ever spliced into a yq
 # expression. The E_ arrays hold each entry's key, kind, host and owner in
@@ -125,7 +125,7 @@ read_config() {
       org:*/* | enterprise:*/*) ref=$rest/x ;;
       *) bad "$shape" ;;
     esac
-    github-ref repo -- "$ref" >/dev/null 2>&1 || bad "$shape"
+    ref_accepts "$ref" || bad "$shape"
     E_KEY[i]=$key
     E_KIND[i]=$kind
     E_HOST[i]=$(lower "${rest%%/*}")

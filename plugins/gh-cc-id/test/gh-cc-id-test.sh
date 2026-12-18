@@ -348,6 +348,25 @@ gh-cc-id-app-token-mint: github-ref repo failed (exit 1)" \
   "github-ref repo failing other than by refusing: exit 1 below its stderr"
 mv "$SANDBOX/noyq-ssh" "$SANDBOX/noyq/ssh"
 
+# The stub github-ref in $SANDBOX/failref fails when its last argument is
+# the contents of $SANDBOX/failref.on, and runs the real one otherwise.
+mkdir -p "$SANDBOX/failref"
+cat >"$SANDBOX/failref/github-ref" <<EOF
+#!/bin/bash
+if [ "\${!#}" = "\$(cat "$SANDBOX/failref.on")" ]; then
+  echo 'stub github-ref: broken' >&2
+  exit 1
+fi
+exec "$GITHUB_TOOLS_BIN/github-ref" "\$@"
+EOF
+chmod +x "$SANDBOX/failref/github-ref"
+printf '%s\n' github.com/acme/x >"$SANDBOX/failref.on"
+OUT=$(PATH="$SANDBOX/failref:$STUB_PATH" /bin/bash "$BIN/gh-cc-id-app-name" --role=contributor --prefix=acme 2>"$SANDBOX/stderr")
+RC=$?
+check "$RC|$OUT|$(cat "$SANDBOX/stderr")" "1||stub github-ref: broken
+gh-cc-id-app-name: github-ref repo failed (exit 1)" \
+  "an owner check github-ref fails other than by refusing: exit 1 below its stderr, not a refused flag"
+
 # --- config validation ------------------------------------------------------
 mint github.com acme widgets
 check "$RC|$OUT|$ERR" "4||gh-cc-id-app-token-mint: $CONFIG: no config file" "absent config: exit 4 naming the path"
@@ -912,7 +931,10 @@ case "$*" in
   *) cat ;;
 esac
 EOF
-printf '#!/bin/sh\nexit 1\n' >"$SANDBOX/real/ssh"
+# An ssh with no configuration, whose `-G -- <host>` names <host> itself, as
+# a real one does; github-ref fails where ssh -G does.
+printf '#!/bin/sh\nprintf "user git\\nhostname %%s\\nport 22\\n" "$3"\n' >"$SANDBOX/real/ssh"
+cp "$SANDBOX/real/ssh" "$SANDBOX/plain-ssh"
 cat >"$SANDBOX/real/sleep" <<'EOF'
 #!/bin/sh
 printf '%s\n' "$1" >>"$STUB_DIR/sleeps"
@@ -1790,7 +1812,7 @@ pushes git@github_work:acme/widgets.git https://github.com/acme/widgets.git \
   "an ssh alias holding _ that folds to github.com goes over HTTPS"
 pushes git@other_work:acme/widgets.git git@other_work:acme/widgets.git \
   "an ssh alias holding _ that folds to nothing else stays on SSH"
-printf '#!/bin/sh\nexit 1\n' >"$SANDBOX/real/ssh"
+cp "$SANDBOX/plain-ssh" "$SANDBOX/real/ssh"
 
 # A real git stand-in: it hands `config --get-regexp` to the real git, logs
 # every other call's arguments to $STUB_DIR/git.calls, and fails as the first
@@ -1923,7 +1945,7 @@ for tool in bash sh env cat mktemp rm mkdir mv grep tr date openssl; do
 done
 ln -sf "$SANDBOX/plug/gh-cc-id/shim/git" "$SANDBOX/shimref/git"
 ln -sf "$GITHUB_TOOLS_BIN/github-ref" "$SANDBOX/shimref/github-ref"
-printf '#!/bin/sh\nexit 1\n' >"$SANDBOX/badref/github-ref"
+printf '#!/bin/sh\necho "stub github-ref: broken" >&2\nexit 1\n' >"$SANDBOX/badref/github-ref"
 chmod +x "$SANDBOX/badref/github-ref"
 # noref <dir> <arg>... -- run the copy's git shim with <dir> ahead of the
 # tools on PATH; leaves RC, ERR and GITCALLS.
@@ -1946,8 +1968,9 @@ check "$RC|$GITCALLS" "1|" "  and is refused again, having cached nothing"
 noref "$SANDBOX/shimref" status
 check "$RC|$ERR|$GITCALLS" "0||status" "  while a call that reaches no SSH URL runs"
 noref "$SANDBOX/badref" ls-remote git@github.com:acme/widgets.git
-check "$RC|$ERR|$GITCALLS" "1|gh-cc-id git shim: github-ref repo exited 1 for git@github.com:acme/widgets.git; git was not run|" \
-  "an SSH URL is refused, and no git runs, when github-ref fails other than by refusing it"
+check "$RC|$ERR|$GITCALLS" "1|stub github-ref: broken
+gh-cc-id git shim: github-ref repo exited 1 for git@github.com:acme/widgets.git; git was not run|" \
+  "an SSH URL is refused below github-ref's error, and no git runs, when github-ref fails other than by refusing it"
 
 # credential <path> [<host>] -- ask git for a credential for <host>, by
 # default github.com, in the session, with GH_TOKEN and GH_ENTERPRISE_TOKEN
@@ -2179,6 +2202,30 @@ hook grant-revoke.sh "$(bash_event PostToolUse sdlc:pr-approver x a7 t7)"
 check "$(grants)|$CALLS" "$(only_grant) |" "PostToolUse of a background call, which comes as its command starts, leaves its grant"
 hook grant-revoke.sh "$(bash_event SubagentStop sdlc:pr-approver '' a7)"
 check "$(grants)|$CALLS" "|token DELETE $GH/installation/token" "  and its agent's SubagentStop revokes and deletes it"
+
+# github-ref failing other than by refusing, on a word of the command or on
+# a config key: the command is denied with github-ref's error, and no grant
+# is written.
+SAVED_HOOK_PATH=$HOOK_PATH
+HOOK_PATH="$SANDBOX/failref:$HOOK_PATH"
+rm -rf "$GRANTS"
+printf '%s\n' 'github.com/acme/widgets#7' >"$SANDBOX/failref.on"
+write sdlc:pr-approver "x github.com/acme/widgets#7"
+check "$RC|$(printf '%s' "$OUT" | yq -p=json '.hookSpecificOutput.permissionDecision')|$(printf '%s' "$OUT" | yq -p=json '.hookSpecificOutput.permissionDecisionReason')|$(grants)|$CALLS" \
+  "0|deny|stub github-ref: broken
+grant-write.sh: github-ref item failed (exit 1) on github.com/acme/widgets#7||" \
+  "github-ref failing on a word of the command: the command is denied with its error, no grant, no mint"
+KEY=$(yq '.identities | keys | .[0]' "$CONFIG")
+case "$KEY" in
+  repo:*) printf '%s\n' "${KEY#*:}" >"$SANDBOX/failref.on" ;;
+  *) printf '%s/x\n' "${KEY#*:}" >"$SANDBOX/failref.on" ;;
+esac
+write sdlc:pr-approver "x github.com/acme/widgets#7"
+check "$RC|$(printf '%s' "$OUT" | yq -p=json '.hookSpecificOutput.permissionDecision')|$(printf '%s' "$OUT" | yq -p=json '.hookSpecificOutput.permissionDecisionReason')|$(grants)" \
+  "0|deny|stub github-ref: broken
+grant-write.sh: github-ref repo failed (exit 1)|" \
+  "github-ref failing on a config key: the command is denied with its error, no grant"
+HOOK_PATH=$SAVED_HOOK_PATH
 
 # A grant of another, live claude process, and one of a process gone.
 /bin/sleep 600 &

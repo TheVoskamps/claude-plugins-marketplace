@@ -144,18 +144,7 @@ case "$repo" in
   */*) usage ;;
 esac
 # github-ref checks a host and an owner only alongside a repository name.
-# Only its exit 2 is a refusal; any other failure, such as a prerequisite it
-# finds missing, shows its stderr.
-rc=0
-err=$(github-ref repo -- "$host/$owner/${repo:-x}" 2>&1 >/dev/null) || rc=$?
-case "$rc" in
-  0) ;;
-  2) die 2 "github-ref refuses the $target_kind $target" ;;
-  *)
-    [ -z "$err" ] || printf '%s\n' "$err" >&2
-    die 1 "github-ref repo failed (exit $rc)"
-    ;;
-esac
+ref_accepts "$host/$owner/${repo:-x}" || die 2 "github-ref refuses the $target_kind $target"
 
 need_yq
 

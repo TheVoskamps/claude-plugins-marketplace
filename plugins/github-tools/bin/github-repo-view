@@ -18,14 +18,15 @@
 #   0  stdout is gh's output
 #   1  github-ref is not on PATH, `github-ref origin` or `github-ref repo`
 #      failed other than by refusing or not resolving, or the script's
-#      gh repo view failed; gh's own stderr, when that call ran, is above
-#      the script's line
+#      gh repo view failed; github-ref's or gh's own stderr is above the
+#      script's line
 #   2  a usage error, or github-ref refuses the repository: the one given,
 #      or the checkout's, when none was given or a short form resolves
 #      through it; stderr says which. The script's gh repo view did not
 #      run, though github-ref's own resolving gh call may have
 #   3  the checkout's repository is needed and does not resolve: no
-#      repository was given, or a short form was, and `github-ref` exits 3
+#      repository was given, or a short form was, and `github-ref` exits 3;
+#      its stderr, saying why, is above the script's line
 #
 # Runs under the bash 3.2 macOS ships. Needs github-ref and gh on PATH.
 
@@ -81,7 +82,7 @@ command -v github-ref >/dev/null 2>&1 || die 1 "github-ref is not on PATH; enabl
 
 rc=0
 if [ -n "$repo_given" ]; then
-  line=$(github-ref repo -- "$repo" 2>/dev/null) || rc=$?
+  line=$(github-ref repo -- "$repo") || rc=$?
   case "$rc" in
     0) ;;
     2)
@@ -89,16 +90,19 @@ if [ -n "$repo_given" ]; then
       # checkout's repository for a short form, so an operand it accepts
       # against a stand-in context, which resolves nothing, means the
       # refused repository is the checkout's.
-      if github-ref repo --in github.com/github/github -- "$repo" >/dev/null 2>&1; then
-        die 2 "github-ref refuses the checkout's repository, which $repo resolves through: $line"
-      fi
-      die 2 "github-ref refuses the repository $repo: $line"
+      rc=0
+      github-ref repo --in github.com/github/github -- "$repo" >/dev/null || rc=$?
+      case "$rc" in
+        0) die 2 "github-ref refuses the checkout's repository, which $repo resolves through: $line" ;;
+        2) die 2 "github-ref refuses the repository $repo: $line" ;;
+        *) die 1 "github-ref repo --in failed (exit $rc)" ;;
+      esac
       ;;
     3) die 3 "the repository $repo names no owner or host, and the checkout's repository did not resolve" ;;
     *) die 1 "github-ref repo failed (exit $rc)" ;;
   esac
 else
-  line=$(github-ref origin 2>/dev/null) || rc=$?
+  line=$(github-ref origin) || rc=$?
   case "$rc" in
     0) ;;
     2) die 2 "github-ref refuses the checkout's repository: $line" ;;

@@ -15,7 +15,8 @@
 #   0  the owner is an organization; with --enterprise, the slug is on stdout
 #   1  the owner is not an organization, the lookup failed, the token lacks
 #      read:enterprise, or no enterprise the account belongs to owns the
-#      organization; stderr names the cause
+#      organization, or github-ref repo fails other than by refusing;
+#      stderr names the cause
 #   2  a usage error, or a host or owner github-ref refuses
 
 set -uo pipefail

@@ -357,7 +357,13 @@ if [ -n "$pr" ]; then
   here=${here//|//}
   # The canonical reference names every part, so github-ref makes no gh
   # call to read it.
-  pr_parts=$(github-ref item --type pr -- "$ref" || exit) || fail 1 "github-ref item refused $ref"
+  rc=0
+  pr_parts=$(github-ref item --type pr -- "$ref" || exit) || rc=$?
+  case "$rc" in
+    0) ;;
+    2) fail 1 "github-ref item refused $ref" ;;
+    *) fail 1 "github-ref item failed on $ref (exit $rc)" ;;
+  esac
   IFS='|' read -r pr_host pr_owner pr_name _ <<<"$pr_parts"
   ref_repo=$pr_host/$pr_owner/$pr_name
   pr_repo=$(printf '%s' "$ref_repo" | tr '[:upper:]' '[:lower:]' || exit) || fail 1 "lowercasing $ref_repo failed"

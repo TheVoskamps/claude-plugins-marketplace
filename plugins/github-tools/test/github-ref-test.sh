@@ -58,7 +58,8 @@ EOF
 # for the alias github-work, ssh.github.com for the alias github-443, and
 # <host> itself otherwise; it logs each call to $SANDBOX/ssh.calls and exits
 # with the status in $SANDBOX/ssh.rc, 0 when absent, writing an error to
-# stderr when that file is present.
+# stderr when that file is present. With $SANDBOX/ssh.nohost present it
+# prints no hostname line.
 cat >"$SANDBOX/bin/ssh" <<EOF
 #!/bin/sh
 printf '%s\n' "\$*" >>"$SANDBOX/ssh.calls"
@@ -68,7 +69,11 @@ case "\$3" in
   github-443) h=ssh.github.com ;;
   *) h=\$3 ;;
 esac
-printf 'host %s\nuser git\nhostname %s\nport 22\n' "\$3" "\$h"
+if [ -e "$SANDBOX/ssh.nohost" ]; then
+  printf 'host %s\nuser git\nport 22\n' "\$3"
+else
+  printf 'host %s\nuser git\nhostname %s\nport 22\n' "\$3" "\$h"
+fi
 exit "\$(cat "$SANDBOX/ssh.rc" 2>/dev/null || echo 0)"
 EOF
 # The stub sleep appends its argument to $SANDBOX/sleeps, so the retry
@@ -379,9 +384,18 @@ check "$RC|$OUT|$([ -e "$SANDBOX/ssh.calls" ] && echo ssh)" "0|github-work|acme|
 git -C "$REPO" remote set-url origin git@github-work:acme/widgets.git
 echo 255 >"$SANDBOX/ssh.rc"
 ref origin
-check "$RC|$OUT|$ERR" "0|github-work|acme|widgets|stub ssh: refused" \
-  "ssh -G fails: the origin's host as written, below ssh's error"
+check "$RC|$OUT|$ERR|$GH" "1||stub ssh: refused
+github-ref: ssh -G github-work failed (exit 255)|" \
+  "ssh -G fails: exit 1 below ssh's error, and no gh call"
 rm "$SANDBOX/ssh.rc"
+touch "$SANDBOX/ssh.nohost"
+ref origin
+check "$RC|$OUT|$ERR|$GH" "1||github-ref: ssh -G github-work reported no hostname|" \
+  "ssh -G reports no hostname: exit 1 saying so, and no gh call"
+ref item --type pr 7
+check "$RC|$OUT|$ERR" "1||github-ref: ssh -G github-work reported no hostname" \
+  "a short form through an ssh origin whose host ssh reports no hostname for: exit 1"
+rm "$SANDBOX/ssh.nohost"
 git -C "$REPO" remote set-url origin git@github.com:acme/widgets.git
 
 # Each prerequisite missing from PATH: exit 1 naming it, before any

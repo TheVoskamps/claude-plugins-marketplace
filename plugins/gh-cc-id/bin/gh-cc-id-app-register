@@ -34,9 +34,9 @@
 #
 # Exit status:
 #   0  the App is registered and saved
-#   1  a tool is missing, the App directory is taken, no redirect was taken
-#      within the hour, or the code exchange or a write failed; stderr
-#      names the cause
+#   1  a tool is missing, github-ref repo fails other than by refusing, the
+#      App directory is taken, no redirect was taken within the hour, or
+#      the code exchange or a write failed; stderr names the cause
 #   2  a usage error, or a flag value that is refused
 
 set -uo pipefail

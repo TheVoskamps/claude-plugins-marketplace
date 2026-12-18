@@ -32,7 +32,9 @@
 #
 # For every other event it writes no grant, prints nothing and exits 0, and
 # so it does when the config is absent or invalid, or a tool it needs is
-# missing. The token appears in the grant alone.
+# missing. When github-ref fails other than by refusing, on a word of the
+# command or a key of the config, it denies the command with github-ref's
+# error as the reason. The token appears in the grant alone.
 
 set -uo pipefail
 
@@ -78,11 +80,27 @@ read_event
 agent=$(event '.agent_type // ""')
 [ -n "$agent" ] || exit 0
 find_github_ref "$root" || exit 0
-pr=$(event '.tool_input.command // ""' | command_prs | head -n 1)
+command=$(event '.tool_input.command // ""')
+# command_prs writes to stderr only when it fails, and then nothing to
+# stdout, so one capture holds either the references or why it failed.
+prs=$(printf '%s' "$command" | command_prs 2>&1) || {
+  deny "$prs"
+  exit 0
+}
+pr=${prs%%$'\n'*}
 [ -n "$pr" ] || exit 0
 IFS='|' read -r host owner repo number <<<"$pr"
 
-(read_config) >/dev/null || exit 0
+rc=0
+err=$(read_config 2>&1 >/dev/null) || rc=$?
+case "$rc" in
+  0) ;;
+  4) exit 0 ;;
+  *)
+    deny "$err"
+    exit 0
+    ;;
+esac
 read_config
 [ "$(A=$agent query '.["agent-roles"] | has(strenv(A))')" = true ] || exit 0
 role=$(A=$agent query '.["agent-roles"][strenv(A)]')

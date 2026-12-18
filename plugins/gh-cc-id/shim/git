@@ -249,8 +249,9 @@ for url in ${urls[@]+"${urls[@]}"}; do
         *[!$LETTERS$DIGITS.-]*) ;;
         *)
           # github-ref refuses a host, owner or repository with exit 2; any
-          # other failure says nothing about the URL, so caches nothing.
-          PATH=$clean_path github-ref repo -- "$U_HOST/$U_OWNER/$U_REPO" >/dev/null 2>&1
+          # other failure says nothing about the URL, so caches nothing, and
+          # shows github-ref's stderr above the refusal.
+          PATH=$clean_path github-ref repo -- "$U_HOST/$U_OWNER/$U_REPO" >/dev/null
           rc=$?
           case "$rc" in
             0) line='' ;;

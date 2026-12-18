@@ -56,11 +56,16 @@ if [ "\$rc" -ne 0 ]; then echo "stub gh: refused" >&2; exit "\$rc"; fi
 cat "$SANDBOX/gh.out"
 EOF
 # The stub ssh answers `-G -- <host>` as `ssh -G` does, naming github.com
-# for the alias github-work and <host> itself otherwise.
+# for the alias github-work and <host> itself otherwise, and failing for
+# the alias broken-alias.
 cat >"$SANDBOX/bin/ssh" <<EOF
 #!/bin/sh
 case "\$3" in
   github-work) h=github.com ;;
+  broken-alias)
+    echo 'stub ssh: bad configuration' >&2
+    exit 255
+    ;;
   *) h=\$3 ;;
 esac
 printf 'host %s\nuser git\nhostname %s\nport 22\n' "\$3" "\$h"
@@ -120,6 +125,13 @@ for url in git@github-work:acme/widgets.git ssh://git@github-work:22/acme/widget
   check "$RC|$VIEWS" "0|repo view github.com/acme/widgets --json name" \
     "ssh alias origin $url: gh is asked on the alias's real host"
 done
+
+git -C "$REPO" remote set-url origin git@broken-alias:acme/widgets.git
+view --json name
+check "$RC|$OUT|$ERR|$VIEWS" "1||stub ssh: bad configuration
+github-ref: ssh -G broken-alias failed (exit 255)
+github-repo-view: github-ref origin failed (exit 1)|" \
+  "ssh -G failing for origin's host: exit 1 below ssh's and github-ref's errors, no gh repo view"
 
 git -C "$REPO" remote set-url origin https://tenant.ghe.com/mobilize/app.git
 view --json name
@@ -183,8 +195,9 @@ for form in 'github.com/-acme/widgets|part|owner|-acme' 'bad_host/acme/widgets|p
 done
 
 view --dir "$NO_ORIGIN" --json name
-check "$RC|$OUT|$ERR" "3||github-repo-view: no repository was given, and the checkout's repository did not resolve" \
-  "no repository and no origin: exit 3"
+check "$RC|$OUT|$ERR" "3||error: No such remote 'origin'
+github-repo-view: no repository was given, and the checkout's repository did not resolve" \
+  "no repository and no origin: exit 3 below git's error"
 view --dir "$NO_ORIGIN" gadgets --json name
 check "$RC|$OUT|$VIEWS" "3||" "a short form and no origin: exit 3, no gh repo view"
 

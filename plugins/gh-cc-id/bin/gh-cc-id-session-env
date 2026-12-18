@@ -30,7 +30,9 @@
 #   0  the variables are on stdout
 #   1  a tool is missing, the plugin's directory cannot be entered,
 #      GIT_CONFIG_COUNT is not a count, openssl could not make the
-#      identifier, or a value would not fit one line; stderr names the cause
+#      identifier, a value would not fit one line, or github-ref repo,
+#      checking a config key, fails other than by refusing; stderr names
+#      the cause
 #   2  a usage error
 #   4  the config is absent, malformed or invalid, as the mint command
 #      defines it

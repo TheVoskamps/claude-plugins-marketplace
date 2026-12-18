@@ -119,28 +119,47 @@ command_words() {
 # command_prs -- print host|owner|repo|number for each word of the command on
 # stdin that is a pull-request reference naming all four, in the order the
 # words come. A shorter reference is never handed to github-ref, which would
-# fill it from the checkout through gh.
+# fill it from the checkout through gh. A word github-ref refuses, exit 2, is
+# no reference; on any other failure of github-ref it prints nothing on
+# stdout and returns 1, with github-ref's stderr and a line naming the word
+# on stderr.
 command_prs() {
-  local word ref host owner repo number
-  command_words | while IFS= read -r word; do
-    case "$word" in
-      https://* | http://*) ;;
-      *'#'*)
-        case "${word%'#'*}" in
-          */*/*/*) continue ;;
-          ?*/?*/?*) ;;
-          *) continue ;;
-        esac
-        ;;
-      *) continue ;;
-    esac
-    ref=$(github-ref item --type pr -- "$word" </dev/null 2>/dev/null) || continue
-    IFS='|' read -r host owner repo number _ <<<"$ref"
-    case "$number" in
-      '' | 0* | *[!$DIGITS]*) ;;
-      *) printf '%s|%s|%s|%s\n' "$host" "$owner" "$repo" "$number" ;;
-    esac
-  done
+  local word ref host owner repo number rc out=''
+  command_words | {
+    while IFS= read -r word; do
+      case "$word" in
+        https://* | http://*) ;;
+        *'#'*)
+          case "${word%'#'*}" in
+            */*/*/*) continue ;;
+            ?*/?*/?*) ;;
+            *) continue ;;
+          esac
+          ;;
+        *) continue ;;
+      esac
+      # A reference naming every part makes github-ref call nothing, so it
+      # writes to stderr only when it fails other than by refusing, and then
+      # nothing to stdout: one capture holds either its line or its error.
+      rc=0
+      ref=$(github-ref item --type pr -- "$word" </dev/null 2>&1) || rc=$?
+      case "$rc" in
+        0) ;;
+        2) continue ;;
+        *)
+          [ -z "$ref" ] || printf '%s\n' "$ref" >&2
+          printf '%s: github-ref item failed (exit %s) on %s\n' "$PROG" "$rc" "$word" >&2
+          return 1
+          ;;
+      esac
+      IFS='|' read -r host owner repo number _ <<<"$ref"
+      case "$number" in
+        '' | 0* | *[!$DIGITS]*) ;;
+        *) out="$out$host|$owner|$repo|$number"$'\n' ;;
+      esac
+    done
+    printf '%s' "$out"
+  }
 }
 
 # revoke <name> -- revoke the token of the grant <name> and delete it once

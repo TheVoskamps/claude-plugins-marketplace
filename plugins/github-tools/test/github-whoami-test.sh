@@ -166,8 +166,8 @@ git config --file "$HOME/.gitconfig" user.name "Global Name"
 # --- the target -------------------------------------------------------------
 rm -f "$CONFIG"
 whoami --dir "$NO_ORIGIN"
-check "$RC|$OUT|$ERR" "3|no repository was given, and the checkout's repository did not resolve|" \
-  "no target and github-ref origin exits 3: exit 3 with one stdout line"
+check "$RC|$OUT|$ERR" "3|no repository was given, and the checkout's repository did not resolve|error: No such remote 'origin'" \
+  "no target and github-ref origin exits 3: exit 3 with one stdout line, below git's error"
 echo https://github.com/-acme/widgets >"$SANDBOX/gh.url"
 whoami
 check "$RC|$OUT|$ERR" "1||github-whoami: github-ref origin failed (exit 2)" \
@@ -275,6 +275,34 @@ ln -s "$BIN/github-ref" "$SANDBOX/nossh/github-ref"
 whoami --path "$SANDBOX/nossh" github.com/acme/widgets
 check "$RC|$OUT|$ERR" "1||github-ref: ssh is not on PATH
 github-whoami: github-ref repo failed (exit 1)" "github-ref repo failing with exit 1: exit 1 below its stderr"
+
+# github-ref failing other than by a refusal on a config key or a user name
+# is no invalid config: exit 1 below its stderr. The stub github-ref fails
+# when its last argument is the contents of $SANDBOX/failref.on, the
+# repository it is handed for the key or the name, and runs the real one
+# otherwise.
+mkdir -p "$SANDBOX/failref"
+cat >"$SANDBOX/failref/github-ref" <<EOF
+#!/bin/bash
+if [ "\${!#}" = "\$(cat "$SANDBOX/failref.on")" ]; then
+  echo 'stub github-ref: broken' >&2
+  exit 1
+fi
+exec "$BIN/github-ref" "\$@"
+EOF
+chmod +x "$SANDBOX/failref/github-ref"
+for pair in 'github.com/x/x|users:
+  github.com: host-user' 'x/host-user/x|users:
+  github.com: host-user' 'x/dflt/x|default-user: dflt'; do
+  fail_on=${pair%%|*}
+  printf '%s\n' "$fail_on" >"$SANDBOX/failref.on"
+  config "schema-version: 1
+${pair#*|}"
+  whoami --path "$SANDBOX/failref:$SANDBOX/bin:$PATH" github.com/acme/widgets
+  check "$RC|$OUT|$ERR" "1||stub github-ref: broken
+github-whoami: github-ref repo failed (exit 1)" "github-ref failing on $fail_on in the config: exit 1 below its stderr"
+done
+rm -f "$CONFIG"
 
 # --- gh ---------------------------------------------------------------------
 rm -f "$SANDBOX/gh.calls"
