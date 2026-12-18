@@ -3,12 +3,12 @@
 # cr-plugin-override-test.sh -- drive plugins/cc-tools/bin/cr-plugin-override
 # under the bash 3.2 macOS ships, with HOME and XDG_STATE_HOME pointed at
 # scratch directories, a stub gh answering from files, a stub ssh and a
-# stub security first on PATH, this checkout's github-tools bin/ after them, and a git
+# stub security and a stub sleep first on PATH, this checkout's github-tools bin/ after them, and a git
 # config that turns https://github.com/ into bare repositories in the
 # sandbox: the prerequisites, the account and its override set, every source form, issue
 # resolution, the plugins a source touches, the conflicts and their exit
 # statuses, the marker, the cache and the untouched checkout, clear, list
-# and every prune verdict.
+# and every prune verdict, and the retries of gh calls and fetches.
 #
 # Needs git and jq on PATH, and plugins/github-tools/bin/github-ref in the
 # same checkout. Reaches no network.
@@ -77,7 +77,9 @@ CACHE="$STATE/plugin-overrides-cache/default/github.com/owner/repo.git"
 
 # The stub gh appends its arguments, one line per call, to $SANDBOX/gh.calls
 # and GH_TOKEN, `unset` when it is, to $SANDBOX/gh.token. With
-# $SANDBOX/gh.down present it fails as an unreachable gh does. It answers
+# $SANDBOX/gh.down present it fails as an unreachable gh does, and with
+# $SANDBOX/gh.flaky holding a count above 0 it does the same and lowers the
+# count by one. It answers
 # `repo view <url> ...` with <url> less its .git, `api --hostname <host>
 # graphql ...` with $SANDBOX/api/graphql/<owner>/<name>/<number>.json, and
 # `api --hostname <host> <path>` with $SANDBOX/api/<path>.json, failing as a
@@ -88,6 +90,12 @@ cat >"$SANDBOX/bin/gh" <<EOF
 printf '%s\n' "\$*" >>"$SANDBOX/gh.calls"
 echo "\${GH_TOKEN-unset}" >>"$SANDBOX/gh.token"
 if [ -f "$SANDBOX/gh.down" ]; then
+  echo "error connecting to api.github.com" >&2
+  exit 1
+fi
+n=\$(cat "$SANDBOX/gh.flaky" 2>/dev/null || echo 0)
+if [ "\$n" -gt 0 ]; then
+  echo \$((n - 1)) >"$SANDBOX/gh.flaky"
   echo "error connecting to api.github.com" >&2
   exit 1
 fi
@@ -136,17 +144,27 @@ printf '%s\n' "\$*" >>"$SANDBOX/security.calls"
 EOF
 chmod +x "$SANDBOX/bin/security"
 
+# The stub sleep appends its argument to $SANDBOX/sleeps, so the retry
+# schedule costs nothing.
+cat >"$SANDBOX/bin/sleep" <<EOF
+#!/bin/sh
+printf '%s\n' "\$1" >>"$SANDBOX/sleeps"
+EOF
+chmod +x "$SANDBOX/bin/sleep"
+
 # run <dir> <arg>… -- run the script from <dir>; leaves OUT, ERR, RC, GH
-# (gh's calls) and GHT (GH_TOKEN at each gh call).
+# (gh's calls), GHT (GH_TOKEN at each gh call) and SLEEPS (each sleep's
+# seconds, space-separated).
 run() {
   local dir=$1
   shift
-  rm -f "$SANDBOX/gh.calls" "$SANDBOX/gh.token" "$SANDBOX/security.calls"
+  rm -f "$SANDBOX/gh.calls" "$SANDBOX/gh.token" "$SANDBOX/security.calls" "$SANDBOX/sleeps"
   OUT=$(cd "$dir" && PATH="$SANDBOX/bin:$GITHUB_TOOLS_BIN:$PATH" /bin/bash "$CPO" "$@" 2>"$SANDBOX/stderr")
   RC=$?
   ERR=$(cat "$SANDBOX/stderr")
   GH=$(cat "$SANDBOX/gh.calls" 2>/dev/null)
   GHT=$(cat "$SANDBOX/gh.token" 2>/dev/null)
+  SLEEPS=$(cat "$SANDBOX/sleeps" 2>/dev/null | tr '\n' ' ')
 }
 
 # api <path> <json> -- what the stub gh answers for `api <path>`.
@@ -343,6 +361,11 @@ check "$RC:$OUT" "0:$(printf 'd\td\tcommit\tgithub.com/o/r\tc')" "CLAUDE_CONFIG_
 CLAUDE_CONFIG_DIR="$HOME/.claude.work" run "$CO" list
 check "$RC:$OUT" "0:$(printf 'p\ts\tbranch\tgithub.com/o/r\tc')" "CLAUDE_CONFIG_DIR \$HOME/.claude.work: work's set"
 CLAUDE_CONFIG_DIR="$HOME/.claude.work" run "$CO" --as other list
+check "$RC:$OUT:$ERR" "1::cr-plugin-override: --as: no gh keychain for other at $HOME/.claude.other/gh/other.keychain-db; log in with: cr-account-links gh-login other" \
+  "--as an account with no gh keychain: refused naming the keychain, even for list"
+mkdir -p "$HOME/.claude.other/gh"
+: >"$HOME/.claude.other/gh/other.keychain-db"
+CLAUDE_CONFIG_DIR="$HOME/.claude.work" run "$CO" --as other list
 check "$RC:$OUT" "0:$(printf 'q\tq\ttag\tgithub.com/o/r\tc')" "--as other: other's set, whatever CLAUDE_CONFIG_DIR holds"
 for bad in "$HOME/.claude" "$HOME/.claude.default" "$HOME/.claude.a.b" "$SANDBOX/elsewhere"; do
   CLAUDE_CONFIG_DIR="$bad" run "$CO" list
@@ -413,6 +436,8 @@ check "$RC:$(marker beta)" "0:$(added beta refs/heads/123 branch "$DIGITS" refs/
 run "$CO" add 123
 check "$RC:$ERR" "1:cr-plugin-override: cannot look up #123 in github.com/owner/repo for \`123\`: gh: Not Found (HTTP 404)" \
   "add, a branch named with digits given bare: read as an item"
+check "$(printf '%s\n' "$GH" | grep -c 'repos/owner/repo/issues/123')|$SLEEPS" "3|10 10 " \
+  "add, a failing gh call: tried three times, ten seconds apart, the last error reported"
 run "$CO" add --replace 'refs/heads/fix#12'
 check "$RC:$(marker alpha)" "0:$(added alpha 'refs/heads/fix#12' branch "$ITEM" 'refs/heads/fix#12')" \
   "add, refs/heads/<a name that reads as an item>: the branch"
@@ -441,6 +466,18 @@ run "$CO" add 99
 check "$RC" "1" "add, a pull request whose head cannot be fetched: exit 1"
 check_contains "$ERR" "cr-plugin-override: cannot fetch pull request \`99\`: fatal: " \
   "add, a pull request whose head cannot be fetched: git's error quoted"
+check "$SLEEPS" "10 10 " "add, a failing fetch: tried three times, ten seconds apart"
+for remote in origin/main refs/remotes/origin/main; do
+  run "$CO" add --replace "$remote"
+  check "$RC:$ERR" "1:cr-plugin-override: \`$remote\` names a remote-tracking branch; give a branch, a tag or a commit in this checkout" \
+    "add, a remote-tracking branch '$remote': refused"
+done
+rm -rf "$SET"
+echo 2 >"$SANDBOX/gh.flaky"
+run "$CO" add github.com/owner/repo#5
+check "$RC:$OUT:$SLEEPS" "0:overriding alpha from github.com/owner/repo#5 (pr in github.com/owner/repo) at $PR5:10 10 " \
+  "add, gh api failing twice then answering: retried, and added"
+rm -f "$SANDBOX/gh.flaky"
 run "$CO" add 8
 check "$RC:$ERR" "1:cr-plugin-override: \`8\` touches no plugin" "add, a source touching no plugin: refused"
 
@@ -590,6 +627,8 @@ check_contains "$ERR" "cr-plugin-override: cannot look up pull request 5 in gith
   "prune, gh unreachable: stderr names what it could not reach"
 check_contains "$ERR" "cr-plugin-override: prune changed nothing" "prune, gh unreachable: stderr says nothing changed"
 check "$(printf '%s\n' "$ERR" | grep -c warning)" "0" "prune, gh unreachable: no warning"
+check "$(printf '%s\n' "$GH" | grep -c 'repos/owner/repo/pulls/5$')|$SLEEPS" "3|10 10 10 10 " \
+  "prune, gh unreachable: each pull request looked up three times, ten seconds apart"
 rm "$SANDBOX/gh.down"
 prune_setup
 pull 5 closed null "$PR5" main
@@ -601,6 +640,7 @@ beta" "prune, the remote unreachable: exit 1, nothing changed, the closed pull r
 check_contains "$ERR" "cr-plugin-override: cannot fetch the default branch of github.com/owner/repo for beta: " \
   "prune, the remote unreachable: stderr names it"
 check_contains "$ERR" "cr-plugin-override: prune changed nothing" "prune, the remote unreachable: stderr says nothing changed"
+check "$SLEEPS" "10 10 " "prune, the remote unreachable: the fetch tried three times, ten seconds apart"
 mv "$REMOTE.aside" "$REMOTE"
 
 # gh answering with no pull request state: nothing changed, exit 1.

@@ -77,7 +77,8 @@
 # naming each one missing, before it does anything else: CLAUDE_CONFIG_DIR
 # unset, HOME set, and claude, git, gh, jq, security and mikefarah yq v4 or
 # higher on PATH. Once its arguments name the account, and before it
-# reads anything else, it refuses, naming what is missing, unless the
+# reads anything else, it refuses, naming what is missing, unless
+# `claude plugin list --json` succeeds and jq reads it, and the
 # account's plugin list names an enabled github-tools, and either an
 # enabled cc-tools or the account's override set holds cc-tools, and
 # cr-plugin-override is where the plugin overrides below run it from.
@@ -94,7 +95,7 @@
 # `cr-plugin-override prune`, prints each override that remains -- plugin,
 # source and commit -- on stderr, waits for Enter when
 # cr-plugin-overrides-confirm, default false, is true and an override
-# remains, and passes `--plugin-dir <set>` to the session and the naming
+# remains, refusing the launch when stdin ends before Enter, and passes `--plugin-dir <set>` to the session and the naming
 # run when the set holds a plugin. The set is
 # ${XDG_STATE_HOME:-~/.local/state}/cc-tools/plugin-overrides/<account>/,
 # <account> being the --as name, or `default` without --as. cr runs
@@ -151,11 +152,11 @@
 # plugin's, and cr runs before any session puts a plugin's bin/ on PATH,
 # so cr finds it under the installPath `claude plugin list --json`
 # reports for the enabled github-tools, or in the override set, per
-# "Prerequisites" and "Plugin overrides" above. With no `origin`, after a
-# `git init`, or when gh
-# cannot resolve the `origin`, the identity is `local` and the <host>
-# layers do not apply. cr refuses an identity whose <host>, <owner> or
-# <repo> github-ref refuses.
+# "Prerequisites" and "Plugin overrides" above. With no `origin`, or after
+# a `git init`, the identity is `local` and the <host> layers do not
+# apply. cr refuses the launch when github-ref cannot resolve the `origin`,
+# with github-ref's stderr, gh's last error, above cr's line, and refuses
+# an identity whose <host>, <owner> or <repo> github-ref refuses.
 # Merging concatenates lists, dropping an entry equal to an earlier one,
 # merges objects key by key, and lets a later scalar override an earlier
 # one. cr refuses when a layer is not a single JSON value, or when a key
@@ -318,21 +319,29 @@ fi
 # reads: github-tools, found whether or not this directory has an `origin`
 # to resolve, and cc-tools' cr-plugin-override, whether or not this launch
 # loads the overrides. The plugin list runs under the CLAUDE_CONFIG_DIR
-# --as exported.
-github_tools_needed="cr: cc-tools needs the github-tools plugin installed and enabled; install or enable github-tools@thevoskamps to use cr"
-if ! plugins=$(claude plugin list --json 2>/dev/null); then
-  echo "$github_tools_needed" >&2
+# --as exported. A failed plugin list or a list jq cannot read refuses the
+# launch with claude's or jq's own error above cr's line.
+if ! plugins=$(claude plugin list --json); then
+  echo "cr: \`claude plugin list --json\` failed; launching nothing" >&2
   exit 1
 fi
-github_tools=$(printf '%s' "$plugins" |
-  jq -r 'first(.[]? | select(.id == "github-tools@thevoskamps" and .enabled == true) | .installPath) // empty' 2>/dev/null)
+# installed <id> -- the installPath of the enabled plugin <id> in the
+# plugin list, or nothing when the list holds none; exit 1 when jq cannot
+# read the list.
+installed() {
+  if ! printf '%s' "$plugins" |
+    jq -r --arg id "$1" 'first(.[] | select(.id == $id and .enabled == true) | .installPath) // empty'; then
+    echo "cr: cannot read the output of \`claude plugin list --json\`; launching nothing" >&2
+    exit 1
+  fi
+}
+github_tools=$(installed github-tools@thevoskamps) || exit 1
 if [ -z "$github_tools" ]; then
-  echo "$github_tools_needed" >&2
+  echo "cr: cc-tools needs the github-tools plugin installed and enabled; install or enable github-tools@thevoskamps to use cr" >&2
   exit 1
 fi
 override_set="${XDG_STATE_HOME:-$HOME/.local/state}/cc-tools/plugin-overrides/${account:-default}"
-cc_tools=$(printf '%s' "$plugins" |
-  jq -r 'first(.[]? | select(.id == "cc-tools@thevoskamps" and .enabled == true) | .installPath) // empty' 2>/dev/null)
+cc_tools=$(installed cc-tools@thevoskamps) || exit 1
 if [ -z "$cc_tools" ] && [ ! -e "$override_set/cc-tools" ]; then
   echo "cr: no enabled cc-tools@thevoskamps is installed and the plugin override set $override_set holds no cc-tools; install or enable cc-tools@thevoskamps to use cr" >&2
   exit 1
@@ -438,8 +447,9 @@ if [ -e "$cc_config" ]; then
     exit 1
   fi
   # `malformed`, `no-schema`, `low-schema <v>`, `not-boolean <key>`, or
-  # `ok` followed by the two keys' values.
-  verdict=$(printf '%s' "$config_json" | jq -rs '
+  # `ok` followed by the two keys' values. A jq failure refuses the launch
+  # with jq's own error above cr's line.
+  if ! verdict=$(printf '%s' "$config_json" | jq -rs '
     def flag($k; $d): if has($k) then .[$k] else $d end;
     if length > 1 or (length == 1 and (.[0] | type) != "object") then "malformed"
     else (.[0] // {}) as $c
@@ -451,7 +461,10 @@ if [ -e "$cc_config" ]; then
             | "not-boolean \($k)")
           // "ok \($c | flag("cr-plugin-overrides"; true)) \($c | flag("cr-plugin-overrides-confirm"; false))"
         end
-    end' 2>/dev/null) || verdict=malformed
+    end'); then
+    echo "cr: jq failed checking $cc_config" >&2
+    exit 1
+  fi
   case "$verdict" in
     malformed)
       echo "cr: $cc_config is malformed: it is not a single YAML mapping" >&2
@@ -490,11 +503,14 @@ if [ "$design" -eq 1 ]; then
   if [ -n "$config_json" ]; then
     # `default`, `not-string`, or `string` followed by the key's value,
     # which can span lines.
-    verdict=$(printf '%s' "$config_json" | jq -rs '
+    if ! verdict=$(printf '%s' "$config_json" | jq -rs '
       .[0] as $c
       | if ($c | has("cr-design-args") | not) then "default"
         elif ($c["cr-design-args"] | type) != "string" then "not-string"
-        else "string \($c["cr-design-args"])" end')
+        else "string \($c["cr-design-args"])" end'); then
+      echo "cr: --design: jq failed reading cr-design-args from $cc_config" >&2
+      exit 1
+    fi
     case "$verdict" in
       not-string)
         echo "cr: --design: cr-design-args in $cc_config is not a string" >&2
@@ -582,7 +598,11 @@ if [ "$plugin_overrides" = true ]; then
     done <<<"$listing"
     if [ "$overrides_confirm" = true ]; then
       printf 'cr: press Enter to launch with these overrides ' >&2
-      read -r _ || true
+      if ! read -r _; then
+        printf '\n' >&2
+        echo "cr: stdin ended before Enter was pressed, so the overrides are not confirmed; launching nothing" >&2
+        exit 1
+      fi
     fi
     plugin_dir=(--plugin-dir "$override_set")
   fi
@@ -662,7 +682,8 @@ if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
         exit 1
         ;;
       3)
-        echo "cr: gh repo view could not resolve 'origin'; leaving out the owner and per-machine repo settings layers" >&2
+        echo "cr: github-ref could not resolve 'origin' ($url) to its GitHub repository; launching nothing" >&2
+        exit 1
         ;;
       *)
         echo "cr: $github_tools/bin/github-ref origin failed (exit $rc)" >&2

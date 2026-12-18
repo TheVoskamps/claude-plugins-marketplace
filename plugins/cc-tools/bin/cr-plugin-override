@@ -18,12 +18,17 @@
 # CLAUDE_CONFIG_DIR is $HOME/.claude.<name>, and `default` when
 # CLAUDE_CONFIG_DIR is unset or empty; any other CLAUDE_CONFIG_DIR is
 # refused. <name> holds only ASCII letters, digits, `_` and `-`, and is
-# neither `backup` nor `default`. Under --as, when
-# $HOME/.claude.<name>/gh/<name>.keychain-db exists, the account's GitHub
-# token is read from it as `cr --as <name>` reads it and exported as
-# GH_TOKEN before the first gh call or fetch, so both act as that
-# account's GitHub user; without --as, the inherited GH_TOKEN, which
-# `cr --as <name>` sets for its session, does the same.
+# neither `backup` nor `default`. Under --as, the account's gh keychain
+# $HOME/.claude.<name>/gh/<name>.keychain-db must exist, whatever the
+# subcommand, or the script exits 1 naming it; the account's GitHub token
+# is read from it as `cr --as <name>` reads it and exported as GH_TOKEN
+# before the first gh call or fetch, so both act as that account's GitHub
+# user. Without --as, the inherited GH_TOKEN, which `cr --as <name>` sets
+# for its session, does the same.
+#
+# Every gh call and every fetch from a remote is tried three times, ten
+# seconds apart; when the last attempt fails too, the failure names gh's
+# or git's error from that attempt.
 #
 # The override set is <state>/plugin-overrides/<account>/, <state> being
 # ${XDG_STATE_HOME:-$HOME/.local/state}/cc-tools. It holds one folder per
@@ -47,7 +52,8 @@
 #            references name it. Any other text is a branch, tag or commit
 #            in the current checkout, from the repository its `origin`
 #            resolves to; refs/heads/<name> names a branch whose name an
-#            item reading would take.
+#            item reading would take. A text naming a remote-tracking
+#            branch, refs/remotes/<name>, is refused.
 #          - a pull request resolves to its head, fetched from
 #            refs/pull/<N>/head of its own repository together with its
 #            base branch; a branch, tag or commit is fetched from the
@@ -188,6 +194,11 @@ if [ -z "$account" ]; then
   fi
 fi
 
+keychain="$HOME/.claude.$account/gh/$account.keychain-db"
+if [ "$as_given" -eq 1 ] && [ ! -e "$keychain" ]; then
+  die "--as: no gh keychain for $account at $keychain; log in with: cr-account-links gh-login $account"
+fi
+
 state="${XDG_STATE_HOME:-$HOME/.local/state}/cc-tools"
 set_dir="$state/plugin-overrides/$account"
 cache_root="$state/plugin-overrides-cache/$account"
@@ -224,13 +235,15 @@ load_names() {
 }
 
 # marker_value <file> <key> -- the value of <key> in the marker <file>,
-# which marker_line wrote as a JSON string.
+# which marker_line wrote as a JSON string. Returns 1 when the file has no
+# such key, and jq's status, with jq's error on stderr, when the value is
+# not a JSON string.
 marker_value() {
   local line
   while IFS= read -r line || [ -n "$line" ]; do
     case "$line" in
       "$2: "*)
-        printf '%s\n' "${line#"$2: "}" | jq -er 'strings' 2>/dev/null
+        printf '%s\n' "${line#"$2: "}" | jq -er 'strings'
         return
         ;;
     esac
@@ -239,11 +252,11 @@ marker_value() {
 }
 
 # read_marker <plugin> -- set m_source, m_kind, m_repo, m_commit and m_ref
-# from the plugin's marker, or exit 1 naming a key it lacks.
+# from the plugin's marker, or exit 1 naming a key it lacks or cannot read.
 read_marker() {
   local file="$set_dir/$1/$MARKER" key value
   for key in source kind repository commit ref; do
-    value=$(marker_value "$file" "$key") || die "$file has no $key"
+    value=$(marker_value "$file" "$key") || die "$file has no readable $key"
     case "$key" in
       source) m_source=$value ;;
       kind) m_kind=$value ;;
@@ -270,16 +283,14 @@ remove_override() {
   rm -rf -- "$trash" || die "cannot remove $trash"
 }
 
-# use_account_token -- under --as, export the account's GitHub token as
-# GH_TOKEN when it has a gh keychain, once; exit 1 when the read fails.
+# use_account_token -- under --as, export the account's GitHub token from
+# its gh keychain as GH_TOKEN, once; exit 1 when the read fails.
 token_done=0
 use_account_token() {
-  local keychain token
+  local token
   [ "$token_done" -eq 0 ] || return 0
   token_done=1
   [ "$as_given" -eq 1 ] || return 0
-  keychain="$HOME/.claude.$account/gh/$account.keychain-db"
-  [ -e "$keychain" ] || return 0
   if ! token=$(security find-generic-password -s cr-gh:github.com -a "$account" -w "$keychain" 2>/dev/null) ||
     [ -z "$token" ]; then
     die "--as: no gh token for $account in $keychain; log in with: cr-account-links gh-login $account"
@@ -299,25 +310,49 @@ open_cache() {
   fi
 }
 
+# RETRY_WAITS -- the seconds waited before each retry of a gh call or a
+# remote fetch.
+RETRY_WAITS="10 10"
+
+# next_wait -- sleep the first of the caller's `waits` and drop it; return
+# 1, sleeping nothing, when none is left.
+next_wait() {
+  [ -n "$waits" ] || return 1
+  sleep "${waits%% *}"
+  case "$waits" in
+    *' '*) waits=${waits#* } ;;
+    *) waits= ;;
+  esac
+}
+
 # fetch_remote <refspec>… -- fetch the refspecs from $url into $cache
-# through gh's git credential helper, never prompting. On failure,
-# fetch_err holds git's error.
+# through gh's git credential helper, never prompting, retrying a failed
+# fetch after each of RETRY_WAITS. On failure, fetch_err holds the last
+# attempt's git error.
 fetch_remote() {
-  fetch_err=$(GIT_TERMINAL_PROMPT=0 git -C "$cache" -c credential.helper= \
+  local waits=$RETRY_WAITS
+  until fetch_err=$(GIT_TERMINAL_PROMPT=0 git -C "$cache" -c credential.helper= \
     -c 'credential.helper=!gh auth git-credential' fetch --quiet --no-tags --no-write-fetch-head \
-    "$url" "$@" 2>&1 >/dev/null)
+    "$url" "$@" 2>&1 >/dev/null); do
+    next_wait || return 1
+  done
 }
 
 # gh_api <host> <path> [<field>…] -- the JSON `gh api` returns for <path>
-# on <host>, each <field> passed as `-f`/`-F` arguments. On failure, gh_err
-# holds gh's error.
+# on <host>, each <field> passed as `-f`/`-F` arguments, retrying a failed
+# call after each of RETRY_WAITS. On failure, gh_err holds the last
+# attempt's gh error.
 gh_api() {
-  local host=$1
+  local host=$1 waits=$RETRY_WAITS out
   shift
-  gh api --hostname "$host" "$@" 2>"$work/gh.err" && return 0
-  gh_err=$(<"$work/gh.err")
-  gh_err=${gh_err//$'\n'/ }
-  return 1
+  until out=$(gh api --hostname "$host" "$@" 2>"$work/gh.err"); do
+    if ! next_wait; then
+      gh_err=$(<"$work/gh.err")
+      gh_err=${gh_err//$'\n'/ }
+      return 1
+    fi
+  done
+  printf '%s\n' "$out"
 }
 
 # --- list --------------------------------------------------------------------
@@ -496,7 +531,7 @@ resolve_item() {
   gh_api "$host" graphql -f query="$CLOSING_QUERY" -f owner="$owner" -f name="$repo" -F number="$number" \
     >"$work/closing.json" ||
     die "cannot look up the pull requests closing issue \`$src\`: $gh_err"
-  jq -e '.data.repository.issue.closedByPullRequestsReferences.nodes | arrays' "$work/closing.json" >/dev/null 2>&1 ||
+  jq -e '.data.repository.issue.closedByPullRequestsReferences.nodes | arrays' "$work/closing.json" >/dev/null ||
     die "cannot read the pull requests closing issue \`$src\` from gh's answer"
   count=$(jq -r '[.data.repository.issue.closedByPullRequestsReferences.nodes[] | select(.state == "OPEN")] | length' \
     "$work/closing.json")
@@ -531,9 +566,14 @@ resolve_checkout() {
       kind=branch ref="refs/heads/$src"
     elif git show-ref --verify --quiet "refs/tags/$src"; then
       kind=tag ref="refs/tags/$src"
-    elif git show-ref --verify --quiet "refs/remotes/$src"; then
-      kind=branch ref="refs/remotes/$src"
     elif ref=$(git rev-parse --verify --quiet "$src^{commit}"); then
+      # rev-parse reads a remote-tracking branch's name as its commit too;
+      # such a name is neither a branch, a tag nor a commit.
+      case "$(git rev-parse --symbolic-full-name "$src" 2>/dev/null)" in
+        refs/remotes/*)
+          die "\`$src\` names a remote-tracking branch; give a branch, a tag or a commit in this checkout"
+          ;;
+      esac
       kind=commit
     else
       die "$neither"
@@ -629,8 +669,8 @@ while [ "$i" -lt "${#s_source[@]}" ]; do
   [ "${#touched[@]}" -gt 0 ] || die "\`${s_source[i]}\` touches no plugin"
   for root in "${touched[@]}"; do
     manifest="${root:+$root/}.claude-plugin/plugin.json"
-    name=$(git -C "$cache" show "${s_commit[i]}:$manifest" | jq -er '.name | strings' 2>/dev/null) ||
-      die "$manifest in \`${s_source[i]}\` has no name"
+    name=$(git -C "$cache" show "${s_commit[i]}:$manifest" | jq -er '.name | strings') ||
+      die "$manifest in \`${s_source[i]}\` has no readable name"
     valid_plugin "$name" || die "$manifest in \`${s_source[i]}\` names the plugin '$name', which cannot name a folder"
     p_name+=("$name")
     p_root+=("$root")

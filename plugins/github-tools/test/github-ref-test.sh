@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 #
 # github-ref-test.sh -- drive plugins/github-tools/bin/github-ref under the
-# bash 3.2 macOS ships, with a stub gh and a stub ssh first on PATH: every
-# item and repository form, every part rule, --type, --in and --prefix,
-# `name`, exits 2 and 3 with nothing on stderr, the locale case, and `origin`
-# for each URL shape, an ssh alias, a second remote and each exit.
+# bash 3.2 macOS ships, with a stub gh, a stub ssh and a stub sleep first on
+# PATH: every item and repository form, every part rule, --type, --in and
+# --prefix, `name`, exits 2 and 3 with nothing on stderr, gh's retries and
+# its last error on stderr when it keeps failing, the locale case, and
+# `origin` for each URL shape, an ssh alias, a second remote and each exit.
 #
 # Needs git on PATH. Reaches no network.
 #
@@ -67,7 +68,13 @@ esac
 printf 'host %s\nuser git\nhostname %s\nport 22\n' "\$3" "\$h"
 exit "\$(cat "$SANDBOX/ssh.rc" 2>/dev/null || echo 0)"
 EOF
-chmod +x "$SANDBOX/bin/gh" "$SANDBOX/bin/ssh"
+# The stub sleep appends its argument to $SANDBOX/sleeps, so the retry
+# schedule costs nothing.
+cat >"$SANDBOX/bin/sleep" <<EOF
+#!/bin/sh
+printf '%s\n' "\$1" >>"$SANDBOX/sleeps"
+EOF
+chmod +x "$SANDBOX/bin/gh" "$SANDBOX/bin/ssh" "$SANDBOX/bin/sleep"
 
 REPO="$SANDBOX/repo"
 git init -q "$REPO"
@@ -85,11 +92,24 @@ ref() {
     dir=$2
     shift 2
   fi
-  rm -f "$SANDBOX/gh.calls" "$SANDBOX/ssh.calls"
+  rm -f "$SANDBOX/gh.calls" "$SANDBOX/ssh.calls" "$SANDBOX/sleeps"
   OUT=$(cd "$dir" && PATH="$SANDBOX/bin:$PATH" /bin/bash "$REF" "$@" 2>"$SANDBOX/stderr")
   RC=$?
   ERR=$(cat "$SANDBOX/stderr")
   GH=$(cat "$SANDBOX/gh.calls" 2>/dev/null)
+  SLEEPS=$(cat "$SANDBOX/sleeps" 2>/dev/null | tr '\n' ' ')
+}
+
+# gh_fails <label> <arg>... -- with gh failing on every call: exit 3,
+# nothing on stdout, gh's error on stderr, after three gh calls ten
+# seconds apart.
+gh_fails() {
+  local label=$1
+  shift
+  ref "$@"
+  check "$RC|$OUT|$ERR" "3||stub gh: refused" "$label: exit 3 with gh's error"
+  check "$(printf '%s\n' "$GH" | grep -c '^repo view ')|$SLEEPS" "3|10 10 " \
+    "$label: gh tried three times, ten seconds apart"
 }
 
 # accepts <expected line> <arg>... -- exit 0 with exactly that one line,
@@ -295,8 +315,8 @@ refuses 3 --dir "$PLAIN" item --type issue other#7
 check "$GH" "" "outside a work tree: no gh call"
 accepts "h.example|o|r|7|issue" --dir "$PLAIN" item --type issue h.example/o/r#7
 echo 1 >"$SANDBOX/gh.rc"
-refuses 3 item --type issue 7
-refuses 3 repo r
+gh_fails "short item, gh failing" item --type issue 7
+gh_fails "short repo, gh failing" repo r
 rm "$SANDBOX/gh.rc"
 # A short form resolved through an origin whose repository has a refused
 # part names that part, or `shape` when gh's URL is no repository URL.
@@ -362,8 +382,29 @@ refuses 3 --dir "$NO_ORIGIN" origin
 refuses 3 --dir "$PLAIN" origin
 check "$GH" "" "origin outside a work tree: no gh call"
 echo 1 >"$SANDBOX/gh.rc"
-refuses 3 origin
+gh_fails "origin, gh failing" origin
 rm "$SANDBOX/gh.rc"
+# gh failing twice, then answering: resolved, nothing on stderr.
+cat >"$SANDBOX/bin/gh-flaky" <<EOF
+#!/bin/sh
+n=\$(cat "$SANDBOX/gh.flaky" 2>/dev/null || echo 0)
+echo \$((n + 1)) >"$SANDBOX/gh.flaky"
+if [ "\$n" -lt 2 ]; then echo "stub gh: transient" >&2; exit 1; fi
+exec "$SANDBOX/bin/gh-real" "\$@"
+EOF
+chmod +x "$SANDBOX/bin/gh-flaky"
+mv "$SANDBOX/bin/gh" "$SANDBOX/bin/gh-real"
+mv "$SANDBOX/bin/gh-flaky" "$SANDBOX/bin/gh"
+ref origin
+check "$RC|$OUT|$ERR|$SLEEPS" "0|github.com|acme|widgets||10 10 " "origin, gh failing twice then answering: resolved"
+mv "$SANDBOX/bin/gh-real" "$SANDBOX/bin/gh"
+rm "$SANDBOX/gh.flaky"
+# gh answering with nothing: exit 3, saying so.
+: >"$SANDBOX/gh.url"
+ref origin
+check "$RC|$OUT|$ERR" "3||github-ref: gh repo view https://github.com/acme/widgets.git returned no URL" \
+  "origin, gh answering with nothing: exit 3, saying so"
+rm "$SANDBOX/gh.url"
 refuses 2 origin x
 refuses 2 origin --in h.example/o/r
 

@@ -95,7 +95,8 @@ export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER
 JQ="$(command -v jq)"
 
 # The stub claude answers `plugin list --json` with $SANDBOX/plugins.json
-# and the status in $SANDBOX/list.rc, 0 when absent, writing
+# and the status in $SANDBOX/list.rc, 0 when absent, saying the list broke
+# on stderr when that status is not 0, and writing
 # CLAUDE_CONFIG_DIR to $SANDBOX/list.ccd. A call whose first argument is
 # -p is the naming run: it writes its arguments one per line to
 # $SANDBOX/naming.args, its directory, CLAUDE_CONFIG_DIR and GH_TOKEN to
@@ -121,7 +122,9 @@ cat >"$SANDBOX/bin/claude" <<EOF
 if [ "\$*" = "plugin list --json" ]; then
   echo "\${CLAUDE_CONFIG_DIR-unset}" >"$SANDBOX/list.ccd"
   [ ! -f "$SANDBOX/plugins.json" ] || /bin/cat "$SANDBOX/plugins.json"
-  exit "\$(/bin/cat "$SANDBOX/list.rc" 2>/dev/null || echo 0)"
+  rc=\$(/bin/cat "$SANDBOX/list.rc" 2>/dev/null || echo 0)
+  [ "\$rc" -eq 0 ] || echo "claude: the plugin list broke" >&2
+  exit "\$rc"
 fi
 if [ "\$1" = -p ]; then
   : >"$SANDBOX/naming.args"
@@ -182,9 +185,9 @@ chmod +x "$SANDBOX/bin/claude"
 # $SANDBOX/gh.token, prints the contents of $SANDBOX/gh.url, or when that
 # file is absent the https:// URL `repo view` was given, without `.git`,
 # or https://github.com/upstream/upstream-repo when it was given none, as
-# a real gh can pick a fork's `upstream`; it exits with the status in
-# $SANDBOX/gh.rc, 0 when absent. An `api` call with $SANDBOX/gh.api present
-# prints that file and exits 0 instead.
+# a real gh can pick a fork's `upstream`, and $SANDBOX/gh.err on stderr;
+# it exits with the status in $SANDBOX/gh.rc, 0 when absent. An `api` call
+# with $SANDBOX/gh.api present prints that file and exits 0 instead.
 cat >"$SANDBOX/bin/gh" <<EOF
 #!/bin/sh
 printf '%s\n' "\$*" >>"$SANDBOX/gh.calls"
@@ -198,9 +201,18 @@ case "\$3" in
   *) u=https://github.com/upstream/upstream-repo ;;
 esac
 if [ -f "$SANDBOX/gh.url" ]; then /bin/cat "$SANDBOX/gh.url"; else echo "\$u"; fi
+[ ! -f "$SANDBOX/gh.err" ] || /bin/cat "$SANDBOX/gh.err" >&2
 exit "\$(/bin/cat "$SANDBOX/gh.rc" 2>/dev/null || echo 0)"
 EOF
 chmod +x "$SANDBOX/bin/gh"
+
+# The stub sleep appends its argument to $SANDBOX/sleeps, so a retry
+# schedule costs nothing.
+cat >"$SANDBOX/bin/sleep" <<EOF
+#!/bin/sh
+printf '%s\n' "\$1" >>"$SANDBOX/sleeps"
+EOF
+chmod +x "$SANDBOX/bin/sleep"
 
 # The stub ssh stands in for the machine's ssh configuration: it appends
 # its arguments, one line per call, to $SANDBOX/ssh.calls and answers
@@ -238,7 +250,7 @@ reset() {
   rm -f "$SANDBOX/claude.args" "$SANDBOX/claude.env" "$SANDBOX/claude.rc" "$SANDBOX/claude.signal" \
     "$SANDBOX/claude.survive" "$SANDBOX/claude.settings" "$SANDBOX/gh.calls" "$SANDBOX/gh.token" \
     "$SANDBOX/ssh.calls" "$SANDBOX/security.calls" "$SANDBOX/list.ccd" "$SANDBOX/naming.args" \
-    "$SANDBOX/naming.env" "$SANDBOX/yq.calls"
+    "$SANDBOX/naming.env" "$SANDBOX/yq.calls" "$SANDBOX/sleeps"
 }
 
 # entry <id> <enabled> <path> -- one `claude plugin list --json` element.
@@ -456,12 +468,19 @@ check "$(merged .order)" '["host","owner","machine"]' "committed layer below the
 mv "$REPO/sub/.cc-tools/cr-settings.json" "$COMMITTED_L"
 rm -r "$REPO/sub/.cc-tools"
 
-# gh repo view fails: the local identity, host and committed layers only.
+# gh repo view fails on every try: cr refuses the launch, gh's error above
+# its own line, and writes no merged file.
 echo 1 >"$SANDBOX/gh.rc"
+echo "gh: could not resolve to a Repository" >"$SANDBOX/gh.err"
 run_cr "$REPO" x
-check "$RC:$(merged .order)" '0:["host","committed"]' "gh repo view fails: only the host and committed layers apply"
-check "$(dirname "$(settings_arg)")" "$XDG_STATE_HOME/cc-tools/local" "gh repo view fails: the merged file is under local/"
-rm "$SANDBOX/gh.rc"
+check "$RC:$([ -f "$SANDBOX/claude.args" ] && echo ran)" "1:" \
+  "gh repo view fails: exit 1, claude does not run"
+check_contains "$ERR" "gh: could not resolve to a Repository
+cr: github-ref could not resolve 'origin' (git@github.com:owner/my-repo.git) to its GitHub repository; launching nothing" \
+  "gh repo view fails: gh's error, then cr's refusal naming the origin"
+check "$(printf '%s\n' "$GH" | grep -c '^repo view ')|$(state_files)" "3|" \
+  "gh repo view fails: gh tried three times, no merged file"
+rm "$SANDBOX/gh.rc" "$SANDBOX/gh.err"
 
 # --- bin/cr: refusals -------------------------------------------------------
 # no_claude -- empty when claude did not run.
@@ -531,22 +550,39 @@ check "$?:$ERR" "1:$(lines "cr: HOME is not set" "cr: gh is not on PATH" \
   "HOME unset, gh and yq missing: exit 1 naming all three"
 mv "$SANDBOX/gh" "$SANDBOX/yq" "$SANDBOX/no-jq"
 
-# github-tools missing, disabled, or unlisted because the list fails: cr
-# refuses on every launch, before it resolves anything, writing no merged
+# github-tools missing or disabled, the list failing, or the list unreadable:
+# cr refuses on every launch, before it resolves anything, writing no merged
 # file even with a layer present -- inside a repo with an origin, one with
-# none, and outside any git repo, which it leaves without a .git.
+# none, and outside any git repo, which it leaves without a .git. A failed
+# list and an unreadable one are refused with claude's or jq's own error,
+# never as a missing github-tools.
 GITHUB_TOOLS_MSG="cr: cc-tools needs the github-tools plugin installed and enabled; install or enable github-tools@thevoskamps to use cr"
 for plugins in "[]" "[$(entry other@thevoskamps true "$GITHUB_TOOLS")]" \
-  "[$(entry github-tools@thevoskamps false "$GITHUB_TOOLS")]" "list fails"; do
-  if [ "$plugins" = "list fails" ]; then
-    echo 1 >"$SANDBOX/list.rc"
-  else
-    echo "$plugins" >"$SANDBOX/plugins.json"
-  fi
+  "[$(entry github-tools@thevoskamps false "$GITHUB_TOOLS")]" "list fails" "not json"; do
+  want="$GITHUB_TOOLS_MSG"
+  case "$plugins" in
+    "list fails")
+      echo 1 >"$SANDBOX/list.rc"
+      want="claude: the plugin list broke
+cr: \`claude plugin list --json\` failed; launching nothing"
+      ;;
+    "not json")
+      echo "not json" >"$SANDBOX/plugins.json"
+      want="cr: cannot read the output of \`claude plugin list --json\`; launching nothing"
+      ;;
+    *) echo "$plugins" >"$SANDBOX/plugins.json" ;;
+  esac
   for dir in "$REPO" "$LOCAL" "$SANDBOX/outside"; do
     mkdir -p "$dir"
     run_cr "$dir" x
-    check "$RC:$ERR:$(no_claude)" "1:$GITHUB_TOOLS_MSG:" "github-tools $plugins, in ${dir##*/}: exit 1 naming github-tools"
+    if [ "$plugins" = "not json" ]; then
+      check "$RC:$(no_claude)" "1:" "github-tools $plugins, in ${dir##*/}: exit 1"
+      check_contains "$ERR" "jq: " "github-tools $plugins, in ${dir##*/}: jq's error shown"
+      check_contains "$ERR" "$want" "github-tools $plugins, in ${dir##*/}: cr says it cannot read the list"
+      check_lacks "$ERR" "$GITHUB_TOOLS_MSG" "github-tools $plugins, in ${dir##*/}: not reported as a missing github-tools"
+    else
+      check "$RC:$ERR:$(no_claude)" "1:$want:" "github-tools $plugins, in ${dir##*/}: exit 1 with its own message"
+    fi
     check "$GH:$(state_files)" ":" "github-tools $plugins, in ${dir##*/}: no gh call, no merged file"
   done
   check "$([ -e "$SANDBOX/outside/.git" ] && echo git)" "" "github-tools $plugins, outside a repo: no git init"
@@ -919,6 +955,28 @@ for flags in --design --cr-strict; do
   check_contains "$ERR" "cr: $CC_CONFIG is malformed: " "config, malformed YAML, $flags: stderr names the file"
 done
 
+# A jq that fails on the config check -- any jq run whose program reads
+# schema-version -- and runs every other jq call as jq does: cr refuses
+# with jq's own error, never calling the config malformed.
+mkdir -p "$SANDBOX/jq-broken"
+cat >"$SANDBOX/jq-broken/jq" <<EOF
+#!/bin/sh
+case "\$*" in
+  *schema-version*)
+    echo "jq: error: the config check broke" >&2
+    exit 5
+    ;;
+esac
+exec "$JQ" "\$@"
+EOF
+chmod +x "$SANDBOX/jq-broken/jq"
+design_config 'cr-design-args: ""'
+for flags in --design --cr-strict; do
+  PATH="$SANDBOX/jq-broken:$PATH" run_cr "$REPO" "$flags" x
+  check "$RC:$ERR:$(no_claude)" "1:jq: error: the config check broke
+cr: jq failed checking $CC_CONFIG:" "config, jq failing on the check, $flags: jq's error, then cr's refusal"
+done
+
 design_config 'cr-design-args: ""'
 chmod 000 "$CC_CONFIG"
 config_refusal "an unreadable config" "cannot read $CC_CONFIG"
@@ -1260,6 +1318,15 @@ RC=$?
 check "$WAITING:$RC:$(no_claude)" ":0:ran" "cr-plugin-overrides-confirm true: no launch until Enter, then claude runs"
 check_contains "$(cat "$SANDBOX/stderr")" "cr: plugin override: beta from main at $OVERRIDE_SHA
 cr: press Enter to launch with these overrides" "cr-plugin-overrides-confirm true: the prompt follows the overrides"
+# stdin ending before Enter, at once or after a partial line: refused.
+for input in /dev/null "$SANDBOX/partial-line"; do
+  printf 'y' >"$SANDBOX/partial-line"
+  run_ovr x <"$input"
+  check "$RC:$(no_claude)" "1:" "cr-plugin-overrides-confirm true, stdin ${input##*/}: exit 1, claude does not run"
+  check "$(sed '$!d' "$SANDBOX/stderr")" \
+    "cr: stdin ended before Enter was pressed, so the overrides are not confirmed; launching nothing" \
+    "cr-plugin-overrides-confirm true, stdin ${input##*/}: stderr says the overrides are not confirmed"
+done
 rm "$SANDBOX/cpo.list"
 run_ovr x </dev/null
 check "$RC:$ARGS" "0:$PLAIN_ARGS" "cr-plugin-overrides-confirm true, an empty set: no --plugin-dir"
@@ -1556,7 +1623,19 @@ printf 'topics: []\n' >"$CC_CONFIG"
 run_resolver "$SANDBOX/withyq" a
 check "$RC:$ERR:$(ran_what)" "1:cr: $CC_CONFIG has no integer schema-version:||" \
   "resolver, a config with no schema-version: exit 1, nothing runs"
+design_config "cr-plugin-overrides: true"
+run_resolver "$SANDBOX/jq-broken:$SANDBOX/withyq" a
+check "$RC:$ERR:$(ran_what)" "1:jq: error: the config check broke
+cr: jq failed checking $CC_CONFIG:||" "resolver, jq failing on the config check: jq's error, then the refusal, nothing runs"
 rm -r "$CC_CONFIG" "$XDG_STATE_HOME/cc-tools/plugin-overrides"
+cp "$SANDBOX/plugins.json" "$SANDBOX/plugins.kept"
+echo "not json" >"$SANDBOX/plugins.json"
+run_resolver "$SANDBOX/withjq" a
+check "$RC:$(ran_what)" "1:|asked|" "resolver, an unreadable plugin list: exit 1, no bin/cr runs"
+check_contains "$ERR" "jq: " "resolver, an unreadable plugin list: jq's error shown"
+check_contains "$ERR" "cr: cannot read the output of \`claude plugin list --json\`" \
+  "resolver, an unreadable plugin list: stderr says so, not that cc-tools is missing"
+mv "$SANDBOX/plugins.kept" "$SANDBOX/plugins.json"
 run_resolver "$SANDBOX/withjq" a
 check "$RC:$(ran_what)" "5:|asked|installed" "resolver, no set: the installed bin/cr runs"
 

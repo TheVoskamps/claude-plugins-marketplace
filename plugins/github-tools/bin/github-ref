@@ -66,7 +66,8 @@
 #      becomes github.com; where ssh is not on PATH, fails or reports no
 #      hostname, the host is used as written;
 #   3. hands that URL to `gh repo view <url> --json url --jq .url`, which
-#      keeps gh from choosing another remote by its own priority rules;
+#      keeps gh from choosing another remote by its own priority rules,
+#      trying it three times, ten seconds apart, before it gives up;
 #   4. splits the URL gh returned, one trailing / ignored, into host,
 #      owner and repository at its first two `/` after the scheme, and
 #      checks each against the part rules, in that order.
@@ -91,8 +92,11 @@
 #      `shape` when the URL is not https://host/owner/repo.
 #   3  the checkout's repository is needed and cannot be resolved: not in
 #      a git work tree, no `origin` remote, or gh cannot resolve its URL.
-#      Nothing is printed.
-# Nothing is ever written to stderr, so each caller words its own refusal.
+#      Nothing is printed on stdout. When gh failed, its last attempt's
+#      stderr is written to stderr; when it answered with nothing, stderr
+#      says so.
+# Nothing else is ever written to stderr, so each caller words its own
+# refusal.
 #
 # Runs under the bash 3.2 macOS ships, and needs git and gh on PATH only
 # where the context repository is resolved.
@@ -271,16 +275,32 @@ https_url() {
 }
 
 # resolve_origin -- set O_HOST, O_OWNER and O_REPO to the checkout's
-# repository. Returns 3 when it cannot be resolved, and 2 when a part of
-# what gh returned is refused, with O_URL the URL gh returned, O_PART the
-# refused part and O_WHY the reason line a short form prints for it.
+# repository. Returns 3 when it cannot be resolved, writing gh's last error
+# to stderr when gh failed, and 2 when a part of what gh returned is
+# refused, with O_URL the URL gh returned, O_PART the refused part and
+# O_WHY the reason line a short form prints for it. A failed gh call is
+# tried again after each wait in `waits`, its stderr discarded; the last
+# attempt's stderr is the caller's.
 resolve_origin() {
-  local url rest
+  local url https rest waits="10 10"
   git rev-parse --is-inside-work-tree >/dev/null 2>&1 || return 3
   url=$(git remote get-url origin 2>/dev/null) || return 3
   [ -n "$url" ] || return 3
-  O_URL=$(gh repo view "$(https_url "$url")" --json url --jq .url 2>/dev/null) || return 3
-  [ -n "$O_URL" ] || return 3
+  https=$(https_url "$url")
+  until O_URL=$(gh repo view "$https" --json url --jq .url 2>/dev/null); do
+    sleep "${waits%% *}"
+    case "$waits" in
+      *' '*) waits=${waits#* } ;;
+      *)
+        O_URL=$(gh repo view "$https" --json url --jq .url) || return 3
+        break
+        ;;
+    esac
+  done
+  [ -n "$O_URL" ] || {
+    echo "github-ref: gh repo view $https returned no URL" >&2
+    return 3
+  }
   rest=${O_URL#https://}
   rest=${rest%/}
   O_PART=$O_URL

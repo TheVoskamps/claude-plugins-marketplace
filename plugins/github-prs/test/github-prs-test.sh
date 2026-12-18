@@ -746,8 +746,9 @@ run pr-closing-issues 7
 check "$RC" "1" "pr-closing-issues: a failed repository lookup exits 1"
 check "$(printf '%s\n' "$ERR" | grep -c '^pr-closing-issues: ')" "1" \
   "pr-closing-issues: a failed repository lookup leaves exactly one catalogue line"
-check "$ERR" "pr-closing-issues: could not resolve the current repository from the checkout's \`origin\` remote (github-ref origin exit 3)" \
-  "pr-closing-issues: a failed repository lookup leaves the line naming the lookup"
+check "$ERR" "stub gh: repo view refused
+pr-closing-issues: could not resolve the current repository from the checkout's \`origin\` remote (github-ref origin exit 3)" \
+  "pr-closing-issues: a failed repository lookup leaves gh's last error, then the line naming the lookup"
 
 # A sort that fails with a status of its own: the verb exits with the
 # generic failure, not sort's 7.
