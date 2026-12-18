@@ -229,6 +229,28 @@ check "$RC" 2 "usage: an issue in another repository"
 check_contains "$(cat "$SANDBOX/err")" "is not in this checkout's repository, github.com/Acme/Widgets" \
   "usage: the message names the checkout's repository"
 
+# A full form needs no origin to parse, so the checkout's own repository is
+# the first thing to fail: with no origin, github-ref says it resolves none;
+# with an ssh origin whose `ssh -G` fails, github-ref fails, and the stamp
+# says that rather than that there is no repository.
+# Renaming the remote away and back keeps its remote-tracking refs, which
+# the cases below read.
+git -C "$REPO" remote rename origin kept
+run check github.com/Acme/Widgets#7
+check "$RC:$OUT:$(tail -n 1 "$SANDBOX/err")" "1::sdlc-readiness-stamp: github-ref origin resolved no repository for this checkout" \
+  "check, no origin: exit 1 saying the checkout resolves no repository"
+git -C "$REPO" remote rename kept origin
+git -C "$REPO" remote set-url origin git@h-alias:Acme/Widgets
+printf '#!/bin/sh\necho "stub ssh: bad configuration" >&2\nexit 255\n' >"$SANDBOX/bin/ssh"
+chmod +x "$SANDBOX/bin/ssh"
+run check github.com/Acme/Widgets#7
+check "$RC:$OUT:$(cat "$SANDBOX/err")" "1::stub ssh: bad configuration
+github-ref: ssh -G h-alias failed (exit 255)
+sdlc-readiness-stamp: github-ref origin failed (exit 1)" \
+  "check, ssh -G fails for the origin: github-ref's error, then the stamp's line naming its exit, not a missing repository"
+rm "$SANDBOX/bin/ssh"
+git -C "$REPO" remote set-url origin "$ORIGIN"
+
 serve 'github.com/acme/widgets#5 Blocker' 'Other/Repo#6 Elsewhere'
 run check 7
 check "$OUT" "match" "check: a blocked-by reference spelled another way still matches"

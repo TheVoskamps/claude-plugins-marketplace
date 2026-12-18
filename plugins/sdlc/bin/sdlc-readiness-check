@@ -126,7 +126,13 @@ case "$rc" in
   *) fail 1 "github-ref item failed (exit $rc)" ;;
 esac
 IFS='|' read -r host owner repo issue _ <<<"$parts"
-here=$(github-ref origin || exit) || fail 1 "github-ref origin resolved no repository for this checkout"
+rc=0
+here=$(github-ref origin || exit) || rc=$?
+case "$rc" in
+  0) ;;
+  3) fail 1 "github-ref origin resolved no repository for this checkout" ;;
+  *) fail 1 "github-ref origin failed (exit $rc)" ;;
+esac
 here=${here//|//}
 lower=$(printf '%s\n%s' "$host/$owner/$repo" "$here" | tr '[:upper:]' '[:lower:]') || fail 1 "tr failed lowercasing $here"
 [ "${lower%%$'\n'*}" = "${lower#*$'\n'}" ] ||

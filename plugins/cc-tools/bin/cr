@@ -178,9 +178,10 @@
 set -uo pipefail
 
 # The prerequisites no argument changes, each missing one named before cr
-# exits. hooks/cr-resolver checks the ones it needs by the same messages,
-# and parses --as and the override flags by these same rules and messages,
-# before it execs this script, so a change here belongs there too.
+# exits. hooks/cr-resolver checks the same ones by the same messages, and
+# parses --as and the override flags, the account's gh keychain included,
+# and refuses an inherited GH_TOKEN without --as, by these same rules and
+# messages, before it execs this script, so a change here belongs there too.
 missing=0
 if [ -n "${CLAUDE_CONFIG_DIR+set}" ]; then
   echo "cr: CLAUDE_CONFIG_DIR is set to '$CLAUDE_CONFIG_DIR'; cr sets it itself from --as, so unset it and give --as <name> to run under an account" >&2

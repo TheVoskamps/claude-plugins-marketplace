@@ -725,7 +725,7 @@ bad_as_cases() {
     "$run" "$arg" --cr-strict --as=work_1-a x
 }
 bad_as_cases "cr --as" run_cr "$REPO"
-# bin/cr alone runs gh, so it alone needs the account's gh keychain.
+# --as needs the account's gh keychain, refused while the arguments are read.
 mkdir "$HOME/.claude.nokey"
 for flags in "--as nokey x" "--as nokey --no-plugin-overrides x" "--cr-strict --as nokey x"; do
   read -ra words <<<"$flags"
@@ -1548,13 +1548,23 @@ EOF
   chmod +x "$SANDBOX/install/$v/bin/cr"
 done
 
-# PATHs for the resolver: withjq holds the stub claude, jq and yq, every
-# tool the resolver needs; nojq, noyq and noclaude each lack the one they
-# name.
-mkdir -p "$SANDBOX/withjq" "$SANDBOX/nojq" "$SANDBOX/noyq" "$SANDBOX/noclaude"
-for d in withjq nojq noyq; do ln -s "$SANDBOX/bin/claude" "$SANDBOX/$d/claude"; done
-for d in withjq noyq noclaude; do ln -s "$JQ" "$SANDBOX/$d/jq"; done
-for d in withjq nojq noclaude; do ln -s "$(command -v yq)" "$SANDBOX/$d/yq"; done
+# PATHs for the resolver: withjq holds the stub claude, gh, security and
+# ssh, git, jq and yq, every tool the resolver checks for; no<tool> lacks
+# the one it names.
+RESOLVER_TOOLS=(claude git gh jq security ssh yq)
+# tool_source <tool> -- the file the resolver PATHs link <tool> to.
+tool_source() {
+  case "$1" in
+    claude | gh | security | ssh) echo "$SANDBOX/bin/$1" ;;
+    *) command -v "$1" ;;
+  esac
+}
+for d in withjq "${RESOLVER_TOOLS[@]/#/no}"; do
+  mkdir -p "$SANDBOX/$d"
+  for t in "${RESOLVER_TOOLS[@]}"; do
+    [ "$d" = "no$t" ] || ln -s "$(tool_source "$t")" "$SANDBOX/$d/$t"
+  done
+done
 
 # run_resolver <path> [<arg>…] -- run the resolver with PATH=<path>;
 # leaves ERR and RC.
@@ -1653,8 +1663,7 @@ EOF
   chmod +x "$d/bin/cr"
 done
 mkdir -p "$SANDBOX/withyq"
-for t in jq yq; do ln -s "$(command -v "$t")" "$SANDBOX/withyq/$t"; done
-ln -s "$SANDBOX/bin/claude" "$SANDBOX/withyq/claude"
+for t in "${RESOLVER_TOOLS[@]}"; do ln -s "$(tool_source "$t")" "$SANDBOX/withyq/$t"; done
 
 # ran_what -- which bin/cr the last resolver run reached, and whether it
 # asked for the plugin list.
@@ -1704,6 +1713,26 @@ run_resolver "$SANDBOX/withjq" a
 check "$RC:$(ran_what)" "5:|asked|installed" "resolver, no set: the installed bin/cr runs"
 
 bad_as_cases "resolver --as" run_resolver "$SANDBOX/withjq"
+# The resolver refuses an account with no gh keychain, and an inherited
+# GH_TOKEN without --as, before it reads the plugin list.
+mkdir "$HOME/.claude.nokey"
+for flags in "--as nokey x" "--as nokey --no-plugin-overrides x" "--cr-strict --design --as nokey x"; do
+  read -ra words <<<"$flags"
+  GH_TOKEN=inherited bad_as "resolver $flags, no gh keychain" \
+    "--as: no gh keychain for nokey at $HOME/.claude.nokey/gh/nokey.keychain-db; log in with: cr-account-links gh-login nokey" \
+    run_resolver "$SANDBOX/withjq" "${words[@]}"
+done
+rmdir "$HOME/.claude.nokey"
+for flags in "x" "--no-plugin-overrides x" "--cr-strict --design x" "--issues 5 --as work_1-a"; do
+  read -ra words <<<"$flags"
+  for ght in inherited ""; do
+    GH_TOKEN="$ght" bad_as "resolver $flags, inherited GH_TOKEN '$ght'" "${GH_TOKEN_REFUSAL#cr: }" \
+      run_resolver "$SANDBOX/withjq" "${words[@]}"
+  done
+done
+GH_TOKEN=inherited run_resolver "$SANDBOX/withjq" --as work_1-a x
+check "$RC:$(cat "$SANDBOX/enabled.args")" "5:$(lines --as work_1-a x)" \
+  "resolver --as, inherited GH_TOKEN: accepted, bin/cr runs"
 
 # Every prerequisite is checked before the arguments, whatever they are,
 # with no config, and with cc-tools in the set, so that a launch that
@@ -1718,7 +1747,8 @@ for flags in "--as work_1-a x" "x" "--no-plugin-overrides x" "--as bad.name x"; 
   ERR=$(env -u HOME PATH="$SANDBOX/withjq" /bin/bash "$RESOLVER" "${words[@]}" 2>&1)
   check "$?:$ERR:$(ran_what)" "1:cr: HOME is not set:||" "resolver $flags, HOME unset: exit 1 naming HOME, nothing runs"
   for case in "nojq|cr: jq is not on PATH" "noyq|cr: yq is not on PATH; it needs mikefarah yq v4 or higher" \
-    "noclaude|cr: claude is not on PATH"; do
+    "noclaude|cr: claude is not on PATH" "nogit|cr: git is not on PATH" "nogh|cr: gh is not on PATH" \
+    "nosecurity|cr: security is not on PATH" "nossh|cr: ssh is not on PATH"; do
     run_resolver "$SANDBOX/${case%%|*}" "${words[@]}"
     check "$RC:$ERR:$(ran_what)" "1:${case#*|}:||" "resolver $flags, ${case%%|*}: exit 1 naming it, nothing runs"
   done

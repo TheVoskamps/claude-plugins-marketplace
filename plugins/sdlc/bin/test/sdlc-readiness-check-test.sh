@@ -1050,6 +1050,25 @@ check_contains "$(cat "$SANDBOX/err")" "is not in this checkout's repository, h.
   "an issue in another repository: the message names the checkout's repository"
 usage "a pull-request URL" 'https://h.example/o/r/pull/7' "${ALLOW[@]}"
 
+# A full form needs no origin to parse, so the checkout's own repository is
+# the first thing to fail: with no origin, github-ref says it resolves none;
+# with an ssh origin whose `ssh -G` fails, github-ref fails, and the check
+# says that rather than that there is no repository.
+git -C "$REPO" remote remove origin
+run "$PASSING" 'h.example/o/r#7'
+check "$RC:$OUT:$(tail -n 1 "$SANDBOX/err")" "1::sdlc-readiness-check: github-ref origin resolved no repository for this checkout" \
+  "no origin: exit 1 saying the checkout resolves no repository"
+git -C "$REPO" remote add origin git@h-alias:o/r
+printf '#!/bin/sh\necho "stub ssh: bad configuration" >&2\nexit 255\n' >"$SANDBOX/bin/ssh"
+chmod +x "$SANDBOX/bin/ssh"
+run "$PASSING" 'h.example/o/r#7'
+check "$RC:$OUT:$(cat "$SANDBOX/err")" "1::stub ssh: bad configuration
+github-ref: ssh -G h-alias failed (exit 255)
+sdlc-readiness-check: github-ref origin failed (exit 1)" \
+  "ssh -G fails for the origin: github-ref's error, then the check's line naming its exit, not a missing repository"
+rm "$SANDBOX/bin/ssh"
+git -C "$REPO" remote set-url origin https://h.example/o/r
+
 echo
 if [ "$FAILURES" -eq 0 ]; then
   echo "All cases passed."

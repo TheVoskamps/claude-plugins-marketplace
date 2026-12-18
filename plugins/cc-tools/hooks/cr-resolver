@@ -15,13 +15,16 @@
 #           [<issue>… | <name-word>…] [<claude-argument>…]
 #
 # Before anything else, whatever its arguments and whether or not this
-# launch would use each, it checks every prerequisite it has, by bin/cr's
-# messages, and refuses, naming each one missing: CLAUDE_CONFIG_DIR unset,
-# HOME set, and claude, jq and mikefarah yq v4 or higher on PATH. It
-# accepts and refuses --as and the two override flags by the rules bin/cr
-# applies, wherever each stands among --cr-strict, --design,
-# --name-prefix <text> and the others, passes every argument on, and reads
-# nothing else in them but those it steps over to find them. It sets
+# launch would use each, it checks every prerequisite bin/cr checks before
+# reading its arguments, by bin/cr's messages, and refuses, naming each one
+# missing: CLAUDE_CONFIG_DIR unset, HOME set, and claude, git, gh, jq,
+# security, ssh and mikefarah yq v4 or higher on PATH. It accepts and
+# refuses --as and the two override flags by the rules bin/cr applies,
+# wherever each stands among --cr-strict, --design, --name-prefix <text>
+# and the others, the account's gh keychain included, passes every argument
+# on, and reads nothing else in them but those it steps over to find them.
+# Without --as it refuses an inherited GH_TOKEN by bin/cr's message. All of
+# these come before it reads the config or runs anything. It sets
 # CLAUDE_CONFIG_DIR to $HOME/.claude.<name> under --as <name> on its
 # `claude plugin list` call alone, so bin/cr starts with it unset.
 #
@@ -53,7 +56,7 @@ if [ -z "${HOME-}" ]; then
   echo "cr: HOME is not set" >&2
   missing=1
 fi
-for tool in claude jq; do
+for tool in claude git gh jq security ssh; do
   if ! command -v "$tool" >/dev/null 2>&1; then
     echo "cr: $tool is not on PATH" >&2
     missing=1
@@ -124,6 +127,11 @@ leading() {
           echo "cr: --as: no account directory $HOME/.claude.$account" >&2
           exit 1
         fi
+        keychain="$HOME/.claude.$account/gh/$account.keychain-db"
+        if [ ! -e "$keychain" ]; then
+          echo "cr: --as: no gh keychain for $account at $keychain; log in with: cr-account-links gh-login $account" >&2
+          exit 1
+        fi
         shift
         ;;
       *) break ;;
@@ -132,6 +140,10 @@ leading() {
   done
 }
 leading "$@"
+if [ -z "$account" ] && [ -n "${GH_TOKEN+set}" ]; then
+  echo "cr: GH_TOKEN is set; cr hands the session only the token --as reads from the account's gh keychain, so unset it, or give --as <name> to run under an account" >&2
+  exit 1
+fi
 
 plugin_overrides=true
 cc_config="${XDG_CONFIG_HOME:-$HOME/.config}/cc-tools/config.yml"
