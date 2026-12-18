@@ -577,27 +577,41 @@ check "$RC:$OUT:$ERR:$(overrides)" "0::cr-plugin-override: warning: alpha: pull 
 alpha-nested
 beta" "prune, a pull request merged into another branch: kept, with a warning"
 
-# gh or the remote unreachable: everything kept, with a warning.
+# gh or the remote unreachable: nothing changed, exit 1, naming what it
+# could not reach.
 prune_setup
 pull 5 closed null "$PR5" main
 : >"$SANDBOX/gh.down"
 run "$CO" prune
-check "$RC:$OUT:$(overrides)" "0::alpha
+check "$RC:$OUT:$(overrides)" "1::alpha
 alpha-nested
-beta" "prune, gh unreachable: exit 0, everything kept"
-check_contains "$ERR" "cr-plugin-override: warning: gh or a remote cannot be reached; keeping every override" \
-  "prune, gh unreachable: a warning"
+beta" "prune, gh unreachable: exit 1, nothing changed"
+check_contains "$ERR" "cr-plugin-override: cannot look up pull request 5 in github.com/owner/repo for alpha: error connecting to api.github.com" \
+  "prune, gh unreachable: stderr names what it could not reach"
+check_contains "$ERR" "cr-plugin-override: prune changed nothing" "prune, gh unreachable: stderr says nothing changed"
+check "$(printf '%s\n' "$ERR" | grep -c warning)" "0" "prune, gh unreachable: no warning"
 rm "$SANDBOX/gh.down"
 prune_setup
 pull 5 closed null "$PR5" main
 mv "$REMOTE" "$REMOTE.aside"
 run "$CO" prune
-check "$RC:$OUT:$(overrides)" "0::alpha
+check "$RC:$OUT:$(overrides)" "1::alpha
 alpha-nested
-beta" "prune, the remote unreachable: exit 0, everything kept, the closed pull request included"
-check_contains "$ERR" "cr-plugin-override: warning: cannot fetch the default branch of github.com/owner/repo for beta: " \
-  "prune, the remote unreachable: a warning naming it"
+beta" "prune, the remote unreachable: exit 1, nothing changed, the closed pull request included"
+check_contains "$ERR" "cr-plugin-override: cannot fetch the default branch of github.com/owner/repo for beta: " \
+  "prune, the remote unreachable: stderr names it"
+check_contains "$ERR" "cr-plugin-override: prune changed nothing" "prune, the remote unreachable: stderr says nothing changed"
 mv "$REMOTE.aside" "$REMOTE"
+
+# gh answering with no pull request state: nothing changed, exit 1.
+prune_setup
+api repos/owner/repo/pulls/5 '{}'
+run "$CO" prune
+check "$RC:$OUT:$(overrides)" "1::alpha
+alpha-nested
+beta" "prune, gh's answer unreadable: exit 1, nothing changed"
+check_contains "$ERR" "cr-plugin-override: cannot read the state, head and base of pull request 5 in github.com/owner/repo for alpha from gh's answer" \
+  "prune, gh's answer unreadable: stderr names it"
 
 # The branch reaches the default branch. Last, since it moves main.
 prune_setup

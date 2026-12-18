@@ -183,11 +183,16 @@ chmod +x "$SANDBOX/bin/claude"
 # file is absent the https:// URL `repo view` was given, without `.git`,
 # or https://github.com/upstream/upstream-repo when it was given none, as
 # a real gh can pick a fork's `upstream`; it exits with the status in
-# $SANDBOX/gh.rc, 0 when absent.
+# $SANDBOX/gh.rc, 0 when absent. An `api` call with $SANDBOX/gh.api present
+# prints that file and exits 0 instead.
 cat >"$SANDBOX/bin/gh" <<EOF
 #!/bin/sh
 printf '%s\n' "\$*" >>"$SANDBOX/gh.calls"
 echo "\${GH_TOKEN-unset}" >>"$SANDBOX/gh.token"
+if [ "\$1" = api ] && [ -f "$SANDBOX/gh.api" ]; then
+  /bin/cat "$SANDBOX/gh.api"
+  exit 0
+fi
 case "\$3" in
   https://*) u=\${3%.git} ;;
   *) u=https://github.com/upstream/upstream-repo ;;
@@ -1282,13 +1287,25 @@ for flags in x "--no-plugin-overrides x"; do
 done
 echo "$PLUGINS_WITH_GITHUB_TOOLS" >"$SANDBOX/plugins.json"
 
-# This checkout's cr-plugin-override, as the installed one: an override its
-# prune keeps, gh being unreachable, is loaded, and after its clear the
-# next launch loads nothing.
+# This checkout's cr-plugin-override, as the installed one: with gh
+# unreachable its prune fails and cr launches nothing; an override its
+# prune keeps, the pull request open at the same head, is loaded; and after
+# its clear the next launch loads nothing.
 mkdir -p "$SET_DEFAULT/alpha/.claude-plugin"
 printf 'source: "#5"\nkind: "pr"\nrepository: "github.com/o/r"\ncommit: "%s"\nref: "refs/pull/5/head"\n' \
   "$OVERRIDE_SHA" >"$SET_DEFAULT/alpha/.cr-plugin-override.yml"
 echo 1 >"$SANDBOX/gh.rc"
+run_cr "$REPO" x
+check "$RC:$(no_claude)" "1:" "the real cr-plugin-override, gh unreachable: exit 1, claude does not run"
+check_contains "$ERR" "cr-plugin-override: cannot look up pull request 5 in github.com/o/r for alpha: " \
+  "the real cr-plugin-override, gh unreachable: stderr names what prune could not reach"
+check_contains "$ERR" "cr: cr-plugin-override prune failed" \
+  "the real cr-plugin-override, gh unreachable: stderr says prune failed"
+check "$([ -f "$SET_DEFAULT/alpha/.cr-plugin-override.yml" ] && echo kept)" "kept" \
+  "the real cr-plugin-override, gh unreachable: the override is left in place"
+rm "$SANDBOX/gh.rc"
+printf '{"state": "open", "merged_at": null, "head": {"sha": "%s"}, "base": {"ref": "main"}}\n' "$OVERRIDE_SHA" \
+  >"$SANDBOX/gh.api"
 run_cr "$REPO" x
 check "$RC:$ARGS" "0:$SET_ARGS" "the real cr-plugin-override, an override kept: --plugin-dir names the set"
 check_contains "$ERR" "cr: plugin override: alpha from #5 at $OVERRIDE_SHA" \
@@ -1296,7 +1313,7 @@ check_contains "$ERR" "cr: plugin override: alpha from #5 at $OVERRIDE_SHA" \
 (cd "$REPO" && PATH="$SANDBOX/bin:$GITHUB_TOOLS/bin:$PATH" /bin/bash "$TEST_DIR/../bin/cr-plugin-override" clear) >/dev/null
 run_cr "$REPO" x
 check "$RC:$ARGS" "0:$PLAIN_ARGS" "the real cr-plugin-override, after clear: no --plugin-dir"
-rm "$SANDBOX/gh.rc"
+rm "$SANDBOX/gh.api"
 rm -r "$XDG_STATE_HOME/cc-tools/plugin-overrides"
 
 # --- bin/cr: a repo with no origin ------------------------------------------

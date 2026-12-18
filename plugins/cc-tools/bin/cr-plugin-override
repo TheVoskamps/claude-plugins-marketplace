@@ -72,14 +72,16 @@
 #          repository's default branch or closed without merging, and each
 #          whose branch, tag or commit is an ancestor of that default branch;
 #          it warns of a pull request whose head moved past the commit, and of
-#          one merged into another branch, and keeps both. When gh or a
-#          remote cannot be reached, it warns and clears nothing.
+#          one merged into another branch, and keeps both. When it cannot
+#          judge an override -- gh or a remote cannot be reached, gh's
+#          answer cannot be read, or the ancestry test fails -- it clears
+#          nothing and exits 1, naming each override it could not judge and
+#          why.
 #
 # Exit status: 0; 1 a failure, with stderr naming it; 2 a usage error,
 # with nothing done; 3 two sources touch the same plugin, with nothing
 # written; 4 a plugin is overridden from another source and --replace is
-# absent, with nothing written. prune exits 0 when it cannot reach gh or a
-# remote.
+# absent, with nothing written.
 set -uo pipefail
 
 MARKER=.cr-plugin-override.yml
@@ -355,7 +357,7 @@ if [ "$sub" = prune ]; then
   [ "${#names[@]}" -gt 0 ] || exit 0
   make_work
   use_account_token
-  unreachable=0
+  failures=()
   cleared=()
   reasons=()
   for name in "${names[@]}"; do
@@ -366,21 +368,27 @@ if [ "$sub" = prune ]; then
       number=${m_ref#refs/pull/}
       number=${number%/head}
       if ! gh_api "$host" "repos/$path/pulls/$number" >"$work/pr.json"; then
-        warn "cannot look up pull request $number in $m_repo for $name: $gh_err"
-        unreachable=1
+        failures+=("cannot look up pull request $number in $m_repo for $name: $gh_err")
         continue
       fi
       merged=$(jq -r '.merged_at // empty' "$work/pr.json")
       pr_state=$(jq -r '.state // empty' "$work/pr.json")
       head=$(jq -r '.head.sha // empty' "$work/pr.json")
       base=$(jq -r '.base.ref // empty' "$work/pr.json")
+      if [ -z "$pr_state" ] || [ -z "$head" ] || [ -z "$base" ]; then
+        failures+=("cannot read the state, head and base of pull request $number in $m_repo for $name from gh's answer")
+        continue
+      fi
       if [ -n "$merged" ]; then
         if ! gh_api "$host" "repos/$path" >"$work/repo.json"; then
-          warn "cannot look up the default branch of $m_repo for $name: $gh_err"
-          unreachable=1
+          failures+=("cannot look up the default branch of $m_repo for $name: $gh_err")
           continue
         fi
         default=$(jq -r '.default_branch // empty' "$work/repo.json")
+        if [ -z "$default" ]; then
+          failures+=("cannot read the default branch of $m_repo for $name from gh's answer")
+          continue
+        fi
         if [ "$base" = "$default" ]; then
           cleared+=("$name")
           reasons+=("pull request $m_source is merged")
@@ -396,25 +404,26 @@ if [ "$sub" = prune ]; then
     else
       open_cache "$m_repo"
       if ! fetch_remote "+HEAD:refs/cr/default"; then
-        warn "cannot fetch the default branch of $m_repo for $name: $fetch_err"
-        unreachable=1
+        failures+=("cannot fetch the default branch of $m_repo for $name: ${fetch_err//$'\n'/ }")
         continue
       fi
       rc=0
-      git -C "$cache" merge-base --is-ancestor "$m_commit" refs/cr/default 2>/dev/null || rc=$?
+      ancestry_err=$(git -C "$cache" merge-base --is-ancestor "$m_commit" refs/cr/default 2>&1) || rc=$?
       case "$rc" in
         0)
           cleared+=("$name")
           reasons+=("$m_kind $m_source is on the default branch of $m_repo")
           ;;
         1) ;;
-        *) warn "$name: cannot tell whether $m_commit is on the default branch of $m_repo; keeping it" ;;
+        *) failures+=("cannot tell whether $m_commit, $name's commit, is on the default branch of $m_repo: ${ancestry_err//$'\n'/ }") ;;
       esac
     fi
   done
-  if [ "$unreachable" -eq 1 ]; then
-    warn "gh or a remote cannot be reached; keeping every override"
-    exit 0
+  if [ "${#failures[@]}" -gt 0 ]; then
+    for failure in "${failures[@]}"; do
+      printf 'cr-plugin-override: %s\n' "$failure" >&2
+    done
+    die "prune changed nothing"
   fi
   i=0
   for name in ${cleared[@]+"${cleared[@]}"}; do
