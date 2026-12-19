@@ -33,10 +33,14 @@ Plugin overrides:
   default branch or closed, or whose branch, tag or commit is on the
   default branch. It keeps, with a warning, a pull request whose head
   moved and one merged into another branch, naming that branch.
+- `prune` fetches a branch, tag or commit override's commit from its
+  repository when the account's cache lacks it, as in a set shared
+  with another account.
 - `prune` fails loud: when `gh` or a remote is still unreachable
-  after two retries ten seconds apart, `gh`'s answer cannot be read, or
-  the ancestry test fails, it changes nothing and exits 1, naming each
-  override it could not judge.
+  after two retries ten seconds apart, the repository does not hold an
+  override's commit, `gh`'s answer cannot be read, or the ancestry
+  test fails, it changes nothing and exits 1, naming each override it
+  could not judge.
 - With overrides on, `cr` runs `prune`, prints each remaining override
   on stderr, and passes `--plugin-dir <set>` to the session and the
   naming run. It runs `github-ref` and `cr-plugin-override` from the
@@ -63,9 +67,10 @@ Refusals that are new:
   environment, with or without `--as`. It sets the variable itself,
   from `--as` alone. Before, a `cr` without `--as` ran the session in
   whatever directory an inherited value named; that was a bug.
-- `cr` without `--as` refuses to start when `GH_TOKEN` is set in its
-  environment. The session's token comes only from the account's
-  keychain, under `--as`.
+- `cr` without `--as` refuses to start when `GH_TOKEN` or
+  `GITHUB_TOKEN` is set in its environment, naming each one that is.
+  The session's token comes only from the account's keychain, under
+  `--as`.
 - `cr --as <name>` refuses an account with no GitHub keychain. Before,
   such an account launched under the machine's active `gh` login. Run
   `cr-account-links gh-login <name>` once per account.

@@ -287,10 +287,10 @@ cr: --as: no gh token for <name> in <keychain>; log in with: cr-account-links gh
 `--as` is the only source of the session's token. Without `--as`, `cr`
 exports no `GH_TOKEN` and runs no `security` command, so the session
 uses the machine's active `gh` login, and `cr` refuses to start when
-`GH_TOKEN` is set in the environment it is started in, naming the
-variable. An inherited token would otherwise reach the session
-unannounced, and its writes would go out as whichever user the token
-belongs to.
+`GH_TOKEN` or `GITHUB_TOKEN` is set in the environment it is started
+in, naming each one that is. `gh` uses `GITHUB_TOKEN` when `GH_TOKEN`
+is absent, so either would otherwise reach the session unannounced,
+and its writes would go out as whichever user the token belongs to.
 
 **The settings layers.** `cr` applies these settings files, each
 optional, in this order, where `<config>` is
@@ -333,14 +333,17 @@ host, owner or name `github-ref` refuses, naming the part and the URL,
 or the whole URL as the part when it cannot be split into the three.
 The identity is `local`, and the owner and per-machine repo layers do
 not apply, in a repo with no `origin` and in the directory `cr` ran
-`git init` in; neither resolves anything.
+`git init` in; neither resolves anything. A repo has an `origin` when
+its git config holds `remote.origin.url`: another `remote.origin` key
+on its own, such as a `remote.origin.prune` set globally, makes none.
 
 An `origin` that is there and cannot be resolved refuses the launch,
 with exit 1 and `github-ref`'s own error above `cr`'s line: `gh` cannot
 resolve it after `github-ref`'s retries, an `origin` not hosted on
 GitHub included, or `ssh -G` fails or reports no hostname for an ssh
-`origin`. So does a failure to list the repo's remotes or to read
-`origin`'s URL, below git's error. `cr` does not fall back to the
+`origin`. So does a failure to read whether `remote.origin.url` is
+configured, or to read the URL, below git's error. `cr` does not fall
+back to the
 `local` identity in any of these, because a session launched that way
 would silently lose its owner and repo layers.
 
@@ -580,8 +583,9 @@ To make that choice the resolver reads what `bin/cr` reads, by the
 same rules and with the same messages, so a launch fails the same way
 whichever of the two meets the fault first: the prerequisites under
 "What `cr` checks before it launches", `--as` and the account's
-keychain, the two override flags, an inherited `GH_TOKEN` without
-`--as`, and the config's `schema-version` and override keys. Under
+keychain, the two override flags, an inherited `GH_TOKEN` or
+`GITHUB_TOKEN` without `--as`, and the config's `schema-version` and
+override keys. Under
 `--as` it sets `CLAUDE_CONFIG_DIR` on its `claude plugin list` call
 alone, so the lookup answers for the account being launched and
 `bin/cr` still starts with the variable unset.
@@ -903,9 +907,16 @@ ancestry test for a branch, tag or commit holds because these
 repositories never squash merge: a squash would put the change on the
 default branch under another commit.
 
+For a branch, tag or commit, `prune` fetches the repository's default
+branch into the account's cache, and the override's `commit` too when
+that cache lacks it. The cache lacks it once it has been deleted, and
+in a set shared by symlink, where the commit sits in the cache of the
+account that added the override.
+
 `prune` fails loud. When it cannot judge an override — `gh` or the
-remote is still unreachable after the retries, `gh`'s answer cannot be
-read, or the ancestry test itself fails — it clears nothing, not even
+remote is still unreachable after the retries, the repository does not
+hold the override's `commit`, `gh`'s answer cannot be read, or the
+ancestry test itself fails — it clears nothing, not even
 the overrides it could judge, names each one it could not and why,
 and exits 1. Guessing either way would be wrong: keeping silently
 leaves a session on a plugin that may have been superseded, and
