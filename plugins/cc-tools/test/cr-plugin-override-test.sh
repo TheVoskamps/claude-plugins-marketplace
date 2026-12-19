@@ -3,11 +3,11 @@
 # cr-plugin-override-test.sh -- drive plugins/cc-tools/bin/cr-plugin-override
 # under the bash 3.2 macOS ships, with HOME and XDG_STATE_HOME in a sandbox
 # and a stub gh, a stub security and a stub sleep first on PATH. GitHub's
-# repositories are bare repositories in the sandbox, reached through git's
-# insteadOf. Covers the prerequisites, the arguments, the account and its
-# token, every source form, the plugins a source touches, the conflicts, the
-# marker, the retries, the cache, the symlinked folders, and clear, list and
-# prune.
+# repositories are bare repositories in the sandbox, reached through an
+# insteadOf the stub git adds to each fetch. Covers the prerequisites, the
+# arguments, the account and its token, every source form, the plugins a
+# source touches, the git config a fetch runs on, the conflicts, the marker,
+# the retries, the cache, the symlinked folders, and clear, list and prune.
 #
 # Needs git, jq and mikefarah yq v4+ on PATH, and
 # plugins/github-tools/bin/github-ref in the same checkout. Reaches no
@@ -53,7 +53,8 @@ check_contains() {
 
 export HOME="$SANDBOX/home"
 export XDG_STATE_HOME="$SANDBOX/state"
-unset CLAUDE_CONFIG_DIR GH_TOKEN GITHUB_TOKEN GIT_CONFIG_GLOBAL
+unset CLAUDE_CONFIG_DIR GH_TOKEN GITHUB_TOKEN GIT_CONFIG_GLOBAL GIT_CONFIG_COUNT GIT_CONFIG_PARAMETERS GIT_CONFIG_NOSYSTEM
+export GIT_CONFIG_SYSTEM="$SANDBOX/system.gitconfig"
 export GIT_CEILING_DIRECTORIES="$SANDBOX"
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 mkdir -p "$HOME/.claude.work" "$SANDBOX/bin"
@@ -110,13 +111,20 @@ cat >"$SANDBOX/bin/sleep" <<EOF
 #!/bin/sh
 printf '%s\n' "\$1" >>"$SANDBOX/sleeps"
 EOF
-# The git on PATH logs each fetch's GIT_TERMINAL_PROMPT, `unset` when it is,
-# and arguments to $SANDBOX/fetches, and runs the real git.
+# The git on PATH logs each fetch's GIT_TERMINAL_PROMPT and GIT_ASKPASS,
+# `unset` when they are, and arguments to $SANDBOX/fetches, and the config its
+# environment gives it to $SANDBOX/fetch-config. It runs the real git, a fetch
+# with $SANDBOX/github.gitconfig included, which sends GitHub's URLs to the
+# sandbox.
 GIT="$(command -v git)"
 cat >"$SANDBOX/bin/git" <<EOF
 #!/bin/sh
 case " \$* " in
-  *' fetch '*) printf 'prompt=%s %s\n' "\${GIT_TERMINAL_PROMPT-unset}" "\$*" >>"$SANDBOX/fetches" ;;
+  *' fetch '*)
+    printf 'prompt=%s askpass=%s %s\n' "\${GIT_TERMINAL_PROMPT-unset}" "\${GIT_ASKPASS-unset}" "\$*" >>"$SANDBOX/fetches"
+    (cd "$SANDBOX" && "$GIT" config --list) >"$SANDBOX/fetch-config"
+    exec "$GIT" -c include.path="$SANDBOX/github.gitconfig" "\$@"
+    ;;
 esac
 exec "$GIT" "\$@"
 EOF
@@ -204,14 +212,35 @@ git -C "$SEED" push -q "$UP" main base4 feature/x v1 pr1:refs/pull/1/head pr2:re
   pr4:refs/pull/4/head pr5:refs/pull/5/head pr6:refs/pull/6/head
 
 # The URL is Acme/Widgets whatever spelling the source has, so that only
-# the repository GitHub returns is ever fetched from. The shorter insteadOf,
-# which would send every github.com fetch elsewhere, must lose.
-git config --global url."$UP".insteadOf https://github.com/Acme/Widgets.git
-git config --global url."$SANDBOX/wrong/".insteadOf https://github.com/
-git config --global credential.helper '!echo wrong'
-git config --global protocol.version 0
+# the repository GitHub returns is ever fetched from. Any other github.com
+# URL leads nowhere, so no case reaches the network.
+git config --file "$SANDBOX/github.gitconfig" url."$UP".insteadOf https://github.com/Acme/Widgets.git
+git config --file "$SANDBOX/github.gitconfig" url."$SANDBOX/nowhere/".insteadOf https://github.com/
 
 CHECKOUT="$SANDBOX/checkout"
+
+# The user's and the system's git config send every fetch of the script's,
+# from GitHub and from the checkout, to a repository that is not there, by a
+# rule as long as the whole URL or path and by a shorter one, and give it
+# another login.
+git config --global url."$SANDBOX/wrong/".insteadOf https://github.com/
+git config --global url."$SANDBOX/wrong.git".insteadOf https://github.com/Acme/Widgets.git
+git config --global --add url."$SANDBOX/wrong.git".insteadOf "$CHECKOUT/.git"
+git config --global remote.https://github.com/Acme/Widgets.git.url "$SANDBOX/wrong.git"
+git config --global credential.helper '!echo wrong'
+git config --global credential.https://github.com.username wrong
+git config --global core.askPass "$SANDBOX/wrong-askpass"
+git config --global http.extraHeader 'Authorization: wrong'
+git config --global http.https://github.com/Acme/Widgets.git.extraHeader 'Authorization: wrong'
+git config --global http.cookieFile "$SANDBOX/wrong-cookies"
+git config --global protocol.version 0
+git config --file "$GIT_CONFIG_SYSTEM" url."$SANDBOX/wrong-system.git".insteadOf https://github.com/Acme/Widgets.git
+git config --file "$GIT_CONFIG_SYSTEM" --add url."$SANDBOX/wrong-system.git".insteadOf "$CHECKOUT/.git"
+# These a fetch may need to reach its host, so they stay in force.
+git config --global http.lowSpeedTime 99
+git config --global http.https://github.com.sslCAInfo "$SANDBOX/ca \"1\".pem"
+git config --global safe.directory '*'
+
 # Through file://, since a clone by path takes every object, reachable or not.
 git clone -q "file://$UP" "$CHECKOUT"
 git -C "$CHECKOUT" remote set-url origin git@github.com:acme/widgets.git
@@ -392,10 +421,28 @@ check "$(git -C "$SANDBOX/tree" ls-tree -r "$(git -C "$SANDBOX/tree" write-tree)
 
 # Fetches: as gh's user, without a prompt, from the URL GitHub returned.
 tool add 1
-check "$(grep -c '' "$SANDBOX/fetches"):$(grep -c "^prompt=0 .* -c credential.helper= -c credential.helper=!gh auth git-credential .* https://github.com/Acme/Widgets.git " "$SANDBOX/fetches")" \
+check "$(grep -c '' "$SANDBOX/fetches"):$(grep -c "^prompt=0 askpass= .* -c credential.helper= -c credential.helper=!gh auth git-credential .* https://github.com/Acme/Widgets.git " "$SANDBOX/fetches")" \
   "2:2" "every fetch goes through gh's credential helper alone"
-check "$(grep -c " -c http.https://github.com/Acme/Widgets.git.extraheader= " "$SANDBOX/fetches")" "2" \
-  "every fetch resets the extra headers git's config sets"
+# fetch_settings -- the settings the last fetch ran on, sorted.
+fetch_settings() {
+  sort "$SANDBOX/fetch-config"
+}
+REACH="http.https://github.com.sslcainfo=$SANDBOX/ca \"1\".pem
+http.lowspeedtime=99
+safe.directory=*"
+check "$(fetch_settings)" "$REACH" "a fetch from GitHub runs on the settings that reach its host, and no other"
+fresh
+GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=url."$SANDBOX/wrong.git".insteadOf GIT_CONFIG_VALUE_0=https://github.com/Acme/Widgets.git \
+  GIT_CONFIG_KEY_1=http.proxy GIT_CONFIG_VALUE_1=http://proxy.example tool add 1
+check "$RC:$(plugins):$(fetch_settings)" "0:alpha :http.https://github.com.sslcainfo=$SANDBOX/ca \"1\".pem
+http.lowspeedtime=99
+http.proxy=http://proxy.example
+safe.directory=*" "the config in the environment is filtered the same"
+mkdir "$SANDBOX/template"
+git config --file "$SANDBOX/template/config" url."$SANDBOX/wrong.git".insteadOf https://github.com/Acme/Widgets.git
+fresh
+GIT_TEMPLATE_DIR="$SANDBOX/template" tool add 1
+check "$RC:$(plugins)" "0:alpha " "the user's repository template gives the cache no config"
 
 # Issues.
 for form in 21 '#21' https://github.com/acme/widgets/issues/21; do
@@ -444,6 +491,8 @@ fresh
 tool --dir "$SANDBOX/linked" add unpushed
 check "$RC:$(plugins):$(cat "$SETS/default/alpha/local")" "0:alpha :local" "add an unpushed branch from a linked worktree"
 check "$SLEEPS" "" "add an unpushed branch: no retry"
+check "$(grep -c " $CHECKOUT/.git +" "$SANDBOX/fetches"):$(fetch_settings)" "1:$REACH" \
+  "a fetch from the checkout runs on those settings too"
 
 # Checkouts whose origin does not resolve.
 git init -q "$SANDBOX/no-origin"
@@ -493,7 +542,7 @@ echo x >"$SANDBOX/rooted/file"
 git -C "$SANDBOX/rooted" add -A
 git -C "$SANDBOX/rooted" commit -q -m change
 git -C "$SANDBOX/rooted" push -q "$ROOT_UP" HEAD:refs/pull/31/head
-git config --global url."$ROOT_UP".insteadOf https://github.com/Other/rooted.git
+git config --file "$SANDBOX/github.gitconfig" url."$ROOT_UP".insteadOf https://github.com/Other/rooted.git
 pr_json 31 OPEN main "" github.com/Other/rooted
 fresh
 tool add other/rooted#31 1
@@ -638,9 +687,9 @@ cleared beta: github.com/Acme/Widgets#2 is closed without merging" "" "" "prune,
 
 tool add feature/x
 pruned "" "" "nested " "prune, a branch not on the default branch: kept"
-git config --global --unset url."$UP".insteadOf
+git config --file "$SANDBOX/github.gitconfig" --unset url."$UP".insteadOf
 refuses 1 "cannot fetch the branch main of github.com/Acme/Widgets; nothing was changed:" prune
-git config --global url."$UP".insteadOf https://github.com/Acme/Widgets.git
+git config --file "$SANDBOX/github.gitconfig" url."$UP".insteadOf https://github.com/Acme/Widgets.git
 git -C "$SEED" checkout -q main
 git -C "$SEED" merge -q --no-edit feature/x
 git -C "$SEED" push -q "$UP" main

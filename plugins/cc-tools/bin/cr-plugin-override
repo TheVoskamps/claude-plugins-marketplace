@@ -261,28 +261,66 @@ cache_git() {
   git --git-dir="$cache" "$@"
 }
 
+# write_fetch_config -- write $scratch/gitconfig, the only git config beside
+# $cache's own that cache_fetch runs on. It holds those of the settings in
+# force that a fetch may need to reach its host, such as a proxy or a CA file,
+# and safe.directory, without which git may refuse to read the checkout. No
+# other setting is copied, so none can name another repository, as
+# url.<base>.insteadOf and remote.<url>.url do, or another login, as
+# credential.*, http.extraHeader and http.cookieFile do.
+write_fetch_config() {
+  local entry key value
+  : >"$scratch/gitconfig" || die "cannot write $scratch/gitconfig"
+  cache_git config --list -z >"$scratch/settings" || die "cannot read git's config"
+  # An entry is the key, a line break and the value, or the key alone for a
+  # boolean set by its name.
+  while IFS= read -r -d '' entry; do
+    key=${entry%%$'\n'*}
+    case "$key" in
+      safe.directory) ;;
+      http.*)
+        case "${key##*.}" in
+          proxy* | ssl* | schannel* | pinnedpubkey | curloptresolve | version | useragent | lowspeed* | keepalive*) ;;
+          *) continue ;;
+        esac
+        ;;
+      *) continue ;;
+    esac
+    case "$entry" in
+      *$'\n'*) value=${entry#*$'\n'} ;;
+      *) value=true ;;
+    esac
+    git config --file "$scratch/gitconfig" --add "$key" "$value" || die "cannot write $key to $scratch/gitconfig"
+  done <"$scratch/settings"
+}
+
+# cache_fetch <repository> <refspec> -- fetch <refspec> from <repository>, a
+# URL or a path, into $cache, on the config write_fetch_config wrote. Git asks
+# gh alone for a login: an empty GIT_ASKPASS keeps it from running any askpass
+# program. Protocol v2 lets a fetch name any commit. Run it in a subshell.
+cache_fetch() {
+  unset GIT_CONFIG_COUNT GIT_CONFIG_PARAMETERS
+  export GIT_CONFIG_GLOBAL="$scratch/gitconfig" GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=
+  cache_git -c protocol.version=2 -c credential.helper= -c credential.helper='!gh auth git-credential' \
+    fetch --quiet --no-tags --no-write-fetch-head --no-recurse-submodules "$1" "$2"
+}
+
 # fetch_remote <repository> <refspec> -- fetch <refspec> from <repository>,
-# host/owner/repo, into $cache, as retry runs it. Every credential helper but
-# gh's is dropped, and so is every extra header the user's git config sets,
-# which could carry another login: an empty value resets the headers, and the
-# full URL is the most specific match. So the fetch runs as the user gh runs
-# as. The URL is made its own insteadOf, which is the longest match there can
-# be, so the user's git config sends it nowhere else, such as to ssh under
-# another login.
+# host/owner/repo, into $cache as the user gh runs as, as retry runs it.
 fetch_remote() {
-  local url="https://$1.git"
-  GIT_TERMINAL_PROMPT=0 retry git --git-dir="$cache" -c credential.helper= \
-    -c credential.helper='!gh auth git-credential' -c "http.$url.extraheader=" -c "url.$url.insteadOf=$url" \
-    fetch --quiet --no-tags --no-write-fetch-head --no-recurse-submodules "$url" "$2"
+  retry cache_fetch "https://$1.git" "$2"
 }
 
 # open_cache <repository> -- set cache to the cache repository of
-# <repository>, host/owner/repo, creating it when absent.
+# <repository>, host/owner/repo, creating it when absent, and write the
+# config its fetches run on. It is created from no template, which could give
+# it a config of the user's.
 open_cache() {
   cache="$cache_root/$1.git"
   mkdir -p -- "$cache_root" || die "cannot create $cache_root"
   mkdir -p -- "$cache" || die "cannot create $cache"
-  git init --quiet --bare "$cache" || die "cannot create the cache repository $cache"
+  git init --quiet --bare --template= "$cache" || die "cannot create the cache repository $cache"
+  write_fetch_config
 }
 
 # fetch_branch <repository> <branch> -- fetch <branch> of <repository> into
@@ -467,10 +505,8 @@ resolve_source() {
   fetch_branch "$repo" "${src_base[i]}" || die "cannot fetch the branch ${src_base[i]} of $repo:$(quoted "$ERR")"
   if ! cache_git cat-file -e "$commit^{commit}" 2>/dev/null; then
     # A commit the checkout has not pushed comes from the checkout itself.
-    # Protocol v2 lets a fetch name any commit.
     checkout=$(git rev-parse --path-format=absolute --git-common-dir) || die "cannot find this checkout's git directory"
-    cache_git -c protocol.version=2 fetch --quiet --no-tags --no-write-fetch-head --no-recurse-submodules \
-      "$checkout" "+$commit:refs/commits/$commit" 2>"$scratch/stderr" ||
+    (cache_fetch "$checkout" "+$commit:refs/commits/$commit") 2>"$scratch/stderr" ||
       die "cannot fetch the commit of \`$text\` from this checkout:$(quoted "$(cat -- "$scratch/stderr")")"
   fi
   base=$(cache_git merge-base "$BRANCH_REF" "$commit") ||
