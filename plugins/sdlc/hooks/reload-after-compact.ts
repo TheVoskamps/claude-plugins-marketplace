@@ -4,7 +4,7 @@
 // holds is removed, so it holds at most the one this compaction appends. On screen, the reload
 // message's row is drawn as one summary line, while the model receives its full text.
 
-import { isOverride, MARKETPLACE, overrideSibling } from "./plugin-override.ts";
+import { isOverride, MARKETPLACE, overridePlugins, overrideSibling } from "./plugin-override.ts";
 
 // The key, its default and its floor must match the key table in `skills/lib/sdlc-config.md`,
 // and `SCHEMA_PIN` the pin its "Reading" section states, since the orchestrator reads them there.
@@ -65,6 +65,7 @@ type Mods = {
     read: (path: string) => Promise<string>;
     write: (path: string, text: string) => Promise<void>;
     exists: (path: string) => Promise<boolean>;
+    list: (path: string) => Promise<readonly { name: string }[]>;
   };
   ui: { log: (text: string, options?: { to: "transcript" | "debug" }) => void };
 };
@@ -554,10 +555,10 @@ function commandNames(text: string): string[] {
  * Resolves a skill known only by name to its `SKILL.md`. A plugin skill `<plugin>:<name>`
  * resolves to `skills/<name>/SKILL.md` in the plugin's directory, as `pluginDir` finds it. A
  * name with no plugin prefix resolves under the project's `.claude/skills/`, then under the
- * `skills/` of `config`, the config directory, then in an installed plugin, as `pluginSkill` finds
- * it, and with a file in none of them is a built-in command and resolves to nothing. A plugin
- * whose directory cannot be found, or an installed-plugin registry that cannot be read, resolves
- * to an item carrying the error.
+ * `skills/` of `config`, the config directory, then in an override or installed plugin, as
+ * `pluginSkill` finds it, and with a file in none of them is a built-in command and resolves to
+ * nothing. A plugin whose directory cannot be found, or an override set or installed-plugin
+ * registry that cannot be read, resolves to an item carrying the error.
  */
 async function skillItem(
   $: Mods,
@@ -583,17 +584,28 @@ async function skillItem(
 }
 
 /**
- * The first installed plugin's `skills/<name>/SKILL.md` that exists: the hook's own plugin's,
+ * The first loaded plugin's `skills/<name>/SKILL.md` that exists: the hook's own plugin's, then
+ * that of each plugin in the override set the hook's own plugin was loaded from, installed or not,
  * then that of each `<plugin>@<marketplace>` `<config>/plugins/installed_plugins.json` records
  * an install of, in the file's order, each in `<config>/plugins/cache/<marketplace>/<plugin>/`
  * at the version `installedVersion` picks, where `<config>` is the config directory. A recorded
- * plugin of `MARKETPLACE` that the hook's own plugin's override set holds is looked for there
- * instead. Resolves to nothing when no plugin has the skill or the registry does not exist, and
- * rejects when the registry cannot be read or parsed.
+ * plugin of `MARKETPLACE` that the override set holds is not looked for in the cache. Resolves to
+ * nothing when no plugin has the skill, a registry that does not exist recording no install, and
+ * rejects when the override set cannot be listed or the registry cannot be read or parsed.
  */
 async function pluginSkill($: Mods, name: string, config: string): Promise<string | undefined> {
   const own = `${$.plugin.root}/skills/${name}/SKILL.md`;
   if (await $.fs.exists(own)) return own;
+  const overrides = await overridePlugins(
+    $.plugin.root,
+    (path) => $.fs.exists(path),
+    (path) => $.fs.list(path),
+  );
+  for (const dir of overrides) {
+    const file = `${dir}/skills/${name}/SKILL.md`;
+    if (await $.fs.exists(file)) return file;
+  }
+  const held = overrides.map(baseName);
   if (config === "") return undefined;
   const registry = `${config}/plugins/installed_plugins.json`;
   if (!(await $.fs.exists(registry))) return undefined;
@@ -603,12 +615,10 @@ async function pluginSkill($: Mods, name: string, config: string): Promise<strin
     const at = id.lastIndexOf("@");
     if (at <= 0) continue;
     const [plugin, marketplace] = [id.slice(0, at), id.slice(at + 1)];
-    let dir = marketplace === MARKETPLACE ? await overrideDir($, plugin) : undefined;
-    if (dir === undefined) {
-      const version = installedVersion(installs, root);
-      if (version === undefined) continue;
-      dir = `${config}/plugins/cache/${marketplace}/${plugin}/${version}`;
-    }
+    if (marketplace === MARKETPLACE && held.includes(plugin)) continue;
+    const version = installedVersion(installs, root);
+    if (version === undefined) continue;
+    const dir = `${config}/plugins/cache/${marketplace}/${plugin}/${version}`;
     const file = `${dir}/skills/${name}/SKILL.md`;
     if (await $.fs.exists(file)) return file;
   }

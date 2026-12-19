@@ -18,6 +18,8 @@ type Disk = {
   read?: (path: string) => string | { deny: string } | undefined;
   /** Whether a file exists; by default, whether `read` returns anything for it. */
   exists?: (path: string) => boolean;
+  /** The names in every directory the hook lists, or `{ deny }` to refuse it; none by default. */
+  list?: string[] | { deny: string };
   /** A reason to refuse every write with, or `undefined` to let each land. */
   refuseWrite?: string;
   env?: Record<string, string>;
@@ -47,6 +49,12 @@ function host(on, disk: Disk = {}): Record<string, string> {
   );
   on("session.id", () => ({ value: SESSION }));
   on("fs.exists", ($, e) => ({ value: e.path in written || exists(e.path) }));
+  on("fs.list", () => {
+    const names = disk.list ?? [];
+    if (!Array.isArray(names)) return names;
+    const entry = { kind: "directory", size: 0, isLink: false, mtimeMs: 0 };
+    return { value: names.map((name) => ({ name, ...entry })) };
+  });
   on("fs.read", ($, e) => {
     if (e.path in written) return { value: written[e.path] };
     const text = read(e.path);
@@ -438,6 +446,7 @@ for (const { name, held } of [
           ? "override skill"
           : undefined;
       },
+      list: held ? ["sdlc", "git-tools"] : ["sdlc"],
     });
     const messages = [...launched("git-tools:git-branch-sync"), typed("git-issues-from-branch")];
     const text = reload(await $.session.compact({ trigger: "auto", messages }));
@@ -453,6 +462,46 @@ for (const { name, held } of [
     }
   });
 }
+
+// An override set's plugin that is not installed, its skill named without its plugin. The set's
+// `.cr-trash.` folder holds no marker, so its copy of the skill is never the one reloaded.
+for (const { name, registry } of [
+  { name: "records no install of it", registry: JSON.stringify({ version: 2, plugins: {} }) },
+  { name: "does not exist", registry: undefined },
+]) {
+  test(`an override's skill with no plugin prefix is reloaded when installed_plugins.json ${name}`, async ($, on) => {
+    const marker = ".cr-plugin-override.yml";
+    const file = "/skills/git-issues-from-branch/SKILL.md";
+    host(on, {
+      read: (path) => {
+        if (path.endsWith("/installed_plugins.json")) return registry;
+        if (path.endsWith(`/sdlc/${marker}`) || path.endsWith(`/git-tools/${marker}`)) {
+          return "source: x";
+        }
+        if (path.endsWith(`/.cr-trash.a1B2c3${file}`)) return "removed skill";
+        return path.endsWith(`/git-tools${file}`) ? "override skill" : undefined;
+      },
+      list: [".cr-trash.a1B2c3", "git-tools", "sdlc"],
+    });
+    const messages = [typed("git-issues-from-branch"), typed("compact")];
+    const text = reload(await $.session.compact({ trigger: "auto", messages }));
+    const entries = text.split("\n").filter((line) => line.startsWith("- ("));
+    expect(entries).toHaveLength(1);
+    const path = entries[0].slice("- (appended below) ".length);
+    expect(path.endsWith(`/git-tools${file}`)).toBe(true);
+    expect(text).toContain(block(path, "override skill"));
+  });
+}
+
+test("a skill with no plugin prefix is named with the error when the override set cannot be listed", async ($, on) => {
+  host(on, {
+    read: (path) => (path.endsWith("/sdlc/.cr-plugin-override.yml") ? "source: x" : undefined),
+    list: { deny: "EACCES: permission denied" },
+  });
+  const messages = [typed("git-issues-from-branch")];
+  const text = reload(await $.session.compact({ trigger: "auto", messages }));
+  expect(text).toMatch(/^- \(could not be read: .*EACCES.*\) skill git-issues-from-branch$/m);
+});
 
 test("a skill of another plugin with no install recorded is named with the error", async ($, on) => {
   stub(on, {});
