@@ -853,8 +853,8 @@ config "$GOOD_CONFIG"
 # and answers `repo view` with the URL it is given, `auth token` with
 # GH_TOKEN, a `view` asking for a number with 7, a read of a create's items,
 # which a --jq ending in @base64 marks, from $STUB_DIR/gh/items, and `auth
-# git-credential get` with a user's login, followed by GH_TOKEN and
-# GH_ENTERPRISE_TOKEN. It writes the GH_REPO it was run with to
+# git-credential get` with a user's login, followed by every token variable
+# gh reads. It writes the GH_REPO it was run with to
 # $STUB_DIR/gh.repo, in place of the last run's.
 # When the first line of $STUB_DIR/gh/fail is `<glob>|<stderr>|<status>` and
 # the glob matches its arguments, it takes that line off, prints <stderr> and
@@ -864,7 +864,7 @@ config "$GOOD_CONFIG"
 export GIT_CONFIG_GLOBAL="$SANDBOX/gitconfig" GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0
 # No git finds a repository above the sandbox, wherever TMPDIR puts it.
 export GIT_CEILING_DIRECTORIES="${SANDBOX%/*}"
-unset GIT_CONFIG_COUNT GIT_CONFIG_PARAMETERS GIT_CONFIG_SYSTEM GIT_ASKPASS SSH_ASKPASS GH_TOKEN GH_ENTERPRISE_TOKEN GH_HOST GH_REPO GH_CONFIG_DIR
+unset GIT_CONFIG_COUNT GIT_CONFIG_PARAMETERS GIT_CONFIG_SYSTEM GIT_ASKPASS SSH_ASKPASS GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN GH_HOST GH_REPO GH_CONFIG_DIR
 unset GH_CC_ID_REAL_GH GH_CC_ID_SESSION
 git config --file "$GIT_CONFIG_GLOBAL" credential.helper "!touch '$SANDBOX/other-helper';:"
 mkdir -p "$SANDBOX/real"
@@ -895,7 +895,7 @@ case "$*" in
     printf '%s\n' "${3%.git}"
     ;;
   "auth token"*) printf '%s\n' "$GH_TOKEN" ;;
-  "auth git-credential get") printf 'username=rui\npassword=login%s%s\n' "${GH_TOKEN-}" "${GH_ENTERPRISE_TOKEN-}" ;;
+  "auth git-credential get") printf 'username=rui\npassword=login%s\n' "${GH_TOKEN-}${GITHUB_TOKEN-}${GH_ENTERPRISE_TOKEN-}${GITHUB_ENTERPRISE_TOKEN-}" ;;
   *"view "*"--json number --jq .number") echo 7 ;;
   *@base64) cat "$STUB_DIR/gh/items" ;;
   *) cat ;;
@@ -1620,6 +1620,16 @@ GH_CC_ID_SESSION=s3 refused 1 \
   "gh-cc-id gh shim: github-ref could not resolve the checkout's origin https://github.com/acme/widgets.git; gh was not run" \
   "an origin gh cannot resolve" pr list
 rm -f "$SANDBOX/gh/noview"
+# A real gh whose `repo view` logs GITHUB_TOKEN and GITHUB_ENTERPRISE_TOKEN.
+mkdir -p "$SANDBOX/lookup"
+cat >"$SANDBOX/lookup/gh" <<'EOF'
+#!/bin/sh
+echo "${GITHUB_TOKEN-unset} ${GITHUB_ENTERPRISE_TOKEN-unset}" >"$STUB_DIR/lookup.github"
+printf '%s\n' "${3%.git}"
+EOF
+chmod +x "$SANDBOX/lookup/gh"
+REAL_PATH="$SANDBOX/lookup:$REAL_PATH" GH_CC_ID_SESSION=s4 GITHUB_TOKEN=inherited GITHUB_ENTERPRISE_TOKEN=inherited shim pr list
+check "$RC|$(cat "$SANDBOX/lookup.github")" "0|unset unset" "the origin lookup clears an inherited GITHUB_TOKEN and GITHUB_ENTERPRISE_TOKEN"
 # A mint command that finds an App under --dry-run and none at the mint.
 mkdir -p "$SANDBOX/turn/shim" "$SANDBOX/turn/bin"
 cp "$SHIM/gh" "$SANDBOX/turn/shim/gh"
@@ -1635,7 +1645,8 @@ SHIM="$SANDBOX/turn/shim" refused 3 \
   "a mint that exits 3 after --dry-run exited 0" pr list
 # A mint command that mints for any host, and finds no App while
 # $STUB_DIR/ent-none exists, and a real gh that logs
-# `<GH_ENTERPRISE_TOKEN>|<GH_TOKEN>|<GH_HOST>|<arguments>`.
+# `<GH_ENTERPRISE_TOKEN>|<GH_TOKEN>|<GH_HOST>|<arguments>`, and GITHUB_TOKEN
+# and GITHUB_ENTERPRISE_TOKEN, `unset` when they are, to $STUB_DIR/gh.github.
 mkdir -p "$SANDBOX/ent/shim" "$SANDBOX/ent/bin" "$SANDBOX/ent/real"
 cp "$SHIM/gh" "$SANDBOX/ent/shim/gh"
 cp -R "$BIN/../lib" "$SANDBOX/ent/lib"
@@ -1647,6 +1658,7 @@ EOF
 cat >"$SANDBOX/ent/real/gh" <<'EOF'
 #!/bin/sh
 printf '%s|%s|%s|%s\n' "${GH_ENTERPRISE_TOKEN-}" "${GH_TOKEN-}" "${GH_HOST-}" "$*" >>"$STUB_DIR/gh.calls"
+echo "${GITHUB_TOKEN-unset} ${GITHUB_ENTERPRISE_TOKEN-unset}" >"$STUB_DIR/gh.github"
 EOF
 chmod +x "$SANDBOX/ent/bin/gh-cc-id-app-token-mint" "$SANDBOX/ent/real/gh"
 # ent <enterprise|token|host> <label> <arg>... -- the shim runs gh with those
@@ -1664,9 +1676,10 @@ ent "ghs_ent|ghs_ent|ghes.example.com" "a gh api call to a GitHub Enterprise Ser
 GH_ENTERPRISE_TOKEN=inherited ent "|ghs_ent|github.com" "a github.com target clears an inherited GH_ENTERPRISE_TOKEN" \
   pr view 7 --repo github.com/acme/widgets
 touch "$STUB_DIR/ent-none"
-GH_ENTERPRISE_TOKEN=inherited GH_TOKEN=inherited ent "||" \
+GH_ENTERPRISE_TOKEN=inherited GH_TOKEN=inherited GITHUB_TOKEN=inherited GITHUB_ENTERPRISE_TOKEN=inherited ent "||" \
   "a GitHub Enterprise Server target no App covers clears an inherited GH_ENTERPRISE_TOKEN and GH_TOKEN" \
   pr view 7 --repo ghes.example.com/acme/widgets
+check "$(cat "$STUB_DIR/gh.github")" "unset unset" "  and an inherited GITHUB_TOKEN and GITHUB_ENTERPRISE_TOKEN"
 rm -f "$STUB_DIR/ent-none"
 ent "|ghs_ent|tenant.ghe.com" "a ghe.com tenant's target gets the token in GH_TOKEN alone" \
   pr view 7 --repo tenant.ghe.com/acme/widgets
@@ -1721,7 +1734,7 @@ check "$(printf '%s\n' "$OUT" | grep -ci 'insteadOf')|$(test -e "$SANDBOX/gh.cal
   "the session environment sets no insteadOf key, and calls neither gh nor the API"
 check "$(printf '%s\n' "$OUT" | grep -A1 'credential.https://github.com.helper' | grep VALUE | cut -d= -f2-)" "
 $BIN/gh-cc-id-app-git-credential-helper
-!unset GH_TOKEN GH_ENTERPRISE_TOKEN; $SANDBOX/real/gh auth git-credential" "a host's helpers are cleared, then ours, then the real gh"
+!unset GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN; $SANDBOX/real/gh auth git-credential" "a host's helpers are cleared, then ours, then the real gh"
 check "$(printf '%s\n' "$OUT" | grep -A1 'useHttpPath$' | grep -E '^GIT_CONFIG_(KEY|VALUE)_' | cut -d= -f2- | tr '\n' ' ')" \
   "credential.https://github.com.useHttpPath true credential.https://tenant.ghe.com.useHttpPath true credential.https://ghes.example.com.useHttpPath true " \
   "useHttpPath is set for each host with an App, and for no other host"
@@ -1939,12 +1952,13 @@ check "$RC|$ERR|$GITCALLS" "1|gh-cc-id git shim: github-ref repo exited 1 for gi
   "an SSH URL is refused, and no git runs, when github-ref fails other than by refusing it"
 
 # credential <path> [<host>] -- ask git for a credential for <host>, by
-# default github.com, in the session, with GH_TOKEN and GH_ENTERPRISE_TOKEN
+# default github.com, in the session, with every token variable gh reads
 # inherited; leaves OUT as username|password, ERR and RC.
 credential() {
   rm -f "$SANDBOX/other-helper" "$SANDBOX/gh.calls"
   OUT=$(printf 'protocol=https\nhost=%s\npath=%s\n\n' "${2:-github.com}" "$1" |
-    GH_TOKEN=inherited GH_ENTERPRISE_TOKEN=inherited in_session git credential fill 2>"$SANDBOX/stderr")
+    GH_TOKEN=inherited GITHUB_TOKEN=inherited GH_ENTERPRISE_TOKEN=inherited GITHUB_ENTERPRISE_TOKEN=inherited \
+      in_session git credential fill 2>"$SANDBOX/stderr")
   RC=$?
   ERR=$(cat "$SANDBOX/stderr")
   OUT=$(printf '%s\n' "$OUT" | grep -E '^(username|password)=' | cut -d= -f2- | tr '\n' '|')
@@ -1956,10 +1970,10 @@ installed 1111111 "$GH" AcMe widgets 51
 credential AcMe/widgets.git
 check "$RC|$OUT|$OTHER" "0|x-access-token|ghs_1111111_51||not asked" "git gets the App's token, and no helper of the user's is asked"
 credential nobody/app.git
-check "$RC|$OUT|$OTHER" "0|rui|login||not asked" "with no App git gets the user's gh login, GH_TOKEN and GH_ENTERPRISE_TOKEN cleared"
+check "$RC|$OUT|$OTHER" "0|rui|login||not asked" "with no App git gets the user's gh login, every inherited token cleared"
 credential nobody/app.git ghes.example.com
 check "$RC|$OUT|$OTHER" "0|rui|login||not asked" \
-  "on a GitHub Enterprise Server host, a repository no App covers gets the user's gh login, both tokens cleared"
+  "on a GitHub Enterprise Server host, a repository no App covers gets the user's gh login, every inherited token cleared"
 credential acme/notinstalled.git
 check "$OUT|$OTHER|$(cat "$SANDBOX/gh.calls" 2>/dev/null)|$([ "$RC" -ne 0 ] && echo failed)" "|not asked||failed" \
   "after a failed mint git stops and asks no later helper"
