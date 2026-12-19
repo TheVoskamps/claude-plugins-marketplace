@@ -30,10 +30,11 @@
 #                cr reads the generic password with service
 #                cr-gh:github.com and account <name> from that keychain,
 #                named by its absolute path, and exports it as GH_TOKEN,
-#                replacing an inherited one and unsetting GITHUB_TOKEN,
-#                before it resolves the origin, so gh and its git credential
-#                helper act as that account's GitHub user; it refuses when
-#                the read fails or yields an empty token. A locked keychain
+#                replacing an inherited one, before it resolves the origin,
+#                so gh and its git credential helper act as that account's
+#                GitHub user; an inherited GITHUB_TOKEN, which gh takes only
+#                without GH_TOKEN, stays as it is. It refuses when the read
+#                fails or yields an empty token. A locked keychain
 #                makes macOS ask for its password. With no such keychain, gh
 #                uses the machine's own login and cr runs no security
 #                command. cr never writes to the keychain and never changes

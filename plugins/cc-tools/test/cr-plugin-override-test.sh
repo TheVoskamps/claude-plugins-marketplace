@@ -359,7 +359,7 @@ mkdir "$HOME/.claude.work/gh"
 echo stored >"$SANDBOX/security.token"
 GH_TOKEN=inherited GITHUB_TOKEN=inherited2 tool --as work prune
 check "$RC:$TOKENS:$(cat "$SANDBOX/security.calls")" \
-  "0:stored unset:find-generic-password -s cr-gh:github.com -a work -w $HOME/.claude.work/gh/work.keychain-db" \
+  "0:stored inherited2:find-generic-password -s cr-gh:github.com -a work -w $HOME/.claude.work/gh/work.keychain-db" \
   "--as, a keychain: gh runs on its token"
 : >"$SANDBOX/security.token"
 refuses 1 "--as: no gh token for work in $HOME/.claude.work/gh/work.keychain-db; log in with: cr-account-links gh-login work" --as work prune
@@ -394,6 +394,8 @@ check "$(git -C "$SANDBOX/tree" ls-tree -r "$(git -C "$SANDBOX/tree" write-tree)
 tool add 1
 check "$(grep -c '' "$SANDBOX/fetches"):$(grep -c "^prompt=0 .* -c credential.helper= -c credential.helper=!gh auth git-credential .* https://github.com/Acme/Widgets.git " "$SANDBOX/fetches")" \
   "2:2" "every fetch goes through gh's credential helper alone"
+check "$(grep -c " -c http.https://github.com/Acme/Widgets.git.extraheader= " "$SANDBOX/fetches")" "2" \
+  "every fetch resets the extra headers git's config sets"
 
 # Issues.
 for form in 21 '#21' https://github.com/acme/widgets/issues/21; do

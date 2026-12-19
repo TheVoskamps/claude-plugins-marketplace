@@ -50,9 +50,9 @@ overrides_cache_path() {
 }
 
 # account_gh_token <account> -- when <account> has a gh keychain, export the
-# token in it as GH_TOKEN and unset GITHUB_TOKEN. Returns 2, changing
-# neither, when it has none, and 1 when the read fails or yields an empty
-# token. Sets KEYCHAIN to the keychain's path either way.
+# token in it as GH_TOKEN, which gh takes over an inherited GITHUB_TOKEN.
+# Returns 2, changing no token, when it has none, and 1 when the read fails
+# or yields an empty token. Sets KEYCHAIN to the keychain's path either way.
 account_gh_token() {
   local token
   KEYCHAIN="$HOME/.claude.$1/gh/$1.keychain-db"
@@ -60,5 +60,4 @@ account_gh_token() {
   token=$(security find-generic-password -s cr-gh:github.com -a "$1" -w "$KEYCHAIN" 2>/dev/null) || return 1
   [ -n "$token" ] || return 1
   export GH_TOKEN="$token"
-  unset GITHUB_TOKEN
 }

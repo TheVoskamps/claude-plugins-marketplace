@@ -795,9 +795,9 @@ check "$RC:$SEC" "0:find-generic-password -s cr-gh:github.com -a work_1-a -w $KE
   "--as, a keychain: the token is read from the keychain named by its absolute path"
 check_contains "$ENV" "ght=stored-token" "--as, a keychain: claude runs with GH_TOKEN set to the stored token"
 check "$GHT" "stored-token" "--as, a keychain: github-ref's gh runs with the stored token"
-GH_TOKEN=inherited GITHUB_TOKEN=inherited run_cr "$REPO" --as work_1-a x
+GH_TOKEN=inherited GITHUB_TOKEN=inherited2 run_cr "$REPO" --as work_1-a x
 check_contains "$ENV" "ght=stored-token
-gbt=unset" "--as, a keychain, inherited tokens: the stored token alone"
+gbt=inherited2" "--as, a keychain, inherited tokens: the stored token as GH_TOKEN, GITHUB_TOKEN as it was"
 check "$GHT" "stored-token" "--as, a keychain, inherited GH_TOKEN: github-ref's gh runs with the stored token"
 
 # Without --as, a keychain on disk changes nothing.

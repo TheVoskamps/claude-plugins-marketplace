@@ -64,8 +64,10 @@
 # is built and removed in a .staging folder beside the set's real folder and
 # renamed in or out whole, so no reader of the set finds part of a plugin.
 #
-# Every gh call and every fetch from GitHub is retried twice, ten seconds
-# apart, before it counts as failed.
+# Every gh call and every fetch from GitHub this script makes itself is
+# retried twice, ten seconds apart, before it counts as failed. The gh call
+# github-ref makes to resolve the checkout's `origin` is github-ref's own to
+# retry, which it does only for an `origin` on github.com or *.ghe.com.
 #
 # Exit status: 0; 1 on a failure, with stderr naming it; 2 on a usage error,
 # with nothing done; 3 when two sources touch one plugin and 4 when a plugin
@@ -261,13 +263,16 @@ cache_git() {
 
 # fetch_remote <repository> <refspec> -- fetch <refspec> from <repository>,
 # host/owner/repo, into $cache, as retry runs it. Every credential helper but
-# gh's is dropped, so the fetch runs as the user gh runs as, and the URL is
-# made its own insteadOf, which is the longest match there can be, so the
-# user's git config sends it nowhere else, such as to ssh under another login.
+# gh's is dropped, and so is every extra header the user's git config sets,
+# which could carry another login: an empty value resets the headers, and the
+# full URL is the most specific match. So the fetch runs as the user gh runs
+# as. The URL is made its own insteadOf, which is the longest match there can
+# be, so the user's git config sends it nowhere else, such as to ssh under
+# another login.
 fetch_remote() {
   local url="https://$1.git"
   GIT_TERMINAL_PROMPT=0 retry git --git-dir="$cache" -c credential.helper= \
-    -c credential.helper='!gh auth git-credential' -c "url.$url.insteadOf=$url" \
+    -c credential.helper='!gh auth git-credential' -c "http.$url.extraheader=" -c "url.$url.insteadOf=$url" \
     fetch --quiet --no-tags --no-write-fetch-head --no-recurse-submodules "$url" "$2"
 }
 
