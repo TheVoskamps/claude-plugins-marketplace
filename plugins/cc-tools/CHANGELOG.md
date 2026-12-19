@@ -85,12 +85,6 @@ Refusals that are new:
 - `cr` refuses the launch when `prune` fails, when `prune` clears the
   cc-tools override that `cr` itself runs from, and when input ends
   before Enter is pressed at the override confirmation.
-- Outside a repo, `cr` creates the `.git` directory itself before
-  `git init` fills it, and refuses the launch when one appears while
-  it is starting or when it cannot create one. It removes only the
-  `.git` it created, never one that was there before or that replaced
-  its own, and it cleans up on a hangup as it does on an interrupt or
-  a termination.
 
 Errors shown:
 
