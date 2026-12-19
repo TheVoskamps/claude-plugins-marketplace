@@ -87,7 +87,7 @@ export HOME="$SANDBOX/home"
 export XDG_CONFIG_HOME="$SANDBOX/config"
 export XDG_STATE_HOME="$SANDBOX/state"
 mkdir -p "$HOME"
-unset GIT_CONFIG_GLOBAL CLAUDE_CONFIG_DIR GH_TOKEN
+unset GIT_CONFIG_GLOBAL CLAUDE_CONFIG_DIR GH_TOKEN GITHUB_TOKEN
 # Keeps git from finding a repo above the sandbox, which would turn the
 # outside-a-repo cases into inside-a-repo ones.
 export GIT_CEILING_DIRECTORIES="$SANDBOX"
@@ -786,16 +786,24 @@ run_cr "$REPO" x
 check "$RC:$SEC" "0:" "no --as, an account has a keychain: no security call"
 check_contains "$ENV" "ght=unset" "no --as: GH_TOKEN stays unset"
 
-# Without --as, an inherited GH_TOKEN, empty included, refuses the launch.
-GH_TOKEN_REFUSAL="cr: GH_TOKEN is set; cr hands the session only the token --as reads from the account's gh keychain, so unset it, or give --as <name> to run under an account"
+# Without --as, an inherited GH_TOKEN or GITHUB_TOKEN, empty included,
+# refuses the launch.
+TOKEN_REFUSAL="is set; cr hands the session only the token --as reads from the account's gh keychain, so unset it, or give --as <name> to run under an account"
 for flags in "x" "--no-plugin-overrides x" "--cr-strict --design x" "--issues 5"; do
   read -ra words <<<"$flags"
-  for ght in inherited ""; do
-    GH_TOKEN="$ght" run_cr "$REPO" "${words[@]}"
-    check "$RC:$ERR:$(no_claude)$([ -e "$SANDBOX/list.ccd" ] && echo asked):$GH:$SEC" "1:$GH_TOKEN_REFUSAL:::" \
-      "cr $flags, inherited GH_TOKEN '$ght': exit 1 naming the variable, nothing runs"
+  for token in GH_TOKEN=inherited GH_TOKEN= GITHUB_TOKEN=inherited GITHUB_TOKEN=; do
+    export "${token?}"
+    run_cr "$REPO" "${words[@]}"
+    unset "${token%%=*}"
+    check "$RC:$ERR:$(no_claude)$([ -e "$SANDBOX/list.ccd" ] && echo asked):$GH:$SEC" \
+      "1:cr: ${token%%=*} $TOKEN_REFUSAL:::" "cr $flags, inherited $token: exit 1 naming the variable, nothing runs"
   done
 done
+GH_TOKEN=a GITHUB_TOKEN=b run_cr "$REPO" x
+check "$RC:$ERR" "1:$(lines "cr: GH_TOKEN $TOKEN_REFUSAL" "cr: GITHUB_TOKEN $TOKEN_REFUSAL")" \
+  "cr, GH_TOKEN and GITHUB_TOKEN both inherited: both named"
+GITHUB_TOKEN=inherited run_cr "$REPO" --as work_1-a x
+check "$RC:$GHT" "0:stored-token" "--as, inherited GITHUB_TOKEN: accepted, gh runs with the stored GH_TOKEN"
 
 # The read fails, with security's own error above cr's line, or finds an
 # empty token.
@@ -1456,6 +1464,23 @@ check "$RC" "1" "--cr-strict, no origin: exit 1"
 check "$ERR" "cr: --cr-strict: this git repo has no 'origin' remote" "--cr-strict, no origin: stderr says why"
 check "$ARGS" "" "--cr-strict, no origin: claude does not run"
 
+# A remote.origin key other than url, as a global config can set, names no
+# origin, though `git remote` lists one; a url git cannot read refuses.
+printf '[remote "origin"]\n\tprune = true\n' >"$SANDBOX/prune.gitconfig"
+check "$(GIT_CONFIG_GLOBAL="$SANDBOX/prune.gitconfig" git -C "$LOCAL" remote)" "origin" \
+  "no origin, a global remote.origin.prune: git remote lists origin"
+GIT_CONFIG_GLOBAL="$SANDBOX/prune.gitconfig" run_cr "$LOCAL" x
+check "$RC:$(sed -n 2p "$SANDBOX/claude.args"):$GH:$ERR" "0:x (local)::cr: detected existing git repo; cd to repo root $LOCAL" \
+  "no origin, a global remote.origin.prune: launched as local, no git error shown"
+GIT_CONFIG_GLOBAL="$SANDBOX/prune.gitconfig" run_cr "$LOCAL" --cr-strict x
+check "$RC:$ARGS:$ERR" "1::cr: --cr-strict: this git repo has no 'origin' remote" \
+  "--cr-strict, no origin, a global remote.origin.prune: refused"
+printf '[remote "origin"]\n\turl\n' >"$SANDBOX/badurl.gitconfig"
+GIT_CONFIG_GLOBAL="$SANDBOX/badurl.gitconfig" run_cr "$LOCAL" x
+check_contains "$ERR" "error: missing value for 'remote.origin.url'" "an unreadable origin: git's own error is shown"
+check "$RC:$ARGS:$(tail -n 1 "$SANDBOX/stderr")" "1::cr: cannot read this git repo's 'origin' remote" \
+  "an unreadable origin: refused, no claude"
+
 run_cr "$REPO" --cr-strict x
 check "$RC:$(sed -n 2p "$SANDBOX/claude.args")" "0:x my-repo" "--cr-strict with an origin: claude runs"
 
@@ -1785,7 +1810,7 @@ check "$RC:$(ran_what)" "5:|asked|installed" "resolver, no set: the installed bi
 
 bad_as_cases "resolver --as" run_resolver "$SANDBOX/withjq"
 # The resolver refuses an account with no gh keychain, and an inherited
-# GH_TOKEN without --as, before it reads the plugin list.
+# GH_TOKEN or GITHUB_TOKEN without --as, before it reads the plugin list.
 mkdir "$HOME/.claude.nokey"
 for flags in "--as nokey x" "--as nokey --no-plugin-overrides x" "--cr-strict --design --as nokey x"; do
   read -ra words <<<"$flags"
@@ -1796,9 +1821,10 @@ done
 rmdir "$HOME/.claude.nokey"
 for flags in "x" "--no-plugin-overrides x" "--cr-strict --design x" "--issues 5 --as work_1-a"; do
   read -ra words <<<"$flags"
-  for ght in inherited ""; do
-    GH_TOKEN="$ght" bad_as "resolver $flags, inherited GH_TOKEN '$ght'" "${GH_TOKEN_REFUSAL#cr: }" \
-      run_resolver "$SANDBOX/withjq" "${words[@]}"
+  for token in GH_TOKEN=inherited GH_TOKEN= GITHUB_TOKEN=inherited GITHUB_TOKEN=; do
+    export "${token?}"
+    bad_as "resolver $flags, inherited $token" "${token%%=*} $TOKEN_REFUSAL" run_resolver "$SANDBOX/withjq" "${words[@]}"
+    unset "${token%%=*}"
   done
 done
 GH_TOKEN=inherited run_resolver "$SANDBOX/withjq" --as work_1-a x

@@ -671,6 +671,31 @@ beta" "prune, gh's answer unreadable: exit 1, nothing changed"
 check_contains "$ERR" "cr-plugin-override: cannot read the state, head and base of pull request 5 in github.com/owner/repo for alpha from gh's answer" \
   "prune, gh's answer unreadable: stderr names it"
 
+# A set shared by symlink with an account whose cache lacks the branch's
+# commit: prune fetches the commit, and refuses when the remote lacks it.
+prune_setup
+ln -s default "$STATE/plugin-overrides/shared"
+SHARED_CACHE="$STATE/plugin-overrides-cache/shared/github.com/owner/repo.git"
+CLAUDE_CONFIG_DIR="$HOME/.claude.shared" run "$CO" prune
+check "$RC:$OUT:$(overrides)" "1::alpha
+alpha-nested
+beta" "prune, a shared set, the commit neither in this account's cache nor on the remote: exit 1, nothing changed"
+check_contains "$ERR" "cr-plugin-override: cannot fetch $DIGITS, beta's commit, from github.com/owner/repo: " \
+  "prune, a shared set, the commit nowhere to fetch: stderr names it"
+check "$SLEEPS" "10 10 " "prune, a shared set, the commit nowhere to fetch: the fetch tried three times, ten seconds apart"
+git -C "$CO" push -q "$REMOTE" 123:digits
+CLAUDE_CONFIG_DIR="$HOME/.claude.shared" run "$CO" prune
+check "$RC:$OUT:$ERR:$(overrides)" "0:::alpha
+alpha-nested
+beta" "prune, a shared set, an unmerged commit this account's cache lacks: fetched, everything kept"
+check "$(git -C "$SHARED_CACHE" cat-file -t "$DIGITS")" "commit" "prune, a shared set: the commit is in this account's cache"
+rm "$STATE/plugin-overrides/shared"
+rm -rf "$CACHE"
+run "$CO" prune
+check "$RC:$OUT:$ERR:$(overrides)" "0:::alpha
+alpha-nested
+beta" "prune, the cache deleted: the unmerged commit is fetched, everything kept"
+
 # The branch reaches the default branch. Last, since it moves main.
 prune_setup
 git -C "$CO" push -q "$REMOTE" 123:main

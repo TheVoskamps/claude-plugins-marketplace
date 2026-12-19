@@ -23,10 +23,10 @@
 # wherever each stands among --cr-strict, --design, --name-prefix <text>
 # and the others, the account's gh keychain included, passes every argument
 # on, and reads nothing else in them but those it steps over to find them.
-# Without --as it refuses an inherited GH_TOKEN by bin/cr's message. All of
-# these come before it reads the config or runs anything. It sets
-# CLAUDE_CONFIG_DIR to $HOME/.claude.<name> under --as <name> on its
-# `claude plugin list` call alone, so bin/cr starts with it unset.
+# Without --as it refuses an inherited GH_TOKEN or GITHUB_TOKEN by bin/cr's
+# message. All of these come before it reads the config or runs anything.
+# It sets CLAUDE_CONFIG_DIR to $HOME/.claude.<name> under --as <name> on
+# its `claude plugin list` call alone, so bin/cr starts with it unset.
 #
 # Plugin overrides are on unless cr-plugin-overrides in
 # ${XDG_CONFIG_HOME:-~/.config}/cc-tools/config.yml is false, and either
@@ -140,9 +140,14 @@ leading() {
   done
 }
 leading "$@"
-if [ -z "$account" ] && [ -n "${GH_TOKEN+set}" ]; then
-  echo "cr: GH_TOKEN is set; cr hands the session only the token --as reads from the account's gh keychain, so unset it, or give --as <name> to run under an account" >&2
-  exit 1
+if [ -z "$account" ]; then
+  for var in GH_TOKEN GITHUB_TOKEN; do
+    if [ -n "${!var+set}" ]; then
+      echo "cr: $var is set; cr hands the session only the token --as reads from the account's gh keychain, so unset it, or give --as <name> to run under an account" >&2
+      missing=1
+    fi
+  done
+  [ "$missing" -eq 0 ] || exit 1
 fi
 
 plugin_overrides=true

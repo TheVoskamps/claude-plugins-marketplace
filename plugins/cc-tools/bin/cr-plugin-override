@@ -78,11 +78,13 @@
 #          repository's default branch or closed without merging, and each
 #          whose branch, tag or commit is an ancestor of that default branch;
 #          it warns of a pull request whose head moved past the commit, and of
-#          one merged into another branch, and keeps both. When it cannot
-#          judge an override -- gh or a remote cannot be reached, gh's
-#          answer cannot be read, or the ancestry test fails -- it clears
-#          nothing and exits 1, naming each override it could not judge and
-#          why.
+#          one merged into another branch, and keeps both. A branch's, tag's
+#          or commit's commit the account's cache lacks is fetched from its
+#          repository first. When prune cannot judge an override -- gh or a
+#          remote cannot be reached, the repository does not hold that
+#          commit, gh's answer cannot be read, or the ancestry test fails --
+#          it clears nothing and exits 1, naming each override it could not
+#          judge and why.
 #
 # Exit status: 0; 1 a failure, with stderr naming it; 2 a usage error,
 # with nothing done; 3 two sources touch the same plugin, with nothing
@@ -441,6 +443,13 @@ if [ "$sub" = prune ]; then
       open_cache "$m_repo"
       if ! fetch_remote "+HEAD:refs/cr/default"; then
         failures+=("cannot fetch the default branch of $m_repo for $name: ${fetch_err//$'\n'/ }")
+        continue
+      fi
+      # The set can be shared with another account, whose cache the commit
+      # was copied into, or this cache can have been deleted since.
+      if ! git -C "$cache" rev-parse --verify --quiet "$m_commit^{commit}" >/dev/null &&
+        ! fetch_remote "+$m_commit:refs/cr/commit/$m_commit"; then
+        failures+=("cannot fetch $m_commit, $name's commit, from $m_repo: ${fetch_err//$'\n'/ }")
         continue
       fi
       rc=0
