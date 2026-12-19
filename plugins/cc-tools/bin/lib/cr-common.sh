@@ -21,7 +21,8 @@ valid_account() {
 # missing_prerequisites <tool>… -- set MISSING to what is missing, each
 # followed by `; `: HOME when it is unset or empty, each <tool> not on PATH,
 # and mikefarah yq v4 or higher when the yq on PATH is another. Empty when
-# nothing is.
+# nothing is. hooks/cr-resolver makes the same checks with the same wording,
+# so a change here belongs there too.
 missing_prerequisites() {
   local tool version re='mikefarah.* version v?([0-9]+)'
   MISSING=
@@ -38,7 +39,8 @@ missing_prerequisites() {
 }
 
 # overrides_path <account> -- print the plugin override set of <account>,
-# `default`'s when it is empty.
+# `default`'s when it is empty. hooks/cr-resolver builds the same path, so a
+# change here belongs there too.
 overrides_path() {
   printf '%s\n' "${XDG_STATE_HOME:-$HOME/.local/state}/cc-tools/plugin-overrides/${1:-default}"
 }

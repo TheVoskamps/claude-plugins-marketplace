@@ -382,7 +382,9 @@ origin_repository() {
   ORIGIN_BASE=$DEFAULT_BRANCH
 }
 
-# default_branch <repository> -- set DEFAULT_BRANCH, as retry returns.
+# default_branch <repository> -- set DEFAULT_BRANCH to the name of the
+# repository's default branch. Returns 1 with ERR set when GitHub cannot be
+# asked, and exits 1 when the repository has none.
 default_branch() {
   graphql "$1" 'defaultBranchRef { name }' || return 1
   DEFAULT_BRANCH=$(printf '%s' "$OUT" | jq -er '.data.repository.defaultBranchRef.name') ||

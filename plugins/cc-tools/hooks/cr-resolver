@@ -40,6 +40,8 @@
 # install directory is missing, or it is not executable.
 set -uo pipefail
 
+# missing_prerequisites in bin/lib/cr-common.sh makes these same checks with
+# the same wording, so a change here belongs there too.
 missing=
 [ -n "${HOME-}" ] || missing="HOME is not set; "
 for tool in claude jq yq; do
@@ -179,6 +181,8 @@ if [ -z "$overrides" ]; then
   fi
 fi
 
+# overrides_path in bin/lib/cr-common.sh builds the same set path, so a
+# change here belongs there too.
 override="${XDG_STATE_HOME:-$HOME/.local/state}/cc-tools/plugin-overrides/${account:-default}/cc-tools"
 if [ "$overrides" = true ] && [ -d "$override" ]; then
   exec "$override/bin/cr" "$@"
