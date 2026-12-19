@@ -1549,7 +1549,7 @@ run_init_cr() {
 REAL_GIT=$(command -v git)
 run_init_cr init-fails <<EOF
 #!/bin/sh
-if [ "\$1" = init ]; then "$REAL_GIT" -c init.defaultBranch=bad..name init; exit; fi
+if [ "\$1" = init ]; then "$REAL_GIT" -c init.defaultBranch=bad..name "\$@"; exit; fi
 exec "$REAL_GIT" "\$@"
 EOF
 check "$RC:$(tail -n 1 "$SANDBOX/stderr"):$(ls -A "$SANDBOX/init-fails-dir")" "1:cr: git init failed:" \
@@ -1577,56 +1577,179 @@ run_tool_cr() {
   RC=$?
 }
 
-# A .git of any kind that appears as cr creates its own, the last instant one
-# can: mkdir makes it and then runs.
-for c in "dir:/bin/mkdir .git; echo mine >.git/mine" "file:echo mine >.git" "link:/bin/ln -s /nowhere .git"; do
-  kind=${c%%:*}
-  reset
-  run_tool_cr "claim-$kind" mkdir <<EOF
+# Another program's .git of each kind, put at ./.git in each interval between
+# cr's steps, from before cr creates its own to after it has removed it. A
+# tool cr runs at the interval puts it there, in place of cr's own when that
+# exists, and $SANDBOX/put-ran records that it did.
+# put_git <kind> -- write $SANDBOX/put, the command the stub tools run.
+put_git() {
+  cat >"$SANDBOX/put" <<EOF
 #!/bin/sh
-if [ "\$*" = .git ]; then ${c#*:}; fi
+: >"$SANDBOX/put-ran"
+/bin/rm -f .git
+case "$1" in
+  dir) /bin/mkdir .git; echo mine >.git/mine ;;
+  empty) /bin/mkdir .git ;;
+  file) echo mine >.git ;;
+  link) /bin/ln -s /nowhere .git ;;
+esac
+EOF
+  chmod +x "$SANDBOX/put"
+  rm -f "$SANDBOX/put-ran"
+}
+# put_state <path> -- the .git at <path> as one line, for comparison with
+# what put_git <kind> makes, which put_want <kind> prints.
+put_state() {
+  if [ -L "$1" ]; then
+    echo "link $(readlink "$1")"
+  elif [ -d "$1" ]; then
+    echo "dir $(ls -A "$1")"
+  elif [ -f "$1" ]; then
+    echo "file $(cat "$1")"
+  else
+    echo none
+  fi
+}
+put_want() {
+  case "$1" in
+    dir) echo "dir mine" ;;
+    empty) echo "dir " ;;
+    file) echo "file mine" ;;
+    link) echo "link /nowhere" ;;
+  esac
+}
+launched() { [ ! -e "$SANDBOX/claude.args" ] || echo claude; }
+
+for kind in dir empty file link; do
+  put_git "$kind"
+  want=$(put_want "$kind")
+
+  # Before cr's .git exists: as cr creates its store, as it creates the repo
+  # in it, as `git init` fills that, and as the symlink is created.
+  for c in "mktemp:-d .cr-git.*:" "mkdir:.cr-git.*/.git:" "git:init*:" "ln:-s .cr-git.*:" "ln:-s .cr-git.*:after"; do
+    tool=${c%%:*}
+    when=${c##*:}
+    pattern=${c#*:}
+    pattern=$(printf '%s' "${pattern%:*}" | sed 's/ /\\ /g')
+    n="put-$tool-$when-$kind"
+    d="$SANDBOX/$n-dir"
+    reset
+    rm -f "$SANDBOX/put-ran"
+    if [ -z "$when" ]; then
+      run_tool_cr "$n" "$tool" <<EOF
+#!/bin/sh
+case "\$*" in $pattern) "$SANDBOX/put" ;; esac
+exec "$(command -v "$tool")" "\$@"
+EOF
+    else
+      run_tool_cr "$n" "$tool" <<EOF
+#!/bin/sh
+"$(command -v "$tool")" "\$@"
+rc=\$?
+case "\$*" in $pattern) "$SANDBOX/put" ;; esac
+exit "\$rc"
+EOF
+    fi
+    check "$([ -e "$SANDBOX/put-ran" ] && echo put):$RC:$(cat "$SANDBOX/stderr"):$(launched)" \
+      "put:1:cr: $d/.git was created while cr was starting; launching nothing:" "a $kind .git put there ${when:-before} $tool: refused"
+    check "$(put_state "$d/.git"):$(ls -A "$d")" "$want:.git" "a $kind .git put there ${when:-before} $tool: left as it was, and alone"
+  done
+
+  # The mark cannot be written, or `git init` fails, with another .git there.
+  n="put-nomark-$kind"
+  reset
+  run_tool_cr "$n" mkdir <<EOF
+#!/bin/sh
+case "\$*" in .cr-git.*/.git) "$SANDBOX/put"; exec /bin/mkdir -m 555 "\$@" ;; esac
 exec /bin/mkdir "\$@"
 EOF
-  d="$SANDBOX/claim-$kind-dir"
-  check "$RC:$(cat "$SANDBOX/stderr"):$([ -e "$SANDBOX/claude.args" ] && echo claude)" \
-    "1:cr: $d/.git was created while cr was starting; launching nothing:" "a $kind .git created as cr creates its own: refused"
-  case "$kind" in
-    dir) kept=$(ls -A "$d/.git") ;;
-    file) kept=$(cat "$d/.git") ;;
-    link) kept=$(readlink "$d/.git") ;;
-  esac
-  case "$kind" in link) want=/nowhere ;; *) want=mine ;; esac
-  check "$kept" "$want" "a $kind .git created as cr creates its own: left as it was"
+  check "$RC:$(tail -n 1 "$SANDBOX/stderr" | sed 's/cr-git\.[A-Za-z0-9]*/cr-git.X/'):$(launched)" \
+    "1:cr: cannot write $SANDBOX/$n-dir/.cr-git.X/.git:" "the mark cannot be written, a $kind .git there: refused"
+  check "$(put_state "$SANDBOX/$n-dir/.git"):$(ls -A "$SANDBOX/$n-dir")" "$want:.git" \
+    "the mark cannot be written, a $kind .git there: left as it was, and alone"
+  n="put-initfails-$kind"
+  run_init_cr "$n" <<EOF
+#!/bin/sh
+if [ "\$1" = init ]; then "$SANDBOX/put"; exit 1; fi
+exec "$REAL_GIT" "\$@"
+EOF
+  check "$RC:$(cat "$SANDBOX/stderr"):$(put_state "$SANDBOX/$n-dir/.git"):$(ls -A "$SANDBOX/$n-dir")" "1:cr: git init failed:$want:.git" \
+    "git init fails with a $kind .git there: refused, and it is left as it was, and alone"
+
+  # During the cleanup: between the check of ./.git and its renaming, and
+  # once cr's own is renamed, before the store is removed.
+  for c in "mv:-f .git *" "rm:-rf -- .cr-git.*"; do
+    tool=${c%%:*}
+    pattern=$(printf '%s' "${c#*:}" | sed 's/ /\\ /g')
+    n="put-exit-$tool-$kind"
+    d="$SANDBOX/$n-dir"
+    reset
+    rm -f "$SANDBOX/put-ran"
+    run_tool_cr "$n" "$tool" <<EOF
+#!/bin/sh
+case "\$*" in $pattern) "$SANDBOX/put" ;; esac
+exec "/bin/$tool" "\$@"
+EOF
+    said=$(cat "$SANDBOX/stderr")
+    # The last instant a .git can appear is after cr has looked for one.
+    if [ "$tool" = mv ]; then told="cr: leaving $d/.git in place: it is not the one cr created"; else told=; fi
+    check "$([ -e "$SANDBOX/put-ran" ] && echo put):$RC:$said:$(launched)" "put:0:$told:claude" \
+      "a $kind .git put there before the exit's $tool: cr says what it leaves"
+    check "$(put_state "$d/.git"):$(ls -A "$d")" "$want:.git" "a $kind .git put there before the exit's $tool: left as it was, and alone"
+  done
 done
 
+# A .git put in place of cr's own as cr renames it, and another put there
+# before cr can put that one back: both are kept, and cr says where.
+put_git file
 reset
-run_tool_cr claim-fails mkdir <<'EOF'
+run_tool_cr put-twice mv <<EOF
 #!/bin/sh
-if [ "$*" = .git ]; then echo "mkdir: .git: Permission denied" >&2; exit 1; fi
-exec /bin/mkdir "$@"
+case "\$*" in
+  -f\ .git\ *)
+    "$SANDBOX/put"
+    /bin/mv "\$@"
+    /bin/mkdir .git
+    exit 0
+    ;;
+esac
+exec /bin/mv "\$@"
 EOF
-check "$RC:$(cat "$SANDBOX/stderr")" "1:mkdir: .git: Permission denied
-cr: cannot create $SANDBOX/claim-fails-dir/.git" "a .git that cannot be created: refused below mkdir's error"
+d="$SANDBOX/put-twice-dir"
+kept=$(cd "$d" && echo .cr-git.*/taken/.git)
+check "$RC:$(put_state "$d/.git"):$(put_state "$d/$kept")" "0:dir :file mine" "a .git that cannot be put back: kept, and so is the one in its place"
+check "$(tail -n 1 "$SANDBOX/stderr")" \
+  "cr: $d/.git was replaced while cr was removing its own; the replacement is kept at $d/$kept" \
+  "a .git that cannot be put back: cr says where it is"
 
-# A signal that reaches cr and mkdir once the .git is there, before cr has
-# mkdir's status, still removes it. The mkdir runs in a subshell of cr, so cr
-# is its grandparent.
+reset
+run_tool_cr claim-fails ln <<'EOF'
+#!/bin/sh
+echo "ln: ./.git: Permission denied" >&2
+exit 1
+EOF
+check "$RC:$(cat "$SANDBOX/stderr"):$(ls -A "$SANDBOX/claim-fails-dir")" "1:ln: ./.git: Permission denied
+cr: cannot create $SANDBOX/claim-fails-dir/.git:" "a .git that cannot be created: refused below ln's error"
+
+# A signal that reaches cr and the tool creating cr's store or its .git once
+# that is there, before cr has the tool's status, still removes both. The
+# tool runs in a subshell of cr, so cr is its grandparent.
 for c in HUP:129 INT:130 TERM:143; do
   sig=${c%%:*}
-  reset
-  run_tool_cr "claim-$sig" mkdir <<EOF
+  for tool in mktemp ln; do
+    reset
+    run_tool_cr "claim-$tool-$sig" "$tool" <<EOF
 #!/bin/sh
-/bin/mkdir "\$@" || exit
-if [ "\$*" = .git ]; then
-  for p in \$PPID \$(/bin/ps -o ppid= -p \$PPID); do
-    case "\$(/bin/ps -o command= -p \$p)" in *"$CR"*) kill -$sig \$p ;; esac
-  done
-  kill -$sig \$\$
-fi
+"$(command -v "$tool")" "\$@" || exit
+for p in \$PPID \$(/bin/ps -o ppid= -p \$PPID); do
+  case "\$(/bin/ps -o command= -p \$p)" in *"$CR"*) kill -$sig \$p ;; esac
+done
+kill -$sig \$\$
 exit 0
 EOF
-  check "$RC:$(ls -A "$SANDBOX/claim-$sig-dir"):$([ -e "$SANDBOX/claude.args" ] && echo claude)" "${c#*:}::" \
-    "$sig as cr creates the .git: cr stops and the .git is removed"
+    check "$RC:$(ls -A "$SANDBOX/claim-$tool-$sig-dir"):$(launched)" "${c#*:}::" \
+      "$sig as cr runs $tool: cr stops and leaves nothing"
+  done
 
   # A signal during the cleanup that runs once claude is gone, whether a
   # first signal ended claude or it returned on its own.
@@ -1636,7 +1759,7 @@ EOF
     run_tool_cr "cleanup-$sig-$first" rm <<EOF
 #!/bin/sh
 case "\$*" in
-  *.git) kill -$sig \$PPID; kill -$sig \$\$ ;;
+  *.cr-git.*) kill -$sig \$PPID; kill -$sig \$\$ ;;
 esac
 exec /bin/rm "\$@"
 EOF
@@ -1665,7 +1788,33 @@ EOF
 run_session_cr replaced <<'EOF'
 /bin/rm -rf .git; git init -q; echo mine >.git/mine
 EOF
-check "$RC:$(cat "$SANDBOX/replaced-dir/.git/mine" 2>/dev/null)" "0:mine" "a .git that replaced cr's own: left alone"
+check "$RC:$(cat "$SANDBOX/replaced-dir/.git/mine" 2>/dev/null):$(ls -A "$SANDBOX/replaced-dir")" "0:mine:.git" \
+  "a .git that replaced cr's own: left alone"
+check "$(cat "$SANDBOX/stderr")" "cr: leaving $SANDBOX/replaced-dir/.git in place: it is not the one cr created" \
+  "a .git that replaced cr's own: cr says so"
+# `rm -rf .git/` deletes the repo behind cr's symlink and leaves the symlink,
+# so `git init` then builds the session's repo in cr's store.
+run_session_cr rebuilt <<'EOF'
+/bin/rm -rf .git/; git init -q; echo mine >.git/mine
+EOF
+check "$RC:$(cat "$SANDBOX/rebuilt-dir/.git/mine" 2>/dev/null)" "0:mine" "a repo rebuilt behind cr's symlink: left alone"
+check "$(sed 's/cr-git\.[A-Za-z0-9]*/cr-git.X/' "$SANDBOX/stderr")" \
+  "cr: leaving $SANDBOX/rebuilt-dir/.cr-git.X in place: its repo is not the one cr created" \
+  "a repo rebuilt behind cr's symlink: cr says so"
+# The same repo put there as cr renames its own.
+reset
+run_tool_cr rebuilt-late mv <<EOF
+#!/bin/sh
+case "\$*" in *old/) /bin/rm -rf .git/; "$REAL_GIT" init -q; echo mine >.git/mine ;; esac
+exec /bin/mv "\$@"
+EOF
+check "$RC:$(cat "$SANDBOX/rebuilt-late-dir/.git/mine" 2>/dev/null)" "0:mine" \
+  "a repo rebuilt behind cr's symlink as cr removes its own: left alone"
+run_session_cr used <<'EOF'
+echo a >a; git add -A; git commit -qm a; { git ls-files; git status --porcelain; } >../used.out
+EOF
+check "$RC:$(cat "$SANDBOX/used.out"):$(ls -A "$SANDBOX/used-dir")" "0:a:a" \
+  "the session commits to cr's repo: cr's store is neither tracked nor reported"
 run_session_cr moved <<'EOF'
 /bin/mv ../moved-dir ../moved-away; /bin/mkdir ../moved-dir; git init -q ../moved-dir
 EOF

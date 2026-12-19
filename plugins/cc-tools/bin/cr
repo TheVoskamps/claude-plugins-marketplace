@@ -137,16 +137,16 @@
 # failed and quoting the run's stderr and any result text. cr runs no
 # check of its own for the sdlc plugin.
 #
-# Outside a git repo, cr runs `git init` in the current directory so the
-# session has a repo, and removes that .git again on exit, hangup, interrupt
-# or termination, printing nothing of git's "not a git repository" error.
-# Any other failure to tell whether the directory is in a git repo refuses
-# the launch, below git's own error: a GIT_DIR that names no repo, and a
-# .git here or in a parent directory that git cannot use, are such failures.
-# cr creates the .git directory itself, before `git init` fills it, and
-# refuses the launch when something named .git has appeared there first. It
-# removes only the .git it created, never one that was there before or that
-# replaced its own.
+# Outside a git repo, cr runs `git init` in a .cr-git.XXXXXX directory it
+# creates in the current directory, and makes ./.git a symlink to the repo
+# there, so the session has a repo. It removes both again on exit, hangup,
+# interrupt or termination, and prints nothing of git's "not a git repository"
+# error. Any other failure to tell whether the directory is in a git repo
+# refuses the launch, below git's own error: a GIT_DIR that names no repo, and
+# a .git here or in a parent directory that git cannot use, are such failures.
+# cr refuses the launch when something named .git has appeared there before it
+# creates the symlink. It removes only the .git it created: one that replaced
+# it, at any point, is left in place, and cr says so on stderr.
 #
 # Settings layers, each optional, applied in this order, where <config>
 # is ${XDG_CONFIG_HOME:-~/.config}/cc-tools/cr-settings:
@@ -643,27 +643,83 @@ while [ "$#" -gt 0 ]; do
   shift
 done
 
-# made_git is 1 once cr has created ./.git, and git_mark is the file in it
-# that tells it from a .git put in its place later, empty until written.
-# Both paths are relative: cr changes directory only inside a repo, where it
-# creates no .git, and a relative path still names the directory cr started
-# in after that directory is renamed.
+# git_store is the directory of cr's own, under a random name in the directory
+# cr started in, whose .git is the repo cr makes there; empty until it is
+# created. The ./.git cr makes is a symlink to that repo, which its text tells
+# from any other .git, and the file git_mark names tells the repo from one
+# built in its place. git_published is 1 from just before cr creates the
+# symlink, and made_git is 1 once cr has seen it in place. The paths are
+# relative: cr changes directory only inside a repo, where it creates no .git,
+# and a relative path still names the directory cr started in after that
+# directory is renamed.
+git_store=
+git_mark="cr-$$"
+git_published=0
 made_git=0
-git_mark=
 merged=
 scratch=()
-# cleanup ignores further signals, which would otherwise kill the rm it is
-# waiting for, and forgets what it removed, so the EXIT trap that follows a
+
+# is_our_link <path> -- whether <path> is the symlink cr creates as ./.git.
+is_our_link() {
+  [ -L "$1" ] && [ "$(readlink "$1")" = "$git_store/.git" ]
+}
+
+# remove_git -- remove the ./.git and the git_store cr created, and nothing
+# else. Anything can take the place of a path between a check and an rm of
+# it, so each is first renamed to a path inside git_store, checked there, and
+# only then removed; one that is not cr's goes back, by an `ln` that fails
+# when something has taken its place meanwhile.
+remove_git() {
+  [ -n "$git_store" ] || return 0
+  if [ "$git_published" -eq 0 ]; then
+    rm -rf -- "$git_store"
+    return 0
+  fi
+  # The repo: a session can delete it through the symlink and build another.
+  if [ -e "$git_store/.git" ] || [ -L "$git_store/.git" ]; then
+    if ! mkdir "$git_store/old" || ! mv -f "$git_store/.git" "$git_store/old/"; then
+      echo "cr: leaving $PWD/$git_store in place: cannot tell whether its repo is the one cr created" >&2
+      return 0
+    fi
+    if [ -L "$git_store/old/.git" ] || [ ! -e "$git_store/old/.git/$git_mark" ]; then
+      ln -s old/.git "$git_store/"
+      echo "cr: leaving $PWD/$git_store in place: its repo is not the one cr created" >&2
+      return 0
+    fi
+  fi
+  # The symlink is renamed onto a regular file, which fails when a directory
+  # has replaced it, so no directory is ever moved. The `ln` back names `.`
+  # as its target because it would otherwise follow a .git that is a
+  # directory and create the link inside it.
+  if is_our_link .git && mkdir "$git_store/taken" && : >"$git_store/taken/.git" &&
+    mv -f .git "$git_store/taken/.git" 2>/dev/null && ! is_our_link "$git_store/taken/.git"; then
+    if ! ln -P "$git_store/taken/.git" .; then
+      rm -rf -- "$git_store/old"
+      echo "cr: $PWD/.git was replaced while cr was removing its own; the replacement is kept at $PWD/$git_store/taken/.git" >&2
+      return 0
+    fi
+  fi
+  if is_our_link .git; then
+    rm -rf -- "$git_store/old"
+    echo "cr: cannot remove $PWD/.git and $PWD/$git_store" >&2
+    return 0
+  fi
+  if [ "$made_git" -eq 1 ] && { [ -e .git ] || [ -L .git ]; }; then
+    echo "cr: leaving $PWD/.git in place: it is not the one cr created" >&2
+  fi
+  rm -rf -- "$git_store"
+}
+
+# cleanup ignores further signals, which would otherwise kill the command it
+# is waiting for, and forgets what it removed, so the EXIT trap that follows a
 # signal trap's exit finds nothing left to do.
 cleanup() {
   trap '' HUP INT TERM
   if [ -n "$merged" ]; then rm -f -- "$merged"; fi
-  if [ "$made_git" -eq 1 ]; then
-    if [ -z "$git_mark" ] || { [ ! -L .git ] && [ -e "$git_mark" ]; }; then rm -rf -- .git; fi
-  fi
+  remove_git
   if [ "${#scratch[@]}" -gt 0 ]; then rm -f -- "${scratch[@]}"; fi
   merged=
-  made_git=0
+  git_store=
   scratch=()
 }
 
@@ -683,6 +739,20 @@ exit_on_signals() {
   trap 'cleanup; exit 129' HUP
   trap 'cleanup; exit 130' INT
   trap 'cleanup; exit 143' TERM
+}
+# hold_signals -- until release_signals, only record a signal, so none ends cr
+# between creating something and recording that it did. The command that does
+# the creating ignores signals itself.
+hold_signals() {
+  held=
+  trap 'held=129' HUP
+  trap 'held=130' INT
+  trap 'held=143' TERM
+}
+# release_signals -- restore the exiting traps, and exit on a held signal.
+release_signals() {
+  exit_on_signals
+  [ -z "$held" ] || exit "$held"
 }
 trap cleanup EXIT
 exit_on_signals
@@ -782,39 +852,51 @@ elif [ "$strict" -eq 1 ]; then
   echo "cr: --cr-strict: not inside a git repo" >&2
   exit 1
 else
-  # mkdir creates .git or fails when anything of that name is there, so its
-  # status alone says whether the .git is cr's to remove; `git init` then
-  # fills it, and would accept one that was already there. A signal is held
-  # until that status is recorded, and mkdir ignores it, so none can leave
-  # behind a .git that cr made and does not know of.
-  held=
-  trap 'held=129' HUP
-  trap 'held=130' INT
-  trap 'held=143' TERM
-  if mkdir_err=$(
+  # The repo is built whole, mark included, in git_store, so nothing cr writes
+  # goes through ./.git. git_store is in this directory, rather than under
+  # TMPDIR, so remove_git's renames stay on one file system and a session
+  # confined to this directory can write to its repo.
+  hold_signals
+  git_store=$(
     trap '' HUP INT TERM
-    mkdir .git 2>&1
-  ); then made_git=1; fi
-  exit_on_signals
-  [ -z "$held" ] || exit "$held"
+    mktemp -d .cr-git.XXXXXX
+  ) || {
+    echo "cr: cannot create a directory in $PWD" >&2
+    exit 1
+  }
+  release_signals
+  { mkdir "$git_store/.git" && : >"$git_store/.git/$git_mark"; } || {
+    echo "cr: cannot write $PWD/$git_store/.git" >&2
+    exit 1
+  }
+  git init "$git_store" >/dev/null || {
+    echo "cr: git init failed" >&2
+    exit 1
+  }
+  # Keeps git_store itself out of the session's `git status` and `git add`.
+  { mkdir -p "$git_store/.git/info" && echo "/$git_store/" >>"$git_store/.git/info/exclude"; } || {
+    echo "cr: cannot write $PWD/$git_store/.git/info/exclude" >&2
+    exit 1
+  }
+  # `ln` into `.` creates ./.git in one step that fails when anything of that
+  # name is there, a directory included.
+  hold_signals
+  git_published=1
+  ln_err=$(
+    trap '' HUP INT TERM
+    ln -s "$git_store/.git" . 2>&1
+  )
+  if is_our_link .git; then made_git=1; fi
+  release_signals
   if [ "$made_git" -eq 0 ]; then
     if [ -e .git ] || [ -L .git ]; then
       echo "cr: $PWD/.git was created while cr was starting; launching nothing" >&2
     else
-      printf '%s\n' "$mkdir_err" >&2
+      [ -z "$ln_err" ] || printf '%s\n' "$ln_err" >&2
       echo "cr: cannot create $PWD/.git" >&2
     fi
     exit 1
   fi
-  : >".git/cr-$$" || {
-    echo "cr: cannot write $PWD/.git/cr-$$" >&2
-    exit 1
-  }
-  git_mark=".git/cr-$$"
-  git init >/dev/null || {
-    echo "cr: git init failed" >&2
-    exit 1
-  }
   repo="(local)"
 fi
 
