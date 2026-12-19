@@ -714,13 +714,18 @@ if [ "$in_repo" -eq 0 ] && [ "$outside" -eq 0 ]; then
 fi
 if [ "$in_repo" -eq 1 ]; then
   [ -z "$git_err" ] || printf '%s\n' "$git_err" >&2
-  # git exits 2 for a repo without 'origin', one whose config sets only other
-  # remote.origin keys, such as prune, included, and its error is held back
-  # for that alone. Any other failure refuses the launch below git's own error.
+  # A repo has an 'origin' when remote.origin.url is configured, and git config
+  # exits 1 when it is not. `git remote get-url` cannot settle that: where a
+  # config sets only other remote.origin keys, such as prune, it can print the
+  # name `origin` as the URL. Any other failure refuses the launch below git's
+  # own error.
   rc=0
-  url=$(git remote get-url origin 2>/dev/null) || rc=$?
-  if [ "$rc" -ne 0 ] && [ "$rc" -ne 2 ]; then
-    git remote get-url origin >/dev/null
+  url=
+  git config --get remote.origin.url >/dev/null || rc=$?
+  if [ "$rc" -eq 0 ]; then
+    url=$(git remote get-url origin) || rc=2
+  fi
+  if [ "$rc" -gt 1 ]; then
     echo "cr: cannot read this git repo's 'origin' remote" >&2
     exit 1
   fi

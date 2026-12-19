@@ -1464,8 +1464,18 @@ check "$RC" "1" "--cr-strict, no origin: exit 1"
 check "$ERR" "cr: --cr-strict: this git repo has no 'origin' remote" "--cr-strict, no origin: stderr says why"
 check "$ARGS" "" "--cr-strict, no origin: claude does not run"
 
-# A remote.origin key other than url, as a global config can set, names no
-# origin, though `git remote` lists one; a url git cannot read refuses.
+# A remote.origin key other than url, in the repo's own config or the global
+# one, names no origin, though `git remote` lists one; a url git cannot read
+# refuses.
+git -C "$LOCAL" config remote.origin.prune true
+check "$(git -C "$LOCAL" remote)" "origin" "no origin, the repo's own remote.origin.prune: git remote lists origin"
+run_cr "$LOCAL" x
+check "$RC:$(sed -n 2p "$SANDBOX/claude.args"):$GH:$ERR" "0:x (local)::cr: detected existing git repo; cd to repo root $LOCAL" \
+  "no origin, the repo's own remote.origin.prune: launched as local, no git error shown"
+run_cr "$LOCAL" --cr-strict x
+check "$RC:$ARGS:$ERR" "1::cr: --cr-strict: this git repo has no 'origin' remote" \
+  "--cr-strict, no origin, the repo's own remote.origin.prune: refused"
+git -C "$LOCAL" config --remove-section remote.origin
 printf '[remote "origin"]\n\tprune = true\n' >"$SANDBOX/prune.gitconfig"
 check "$(GIT_CONFIG_GLOBAL="$SANDBOX/prune.gitconfig" git -C "$LOCAL" remote)" "origin" \
   "no origin, a global remote.origin.prune: git remote lists origin"
