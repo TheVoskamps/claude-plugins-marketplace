@@ -86,10 +86,11 @@
 #          it clears nothing and exits 1, naming each override it could not
 #          judge and why.
 #
-# Exit status: 0; 1 a failure, with stderr naming it; 2 a usage error,
-# with nothing done; 3 two sources touch the same plugin, with nothing
-# written; 4 a plugin is overridden from another source and --replace is
-# absent, with nothing written.
+# Exit status: 0; 1 a failure, with stderr naming it; 2 a usage error, or
+# a source with a part github-ref refuses, with no override changed; 3 two
+# sources touch the same plugin, with nothing written; 4 a plugin is
+# overridden from another source and --replace is absent, with nothing
+# written.
 set -uo pipefail
 
 MARKER=.cr-plugin-override.yml

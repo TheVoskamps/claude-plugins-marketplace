@@ -199,7 +199,8 @@ closing() {
     >"$SANDBOX/api/graphql/owner/repo/$issue.json"
 }
 
-# overrides -- the set's listing: each override folder and its marker.
+# overrides -- the name of every entry in the default set, one per line, a
+# leftover staging or trash folder included; nothing when there is no set.
 overrides() {
   (cd "$SET" 2>/dev/null && ls -A)
 }
