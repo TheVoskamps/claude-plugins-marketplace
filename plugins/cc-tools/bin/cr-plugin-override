@@ -163,6 +163,9 @@ staging=
 # The plugin whose old override is out of the set while its new one is not
 # yet in it, so cleanup can put the old one back.
 swapping=
+# cleanup -- put back an override whose swap was cut short, then remove the
+# temporary folders. It forgets what it removed, so the EXIT trap that
+# follows an INT or TERM trap's exit finds nothing left to do.
 cleanup() {
   if [ -n "$swapping" ] && [ ! -e "$set_dir/$swapping" ] && [ -e "$staging/old/$swapping" ]; then
     mv -- "$staging/old/$swapping" "$set_dir/$swapping"
@@ -531,6 +534,9 @@ swap_in() {
   swapping=
 }
 
+# add -- the add subcommand, for the sources in operands. Every source is
+# resolved and every conflict found before the set is written; exits 3 or 4
+# on a conflict.
 add() {
   local text i j conflicts=0
   for text in "${operands[@]}"; do classify "$text"; done
@@ -570,6 +576,9 @@ add() {
 }
 
 # --- clear and list ---------------------------------------------------------
+# clear_overrides -- the clear subcommand, for the plugins in operands, or
+# every one in the set when there are none. Reads no marker, so it removes an
+# override whose marker is missing or unreadable.
 clear_overrides() {
   local name have unknown=0
   set_plugins
@@ -594,6 +603,7 @@ clear_overrides() {
   done
 }
 
+# list -- the list subcommand. bin/cr reads its fields by position.
 list() {
   local name
   set_plugins
@@ -645,11 +655,12 @@ judge_commit() {
   fi
 }
 
+# prune -- the prune subcommand. Every override is judged before any is
+# cleared, so a failure to judge one leaves the set as it was.
 prune() {
   local i j seen=() reasons=() warnings=()
   set_plugins
-  # Every override is judged before any is cleared, and overrides from one
-  # commit of one source are judged once.
+  # Overrides from one commit of one source are judged once.
   for ((i = 0; i < ${#PLUGINS[@]}; i++)); do
     read_marker "${PLUGINS[i]}"
     seen[i]="$M_REPOSITORY $M_REF $M_COMMIT"

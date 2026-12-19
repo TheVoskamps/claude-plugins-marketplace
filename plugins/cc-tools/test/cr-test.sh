@@ -15,8 +15,8 @@
 # their prompts, and exit status; the resolver's exec of the enabled
 # cc-tools or the override, its --as, behind --design and --name-prefix
 # too, its config file, its refusals and its failed execs; and the deploy
-# hook's missing,
-# differing, current and unwritable targets and its unset or empty HOME.
+# hook's missing, differing, current and unwritable targets and its unset or
+# empty HOME.
 #
 # Needs git, jq and mikefarah yq v4+ on PATH, and
 # plugins/github-tools/bin/github-ref in the same checkout. Reaches no
@@ -94,26 +94,24 @@ JQ="$(command -v jq)"
 # and the status in $SANDBOX/list.rc, 0 when absent, writing
 # CLAUDE_CONFIG_DIR to $SANDBOX/list.ccd, and `--version` with
 # $SANDBOX/claude.version, or 2.1.280 when absent. A call whose first
-# argument is
-# -p is the naming run: it writes its arguments one per line to
+# argument is -p is the naming run: it writes its arguments one per line to
 # $SANDBOX/naming.args, its directory, CLAUDE_CONFIG_DIR, GH_TOKEN and
-# CLAUDE_CODE_PLUGIN_DIRS to
-# $SANDBOX/naming.env, prints $SANDBOX/naming.out, or when absent a result
-# of `Fix the thing` and each issue its prompt names as #N, followed by
-# whitespace, as /sdlc:orchestrate-slug ends its line, prints
-# $SANDBOX/naming.err on stderr, and exits with the status in
+# CLAUDE_CODE_PLUGIN_DIRS to $SANDBOX/naming.env, prints
+# $SANDBOX/naming.out, or when absent a result of `Fix the thing` and each
+# issue its prompt names as #N, followed by whitespace, as
+# /sdlc:orchestrate-slug ends its line, prints $SANDBOX/naming.err on stderr, and exits with the status in
 # $SANDBOX/naming.rc, 0 when absent. Any other call is a launch: it
 # writes its arguments one per line to $SANDBOX/claude.args, the file each
 # --settings names to $SANDBOX/claude.settings, its directory,
 # GIT_CONFIG_GLOBAL, CLAUDE_CONFIG_DIR, `unset` when it is, whether
 # ./.git exists, and GH_TOKEN, GITHUB_TOKEN and CLAUDE_CODE_PLUGIN_DIRS,
 # `unset` when they are, to $SANDBOX/claude.env, and its whole environment
-# to $SANDBOX/claude.allenv,
-# sends the signal named in $SANDBOX/claude.signal to its parent when that
-# file exists, and then to itself -- or, when
-# $SANDBOX/claude.survive exists, instead survives it, waits a second and
-# appends to claude.env whether ./.git and the --settings file are still
-# there -- and exits with the status in $SANDBOX/claude.rc, 0 when absent.
+# to $SANDBOX/claude.allenv, sends the signal named in
+# $SANDBOX/claude.signal to its parent when that file exists, and then to
+# itself -- or, when $SANDBOX/claude.survive exists, instead survives it,
+# waits a second and appends to claude.env whether ./.git and the --settings
+# file are still there -- and exits with the status in $SANDBOX/claude.rc, 0
+# when absent.
 # It names every command by absolute path so it runs on the restricted
 # PATHs below.
 mkdir -p "$SANDBOX/bin"
@@ -248,7 +246,7 @@ chmod +x "$SANDBOX/bin/security"
 printf '#!/bin/sh\n' >"$SANDBOX/bin/sleep"
 chmod +x "$SANDBOX/bin/sleep"
 
-# What cr and the resolver read on stdin: nothing, unless a case writes it.
+# What cr reads on stdin: nothing, unless a case writes it.
 : >"$SANDBOX/stdin"
 
 # reset -- forget the previous launch.
@@ -272,10 +270,10 @@ $(entry github-tools@thevoskamps true "$GITHUB_TOOLS")]"
 echo "$PLUGINS_WITH_GITHUB_TOOLS" >"$SANDBOX/plugins.json"
 
 # run_cr <dir> [<arg>…] -- run bin/cr from <dir> with the stub claude,
-# gh, ssh and security first on PATH; leaves ARGS (claude's arguments, one per
-# line), SETTINGS (the content of each --settings file at launch), ENV,
-# GH (gh's calls), GHT (GH_TOKEN at each gh call), SSH (ssh's calls), SEC
-# (security's calls), ERR and RC.
+# gh, ssh, security and sleep first on PATH and $SANDBOX/stdin on stdin;
+# leaves ARGS (claude's arguments, one per line), SETTINGS (the content of
+# each --settings file at launch), ENV, GH (gh's calls), GHT (GH_TOKEN at
+# each gh call), SSH (ssh's calls), SEC (security's calls), ERR and RC.
 run_cr() {
   local dir=$1
   shift
@@ -725,7 +723,8 @@ bad_as() {
     "1:cr: $message:" "$label: exit 1 with a message, nothing runs"
 }
 
-# bad_as_cases <label> <run> <arg> -- every refusal of --as by the function <run> given <arg> first.
+# bad_as_cases <label> <run> <arg> -- every refusal of --as by the function
+# <run> given <arg> first.
 bad_as_cases() {
   local label=$1 run=$2 arg=$3 bad
   bad_as "$label, no name" "--as needs an account name" "$run" "$arg" --as
@@ -823,7 +822,7 @@ echo 7 >"$SANDBOX/claude.rc"
 (cd "$REPO" && PATH="$SANDBOX/bin:$PATH" /bin/bash "$CR" x) >/dev/null 2>&1
 check "$?" "7" "claude's exit status is cr's"
 
-# --- bin/cr: the config file and --design -------------------------------------------------------
+# --- bin/cr: the config file and --design -----------------------------------
 CC_CONFIG="$XDG_CONFIG_HOME/cc-tools/config.yml"
 DESIGN_DEFAULT='{"autoCompactEnabled":false,"idleCompaction":false}'
 mkdir -p "$XDG_CONFIG_HOME/cc-tools"
@@ -1507,8 +1506,10 @@ exit 6
 EOF
   chmod +x "$SETS/$account/cc-tools/bin/cr"
 done
-# resolves <expected> <label> <arg>… -- `<account> <CLAUDE_CONFIG_DIR>` when
-# the override's bin/cr ran, or `installed`, and the arguments either got.
+# resolves <expected> <label> <arg>… -- the resolver exits with the status
+# <expected> starts with, and passes the arguments on to the bin/cr the rest
+# names: `<account> <CLAUDE_CONFIG_DIR>` for that account's override, or
+# `installed`.
 resolves() {
   local want=$1 label=$2 got
   shift 2

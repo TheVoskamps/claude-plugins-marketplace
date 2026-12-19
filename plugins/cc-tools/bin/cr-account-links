@@ -35,12 +35,13 @@
 #             exports that token as GH_TOKEN.
 #
 # <name> holds only ASCII letters, digits, `_` and `-`, and is neither
-# `backup` nor `default`. An account is a directory, or a symlink to one. An account's
-# gh keychain is $HOME/.claude.<name>/gh/<name>.keychain-db, holding the
-# token as the generic password with service cr-gh:github.com and account
-# <name>. Every security command here names that keychain by its absolute
-# path, and the token reaches security on stdin only, and comes back from
-# it only into a variable, never in an argument, a file or the output.
+# `backup` nor `default`. An account is a directory, or a symlink to one.
+# An account's gh keychain is $HOME/.claude.<name>/gh/<name>.keychain-db,
+# holding the token as the generic password with service cr-gh:github.com
+# and account <name>. Every security command here names that keychain by its
+# absolute path, and the token reaches security on stdin only, and comes
+# back from it only into a variable, never in an argument, a file or the
+# output.
 #
 # The whitelist is $HOME/.claude/.cc-tools/account-symlinks.yml, whatever
 # CLAUDE_CONFIG_DIR holds: `schema-version`, 1 or higher, and `symlinks`, a
@@ -63,6 +64,8 @@ die() {
 
 # valid_name <name> -- whether <name> can name an account. The letters are
 # spelled out because a bracket range can follow the locale's collation.
+# valid_account in bin/lib/cr-common.sh and hooks/cr-resolver apply the same
+# rule, so a change here belongs there too.
 valid_name() {
   case "$1" in
     '' | backup | default | *[!abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-]*) return 1 ;;

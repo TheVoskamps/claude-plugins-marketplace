@@ -110,9 +110,8 @@ cat >"$SANDBOX/bin/sleep" <<EOF
 #!/bin/sh
 printf '%s\n' "\$1" >>"$SANDBOX/sleeps"
 EOF
-# The git on PATH logs each fetch's arguments and environment it must not
-# prompt in, runs the program in \$SANDBOX/during-fetch when there is one, and
-# runs the real git.
+# The git on PATH logs each fetch's GIT_TERMINAL_PROMPT, `unset` when it is,
+# and arguments to $SANDBOX/fetches, and runs the real git.
 GIT="$(command -v git)"
 cat >"$SANDBOX/bin/git" <<EOF
 #!/bin/sh
@@ -124,8 +123,8 @@ EOF
 chmod +x "$SANDBOX"/bin/*
 
 # --- the repositories -------------------------------------------------------
-# upstream is github.com/Acme/Widgets, with plugins alpha and beta, whose
-# folder is beta-dir, on main; the checkout is a clone of it.
+# upstream is github.com/Acme/Widgets, with plugins alpha, beta, whose
+# folder is beta-dir, and gone on main; the checkout is a clone of it.
 UP="$SANDBOX/upstream.git"
 SEED="$SANDBOX/seed"
 git init -q --bare "$UP"
@@ -183,10 +182,11 @@ commit base4 >/dev/null
 branch pr4 base4
 echo four >"$SEED/plugins/alpha/bin/tool"
 C4=$(commit pr4)
-# 5: plugins whose names cannot be folders, and two of one name.
+# 5: a plugin whose name cannot be a folder's.
 branch pr5
 plugin plugins/evil ../evil
 commit pr5 >/dev/null
+# 6: two plugins of one name.
 branch pr6
 plugin plugins/twin-a twin
 plugin plugins/twin-b twin

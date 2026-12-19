@@ -575,8 +575,8 @@ if [ "$overrides" = true ]; then
     while IFS=$'\t' read -r plugin source _ _ commit; do
       echo "  $plugin  from $source  at $commit" >&2
     done <<<"$loaded"
-    # Nothing is created before this point, so an interrupt here leaves
-    # nothing behind.
+    # cr itself creates no file before this point, so an interrupt here
+    # leaves it nothing to clean up.
     if ! config_off cr-plugin-overrides-confirm; then
       printf 'cr: press Enter to launch with them ' >&2
       if ! read -r _; then
