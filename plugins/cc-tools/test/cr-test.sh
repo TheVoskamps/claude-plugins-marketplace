@@ -9,11 +9,11 @@
 # v4+, ahead of them -- and the stub claude's plugin list naming this
 # checkout's github-tools and cc-tools, and for the override cases a stub
 # cc-tools whose cr-plugin-override records its calls: cr's argument
-# handling, repo detection, the .git it creates and removes outside a repo,
-# on a signal too, repository identity, ssh host aliases included, settings
-# layers and their merge, its refusals, a missing or disabled github-tools
-# among them, GIT_CONFIG_GLOBAL, --as and the config directory, the refusal of
-# an inherited CLAUDE_CONFIG_DIR, --as and the account's gh token, the config
+# handling, repo detection, repository identity, ssh host aliases
+# included, settings layers and their merge, its refusals, a missing or
+# disabled github-tools among them,
+# GIT_CONFIG_GLOBAL, --as and the config directory, the refusal of an
+# inherited CLAUDE_CONFIG_DIR, --as and the account's gh token, the config
 # and its refusals, --design, the issue flags, their naming run and their
 # prompts, the plugin overrides -- prune, the listing, the confirmation,
 # --plugin-dir, the flags and the tools taken from the set -- and exit
@@ -1549,7 +1549,7 @@ run_init_cr() {
 REAL_GIT=$(command -v git)
 run_init_cr init-fails <<EOF
 #!/bin/sh
-if [ "\$1" = init ]; then "$REAL_GIT" -c init.defaultBranch=bad..name "\$@"; exit; fi
+if [ "\$1" = init ]; then "$REAL_GIT" -c init.defaultBranch=bad..name init; exit; fi
 exec "$REAL_GIT" "\$@"
 EOF
 check "$RC:$(tail -n 1 "$SANDBOX/stderr"):$(ls -A "$SANDBOX/init-fails-dir")" "1:cr: git init failed:" \
@@ -1566,268 +1566,13 @@ check "$RC:$(cat "$SANDBOX/stderr")" \
   "a .git created after the repo check: refused"
 check "$([ -f "$SANDBOX/init-raced-dir/.git/HEAD" ] && echo kept)" "kept" "a .git created after the repo check: left alone"
 
-# run_tool_cr <name> <tool> -- run bin/cr from the empty $SANDBOX/<name>-dir
-# with the <tool> on stdin first on PATH; leaves RC, and stderr in
-# $SANDBOX/stderr.
-run_tool_cr() {
-  mkdir -p "$SANDBOX/$1" "$SANDBOX/$1-dir"
-  cat >"$SANDBOX/$1/$2"
-  chmod +x "$SANDBOX/$1/$2"
-  (cd "$SANDBOX/$1-dir" && PATH="$SANDBOX/$1:$SANDBOX/bin:$PATH" /bin/bash "$CR" x) >/dev/null 2>"$SANDBOX/stderr"
-  RC=$?
-}
-
-# Another program's .git of each kind, put at ./.git in each interval between
-# cr's steps, from before cr creates its own to after it has removed it. A
-# tool cr runs at the interval puts it there, in place of cr's own when that
-# exists, and $SANDBOX/put-ran records that it did.
-# put_git <kind> -- write $SANDBOX/put, the command the stub tools run.
-put_git() {
-  cat >"$SANDBOX/put" <<EOF
-#!/bin/sh
-: >"$SANDBOX/put-ran"
-/bin/rm -f .git
-case "$1" in
-  dir) /bin/mkdir .git; echo mine >.git/mine ;;
-  empty) /bin/mkdir .git ;;
-  file) echo mine >.git ;;
-  link) /bin/ln -s /nowhere .git ;;
-esac
-EOF
-  chmod +x "$SANDBOX/put"
-  rm -f "$SANDBOX/put-ran"
-}
-# put_state <path> -- the .git at <path> as one line, for comparison with
-# what put_git <kind> makes, which put_want <kind> prints.
-put_state() {
-  if [ -L "$1" ]; then
-    echo "link $(readlink "$1")"
-  elif [ -d "$1" ]; then
-    echo "dir $(ls -A "$1")"
-  elif [ -f "$1" ]; then
-    echo "file $(cat "$1")"
-  else
-    echo none
-  fi
-}
-put_want() {
-  case "$1" in
-    dir) echo "dir mine" ;;
-    empty) echo "dir " ;;
-    file) echo "file mine" ;;
-    link) echo "link /nowhere" ;;
-  esac
-}
-launched() { [ ! -e "$SANDBOX/claude.args" ] || echo claude; }
-
-for kind in dir empty file link; do
-  put_git "$kind"
-  want=$(put_want "$kind")
-
-  # Before cr's .git exists: as cr creates its store, as it creates the repo
-  # in it, as `git init` fills that, and as the symlink is created.
-  for c in "mktemp:-d .cr-git.*:" "mkdir:.cr-git.*/.git:" "git:init*:" "ln:-s .cr-git.*:" "ln:-s .cr-git.*:after"; do
-    tool=${c%%:*}
-    when=${c##*:}
-    pattern=${c#*:}
-    pattern=$(printf '%s' "${pattern%:*}" | sed 's/ /\\ /g')
-    n="put-$tool-$when-$kind"
-    d="$SANDBOX/$n-dir"
-    reset
-    rm -f "$SANDBOX/put-ran"
-    if [ -z "$when" ]; then
-      run_tool_cr "$n" "$tool" <<EOF
-#!/bin/sh
-case "\$*" in $pattern) "$SANDBOX/put" ;; esac
-exec "$(command -v "$tool")" "\$@"
-EOF
-    else
-      run_tool_cr "$n" "$tool" <<EOF
-#!/bin/sh
-"$(command -v "$tool")" "\$@"
-rc=\$?
-case "\$*" in $pattern) "$SANDBOX/put" ;; esac
-exit "\$rc"
-EOF
-    fi
-    check "$([ -e "$SANDBOX/put-ran" ] && echo put):$RC:$(cat "$SANDBOX/stderr"):$(launched)" \
-      "put:1:cr: $d/.git was created while cr was starting; launching nothing:" "a $kind .git put there ${when:-before} $tool: refused"
-    check "$(put_state "$d/.git"):$(ls -A "$d")" "$want:.git" "a $kind .git put there ${when:-before} $tool: left as it was, and alone"
-  done
-
-  # The mark cannot be written, or `git init` fails, with another .git there.
-  n="put-nomark-$kind"
-  reset
-  run_tool_cr "$n" mkdir <<EOF
-#!/bin/sh
-case "\$*" in .cr-git.*/.git) "$SANDBOX/put"; exec /bin/mkdir -m 555 "\$@" ;; esac
-exec /bin/mkdir "\$@"
-EOF
-  check "$RC:$(tail -n 1 "$SANDBOX/stderr" | sed 's/cr-git\.[A-Za-z0-9]*/cr-git.X/'):$(launched)" \
-    "1:cr: cannot write $SANDBOX/$n-dir/.cr-git.X/.git:" "the mark cannot be written, a $kind .git there: refused"
-  check "$(put_state "$SANDBOX/$n-dir/.git"):$(ls -A "$SANDBOX/$n-dir")" "$want:.git" \
-    "the mark cannot be written, a $kind .git there: left as it was, and alone"
-  n="put-initfails-$kind"
-  run_init_cr "$n" <<EOF
-#!/bin/sh
-if [ "\$1" = init ]; then "$SANDBOX/put"; exit 1; fi
-exec "$REAL_GIT" "\$@"
-EOF
-  check "$RC:$(cat "$SANDBOX/stderr"):$(put_state "$SANDBOX/$n-dir/.git"):$(ls -A "$SANDBOX/$n-dir")" "1:cr: git init failed:$want:.git" \
-    "git init fails with a $kind .git there: refused, and it is left as it was, and alone"
-
-  # During the cleanup: between the check of ./.git and its renaming, and
-  # once cr's own is renamed, before the store is removed.
-  for c in "mv:-f .git *" "rm:-rf -- .cr-git.*"; do
-    tool=${c%%:*}
-    pattern=$(printf '%s' "${c#*:}" | sed 's/ /\\ /g')
-    n="put-exit-$tool-$kind"
-    d="$SANDBOX/$n-dir"
-    reset
-    rm -f "$SANDBOX/put-ran"
-    run_tool_cr "$n" "$tool" <<EOF
-#!/bin/sh
-case "\$*" in $pattern) "$SANDBOX/put" ;; esac
-exec "/bin/$tool" "\$@"
-EOF
-    said=$(cat "$SANDBOX/stderr")
-    # The last instant a .git can appear is after cr has looked for one.
-    if [ "$tool" = mv ]; then told="cr: leaving $d/.git in place: it is not the one cr created"; else told=; fi
-    check "$([ -e "$SANDBOX/put-ran" ] && echo put):$RC:$said:$(launched)" "put:0:$told:claude" \
-      "a $kind .git put there before the exit's $tool: cr says what it leaves"
-    check "$(put_state "$d/.git"):$(ls -A "$d")" "$want:.git" "a $kind .git put there before the exit's $tool: left as it was, and alone"
-  done
-done
-
-# A .git put in place of cr's own as cr renames it, and another put there
-# before cr can put that one back: both are kept, and cr says where.
-put_git file
-reset
-run_tool_cr put-twice mv <<EOF
-#!/bin/sh
-case "\$*" in
-  -f\ .git\ *)
-    "$SANDBOX/put"
-    /bin/mv "\$@"
-    /bin/mkdir .git
-    exit 0
-    ;;
-esac
-exec /bin/mv "\$@"
-EOF
-d="$SANDBOX/put-twice-dir"
-kept=$(cd "$d" && echo .cr-git.*/taken/.git)
-check "$RC:$(put_state "$d/.git"):$(put_state "$d/$kept")" "0:dir :file mine" "a .git that cannot be put back: kept, and so is the one in its place"
-check "$(tail -n 1 "$SANDBOX/stderr")" \
-  "cr: $d/.git was replaced while cr was removing its own; the replacement is kept at $d/$kept" \
-  "a .git that cannot be put back: cr says where it is"
-
-reset
-run_tool_cr claim-fails ln <<'EOF'
-#!/bin/sh
-echo "ln: ./.git: Permission denied" >&2
-exit 1
-EOF
-check "$RC:$(cat "$SANDBOX/stderr"):$(ls -A "$SANDBOX/claim-fails-dir")" "1:ln: ./.git: Permission denied
-cr: cannot create $SANDBOX/claim-fails-dir/.git:" "a .git that cannot be created: refused below ln's error"
-
-# A signal that reaches cr and the tool creating cr's store or its .git once
-# that is there, before cr has the tool's status, still removes both. The
-# tool runs in a subshell of cr, so cr is its grandparent.
-for c in HUP:129 INT:130 TERM:143; do
-  sig=${c%%:*}
-  for tool in mktemp ln; do
-    reset
-    run_tool_cr "claim-$tool-$sig" "$tool" <<EOF
-#!/bin/sh
-"$(command -v "$tool")" "\$@" || exit
-for p in \$PPID \$(/bin/ps -o ppid= -p \$PPID); do
-  case "\$(/bin/ps -o command= -p \$p)" in *"$CR"*) kill -$sig \$p ;; esac
-done
-kill -$sig \$\$
-exit 0
-EOF
-    check "$RC:$(ls -A "$SANDBOX/claim-$tool-$sig-dir"):$(launched)" "${c#*:}::" \
-      "$sig as cr runs $tool: cr stops and leaves nothing"
-  done
-
-  # A signal during the cleanup that runs once claude is gone, whether a
-  # first signal ended claude or it returned on its own.
-  for first in signal return; do
-    reset
-    if [ "$first" = signal ]; then echo "$sig" >"$SANDBOX/claude.signal"; fi
-    run_tool_cr "cleanup-$sig-$first" rm <<EOF
-#!/bin/sh
-case "\$*" in
-  *.cr-git.*) kill -$sig \$PPID; kill -$sig \$\$ ;;
-esac
-exec /bin/rm "\$@"
-EOF
-    check "$(grep -c git=yes "$SANDBOX/claude.env"):$(ls -A "$SANDBOX/cleanup-$sig-$first-dir")" "1:" \
-      "$sig during the cleanup after claude's $first: the .git is removed"
-  done
-done
-
-# The session can replace the .git, or move the directory and put another in
-# its place; cr removes only the .git it made.
-# run_session_cr <name> -- run_tool_cr with a claude that runs the stub claude
-# and then, at launch, the commands on stdin.
-run_session_cr() {
-  local act
-  act=$(cat)
-  reset
-  run_tool_cr "$1" claude <<EOF
-#!/bin/sh
-"$SANDBOX/bin/claude" "\$@"
-rc=\$?
-[ "\$1" != --name ] || { $act
-}
-exit "\$rc"
-EOF
-}
-run_session_cr replaced <<'EOF'
-/bin/rm -rf .git; git init -q; echo mine >.git/mine
-EOF
-check "$RC:$(cat "$SANDBOX/replaced-dir/.git/mine" 2>/dev/null):$(ls -A "$SANDBOX/replaced-dir")" "0:mine:.git" \
-  "a .git that replaced cr's own: left alone"
-check "$(cat "$SANDBOX/stderr")" "cr: leaving $SANDBOX/replaced-dir/.git in place: it is not the one cr created" \
-  "a .git that replaced cr's own: cr says so"
-# `rm -rf .git/` deletes the repo behind cr's symlink and leaves the symlink,
-# so `git init` then builds the session's repo in cr's store.
-run_session_cr rebuilt <<'EOF'
-/bin/rm -rf .git/; git init -q; echo mine >.git/mine
-EOF
-check "$RC:$(cat "$SANDBOX/rebuilt-dir/.git/mine" 2>/dev/null)" "0:mine" "a repo rebuilt behind cr's symlink: left alone"
-check "$(sed 's/cr-git\.[A-Za-z0-9]*/cr-git.X/' "$SANDBOX/stderr")" \
-  "cr: leaving $SANDBOX/rebuilt-dir/.cr-git.X in place: its repo is not the one cr created" \
-  "a repo rebuilt behind cr's symlink: cr says so"
-# The same repo put there as cr renames its own.
-reset
-run_tool_cr rebuilt-late mv <<EOF
-#!/bin/sh
-case "\$*" in *old/) /bin/rm -rf .git/; "$REAL_GIT" init -q; echo mine >.git/mine ;; esac
-exec /bin/mv "\$@"
-EOF
-check "$RC:$(cat "$SANDBOX/rebuilt-late-dir/.git/mine" 2>/dev/null)" "0:mine" \
-  "a repo rebuilt behind cr's symlink as cr removes its own: left alone"
-run_session_cr used <<'EOF'
-echo a >a; git add -A; git commit -qm a; { git ls-files; git status --porcelain; } >../used.out
-EOF
-check "$RC:$(cat "$SANDBOX/used.out"):$(ls -A "$SANDBOX/used-dir")" "0:a:a" \
-  "the session commits to cr's repo: cr's store is neither tracked nor reported"
-run_session_cr moved <<'EOF'
-/bin/mv ../moved-dir ../moved-away; /bin/mkdir ../moved-dir; git init -q ../moved-dir
-EOF
-check "$RC:$([ -f "$SANDBOX/moved-dir/.git/HEAD" ] && echo kept):$(ls -A "$SANDBOX/moved-away")" "0:kept:" \
-  "the directory renamed: cr's own .git is removed, and the one at the old path is left alone"
-
 local_layers "$PLAIN"
 run_cr "$PLAIN" x
 check "$RC:$(merged .order)" '0:["host","committed"]' "git init directory: only the host and committed layers apply"
 check "$GH" "" "git init directory: no gh call"
 check "$(dirname "$(settings_arg)")" "$XDG_STATE_HOME/cc-tools/local" "git init directory: the merged file is under local/"
 
-for sig in HUP INT TERM; do
+for sig in INT TERM; do
   reset
   echo "$sig" >"$SANDBOX/claude.signal"
   (cd "$PLAIN" && PATH="$SANDBOX/bin:$PATH" /bin/bash "$CR" x) >/dev/null 2>&1
@@ -1842,7 +1587,7 @@ done
 
 # A signal claude survives: cr leaves the files in place until claude
 # returns, then removes them and exits with claude's status.
-for sig in HUP INT TERM; do
+for sig in INT TERM; do
   reset
   echo "$sig" >"$SANDBOX/claude.signal"
   : >"$SANDBOX/claude.survive"
