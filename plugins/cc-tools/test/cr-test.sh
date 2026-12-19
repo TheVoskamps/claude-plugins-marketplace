@@ -99,10 +99,11 @@ JQ="$(command -v jq)"
 # CLAUDE_CODE_PLUGIN_DIRS to $SANDBOX/naming.env, prints
 # $SANDBOX/naming.out, or when absent a result of `Fix the thing` and each
 # issue its prompt names as #N, followed by whitespace, as
-# /sdlc:orchestrate-slug ends its line, prints $SANDBOX/naming.err on stderr, and exits with the status in
-# $SANDBOX/naming.rc, 0 when absent. Any other call is a launch: it
-# writes its arguments one per line to $SANDBOX/claude.args, the file each
-# --settings names to $SANDBOX/claude.settings, its directory,
+# /sdlc:orchestrate-slug ends its line, prints $SANDBOX/naming.err on
+# stderr, and exits with the status in $SANDBOX/naming.rc, 0 when absent.
+# Any other call is a launch: it writes its arguments one per line to
+# $SANDBOX/claude.args, the file each --settings names to
+# $SANDBOX/claude.settings, its directory,
 # GIT_CONFIG_GLOBAL, CLAUDE_CONFIG_DIR, `unset` when it is, whether
 # ./.git exists, and GH_TOKEN, GITHUB_TOKEN and CLAUDE_CODE_PLUGIN_DIRS,
 # `unset` when they are, to $SANDBOX/claude.env, and its whole environment
