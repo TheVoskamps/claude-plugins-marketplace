@@ -78,9 +78,16 @@ unchanged in a session without it.
   host, an owner or a repository with its `github-ref`, and so does the
   config reader for each `identities` key. Claude Code puts a plugin's
   commands on `PATH` only for a session's Bash tool, so the mint
-  command, the shims, the hooks and `gh-cc-id-session-env` also look
-  for `github-ref` in the `github-tools` plugin installed beside this
-  one when `PATH` lacks it.
+  command, the shims, the hooks and `gh-cc-id-session-env` look for
+  `github-ref` themselves when `PATH` lacks it: in the `github-tools`
+  plugin installed beside this one, at the version Claude Code records
+  as installed. When this plugin is loaded as a plugin override, which
+  `cc-tools`' `cr` does from a folder of plugins, they take the
+  `github-tools` of the same override set, and when the set holds none,
+  the one installed from the `thevoskamps` marketplace under the config
+  directory, `CLAUDE_CONFIG_DIR` or `~/.claude`. An override's folder
+  names neither a marketplace nor a version, so the installed copy
+  cannot be found from the override's own path.
 - mikefarah `yq`, v4 or higher, on `PATH`. It reads the config, and
   there is no fallback parser: with `yq` absent, or another
   implementation under that name, the mint command exits 1 naming `yq`
@@ -920,6 +927,16 @@ the command it is asked to read as a pull-request reference, or on a
 key of the config. A failure says nothing about whether the command
 names a pull request, so the hook does not let the command run in the
 default role on a guess.
+
+For the same reason it blocks a listed agent's command when it cannot
+find `github-ref` at all and a word of the command could be such a
+reference: a URL, or a word shaped `<host>/<owner>/<repo>#<n>`. The
+agent is shown that `github-ref` was not found, the role it could not
+be given, and that `github-tools` has to be installed or enabled.
+Without `github-ref` the hook cannot check the config either, so it
+reads the agent's role from it as written. An unlisted agent's
+command, and a listed agent's command with no such word, run as they
+stand.
 
 In every other case, an absent or invalid config included, it writes
 no grant, prints nothing and blocks nothing.

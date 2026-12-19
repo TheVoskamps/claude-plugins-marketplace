@@ -1038,11 +1038,16 @@ checkout's, which the hook resolves once per session by running
 `github-ref origin` in the session's working directory.
 
 A process a hook starts has no plugin directory on its `PATH`, so the
-hook reads where the enabled `github-tools` is installed from
-`claude plugin list --json`, once per session, and puts that `bin/`
-ahead of `PATH` for `github-ref` and for the progress read. With no
-enabled `github-tools` to find, neither the repository read nor the
-progress read can run, and each fails as any failed read does.
+hook finds `github-tools` once per session and puts its `bin/` ahead
+of `PATH` for `github-ref` and for the progress read. It reads where
+the enabled `github-tools` is installed from
+`claude plugin list --json`. When sdlc itself is loaded as a plugin
+override, which `cc-tools`' `cr` does from a folder of plugins, the
+`github-tools` in the same override set comes first, so the two
+overrides run together, and the installed one is used only when the
+set holds none. With no `github-tools` to find, neither the
+repository read nor the progress read can run, and each fails as any
+failed read does.
 
 ## Files it writes
 
@@ -1134,7 +1139,7 @@ unset finds everything where it always was.
 | What looks | What it finds there |
 | --- | --- |
 | Every agent | The global `CLAUDE.md`, which it reads before anything else. |
-| `reload-after-compact` | A skill invoked without a plugin prefix, under `skills/`, after the project's own `.claude/skills/`; the installed plugins, through `plugins/installed_plugins.json` and `plugins/cache/`. It reloads no file under `rules/`, since Claude Code restores those itself. |
+| `reload-after-compact` | A skill invoked without a plugin prefix, under `skills/`, after the project's own `.claude/skills/`; the installed plugins, through `plugins/installed_plugins.json` and `plugins/cache/`. With sdlc loaded as a plugin override, every plugin in its override set is searched first, installed or not: a skill named with its plugin comes from the set's copy of that plugin when the set holds one, and a skill named without one from the first plugin of the set that has it, in name order, before any installed plugin. An override's folder names no marketplace, so a skill named with a plugin the set lacks comes from that plugin's install from `thevoskamps`. It reloads no file under `rules/`, since Claude Code restores those itself. |
 | `sdlc-agent-result-persist` | The transcript of each review agent, under `projects/`, whose path it records in the round's log. |
 
 An agent does not work the directory out itself: it runs `claude-home`,

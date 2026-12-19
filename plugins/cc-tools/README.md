@@ -928,7 +928,7 @@ clearing drops one that may still be needed.
 | --- | --- |
 | 0 | Done. |
 | 1 | A failure; stderr names it. |
-| 2 | A usage error, an invalid `--as` name or a malformed reference included; nothing was done. |
+| 2 | A usage error, an invalid `--as` name or a malformed reference included; no override was changed. |
 | 3 | `add`: two of the sources touch the same plugin; nothing was written. |
 | 4 | `add`: a plugin is overridden from another source and `--replace` is absent; nothing was written. |
 

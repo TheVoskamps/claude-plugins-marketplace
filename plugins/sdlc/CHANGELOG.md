@@ -18,6 +18,23 @@ failed lookup read as a bad reference.
 
 Each still exits 1 on all of these.
 
+The hooks also find the other plugins when sdlc is loaded as a plugin
+override, the copy `cc-tools`' `cr` loads from a folder of plugins. An
+override's folder names neither its marketplace nor its version, so
+both hooks looked in the wrong place.
+
+- `reload-after-compact` reloads another plugin's skill from that
+  plugin's copy in the same override set, and from its install
+  otherwise. Before, an overridden sdlc reloaded no other plugin's
+  skill after a compaction.
+- A skill invoked without its plugin is looked for in every plugin of
+  the override set, installed or not, before the installed plugins.
+  Before, one whose plugin was in the set and not installed was
+  dropped from the reload with no error.
+- `orchestrate-status` runs the `github-ref` of the `github-tools` in
+  the same override set, and the installed one only when the set holds
+  none. Before, it always ran the installed one.
+
 ## 0.121.1 — 2026-12-12
 
 `/sdlc:orchestrate`'s plan asks for a resolving install only when a

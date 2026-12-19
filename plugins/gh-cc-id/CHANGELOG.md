@@ -16,6 +16,21 @@ reported bad arguments and invalid config keys.
   the command or on a config key.
 - The `git` shim shows `github-ref`'s error above its own refusal.
 
+The plugin also finds `github-ref` when it is loaded as a plugin
+override, the copy `cc-tools`' `cr` loads from a folder of plugins.
+Before, an override whose set held no `github-tools` looked for the
+installed one as if it were installed itself, found nothing, and wrote
+no grant.
+
+- With `github-ref` not on `PATH`, an override whose override set
+  holds no `github-tools` takes the one installed from the
+  `thevoskamps` marketplace under the config directory. The set's own
+  `github-tools` still comes first.
+- `grant-write.sh` blocks a listed agent's command that could name a
+  pull request, by a URL or a `<host>/<owner>/<repo>#<n>` word, when
+  it finds no `github-ref` anywhere, and says so. Before, the command
+  ran in the default role with no message.
+
 ## 0.4.0 — 2026-12-09
 
 The plugin can now apply its identities to a session. A session
