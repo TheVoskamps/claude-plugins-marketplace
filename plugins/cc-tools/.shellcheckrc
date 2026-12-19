@@ -1,0 +1,5 @@
+# Follow each script's `source=lib/cr-common.sh` directive without `-x`,
+# resolving it against the script's own directory, so a plain `shellcheck`
+# sees the functions and variables the helper defines.
+external-sources=true
+source-path=SCRIPTDIR
