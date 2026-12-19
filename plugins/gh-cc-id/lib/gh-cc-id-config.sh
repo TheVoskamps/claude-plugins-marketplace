@@ -3,7 +3,8 @@
 # gh-cc-id-config.sh -- read and validate the per-machine config, whose
 # format gh-cc-id-app-token-mint describes. Sourced after
 # gh-cc-id-common.sh, never run. Runs under the bash 3.2 macOS ships, and
-# needs mikefarah yq v4 or higher and github-ref on PATH.
+# needs mikefarah yq v4 or higher on PATH, and github-ref there by the time
+# read_config is called.
 
 readonly SCHEMA_PIN=2
 readonly ROLES="contributor approver"

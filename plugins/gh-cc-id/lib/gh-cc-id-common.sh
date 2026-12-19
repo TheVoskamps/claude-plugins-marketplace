@@ -132,12 +132,13 @@ path_without_shim() {
 }
 
 # find_github_ref <plugin-root> -- when github-ref is not on PATH, append to
-# PATH the bin/ of the github-tools plugin this plugin goes with.
+# PATH the bin/ of the github-tools plugin this plugin goes with, or return
+# 1 when it finds none there.
 # Claude Code puts a plugin's bin/ on the Bash tool's PATH alone, so a hook
-# and a command run before the session exists find it this way. The three
+# and a command run before the session exists find it this way. The
 # layouts are a marketplace checkout's, <plugins>/<plugin>, the plugin
 # cache's, <plugins>/cache/<marketplace>/<plugin>/<version>, and a plugin
-# override set's, <set>/<plugin>, each holding the marker
+# override set's, <set>/<plugin>, where each plugin's folder holds the marker
 # .cr-plugin-override.yml that cc-tools' cr-plugin-override writes. An
 # override takes the github-tools of its set, and when the set holds none,
 # the one in the cache of the marketplace thevoskamps under

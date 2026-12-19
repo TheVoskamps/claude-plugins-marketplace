@@ -13,7 +13,7 @@
 # refuses; the session environment and the git shim for what git does under
 # them, the git shim's retries included; the grant hooks for the grants they
 # write and revoke, and the file guard for what it denies; and where
-# github-ref is found beside the plugin.
+# github-ref is found, from an installed plugin and from a plugin override.
 #
 # Needs mikefarah yq v4 or higher, git, openssl, python3, curl, lsof and pgrep
 # on PATH, and plugins/github-tools/bin/github-ref in the same checkout. Reaches
