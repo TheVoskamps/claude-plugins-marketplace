@@ -2230,6 +2230,40 @@ grant-write.sh: github-ref repo failed (exit 1)|" \
   "github-ref failing on a config key: the command is denied with its error, no grant"
 HOOK_PATH=$SAVED_HOOK_PATH
 
+# The plugin loaded as an override, in a set that holds no github-tools, with
+# no github-ref on PATH: the hook uses the github-tools installed under the
+# config directory, and with none installed denies a listed agent's command
+# that can name a pull request, and no other.
+OVERRIDE="$SANDBOX/overrides/default/gh-cc-id"
+OVERRIDE_CLAUDE="$SANDBOX/overrideclaude"
+mkdir -p "$OVERRIDE" "$OVERRIDE_CLAUDE/plugins/cache/thevoskamps/github-tools/1.0.0/bin"
+cp -R "$TEST_DIR/../hooks" "$TEST_DIR/../lib" "$TEST_DIR/../bin" "$TEST_DIR/../shim" "$OVERRIDE/"
+printf 'source: x\n' >"$OVERRIDE/.cr-plugin-override.yml"
+ln -s "$GITHUB_TOOLS_BIN/github-ref" "$OVERRIDE_CLAUDE/plugins/cache/thevoskamps/github-tools/1.0.0/bin/github-ref"
+yq eval -n -o=json '{"plugins": {"github-tools@thevoskamps": [{"scope": "user", "version": "1.0.0"}]}}' \
+  >"$OVERRIDE_CLAUDE/plugins/installed_plugins.json"
+SAVED_HOOKS=$HOOKS
+HOOKS="$OVERRIDE/hooks"
+HOOK_PATH="$SANDBOX/real:$SANDBOX/bin:$NOREF_PATH"
+export CLAUDE_CONFIG_DIR="$OVERRIDE_CLAUDE"
+rm -rf "$GRANTS"
+write sdlc:pr-approver "x github.com/acme/widgets#7"
+check "$RC|$(yq '.role' "$(only_grant)")|$(printf '%s' "$OUT" | yq -p=json '.hookSpecificOutput | has("updatedInput")')" \
+  "0|approver|true" "an override whose set holds no github-tools writes the grant with the installed github-ref"
+rm -rf "$GRANTS"
+rm -f "$OVERRIDE_CLAUDE/plugins/installed_plugins.json"
+write sdlc:pr-approver "x github.com/acme/widgets#7"
+check "$RC|$(printf '%s' "$OUT" | yq -p=json '.hookSpecificOutput.permissionDecision')|$(printf '%s' "$OUT" | yq -p=json '.hookSpecificOutput.permissionDecisionReason')|$(grants)|$CALLS" \
+  "0|deny|grant-write.sh: cannot find github-ref, so the command's pull request cannot be read and sdlc:pr-approver cannot be given its role approver; install or enable the github-tools plugin; the command was not run||" \
+  "no github-ref anywhere: a listed agent's command naming a pull request is denied, saying why"
+write sdlc:pr-approver "ls -l"
+check "$RC|$OUT|$(grants)" "0||" "  while its command that names none runs as it stands"
+write sdlc:issue-fixer "x github.com/acme/widgets#7"
+check "$RC|$OUT|$(grants)" "0||" "  and so does an unlisted agent's"
+unset CLAUDE_CONFIG_DIR
+HOOKS=$SAVED_HOOKS
+HOOK_PATH=$SAVED_HOOK_PATH
+
 # A grant of another, live claude process, and one of a process gone.
 /bin/sleep 600 &
 LIVE=$!
@@ -2584,6 +2618,31 @@ check "$(find_ref "$PCACHE/gh-cc-id/0.4.0")" "$PCACHE/gh-cc-id/0.4.0/../../githu
   "a project-scope entry for the working directory beats the user-scope one"
 rm -f "$SANDBOX/claude/plugins/installed_plugins.json"
 check "$(find_ref "$PCACHE/gh-cc-id/0.4.0")" none "with no record of the installed version, no cached version is taken"
+
+# This plugin as an override: the set's github-tools first, else the
+# installed one, under CLAUDE_CONFIG_DIR or ~/.claude when it is unset.
+REF_SET="$SANDBOX/refset"
+REF_HOME="$SANDBOX/refhome"
+mkdir -p "$REF_SET/gh-cc-id"
+printf 'source: x\n' >"$REF_SET/gh-cc-id/.cr-plugin-override.yml"
+for dir in "$REF_HOME/.claude" "$REF_HOME/.claude.work"; do
+  mkdir -p "$dir/plugins/cache/thevoskamps/github-tools/0.2.0/bin"
+  cp "$PCACHE/github-tools/0.2.0/bin/github-ref" "$dir/plugins/cache/thevoskamps/github-tools/0.2.0/bin/"
+  yq eval -n -o=json '{"plugins": {"github-tools@thevoskamps": [{"scope": "user", "version": "0.2.0"}]}}' \
+    >"$dir/plugins/installed_plugins.json"
+done
+check "$(HOME=$REF_HOME find_ref "$REF_SET/gh-cc-id")" \
+  "$REF_HOME/.claude/plugins/cache/thevoskamps/github-tools/0.2.0/bin" \
+  "an override whose set holds no github-tools takes the installed one under ~/.claude"
+check "$(HOME=$REF_HOME CLAUDE_CONFIG_DIR=$REF_HOME/.claude.work find_ref "$REF_SET/gh-cc-id")" \
+  "$REF_HOME/.claude.work/plugins/cache/thevoskamps/github-tools/0.2.0/bin" \
+  "  and under CLAUDE_CONFIG_DIR when that is set"
+mkdir -p "$REF_SET/github-tools/bin"
+check "$(HOME=$REF_HOME find_ref "$REF_SET/gh-cc-id")" none \
+  "an override whose set's github-tools holds no github-ref does not take the installed one"
+cp "$PCACHE/github-tools/0.2.0/bin/github-ref" "$REF_SET/github-tools/bin/"
+check "$(HOME=$REF_HOME find_ref "$REF_SET/gh-cc-id")" "$REF_SET/gh-cc-id/../github-tools/bin" \
+  "an override takes the github-tools of its set ahead of the installed one"
 
 # --- gh-cc-id-app-name ------------------------------------------------------
 run gh-cc-id-app-name --role=contributor --prefix=acme --label=rui

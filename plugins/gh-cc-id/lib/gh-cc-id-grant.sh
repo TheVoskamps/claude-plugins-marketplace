@@ -116,6 +116,27 @@ command_words() {
     }'
 }
 
+# ref_words -- print each word of the command on stdin that can be a
+# pull-request reference naming its host, owner, repository and number: a
+# URL, or <host>/<owner>/<repo>#<n>. It needs no github-ref.
+ref_words() {
+  local word
+  command_words | while IFS= read -r word; do
+    case "$word" in
+      https://* | http://*) ;;
+      *'#'*)
+        case "${word%'#'*}" in
+          */*/*/*) continue ;;
+          ?*/?*/?*) ;;
+          *) continue ;;
+        esac
+        ;;
+      *) continue ;;
+    esac
+    printf '%s\n' "$word"
+  done
+}
+
 # command_prs -- print host|owner|repo|number for each word of the command on
 # stdin that is a pull-request reference naming all four, in the order the
 # words come. A shorter reference is never handed to github-ref, which would
@@ -125,19 +146,8 @@ command_words() {
 # on stderr.
 command_prs() {
   local word ref host owner repo number rc out=''
-  command_words | {
+  ref_words | {
     while IFS= read -r word; do
-      case "$word" in
-        https://* | http://*) ;;
-        *'#'*)
-          case "${word%'#'*}" in
-            */*/*/*) continue ;;
-            ?*/?*/?*) ;;
-            *) continue ;;
-          esac
-          ;;
-        *) continue ;;
-      esac
       # A reference naming every part makes github-ref call nothing, so it
       # writes to stderr only when it fails other than by refusing, and then
       # nothing to stdout: one capture holds either its line or its error.

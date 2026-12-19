@@ -406,6 +406,54 @@ test("a skill of another plugin resolves to its installed version", async ($, on
   expect(text).not.toContain("0.11.0");
 });
 
+// The hook's own plugin loaded as an override: each skill of another plugin, named with its plugin
+// or without, is the override set's copy when the set holds that plugin, and the installed one
+// otherwise.
+for (const { name, held } of [
+  { name: "holds the other plugin, its copy there", held: true },
+  { name: "lacks the other plugin, its installed version", held: false },
+]) {
+  test(`with the hook's plugin an override whose set ${name} is reloaded`, async ($, on) => {
+    const marker = ".cr-plugin-override.yml";
+    const installed = `${HOME}/.claude/plugins/cache/thevoskamps/git-tools/0.9.0`;
+    const registry = JSON.stringify({
+      version: 2,
+      plugins: { "git-tools@thevoskamps": [{ scope: "user", version: "0.9.0" }] },
+    });
+    const [prefixed, bare] = ["git-branch-sync", "git-issues-from-branch"].map(
+      (skillName) => `/skills/${skillName}/SKILL.md`,
+    );
+    const inSet = "/git-tools";
+    host(on, {
+      read: (path) => {
+        if (path.endsWith("/installed_plugins.json")) return registry;
+        if (path.endsWith(`/sdlc/${marker}`)) return "source: x";
+        if (path === `${installed}${prefixed}` || path === `${installed}${bare}`) {
+          return "installed skill";
+        }
+        if (!held) return undefined;
+        return [marker, prefixed.slice(1), bare.slice(1)].some((file) =>
+          path.endsWith(`${inSet}/${file}`),
+        )
+          ? "override skill"
+          : undefined;
+      },
+    });
+    const messages = [...launched("git-tools:git-branch-sync"), typed("git-issues-from-branch")];
+    const text = reload(await $.session.compact({ trigger: "auto", messages }));
+    const entries = text.split("\n").filter((line) => line.startsWith("- ("));
+    expect(entries).toHaveLength(2);
+    for (const [entry, file] of [
+      [entries[0], bare],
+      [entries[1], prefixed],
+    ]) {
+      const path = entry.slice("- (appended below) ".length);
+      expect(path.endsWith(`${held ? inSet : installed}${file}`)).toBe(true);
+      expect(text).toContain(block(path, held ? "override skill" : "installed skill"));
+    }
+  });
+}
+
 test("a skill of another plugin with no install recorded is named with the error", async ($, on) => {
   stub(on, {});
   const text = reload(

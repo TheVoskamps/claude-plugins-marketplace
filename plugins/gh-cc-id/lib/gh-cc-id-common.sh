@@ -132,26 +132,39 @@ path_without_shim() {
 }
 
 # find_github_ref <plugin-root> -- when github-ref is not on PATH, append to
-# PATH the bin/ of the github-tools plugin installed beside this plugin.
+# PATH the bin/ of the github-tools plugin this plugin goes with.
 # Claude Code puts a plugin's bin/ on the Bash tool's PATH alone, so a hook
-# and a command run before the session exists find it this way. The two
-# layouts are a marketplace checkout's, <plugins>/<plugin>, and the plugin
-# cache's, <plugins>/cache/<marketplace>/<plugin>/<version>. The cache can
+# and a command run before the session exists find it this way. The three
+# layouts are a marketplace checkout's, <plugins>/<plugin>, the plugin
+# cache's, <plugins>/cache/<marketplace>/<plugin>/<version>, and a plugin
+# override set's, <set>/<plugin>, each holding the marker
+# .cr-plugin-override.yml that cc-tools' cr-plugin-override writes. An
+# override takes the github-tools of its set, and when the set holds none,
+# the one in the cache of the marketplace thevoskamps under
+# ${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins. The cache can
 # hold several versions, so there the version is the one
 # <plugins>/installed_plugins.json records for github-tools@<marketplace>:
 # that of the entry whose projectPath is the working directory or holds it,
 # the longest such path first, else that of the user-scope entry. Needs yq
-# for the cache layout only.
+# for the cache only.
 find_github_ref() {
-  local mkt file line scope path version best='' best_len=-1 len
+  local mkt cache file line scope path version best='' best_len=-1 len
   command -v github-ref >/dev/null 2>&1 && return 0
   if [ -x "$1/../github-tools/bin/github-ref" ]; then
     PATH=$PATH:$1/../github-tools/bin
     return 0
   fi
-  file=$1/../../../../installed_plugins.json
-  mkt=$(cd "$1/../.." 2>/dev/null && pwd) || return 1
-  mkt=${mkt##*/}
+  if [ -e "$1/.cr-plugin-override.yml" ]; then
+    [ ! -e "$1/../github-tools" ] || return 1
+    mkt=thevoskamps
+    file=${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/installed_plugins.json
+    cache=${file%/*}/cache/$mkt
+  else
+    file=$1/../../../../installed_plugins.json
+    cache=$1/../..
+    mkt=$(cd "$cache" 2>/dev/null && pwd) || return 1
+    mkt=${mkt##*/}
+  fi
   [ -f "$file" ] && command -v yq >/dev/null 2>&1 || return 1
   while IFS= read -r line; do
     scope=${line%%|*}
@@ -178,8 +191,8 @@ find_github_ref() {
   case "$best" in
     '' | . | .. | */*) return 1 ;;
   esac
-  [ -x "$1/../../github-tools/$best/bin/github-ref" ] || return 1
-  PATH=$PATH:$1/../../github-tools/$best/bin
+  [ -x "$cache/github-tools/$best/bin/github-ref" ] || return 1
+  PATH=$PATH:$cache/github-tools/$best/bin
 }
 
 # ref_path <plugin-root> -- set PATH to PATH without the directories

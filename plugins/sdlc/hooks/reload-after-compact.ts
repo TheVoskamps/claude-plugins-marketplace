@@ -4,6 +4,8 @@
 // holds is removed, so it holds at most the one this compaction appends. On screen, the reload
 // message's row is drawn as one summary line, while the model receives its full text.
 
+import { isOverride, MARKETPLACE, overrideSibling } from "./plugin-override.ts";
+
 // The key, its default and its floor must match the key table in `skills/lib/sdlc-config.md`,
 // and `SCHEMA_PIN` the pin its "Reading" section states, since the orchestrator reads them there.
 /** The reload budget when no config tier sets one, in tokens counted as characters divided by 4. */
@@ -584,9 +586,10 @@ async function skillItem(
  * The first installed plugin's `skills/<name>/SKILL.md` that exists: the hook's own plugin's,
  * then that of each `<plugin>@<marketplace>` `<config>/plugins/installed_plugins.json` records
  * an install of, in the file's order, each in `<config>/plugins/cache/<marketplace>/<plugin>/`
- * at the version `installedVersion` picks, where `<config>` is the config directory.
- * Resolves to nothing when no plugin has the skill or the registry does not exist, and rejects
- * when the registry cannot be read or parsed.
+ * at the version `installedVersion` picks, where `<config>` is the config directory. A recorded
+ * plugin of `MARKETPLACE` that the hook's own plugin's override set holds is looked for there
+ * instead. Resolves to nothing when no plugin has the skill or the registry does not exist, and
+ * rejects when the registry cannot be read or parsed.
  */
 async function pluginSkill($: Mods, name: string, config: string): Promise<string | undefined> {
   const own = `${$.plugin.root}/skills/${name}/SKILL.md`;
@@ -598,9 +601,14 @@ async function pluginSkill($: Mods, name: string, config: string): Promise<strin
   const root = await $.session.root();
   for (const [id, installs] of Object.entries(plugins)) {
     const at = id.lastIndexOf("@");
-    const version = installedVersion(installs, root);
-    if (at <= 0 || version === undefined) continue;
-    const dir = `${config}/plugins/cache/${id.slice(at + 1)}/${id.slice(0, at)}/${version}`;
+    if (at <= 0) continue;
+    const [plugin, marketplace] = [id.slice(0, at), id.slice(at + 1)];
+    let dir = marketplace === MARKETPLACE ? await overrideDir($, plugin) : undefined;
+    if (dir === undefined) {
+      const version = installedVersion(installs, root);
+      if (version === undefined) continue;
+      dir = `${config}/plugins/cache/${marketplace}/${plugin}/${version}`;
+    }
     const file = `${dir}/skills/${name}/SKILL.md`;
     if (await $.fs.exists(file)) return file;
   }
@@ -608,22 +616,32 @@ async function pluginSkill($: Mods, name: string, config: string): Promise<strin
 }
 
 /**
- * A plugin's directory: the hook's own plugin root for its own plugin, else the plugin's install
- * in the cache. Rejects as `cachedPluginDir` does.
+ * A plugin's directory: the hook's own plugin root for its own plugin, else the plugin's copy in
+ * the override set the hook's own plugin was loaded from, else its install in the cache. Rejects
+ * as `cachedPluginDir` does.
  */
 async function pluginDir($: Mods, plugin: string, config: string): Promise<string> {
-  return plugin === $.plugin.name ? $.plugin.root : await cachedPluginDir($, plugin, config);
+  if (plugin === $.plugin.name) return $.plugin.root;
+  return (await overrideDir($, plugin)) ?? (await cachedPluginDir($, plugin, config));
+}
+
+/** `plugin`'s directory in the hook's own plugin's override set, as `overrideSibling` finds it. */
+function overrideDir($: Mods, plugin: string): Promise<string | undefined> {
+  return overrideSibling($.plugin.root, plugin, (path) => $.fs.exists(path));
 }
 
 /**
- * A plugin's directory in the cache of the marketplace this hook module was installed from:
+ * A plugin's directory in the cache of the marketplace this hook module was installed from, which
+ * is `MARKETPLACE` when the hook's own plugin is an override:
  * `<config>/plugins/cache/<marketplace>/<plugin>/<version>`, at the version
  * `<config>/plugins/installed_plugins.json` records for the install of `<plugin>@<marketplace>`
  * that `installedVersion` picks, where `<config>` is the config directory. Rejects when that file
  * cannot be read or parsed, or records no such install.
  */
 async function cachedPluginDir($: Mods, plugin: string, config: string): Promise<string> {
-  const marketplace = baseName(dirName(dirName($.plugin.root)));
+  const marketplace = (await isOverride($.plugin.root, (path) => $.fs.exists(path)))
+    ? MARKETPLACE
+    : baseName(dirName(dirName($.plugin.root)));
   const id = `${plugin}@${marketplace}`;
   const registry = `${config}/plugins/installed_plugins.json`;
   const plugins = await readRegistry($, registry);

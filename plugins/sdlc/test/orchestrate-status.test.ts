@@ -63,6 +63,8 @@ type Host = {
   refuseStatus?: string;
   /** Whether `github-ref origin` exits 3, as one that cannot resolve the checkout does. */
   failOrigin?: boolean;
+  /** Whether a path exists; by default none does. */
+  exists: (path: string) => boolean;
   clock: { advance: (ms: number) => Promise<void> };
 };
 
@@ -83,10 +85,12 @@ function host(on, env: Record<string, string> = {}): Host {
     registered: [],
     agents: [],
     progress: { exitCode: 0, stdout: "", stderr: "" },
+    exists: () => false,
     clock: mock.clock(on),
   };
   let spawned = 0;
   mock.env(on, env);
+  on("fs.exists", ($, e) => ({ value: state.exists(e.path) }));
   on("ui.status", ($, e) => {
     if (state.refuseStatus !== undefined) return { deny: state.refuseStatus };
     state.lines.push(e.text);
@@ -962,6 +966,24 @@ test("a brief's PR takes its repository from github-ref origin, run once per ses
   expect(state.origins).toHaveLength(2);
 });
 
+for (const { name, held } of [
+  { name: "holding github-tools, its bin/ goes", held: ["sdlc", "github-tools"] },
+  { name: "with no github-tools, the enabled install's bin/ goes", held: ["sdlc"] },
+]) {
+  test(`loaded from an override set ${name} ahead of PATH`, async ($, on) => {
+    const state = await started($, on, { PATH: "/usr/bin:/bin" });
+    state.exists = (path) => held.some((dir) => path.endsWith(`/${dir}/.cr-plugin-override.yml`));
+    await orchestrate($);
+    state.agents = [running("a1", "sdlc:theorem-based-pr-reviewer")];
+    await spawn($, "sdlc:theorem-based-pr-reviewer", `PR ${PR_N} review`);
+    const [, path, command] = state.runs.at(-1) ?? [];
+    const set = command.slice(0, -`/sdlc${PERSIST}`.length);
+    const tools = held.includes("github-tools") ? `${set}/github-tools` : GITHUB_TOOLS_ROOT;
+    expect(path).toBe(`PATH=${tools}/bin:/usr/bin:/bin`);
+    expect(state.origins).toEqual([["/usr/bin/env", path, "github-ref", "origin"]]);
+  });
+}
+
 test("github-ref origin runs in the working directory the session's start names", async ($, on) => {
   const state = host(on);
   await $.session.start({ surface: "terminal", isInteractive: true, cwd: "/repo/one" });
@@ -1147,6 +1169,7 @@ function direct(): Direct {
             : state.run(),
     },
     env: { get: async () => undefined },
+    fs: { exists: async () => false },
     command: { register: () => state.register() },
     clock: {
       every: (ms: number, fn: () => void) => {

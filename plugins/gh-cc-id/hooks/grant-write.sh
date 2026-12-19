@@ -31,8 +31,12 @@
 # tool_input.run_in_background.
 #
 # For every other event it writes no grant, prints nothing and exits 0, and
-# so it does when the config is absent or invalid, or a tool it needs is
-# missing. When github-ref fails other than by refusing, on a word of the
+# so it does when the config is absent or invalid, or a tool it needs other
+# than github-ref is missing. When find_github_ref finds no github-ref, it
+# denies a listed agent's command that has a word github-ref would have to
+# read, a URL or <host>/<owner>/<repo>#<n>, saying so; it cannot check the
+# config then, so it reads the agent's role from it unchecked. When
+# github-ref fails other than by refusing, on a word of the
 # command or a key of the config, it denies the command with github-ref's
 # error as the reason. The token appears in the grant alone.
 
@@ -59,6 +63,14 @@ deny() {
     '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": strenv(REASON)}}'
 }
 
+# is_listed -- whether the config's agent-roles gives $agent a role other
+# than default-role, and set role to it. It needs no read_config.
+is_listed() {
+  [ "$(A=$agent query '.["agent-roles"] | has(strenv(A))')" = true ] || return 1
+  role=$(A=$agent query '.["agent-roles"][strenv(A)]')
+  [ "$role" != "$(query '.["default-role"]')" ]
+}
+
 # write_grant <file> -- write the grant to <file>, the token last.
 write_grant() {
   H=$host O=$owner R=$repo N=$number RL=$role P=$PPID \
@@ -79,8 +91,13 @@ read_event
 [ -n "${GH_CC_ID_SESSION-}" ] && [ -n "${GH_CC_ID_REAL_GH-}" ] || exit 0
 agent=$(event '.agent_type // ""')
 [ -n "$agent" ] || exit 0
-find_github_ref "$root" || exit 0
 command=$(event '.tool_input.command // ""')
+if ! find_github_ref "$root"; then
+  is_listed || exit 0
+  [ -n "$(printf '%s' "$command" | ref_words)" ] || exit 0
+  deny "$PROG: cannot find github-ref, so the command's pull request cannot be read and $agent cannot be given its role $role; install or enable the github-tools plugin; the command was not run"
+  exit 0
+fi
 # command_prs writes to stderr only when it fails, and then nothing to
 # stdout, so one capture holds either the references or why it failed.
 prs=$(printf '%s' "$command" | command_prs 2>&1) || {
@@ -101,10 +118,7 @@ case "$rc" in
     exit 0
     ;;
 esac
-read_config
-[ "$(A=$agent query '.["agent-roles"] | has(strenv(A))')" = true ] || exit 0
-role=$(A=$agent query '.["agent-roles"][strenv(A)]')
-[ "$role" != "$default_role" ] || exit 0
+is_listed || exit 0
 
 umask 077
 work=$(mktemp -d "${TMPDIR:-/tmp}/grant-write.XXXXXX") || exit 0

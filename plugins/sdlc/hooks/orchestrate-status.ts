@@ -35,6 +35,8 @@
 // Every function a hook passes `$` to is declared at the top level of this file, which is the only
 // place the engine lets `$` be passed to.
 
+import { MARKETPLACE, overrideSibling } from "./plugin-override.ts";
+
 /** The command that turns the line off and on. */
 export const COMMAND = "orchestrate-status";
 /** The command's answer to an argument other than `on` and `off`. */
@@ -47,9 +49,11 @@ const READINESS_SKILL = `${PLUGIN}:orchestrate-readiness`;
 const ANSWERING = new Set([`${PLUGIN}:issue-fixer`, `${PLUGIN}:code-documenter`]);
 const PLAN_FILE = "/skills/orchestrate/lib/plan.md";
 const PERSIST = "sdlc-agent-result-persist";
-// The `claude plugin list --json` id of the plugin whose `bin/` holds `github-ref`, which PERSIST
-// runs by name and which resolves the checkout's repository.
-const GITHUB_TOOLS = "github-tools@thevoskamps";
+// The plugin whose `bin/` holds `github-ref`, which PERSIST runs by name and which resolves the
+// checkout's repository.
+const GITHUB_TOOLS = "github-tools";
+/** That plugin's `claude plugin list --json` id. */
+const GITHUB_TOOLS_ID = `${GITHUB_TOOLS}@${MARKETPLACE}`;
 const TICK_MS = 5000;
 const SEPARATOR = " · ";
 const NESTED = " › ";
@@ -114,6 +118,7 @@ type Mods = {
     ) => Promise<{ exitCode: number; stdout: string; stderr: string }>;
   };
   env: { get: (name: string) => Promise<string | undefined> };
+  fs: { exists: (path: string) => Promise<boolean> };
   command: {
     register: (spec: {
       name: string;
@@ -232,9 +237,9 @@ const reviewerRound = new Map<string, number>();
  */
 const latestProgress = new Map<string, Progress | undefined>();
 /**
- * The enabled `github-tools` plugin's `bin/`, read from `claude plugin list --json` by the first
- * progress read or repository read of the session and kept, rejected when that read could not find
- * it. The session's start and end forget it.
+ * The `github-tools` plugin's `bin/`, as `findGithubToolsBin` finds it for the first progress read
+ * or repository read of the session and kept, rejected when it could not be found. The session's
+ * start and end forget it.
  */
 let githubToolsBin: Promise<string> | undefined;
 /**
@@ -957,7 +962,7 @@ async function reviewStages(
 
 /**
  * The line `sdlc-agent-result-persist --mode progress` prints for `pr`, or `undefined` when it
- * prints none. The command runs with the enabled `github-tools` plugin's `bin/` ahead of the
+ * prints none. The command runs with the `github-tools` plugin's `bin/` ahead of the
  * session's `PATH`, since it runs `github-ref` by name and a process a hook starts has no plugin
  * directory on its `PATH`. Rejects when that directory cannot be found, or when the command cannot
  * run, exits non-zero, or prints another line.
@@ -1001,7 +1006,7 @@ async function briefPr($: Mods, prompt: string): Promise<string> {
 /**
  * The checkout's repository, as `<host>/<owner>/<repo>`, built from the line `github-ref origin`
  * prints. github-ref runs in the session's working directory, as `sessionCwd` holds it, with the
- * enabled `github-tools` plugin's `bin/` ahead of the session's `PATH`. Rejects when no
+ * `github-tools` plugin's `bin/` ahead of the session's `PATH`. Rejects when no
  * `session.start` has named that directory, when the `bin/` cannot be found, or when github-ref
  * cannot run, exits non-zero, or prints another line.
  */
@@ -1021,7 +1026,7 @@ async function readOrigin($: Mods): Promise<string> {
 }
 
 /**
- * The `PATH=` assignment that puts the enabled `github-tools` plugin's `bin/` ahead of the
+ * The `PATH=` assignment that puts the `github-tools` plugin's `bin/` ahead of the
  * session's `PATH`, since a process a hook starts has no plugin directory on its own. The
  * directory is read once per session, and the read's rejection is kept with it.
  */
@@ -1033,10 +1038,14 @@ async function toolsPath($: Mods): Promise<string> {
 }
 
 /**
- * The `bin/` of the enabled `github-tools` install `claude plugin list --json` lists. Rejects when
- * the list cannot be read or parsed, or names no enabled install of the plugin.
+ * The `bin/` of the `github-tools` in the override set this plugin was loaded from, as
+ * `overrideSibling` finds it, or else of the enabled `github-tools` install
+ * `claude plugin list --json` lists. Rejects when that list cannot be read or parsed, or names no
+ * enabled install of the plugin.
  */
 async function findGithubToolsBin($: Mods): Promise<string> {
+  const override = await overrideSibling($.plugin.root, GITHUB_TOOLS, (path) => $.fs.exists(path));
+  if (override !== undefined) return `${override}/bin`;
   const command = "claude plugin list --json";
   const { exitCode, stdout, stderr } = await $.process.run(["claude", "plugin", "list", "--json"]);
   if (exitCode !== 0) throw new Error(`${command} exited ${exitCode}: ${oneLine(stderr.trim())}`);
@@ -1049,12 +1058,12 @@ async function findGithubToolsBin($: Mods): Promise<string> {
   const install = Array.isArray(listed)
     ? listed.find(
         (entry) =>
-          entry?.id === GITHUB_TOOLS &&
+          entry?.id === GITHUB_TOOLS_ID &&
           entry?.enabled === true &&
           typeof entry?.installPath === "string",
       )
     : undefined;
-  if (install === undefined) throw new Error(`${command} lists no enabled ${GITHUB_TOOLS}`);
+  if (install === undefined) throw new Error(`${command} lists no enabled ${GITHUB_TOOLS_ID}`);
   return `${install.installPath}/bin`;
 }
 
