@@ -3,18 +3,19 @@
 # cr-test.sh -- drive plugins/cc-tools/bin/cr, hooks/cr-resolver and
 # hooks/cr-deploy.sh under the bash 3.2 macOS ships, with HOME,
 # XDG_CONFIG_HOME and XDG_STATE_HOME pointed at scratch directories and a
-# stub claude, a stub gh, a stub ssh and a stub security first on PATH --
-# and, for the --design cases, a yq spy that records its calls and runs the
-# real yq, or one of two fake yqs that are not mikefarah v4+, ahead of
-# them -- and the stub claude's plugin list naming this checkout's
-# github-tools: cr's argument handling, repo detection, repository
-# identity, ssh host aliases included, settings layers and their merge,
-# its refusals, a missing or disabled github-tools among them,
-# GIT_CONFIG_GLOBAL, --as and the config directory, --as and the
-# account's gh token, --design and its config, the issue flags, their
-# naming run and their prompts, and exit status; the resolver's exec of
-# the enabled cc-tools, its --as, behind --design and --name-prefix too,
-# its refusals and its failed execs; and the deploy hook's missing,
+# stub claude, a stub gh, a stub ssh, a stub security and a stub sleep first
+# on PATH -- and, for the yq cases, one of two fake yqs that are not
+# mikefarah v4+ ahead of them -- and the stub claude's plugin list naming
+# this checkout's github-tools: cr's prerequisites, the environment it
+# refuses, argument handling, repo detection, repository identity, ssh host
+# aliases included, settings layers and their merge, its refusals, a
+# missing or disabled github-tools among them, GIT_CONFIG_GLOBAL, --as and
+# the config directory, --as and the account's gh token, the config file,
+# --design, the plugin overrides, the issue flags, their naming run and
+# their prompts, and exit status; the resolver's exec of the enabled
+# cc-tools or the override, its --as, behind --design and --name-prefix
+# too, its config file, its refusals and its failed execs; and the deploy
+# hook's missing,
 # differing, current and unwritable targets and its unset or empty HOME.
 #
 # Needs git, jq and mikefarah yq v4+ on PATH, and
@@ -82,7 +83,7 @@ export HOME="$SANDBOX/home"
 export XDG_CONFIG_HOME="$SANDBOX/config"
 export XDG_STATE_HOME="$SANDBOX/state"
 mkdir -p "$HOME"
-unset GIT_CONFIG_GLOBAL CLAUDE_CONFIG_DIR GH_TOKEN
+unset GIT_CONFIG_GLOBAL CLAUDE_CONFIG_DIR CLAUDE_CODE_PLUGIN_DIRS GH_TOKEN GITHUB_TOKEN
 # Keeps git from finding a repo above the sandbox, which would turn the
 # outside-a-repo cases into inside-a-repo ones.
 export GIT_CEILING_DIRECTORIES="$SANDBOX"
@@ -91,9 +92,12 @@ JQ="$(command -v jq)"
 
 # The stub claude answers `plugin list --json` with $SANDBOX/plugins.json
 # and the status in $SANDBOX/list.rc, 0 when absent, writing
-# CLAUDE_CONFIG_DIR to $SANDBOX/list.ccd. A call whose first argument is
+# CLAUDE_CONFIG_DIR to $SANDBOX/list.ccd, and `--version` with
+# $SANDBOX/claude.version, or 2.1.280 when absent. A call whose first
+# argument is
 # -p is the naming run: it writes its arguments one per line to
-# $SANDBOX/naming.args, its directory, CLAUDE_CONFIG_DIR and GH_TOKEN to
+# $SANDBOX/naming.args, its directory, CLAUDE_CONFIG_DIR, GH_TOKEN and
+# CLAUDE_CODE_PLUGIN_DIRS to
 # $SANDBOX/naming.env, prints $SANDBOX/naming.out, or when absent a result
 # of `Fix the thing` and each issue its prompt names as #N, followed by
 # whitespace, as /sdlc:orchestrate-slug ends its line, prints
@@ -102,7 +106,9 @@ JQ="$(command -v jq)"
 # writes its arguments one per line to $SANDBOX/claude.args, the file each
 # --settings names to $SANDBOX/claude.settings, its directory,
 # GIT_CONFIG_GLOBAL, CLAUDE_CONFIG_DIR, `unset` when it is, whether
-# ./.git exists, and GH_TOKEN, `unset` when it is, to $SANDBOX/claude.env,
+# ./.git exists, and GH_TOKEN, GITHUB_TOKEN and CLAUDE_CODE_PLUGIN_DIRS,
+# `unset` when they are, to $SANDBOX/claude.env, and its whole environment
+# to $SANDBOX/claude.allenv,
 # sends the signal named in $SANDBOX/claude.signal to its parent when that
 # file exists, and then to itself -- or, when
 # $SANDBOX/claude.survive exists, instead survives it, waits a second and
@@ -118,6 +124,10 @@ if [ "\$*" = "plugin list --json" ]; then
   [ ! -f "$SANDBOX/plugins.json" ] || /bin/cat "$SANDBOX/plugins.json"
   exit "\$(/bin/cat "$SANDBOX/list.rc" 2>/dev/null || echo 0)"
 fi
+if [ "\$*" = --version ]; then
+  /bin/cat "$SANDBOX/claude.version" 2>/dev/null || echo "2.1.280 (Claude Code)"
+  exit 0
+fi
 if [ "\$1" = -p ]; then
   : >"$SANDBOX/naming.args"
   for a in "\$@"; do printf '%s\n' "\$a" >>"$SANDBOX/naming.args"; done
@@ -125,6 +135,7 @@ if [ "\$1" = -p ]; then
     echo "pwd=\$(/bin/pwd -P)"
     echo "ccd=\${CLAUDE_CONFIG_DIR-unset}"
     echo "ght=\${GH_TOKEN-unset}"
+    echo "cpd=\${CLAUDE_CODE_PLUGIN_DIRS-unset}"
   } >"$SANDBOX/naming.env"
   if [ -f "$SANDBOX/naming.out" ]; then
     /bin/cat "$SANDBOX/naming.out"
@@ -154,7 +165,10 @@ done
   echo "ccd=\${CLAUDE_CONFIG_DIR-unset}"
   if [ -d .git ]; then echo "git=yes"; else echo "git=no"; fi
   echo "ght=\${GH_TOKEN-unset}"
+  echo "gbt=\${GITHUB_TOKEN-unset}"
+  echo "cpd=\${CLAUDE_CODE_PLUGIN_DIRS-unset}"
 } >"$SANDBOX/claude.env"
+/usr/bin/env >"$SANDBOX/claude.allenv"
 if [ -f "$SANDBOX/claude.signal" ]; then
   sig=\$(/bin/cat "$SANDBOX/claude.signal")
   kill -"\$sig" "\$PPID"
@@ -178,17 +192,24 @@ chmod +x "$SANDBOX/bin/claude"
 # file is absent the https:// URL `repo view` was given, without `.git`,
 # or https://github.com/upstream/upstream-repo when it was given none, as
 # a real gh can pick a fork's `upstream`; it exits with the status in
-# $SANDBOX/gh.rc, 0 when absent.
+# $SANDBOX/gh.rc, 0 when absent, saying so on stderr when non-zero. An `api`
+# call, which the prune makes, instead prints $SANDBOX/gh.pr.
 cat >"$SANDBOX/bin/gh" <<EOF
 #!/bin/sh
 printf '%s\n' "\$*" >>"$SANDBOX/gh.calls"
 echo "\${GH_TOKEN-unset}" >>"$SANDBOX/gh.token"
+rc="\$(/bin/cat "$SANDBOX/gh.rc" 2>/dev/null || echo 0)"
+if [ "\$rc" -ne 0 ]; then echo "stub gh: refused" >&2; fi
+if [ "\$1" = api ]; then
+  /bin/cat "$SANDBOX/gh.pr"
+  exit "\$rc"
+fi
 case "\$3" in
   https://*) u=\${3%.git} ;;
   *) u=https://github.com/upstream/upstream-repo ;;
 esac
 if [ -f "$SANDBOX/gh.url" ]; then /bin/cat "$SANDBOX/gh.url"; else echo "\$u"; fi
-exit "\$(/bin/cat "$SANDBOX/gh.rc" 2>/dev/null || echo 0)"
+exit "\$rc"
 EOF
 chmod +x "$SANDBOX/bin/gh"
 
@@ -223,12 +244,19 @@ exit "\$(/bin/cat "$SANDBOX/security.rc" 2>/dev/null || echo 0)"
 EOF
 chmod +x "$SANDBOX/bin/security"
 
+# The stub sleep returns at once, so a retried lookup costs nothing.
+printf '#!/bin/sh\n' >"$SANDBOX/bin/sleep"
+chmod +x "$SANDBOX/bin/sleep"
+
+# What cr and the resolver read on stdin: nothing, unless a case writes it.
+: >"$SANDBOX/stdin"
+
 # reset -- forget the previous launch.
 reset() {
   rm -f "$SANDBOX/claude.args" "$SANDBOX/claude.env" "$SANDBOX/claude.rc" "$SANDBOX/claude.signal" \
     "$SANDBOX/claude.survive" "$SANDBOX/claude.settings" "$SANDBOX/gh.calls" "$SANDBOX/gh.token" \
     "$SANDBOX/ssh.calls" "$SANDBOX/security.calls" "$SANDBOX/list.ccd" "$SANDBOX/naming.args" \
-    "$SANDBOX/naming.env" "$SANDBOX/yq.calls"
+    "$SANDBOX/naming.env" "$SANDBOX/claude.allenv"
 }
 
 # entry <id> <enabled> <path> -- one `claude plugin list --json` element.
@@ -252,7 +280,7 @@ run_cr() {
   local dir=$1
   shift
   reset
-  (cd "$dir" && PATH="$SANDBOX/bin:$PATH" /bin/bash "$CR" "$@") >/dev/null 2>"$SANDBOX/stderr"
+  (cd "$dir" && PATH="$SANDBOX/bin:$PATH" /bin/bash "$CR" "$@") >/dev/null 2>"$SANDBOX/stderr" <"$SANDBOX/stdin"
   RC=$?
   ERR=$(cat "$SANDBOX/stderr")
   ARGS=$(cat "$SANDBOX/claude.args" 2>/dev/null)
@@ -445,11 +473,25 @@ check "$(merged .order)" '["host","owner","machine"]' "committed layer below the
 mv "$REPO/sub/.cc-tools/cr-settings.json" "$COMMITTED_L"
 rm -r "$REPO/sub/.cc-tools"
 
-# gh repo view fails: the local identity, host and committed layers only.
+# gh repo view fails for an origin on GitHub: cr refuses, showing gh's error.
 echo 1 >"$SANDBOX/gh.rc"
-run_cr "$REPO" x
-check "$RC:$(merged .order)" '0:["host","committed"]' "gh repo view fails: only the host and committed layers apply"
-check "$(dirname "$(settings_arg)")" "$XDG_STATE_HOME/cc-tools/local" "gh repo view fails: the merged file is under local/"
+for form in git@github.com:owner/my-repo.git https://Acme.GHE.com/owner/my-repo git@github-work:owner/my-repo.git; do
+  git -C "$REPO" remote set-url origin "$form"
+  run_cr "$REPO" x
+  check "$RC:$ARGS:$(state_files)" "1::" "gh cannot resolve $form: exit 1, claude does not run, no merged file"
+  check_contains "$ERR" "stub gh: refused
+cr: gh repo view could not resolve 'origin', $form, which is on GitHub; launching nothing" \
+    "gh cannot resolve $form: stderr holds gh's error"
+done
+# For one on any other host: the local identity, host and committed layers
+# only.
+for form in git@git.example.com:owner/my-repo.git "$SANDBOX/somewhere.git"; do
+  git -C "$REPO" remote set-url origin "$form"
+  run_cr "$REPO" x
+  check "$RC:$(merged .order)" '0:["host","committed"]' "gh cannot resolve $form: only the host and committed layers apply"
+  check "$(dirname "$(settings_arg)")" "$XDG_STATE_HOME/cc-tools/local" "gh cannot resolve $form: the merged file is under local/"
+done
+git -C "$REPO" remote set-url origin git@github.com:owner/my-repo.git
 rm "$SANDBOX/gh.rc"
 
 # --- bin/cr: refusals -------------------------------------------------------
@@ -485,25 +527,67 @@ for case in "https://github.com/owner/..|.." "https://github.com/own%20er/my-rep
 done
 rm "$SANDBOX/gh.url"
 
-# PATHs holding every tool cr runs but one; the stubs stand in for claude
-# and gh.
-for tool in git gh jq; do
-  d="$SANDBOX/no-$tool"
-  mkdir -p "$d"
-  for t in claude gh; do ln -s "$SANDBOX/bin/$t" "$d/$t"; done
-  for t in git jq date mkdir rm; do ln -s "$(command -v "$t")" "$d/$t"; done
-  mv "$d/$tool" "$SANDBOX/aside-$tool"
+# Prerequisites: a PATH holding every tool cr and the cr-plugin-override and
+# github-ref it runs need, the stubs standing in for some, and one lacking
+# each tool cr checks.
+TOOLS="$SANDBOX/tools"
+mkdir -p "$TOOLS" "$SANDBOX/aside"
+for t in claude gh security sleep; do ln -s "$SANDBOX/bin/$t" "$TOOLS/$t"; done
+for t in git jq yq date mkdir mktemp cat rm mv tr; do ln -s "$(command -v "$t")" "$TOOLS/$t"; done
+
+# on_tools <arg>… -- run cr from $REPO with PATH=$TOOLS; leaves ERR and RC.
+on_tools() {
   reset
-  (cd "$REPO" && PATH="$d" /bin/bash "$CR" x) >/dev/null 2>"$SANDBOX/stderr"
-  check "$?:$(no_claude)" "1:" "$tool not on PATH: exit 1, claude does not run"
-  check "$(cat "$SANDBOX/stderr")" "cr: $tool is not on PATH" "$tool not on PATH: stderr names it"
-  mv "$SANDBOX/aside-$tool" "$d/$tool"
+  (cd "$REPO" && PATH="$TOOLS" /bin/bash "$CR" "$@") >/dev/null 2>"$SANDBOX/stderr" <"$SANDBOX/stdin"
+  RC=$?
+  ERR=$(cat "$SANDBOX/stderr")
+}
+for tool in claude git gh jq yq security date mkdir mktemp cat rm; do
+  mv "$TOOLS/$tool" "$SANDBOX/aside/$tool"
+  on_tools x
+  check "$RC:$ERR:$(no_claude)" "1:cr: cannot start: $tool is not on PATH:" "$tool not on PATH: exit 1 naming it, claude does not run"
+  mv "$SANDBOX/aside/$tool" "$TOOLS/$tool"
 done
-# The same PATH with the tool put back launches claude, so the refusals
-# above are the missing tool's and not the restricted PATH's.
-reset
-(cd "$REPO" && PATH="$SANDBOX/no-jq" /bin/bash "$CR" x) >/dev/null 2>&1
-check "$?:$(no_claude)" "0:ran" "every tool on a restricted PATH: claude runs"
+# The same PATH with the tools back launches claude, so the refusals above
+# are the missing tool's and not the restricted PATH's.
+on_tools x
+check "$RC:$(no_claude)" "0:ran" "every tool on a restricted PATH: claude runs"
+mkdir "$SANDBOX/nothing"
+for flags in x "--as nobody --design" "--no-plugin-overrides --plugin-overrides" "--issues"; do
+  read -ra words <<<"$flags"
+  ERR=$(cd "$REPO" && env -u HOME CLAUDE_CODE_PLUGIN_DIRS=/x PATH="$SANDBOX/nothing" /bin/bash "$CR" "${words[@]}" 2>&1)
+  check "$?:$ERR" "1:cr: cannot start: HOME is not set; claude is not on PATH; git is not on PATH; gh is not on PATH; jq is not on PATH; yq is not on PATH; security is not on PATH; date is not on PATH; mkdir is not on PATH; mktemp is not on PATH; cat is not on PATH; rm is not on PATH" \
+    "nothing on PATH and no HOME, cr $flags: every one named, ahead of anything else wrong"
+done
+
+# yq that is not mikefarah v4+, with no config file.
+mkdir -p "$SANDBOX/yq-python" "$SANDBOX/yq-v3"
+printf '#!/bin/sh\necho "yq 3.2.3"\n' >"$SANDBOX/yq-python/yq"
+printf '#!/bin/sh\necho "yq (https://github.com/mikefarah/yq/) version 3.4.1"\n' >"$SANDBOX/yq-v3/yq"
+chmod +x "$SANDBOX/yq-python/yq" "$SANDBOX/yq-v3/yq"
+PYTHON_YQ_MSG="cr: cannot start: yq is not mikefarah yq v4 or higher: yq 3.2.3"
+V3_YQ_MSG="cr: cannot start: yq is not mikefarah yq v4 or higher: yq (https://github.com/mikefarah/yq/) version 3.4.1"
+# run_cr puts $SANDBOX/bin ahead of PATH, and it holds no yq.
+PATH="$SANDBOX/yq-python:$PATH" run_cr "$REPO" x
+check "$RC:$ERR:$(no_claude)" "1:$PYTHON_YQ_MSG:" "a yq that is not mikefarah's: exit 1, claude does not run"
+PATH="$SANDBOX/yq-v3:$PATH" run_cr "$REPO" x
+check "$RC:$ERR:$(no_claude)" "1:$V3_YQ_MSG:" "mikefarah yq v3: exit 1, claude does not run"
+
+# Claude Code's version.
+for old in 2.1.279 2.0.999 1.9.999; do
+  echo "$old (Claude Code)" >"$SANDBOX/claude.version"
+  run_cr "$REPO" x
+  check "$RC:$ERR:$(no_claude)" "1:cr: cannot start: Claude Code is $old, older than 2.1.280:" "Claude Code $old: refused"
+done
+for new in 2.1.280 2.1.1000 2.2.0 3.0.0; do
+  echo "$new (Claude Code)" >"$SANDBOX/claude.version"
+  run_cr "$REPO" x
+  check "$RC:$(no_claude)" "0:ran" "Claude Code $new: claude runs"
+done
+echo "no idea" >"$SANDBOX/claude.version"
+run_cr "$REPO" x
+check "$RC:$(no_claude)" "1:" "Claude Code naming no version: refused"
+rm "$SANDBOX/claude.version"
 
 # github-tools missing, disabled, or unlisted because the list fails: cr
 # refuses on every launch, before it resolves anything, writing no merged
@@ -558,7 +642,7 @@ check_contains "$(cat "$SANDBOX/claude.env")" "gcg=
 
 # --- bin/cr: --as and the config directory ----------------------------------
 ACCOUNT="$HOME/.claude.work_1-a"
-mkdir "$ACCOUNT" "$HOME/elsewhere" "$HOME/.claude.backup" "$HOME/.claude.a.b"
+mkdir "$ACCOUNT" "$HOME/elsewhere" "$HOME/.claude.default" "$HOME/.claude.backup" "$HOME/.claude.a.b"
 ln -s "$HOME/elsewhere" "$HOME/.claude.linked"
 ln -s "$HOME/nowhere" "$HOME/.claude.dangling"
 echo '{}' >"$HOME/.claude.json"
@@ -596,23 +680,39 @@ check_contains "$ENV" "ccd=unset
 run_cr "$REPO" foo --as=x
 check "$(sed -n '9,$p' "$SANDBOX/claude.args")" "--as=x" "--as=<name> after a name word: passed to claude"
 
-CLAUDE_CONFIG_DIR="$HOME/inherited" run_cr "$REPO" x
-check_contains "$ENV" "ccd=$HOME/inherited
-" "no --as, inherited CLAUDE_CONFIG_DIR: left as it is"
-check "$([ -d "$HOME/inherited/logs" ] && sed -n 5p "$SANDBOX/claude.args")" "$HOME/inherited/logs/x my-repo" \
-  "no --as, inherited CLAUDE_CONFIG_DIR: the debug log is under its logs/"
-CLAUDE_CONFIG_DIR="$HOME/inherited" run_cr "$REPO" --as work_1-a x
+# An inherited CLAUDE_CONFIG_DIR: only the one --as names, which a deployed
+# resolver exports, is accepted.
+CLAUDE_CONFIG_DIR="$ACCOUNT" run_cr "$REPO" --as work_1-a x
+check "$RC:$(no_claude)" "0:ran" "--as, inherited CLAUDE_CONFIG_DIR naming its directory: claude runs"
 check_contains "$ENV" "ccd=$ACCOUNT
-" "--as over an inherited CLAUDE_CONFIG_DIR: the account's directory"
-CLAUDE_CONFIG_DIR='' run_cr "$REPO" x
-check "$(sed -n 5p "$SANDBOX/claude.args")" "$HOME/.claude/logs/x my-repo" "empty CLAUDE_CONFIG_DIR: the debug log is under ~/.claude/logs"
-check_contains "$ENV" "ccd=
-" "empty CLAUDE_CONFIG_DIR: left as it is"
+" "--as, inherited CLAUDE_CONFIG_DIR naming its directory: claude runs with it"
+for bad in "$HOME/inherited" "$HOME/.claude" "$ACCOUNT" ''; do
+  CLAUDE_CONFIG_DIR="$bad" run_cr "$REPO" x
+  check "$RC:$ERR:$(no_claude)" "1:cr: CLAUDE_CONFIG_DIR is set in the environment, to '$bad'; unset it, and name an account with --as:" \
+    "no --as, inherited CLAUDE_CONFIG_DIR '$bad': refused"
+done
+for bad in "$HOME/inherited" "$HOME/.claude.linked" "$ACCOUNT/" ''; do
+  CLAUDE_CONFIG_DIR="$bad" run_cr "$REPO" --as work_1-a x
+  check "$RC:$ERR:$(no_claude)" \
+    "1:cr: CLAUDE_CONFIG_DIR is set in the environment, to '$bad' rather than the $ACCOUNT that --as work_1-a names; unset it:" \
+    "--as, inherited CLAUDE_CONFIG_DIR '$bad': refused"
+done
+for flags in x "--no-plugin-overrides x" "--as work_1-a x"; do
+  read -ra words <<<"$flags"
+  for value in /somewhere ''; do
+    CLAUDE_CODE_PLUGIN_DIRS="$value" run_cr "$REPO" "${words[@]}"
+    check "$RC:$ERR:$(no_claude)" "1:cr: CLAUDE_CODE_PLUGIN_DIRS is set in the environment; unset it, since cr sets it itself:" \
+      "inherited CLAUDE_CODE_PLUGIN_DIRS '$value', cr $flags: refused"
+  done
+done
 
-echo "a file" >"$HOME/notdir"
-CLAUDE_CONFIG_DIR="$HOME/notdir" run_cr "$REPO" x
+mv "$HOME/.claude" "$HOME/.claude.aside"
+echo "a file" >"$HOME/.claude"
+run_cr "$REPO" x
 check "$RC:$(no_claude)" "1:" "logs/ cannot be created: exit 1, claude does not run"
-check_contains "$ERR" "cr: cannot create $HOME/notdir/logs" "logs/ cannot be created: stderr names it"
+check_contains "$ERR" "cr: cannot create $HOME/.claude/logs" "logs/ cannot be created: stderr names it"
+rm "$HOME/.claude"
+mv "$HOME/.claude.aside" "$HOME/.claude"
 
 # bad_as <label> <message> <run> <arg>… -- <run>, the function that runs cr
 # or the resolver, refuses the arguments with exit 1 and the message, and
@@ -625,12 +725,11 @@ bad_as() {
     "1:cr: $message:" "$label: exit 1 with a message, nothing runs"
 }
 
-# bad_as_cases <label> <run> <arg> -- every refusal of --as but the one for
-# an unset HOME, by the function <run> given <arg> first.
+# bad_as_cases <label> <run> <arg> -- every refusal of --as by the function <run> given <arg> first.
 bad_as_cases() {
   local label=$1 run=$2 arg=$3 bad
   bad_as "$label, no name" "--as needs an account name" "$run" "$arg" --as
-  for bad in "" backup a.b "a/b" "a b" "é" backup.20260101_000000; do
+  for bad in "" backup default a.b "a/b" "a b" "é" backup.20260101_000000; do
     bad_as "$label, invalid name '$bad'" "--as: '$bad' is not a valid account name" "$run" "$arg" --as "$bad" x
   done
   for bad in none json dangling --model; do
@@ -642,9 +741,6 @@ bad_as_cases() {
     "$run" "$arg" --cr-strict --as=work_1-a x
 }
 bad_as_cases "cr --as" run_cr "$REPO"
-
-ERR=$(cd "$REPO" && env -u HOME PATH="$SANDBOX/bin:$PATH" /bin/bash "$CR" --as work_1-a x 2>&1)
-check "$?:$ERR" "1:cr: --as: HOME is not set" "cr --as, HOME unset: exit 1 with a message"
 
 # The account layer sits between the host and owner layers.
 mkdir -p "$CFG/accounts" "$CFG/github.com/owner" "$REPO/.cc-tools"
@@ -663,8 +759,6 @@ run_cr "$REPO" --as work_1-a x
 check "$(merged .model)" '"owner"' "--as: the owner layer overrides the account layer"
 run_cr "$REPO" x
 check "$(merged .order)" '["host"]' "no --as: no account layer"
-CLAUDE_CONFIG_DIR="$ACCOUNT" run_cr "$REPO" x
-check "$(merged .order)" '["host"]' "no --as, inherited CLAUDE_CONFIG_DIR: no account layer"
 run_cr "$LOCAL" --as work_1-a x
 check "$(merged .order)" '["host","account"]' "--as, no origin: the account layer applies"
 rm -r "$CFG" "$REPO/.cc-tools"
@@ -673,14 +767,24 @@ rm -r "$CFG" "$REPO/.cc-tools"
 KEYCHAIN="$ACCOUNT/gh/work_1-a.keychain-db"
 DETECTED="cr: detected existing git repo; cd to repo root $REPO"
 
-# No keychain: GH_TOKEN as cr found it, no security call, nothing about gh.
+# No keychain: gh's own login, no security call, nothing about gh.
 run_cr "$REPO" --as work_1-a x
 check "$RC:$SEC:$ERR" "0::$DETECTED" "--as, no keychain: no security call, nothing printed about gh"
 check_contains "$ENV" "ght=unset" "--as, no keychain: GH_TOKEN stays unset"
 check "$GHT" "unset" "--as, no keychain: github-ref's gh runs with no GH_TOKEN"
-GH_TOKEN=inherited run_cr "$REPO" --as work_1-a x
-check "$RC:$SEC:$ERR" "0::$DETECTED" "--as, no keychain, inherited GH_TOKEN: no security call, nothing printed about gh"
-check_contains "$ENV" "ght=inherited" "--as, no keychain, inherited GH_TOKEN: left as it is"
+# refuses_tokens <label> <arg>… -- cr refuses an inherited GH_TOKEN and
+# GITHUB_TOKEN, each alone and both.
+refuses_tokens() {
+  local label=$1 tail="unset it, since cr runs gh on the machine's own login here:"
+  shift
+  GH_TOKEN=inherited run_cr "$REPO" "$@" x
+  check "$RC:$ERR:$(no_claude):$GH" "1:cr: set in the environment: GH_TOKEN; $tail:" "$label, inherited GH_TOKEN: refused, no gh call"
+  GITHUB_TOKEN='' run_cr "$REPO" "$@" x
+  check "$RC:$ERR:$(no_claude):$GH" "1:cr: set in the environment: GITHUB_TOKEN; $tail:" "$label, empty GITHUB_TOKEN: refused, no gh call"
+  GH_TOKEN=a GITHUB_TOKEN=b run_cr "$REPO" "$@" x
+  check "$RC:$ERR:$(no_claude):$GH" "1:cr: set in the environment: GH_TOKEN GITHUB_TOKEN; $tail:" "$label, both inherited: both named"
+}
+refuses_tokens "--as, no keychain" --as work_1-a
 
 # The keychain holds the token.
 mkdir -p "$ACCOUNT/gh"
@@ -691,17 +795,16 @@ check "$RC:$SEC" "0:find-generic-password -s cr-gh:github.com -a work_1-a -w $KE
   "--as, a keychain: the token is read from the keychain named by its absolute path"
 check_contains "$ENV" "ght=stored-token" "--as, a keychain: claude runs with GH_TOKEN set to the stored token"
 check "$GHT" "stored-token" "--as, a keychain: github-ref's gh runs with the stored token"
-GH_TOKEN=inherited run_cr "$REPO" --as work_1-a x
-check_contains "$ENV" "ght=stored-token" "--as, a keychain, inherited GH_TOKEN: replaced by the stored token"
+GH_TOKEN=inherited GITHUB_TOKEN=inherited run_cr "$REPO" --as work_1-a x
+check_contains "$ENV" "ght=stored-token
+gbt=unset" "--as, a keychain, inherited tokens: the stored token alone"
 check "$GHT" "stored-token" "--as, a keychain, inherited GH_TOKEN: github-ref's gh runs with the stored token"
 
 # Without --as, a keychain on disk changes nothing.
 run_cr "$REPO" x
 check "$RC:$SEC" "0:" "no --as, an account has a keychain: no security call"
 check_contains "$ENV" "ght=unset" "no --as: GH_TOKEN stays unset"
-GH_TOKEN=inherited run_cr "$REPO" x
-check_contains "$ENV" "ght=inherited" "no --as, inherited GH_TOKEN: left as it is"
-check "$GHT" "inherited" "no --as, inherited GH_TOKEN: github-ref's gh runs with it"
+refuses_tokens "no --as"
 
 # The read fails, or finds an empty token.
 REFUSAL="cr: --as: no gh token for work_1-a in $KEYCHAIN; log in with: cr-account-links gh-login work_1-a"
@@ -720,23 +823,10 @@ echo 7 >"$SANDBOX/claude.rc"
 (cd "$REPO" && PATH="$SANDBOX/bin:$PATH" /bin/bash "$CR" x) >/dev/null 2>&1
 check "$?" "7" "claude's exit status is cr's"
 
-# --- bin/cr: --design -------------------------------------------------------
+# --- bin/cr: the config file and --design -------------------------------------------------------
 CC_CONFIG="$XDG_CONFIG_HOME/cc-tools/config.yml"
 DESIGN_DEFAULT='{"autoCompactEnabled":false,"idleCompaction":false}'
 mkdir -p "$XDG_CONFIG_HOME/cc-tools"
-
-# A yq that records each call in $SANDBOX/yq.calls and runs the real one,
-# and two that are not mikefarah yq v4+.
-YQ="$(command -v yq)"
-mkdir -p "$SANDBOX/yq-spy" "$SANDBOX/yq-python" "$SANDBOX/yq-v3"
-cat >"$SANDBOX/yq-spy/yq" <<EOF
-#!/bin/sh
-printf '%s\n' "\$*" >>"$SANDBOX/yq.calls"
-exec "$YQ" "\$@"
-EOF
-printf '#!/bin/sh\necho "yq 3.2.3"\n' >"$SANDBOX/yq-python/yq"
-printf '#!/bin/sh\necho "yq (https://github.com/mikefarah/yq/) version 3.4.1"\n' >"$SANDBOX/yq-v3/yq"
-chmod +x "$SANDBOX/yq-spy/yq" "$SANDBOX/yq-python/yq" "$SANDBOX/yq-v3/yq"
 
 # design_config <yaml-line>… -- write the cc-tools config: schema-version 1
 # and the lines given.
@@ -859,42 +949,222 @@ design_refusal "--settings a file holding a list" \
 AFTER_ROOT=
 check "$(state_files)" "" "--design refusals write no merged file"
 
-printf 'topics: []\ncr-design-args: ""\n' >"$CC_CONFIG"
-design_refusal "no schema-version" "$CC_CONFIG has no integer schema-version"
-printf 'schema-version: 0\ncr-design-args: ""\n' >"$CC_CONFIG"
-design_refusal "schema-version 0" "$CC_CONFIG has schema-version 0, lower than 1"
-printf 'schema-version: 1\n---\nschema-version: 1\n' >"$CC_CONFIG"
-design_refusal "two YAML documents" "$CC_CONFIG is malformed: it is not a single YAML mapping"
-printf 'schema-version: 1\ntopics: [a\n' >"$CC_CONFIG"
-run_cr "$REPO" --design x
-check "$RC:$(no_claude)" "1:" "--design, malformed YAML: exit 1, claude does not run"
-check_contains "$ERR" "cr: --design: $CC_CONFIG is malformed: " "--design, malformed YAML: stderr names the file"
+# bad_config_cases <label> <run>… -- every refusal of a config file, by the
+# command <run>, which takes cr's arguments after its own. Each case leaves
+# the config file it wrote.
+bad_config_cases() {
+  local label=$1 key value
+  shift
+  printf 'topics: []\n' >"$CC_CONFIG"
+  bad_as "$label, no schema-version" "$CC_CONFIG has no integer schema-version" "$@" x
+  : >"$CC_CONFIG"
+  bad_as "$label, an empty config" "$CC_CONFIG is malformed: it is not a single YAML mapping" "$@" x
+  printf 'schema-version: 1.5\n' >"$CC_CONFIG"
+  bad_as "$label, schema-version 1.5" "$CC_CONFIG has no integer schema-version" "$@" x
+  printf 'schema-version: 0\n' >"$CC_CONFIG"
+  bad_as "$label, schema-version 0" "$CC_CONFIG has schema-version 0, lower than 1" "$@" x
+  printf 'schema-version: 1\n---\nschema-version: 1\n' >"$CC_CONFIG"
+  bad_as "$label, two YAML documents" "$CC_CONFIG is malformed: it is not a single YAML mapping" "$@" x
+  for key in cr-plugin-overrides cr-plugin-overrides-confirm; do
+    for value in '"true"' yes 1 '[true]' ''; do
+      design_config "$key: $value"
+      bad_as "$label, $key: $value" "$key in $CC_CONFIG is not a boolean" "$@" x
+      bad_as "$label --no-plugin-overrides, $key: $value" "$key in $CC_CONFIG is not a boolean" "$@" --no-plugin-overrides x
+    done
+  done
+  printf 'schema-version: 1\ntopics: [a\n' >"$CC_CONFIG"
+  "$@" x
+  check "$RC:$(no_claude)$([ -e "$SANDBOX/enabled.args" ] && echo ran)" "1:" "$label, malformed YAML: exit 1, nothing runs"
+  check_contains "$ERR" "cr: $CC_CONFIG is malformed: " "$label, malformed YAML: stderr names the file"
+  design_config
+  chmod 000 "$CC_CONFIG"
+  bad_as "$label, an unreadable config" "cannot read $CC_CONFIG" "$@" x
+  chmod 644 "$CC_CONFIG"
+}
+bad_config_cases "cr" run_cr "$REPO"
+bad_config_cases "cr --design" run_cr "$REPO" --design
 
-design_config 'cr-design-args: ""'
-chmod 000 "$CC_CONFIG"
-design_refusal "an unreadable config" "cannot read $CC_CONFIG"
-chmod 644 "$CC_CONFIG"
-
-# yq missing, or not mikefarah v4+: the no-jq PATH holds every tool cr runs
-# but yq.
-reset
-(cd "$REPO" && PATH="$SANDBOX/no-jq" /bin/bash "$CR" --design x) >/dev/null 2>"$SANDBOX/stderr"
-check "$?:$(cat "$SANDBOX/stderr"):$(no_claude)" "1:cr: --design: yq is not on PATH; it needs mikefarah yq v4 or higher:" \
-  "--design, no yq: exit 1 naming yq, claude does not run"
-(cd "$REPO" && PATH="$SANDBOX/no-jq" /bin/bash "$CR" x) >/dev/null 2>&1
-check "$?:$(no_claude)" "0:ran" "no --design, no yq: claude runs"
-PATH="$SANDBOX/yq-python:$PATH" design_refusal "a yq that is not mikefarah's" "yq is not mikefarah yq v4 or higher: yq 3.2.3"
-PATH="$SANDBOX/yq-v3:$PATH" design_refusal "mikefarah yq v3" \
-  "yq is not mikefarah yq v4 or higher: yq (https://github.com/mikefarah/yq/) version 3.4.1"
-
-# Without --design, cr runs no yq and reads no config, even a malformed one.
-printf 'schema-version: 1\ntopics: [a\n' >"$CC_CONFIG"
-PATH="$SANDBOX/yq-spy:$PATH" run_cr "$REPO" x --model opus
-check "$RC:$(cat "$SANDBOX/yq.calls" 2>/dev/null)" "0:" "no --design: no yq call, a malformed config is not read"
-check "$(sed -n '9,$p' "$SANDBOX/claude.args")" "$(lines --model opus)" "no --design: no design argument"
+printf 'schema-version: 7\nnew-key: 1\ncr-plugin-overrides: true\n' >"$CC_CONFIG"
+cp "$CC_CONFIG" "$SANDBOX/config.before"
+run_cr "$REPO" x --model opus
+check "$RC:$(sed -n '9,$p' "$SANDBOX/claude.args")" "0:$(lines --model opus)" "a higher schema-version: claude runs, with no design argument"
+check "$(cmp -s "$CC_CONFIG" "$SANDBOX/config.before" && echo same)" "same" "cr does not write the config"
 rm "$CC_CONFIG"
-PATH="$SANDBOX/yq-spy:$PATH" run_cr "$REPO" --design x
-check "$RC:$([ -s "$SANDBOX/yq.calls" ] && echo called)" "0:called" "--design: cr runs yq"
+
+# --- bin/cr: the plugin overrides -------------------------------------------
+SETS="$XDG_STATE_HOME/cc-tools/plugin-overrides"
+
+# override <account> <plugin> <N> -- put an override from pull request N,
+# taken at commit c<N>, in the account's set.
+override() {
+  mkdir -p "$SETS/$1/$2/bin"
+  printf 'source: "%s"\nkind: pr\nrepository: github.com/o/r\ncommit: c%s\nref: refs/pull/%s/head\n' "$3" "$3" "$3" \
+    >"$SETS/$1/$2/.cr-plugin-override.yml"
+}
+# pr <state> <head> -- what gh answers about every pull request.
+pr() {
+  printf '{"data": {"repository": {"defaultBranchRef": {"name": "main"}, "pullRequest": {"state": "%s", "baseRefName": "main", "headRefOid": "%s"}}}}\n' \
+    "$1" "$2" >"$SANDBOX/gh.pr"
+}
+pr OPEN c7
+
+# With no set, an empty one, or overrides off, the command line and the
+# environment are the same.
+run_cr "$REPO" --no-plugin-overrides x
+OFF_ARGS=$ARGS
+OFF_ENV=$(sort "$SANDBOX/claude.allenv")
+check_contains "$ENV" "cpd=unset" "--no-plugin-overrides: CLAUDE_CODE_PLUGIN_DIRS is unset"
+# same_as_off <label> -- the last launch matches that one, and stderr names
+# no override.
+same_as_off() {
+  check "$RC:$ARGS" "0:$OFF_ARGS" "$1: the command line is the one without overrides"
+  check "$(sort "$SANDBOX/claude.allenv")" "$OFF_ENV" "$1: the environment is the one without overrides"
+  check "$ERR" "$DETECTED" "$1: nothing about overrides on stderr, and no wait"
+}
+run_cr "$REPO" x
+same_as_off "no override set"
+check "$([ -e "$SETS" ] && echo there)" "" "no override set: cr creates none"
+mkdir -p "$SETS/default"
+run_cr "$REPO" x
+same_as_off "an empty override set"
+override default alpha 7
+run_cr "$REPO" --no-plugin-overrides x
+same_as_off "--no-plugin-overrides over a set with a plugin"
+check "$GH" "repo view https://github.com/owner/my-repo.git --json url --jq .url" "--no-plugin-overrides: no prune"
+design_config 'cr-plugin-overrides: false'
+run_cr "$REPO" x
+same_as_off "cr-plugin-overrides: false over a set with a plugin"
+check "$GH" "repo view https://github.com/owner/my-repo.git --json url --jq .url" "cr-plugin-overrides: false: no prune"
+
+# On: the overrides are printed, and cr waits for Enter.
+LOADING="cr: loading plugin overrides from $SETS/default:
+  alpha  from 7  at c7
+cr: press Enter to launch with them "
+echo >"$SANDBOX/stdin"
+run_cr "$REPO" --plugin-overrides x
+check "$RC:$ERR" "0:$LOADING$DETECTED" "--plugin-overrides over cr-plugin-overrides: false: the overrides are printed"
+check_contains "$ENV" "cpd=$SETS/default" "--plugin-overrides: claude runs with the set"
+rm "$CC_CONFIG"
+run_cr "$REPO" x
+check "$RC:$ERR:$ARGS" "0:$LOADING$DETECTED:$OFF_ARGS" "a set with a plugin, no config: loaded by default, after Enter"
+check_contains "$ENV" "cpd=$SETS/default" "a set with a plugin: CLAUDE_CODE_PLUGIN_DIRS names it"
+: >"$SANDBOX/stdin"
+run_cr "$REPO" x
+check "$RC:$ERR:$(no_claude)" "1:$LOADING
+cr: no Enter was given; launching nothing:" "end of file in place of Enter: claude does not run"
+design_config 'cr-plugin-overrides-confirm: true'
+run_cr "$REPO" x
+check "$RC:$(no_claude)" "1:" "cr-plugin-overrides-confirm: true: cr waits"
+design_config 'cr-plugin-overrides-confirm: false'
+run_cr "$REPO" x
+check "$RC:$ERR" "0:${LOADING%cr: press*}$DETECTED" "cr-plugin-overrides-confirm: false: printed, no wait"
+
+# Each account has its own set.
+run_cr "$REPO" --as work_1-a x
+check "$RC:$ERR" "0:$DETECTED" "--as, default's set alone holds a plugin: nothing is loaded"
+check_contains "$ENV" "cpd=unset" "--as, default's set alone holds a plugin: CLAUDE_CODE_PLUGIN_DIRS is unset"
+override work_1-a beta 7
+run_cr "$REPO" --as work_1-a x
+check_contains "$ENV" "cpd=$SETS/work_1-a" "--as: the account's set is loaded"
+check_contains "$ERR" "  beta  from 7  at c7" "--as: the account's overrides are printed"
+rm -r "$SETS/work_1-a"
+
+# The naming run gets the set too, after the wait.
+for flag in --issues --orchestrate --orchestrate-ready; do
+  run_cr "$REPO" "$flag" 7
+  check "$RC:$(grep cpd= "$SANDBOX/naming.env"):$(grep cpd= "$SANDBOX/claude.env")" "0:cpd=$SETS/default:cpd=$SETS/default" \
+    "$flag: the naming run and the session load the same set"
+done
+rm "$CC_CONFIG"
+run_cr "$REPO" --issues 7
+check "$RC:$([ -e "$SANDBOX/naming.args" ] && echo named)" "1:" "--issues, no Enter: the naming run does not start"
+
+# The prune runs first: what it clears is said, what it cannot judge refuses.
+design_config 'cr-plugin-overrides-confirm: false'
+pr OPEN c8
+run_cr "$REPO" x
+check "$RC" "0" "a stale override: claude runs"
+check_contains "$ERR" "cr-plugin-override: warning: kept alpha: it is stale" "a stale override: the prune's warning is shown"
+echo 1 >"$SANDBOX/gh.rc"
+run_cr "$REPO" x
+check "$RC:$(no_claude)" "1:" "the prune fails: exit 1, claude does not run"
+check_contains "$ERR" "stub gh: refused
+cr: cr-plugin-override prune failed; launching nothing" "the prune fails: stderr holds its error and says so"
+rm "$SANDBOX/gh.rc"
+override default gamma 8
+pr MERGED c8
+run_cr "$REPO" x
+check "$RC:$ERR" "0:cleared alpha: github.com/o/r#7 is merged into main
+cleared gamma: github.com/o/r#8 is merged into main
+$DETECTED" "the prune clears the whole set: said, nothing is loaded, no wait"
+check_contains "$ENV" "cpd=unset" "the prune clears the whole set: CLAUDE_CODE_PLUGIN_DIRS is unset"
+
+# github-ref and cr-plugin-override come from the set when it holds their
+# plugin. Each stand-in records that it ran.
+pr OPEN c7
+override default github-tools 7
+cp "$GITHUB_TOOLS/bin/github-ref" "$SETS/default/github-tools/bin/real-ref"
+cat >"$SETS/default/github-tools/bin/github-ref" <<EOF
+#!/bin/bash
+echo "\$1" >>"$SANDBOX/override-ref"
+exec /bin/bash "$GITHUB_TOOLS/bin/github-ref" "\$@"
+EOF
+chmod +x "$SETS/default/github-tools/bin/github-ref"
+echo '[]' >"$SANDBOX/plugins.json"
+run_cr "$REPO" x
+check "$RC:$(cat "$SANDBOX/override-ref" 2>/dev/null)" "0:origin" "github-tools overridden: its github-ref runs, with none installed"
+run_cr "$REPO" --no-plugin-overrides x
+check "$RC:$ERR" "1:$GITHUB_TOOLS_MSG" "github-tools overridden, overrides off, none installed: refused"
+rm "$SANDBOX/override-ref"
+echo "$PLUGINS_WITH_GITHUB_TOOLS" >"$SANDBOX/plugins.json"
+run_cr "$REPO" --no-plugin-overrides x
+check "$RC:$([ -e "$SANDBOX/override-ref" ] && echo ran)" "0:" "github-tools overridden, overrides off: the installed github-ref runs"
+pr MERGED c7
+run_cr "$REPO" x
+check "$RC:$([ -e "$SANDBOX/override-ref" ] && echo ran):$(ls "$SETS/default")" "0::" \
+  "github-tools cleared by the prune: the installed github-ref runs"
+
+pr OPEN c7
+override default cc-tools 7
+cat >"$SETS/default/cc-tools/bin/cr-plugin-override" <<EOF
+#!/bin/bash
+echo "\$1" >>"$SANDBOX/override-tool"
+EOF
+run_cr "$REPO" x
+check "$RC:$(tr '\n' ' ' <"$SANDBOX/override-tool")" "0:prune list " "cc-tools overridden: its cr-plugin-override runs"
+rm "$SANDBOX/override-tool"
+
+# cr run from the cc-tools override itself, as the resolver runs it.
+cp -R "$TEST_DIR/../bin/." "$SETS/default/cc-tools/bin/"
+INSTALLED_CR=$CR
+CR="$SETS/default/cc-tools/bin/cr"
+run_cr "$REPO" x
+check "$RC:$(no_claude)" "0:ran" "cr run from a cc-tools override still open: claude runs"
+pr MERGED c7
+run_cr "$REPO" x
+check "$RC:$ERR:$(no_claude)" "1:cleared cc-tools: github.com/o/r#7 is merged into main
+cr: the prune cleared the cc-tools override this cr runs from; launching nothing. Relaunch, or add another cc-tools override and relaunch:" \
+  "the prune clears the override cr runs from: refused, saying to relaunch"
+CR=$INSTALLED_CR
+pr OPEN c7
+
+# The flags stand anywhere among the leading options, and pass on after them.
+override default alpha 7
+for flags in "--as work_1-a --no-plugin-overrides" "--no-plugin-overrides --as work_1-a" \
+  "--design --no-plugin-overrides --cr-strict" "--name-prefix p --no-plugin-overrides --issues 7"; do
+  read -ra words <<<"$flags"
+  run_cr "$REPO" "${words[@]}"
+  check "$RC:$(grep cpd= "$SANDBOX/claude.env")" "0:cpd=unset" "cr $flags: accepted, overrides off"
+done
+run_cr "$REPO" x --no-plugin-overrides
+check "$(sed -n '9,$p' "$SANDBOX/claude.args"):$(grep cpd= "$SANDBOX/claude.env")" "--no-plugin-overrides:cpd=$SETS/default" \
+  "--no-plugin-overrides after a name word: passed to claude"
+for flags in "--plugin-overrides --no-plugin-overrides" "--no-plugin-overrides --as work_1-a --plugin-overrides"; do
+  read -ra words <<<"$flags"
+  bad_as "cr $flags" "give at most one of --plugin-overrides and --no-plugin-overrides" run_cr "$REPO" "${words[@]}" x
+done
+rm -r "$XDG_STATE_HOME/cc-tools"
+rm "$CC_CONFIG"
 
 # --- bin/cr: the issue flags ------------------------------------------------
 NAMING_TOOLS="$(lines --allowedTools 'Skill(sdlc:reference-resolution)' 'Skill(issues:issue-view)' \
@@ -962,7 +1232,7 @@ mkdir -p "$ACCOUNT/gh"
 : >"$KEYCHAIN"
 echo stored-token >"$SANDBOX/security.token"
 run_cr "$REPO" --design --as work_1-a --name-prefix p --orchestrate 7
-check "$RC:$(cat "$SANDBOX/naming.env")" "0:$(lines "pwd=$REPO" "ccd=$ACCOUNT" ght=stored-token)" \
+check "$RC:$(cat "$SANDBOX/naming.env")" "0:$(lines "pwd=$REPO" "ccd=$ACCOUNT" ght=stored-token cpd=unset)" \
   "--as before the issue flag: the naming run has the account's CLAUDE_CONFIG_DIR and GH_TOKEN"
 check "$(sed -n '/^--debug-file$/{n;p;}' "$SANDBOX/claude.args")" "$ACCOUNT/logs/p: Fix the thing #7 my-repo" \
   "--as with an issue flag: the debug log is the account's"
@@ -1076,6 +1346,21 @@ check_contains "$ENV" "git=yes" "outside a repo: claude runs inside a fresh git 
 check_contains "$ENV" "pwd=$PLAIN
 " "outside a repo: claude runs from the current directory"
 check "$([ -e "$PLAIN/.git" ] && echo left)" "" "outside a repo: the .git is removed on exit"
+check "$ERR" "" "outside a repo: git's own error is not shown"
+
+# Any other failure of the check: refused with git's error, no git init.
+echo "gitdir: $SANDBOX/no-such-gitdir" >"$PLAIN/.git"
+run_cr "$PLAIN" x
+check "$RC:$(no_claude)" "1:" "a .git naming a missing directory: refused"
+check_contains "$ERR" "cr: git cannot tell whether this directory is in a repo: fatal: not a git repository: " \
+  "a .git naming a missing directory: git's error is shown"
+rm "$PLAIN/.git"
+mkdir "$SANDBOX/badconfig"
+git init -q "$SANDBOX/badconfig"
+echo "[core" >"$SANDBOX/badconfig/.git/config"
+run_cr "$SANDBOX/badconfig" x
+check "$RC:$(no_claude)" "1:" "a repo git cannot read: refused"
+check_contains "$ERR" "bad config" "a repo git cannot read: git's error is shown"
 
 local_layers "$PLAIN"
 run_cr "$PLAIN" x
@@ -1130,11 +1415,11 @@ EOF
   chmod +x "$SANDBOX/install/$v/bin/cr"
 done
 
-# PATHs for the resolver: the stub claude, with and without jq.
-mkdir -p "$SANDBOX/withjq" "$SANDBOX/nojq"
+# A PATH for the resolver: the stub claude, jq and yq.
+mkdir -p "$SANDBOX/withjq"
 ln -s "$SANDBOX/bin/claude" "$SANDBOX/withjq/claude"
-ln -s "$SANDBOX/bin/claude" "$SANDBOX/nojq/claude"
 ln -s "$JQ" "$SANDBOX/withjq/jq"
+ln -s "$(command -v yq)" "$SANDBOX/withjq/yq"
 
 # run_resolver <path> [<arg>…] -- run the resolver with PATH=<path>;
 # leaves ERR and RC.
@@ -1191,18 +1476,82 @@ run_resolver "$SANDBOX/withjq" --design --name-prefix
 check "$RC:$(cat "$SANDBOX/enabled.args")" "5:$(lines --design --name-prefix)" \
   "resolver, --name-prefix with no text: passed on for bin/cr to refuse"
 
-CLAUDE_CONFIG_DIR="$HOME/inherited" run_resolver "$SANDBOX/withjq" x
-check "$(cat "$SANDBOX/list.ccd")" "$HOME/inherited" "resolver, no --as, inherited CLAUDE_CONFIG_DIR: left as it is"
+# An inherited CLAUDE_CONFIG_DIR or CLAUDE_CODE_PLUGIN_DIRS is refused.
+for value in "$HOME/inherited" "$ACCOUNT" ''; do
+  for flags in x "--as work_1-a x"; do
+    read -ra words <<<"$flags"
+    CLAUDE_CONFIG_DIR="$value" bad_as "resolver $flags, inherited CLAUDE_CONFIG_DIR '$value'" \
+      "CLAUDE_CONFIG_DIR is set in the environment, to '$value'; unset it, and name an account with --as" \
+      run_resolver "$SANDBOX/withjq" "${words[@]}"
+    CLAUDE_CODE_PLUGIN_DIRS="$value" bad_as "resolver $flags, inherited CLAUDE_CODE_PLUGIN_DIRS '$value'" \
+      "CLAUDE_CODE_PLUGIN_DIRS is set in the environment; unset it, since cr sets it itself" \
+      run_resolver "$SANDBOX/withjq" "${words[@]}"
+  done
+done
 
 bad_as_cases "resolver --as" run_resolver "$SANDBOX/withjq"
 
-ERR=$(env -u HOME PATH="$SANDBOX/withjq" /bin/bash "$RESOLVER" --as work_1-a x 2>&1)
-check "$?:$ERR" "1:cr: --as: HOME is not set" "resolver --as, HOME unset: exit 1 with a message"
+# The config file, and the cc-tools override.
+bad_config_cases "resolver" run_resolver "$SANDBOX/withjq"
+rm "$CC_CONFIG"
+for account in default work_1-a; do
+  mkdir -p "$SETS/$account/cc-tools/bin"
+  cat >"$SETS/$account/cc-tools/bin/cr" <<EOF
+#!/bin/sh
+{
+  echo "$account"
+  echo "\${CLAUDE_CONFIG_DIR-unset}"
+  for a in "\$@"; do printf '%s\n' "\$a"; done
+} >"$SANDBOX/override.args"
+exit 6
+EOF
+  chmod +x "$SETS/$account/cc-tools/bin/cr"
+done
+# resolves <expected> <label> <arg>… -- `<account> <CLAUDE_CONFIG_DIR>` when
+# the override's bin/cr ran, or `installed`, and the arguments either got.
+resolves() {
+  local want=$1 label=$2 got
+  shift 2
+  rm -f "$SANDBOX/override.args"
+  run_resolver "$SANDBOX/withjq" "$@"
+  if [ -f "$SANDBOX/override.args" ]; then
+    got="$RC $(tr '\n' ' ' <"$SANDBOX/override.args")"
+  else
+    got="$RC installed $(tr '\n' ' ' <"$SANDBOX/enabled.args")"
+  fi
+  check "$got" "$want $* " "resolver, $label: $*"
+}
+resolves "6 default unset" "cc-tools overridden" a
+resolves "6 default unset" "cc-tools overridden" --plugin-overrides a
+resolves "6 work_1-a $ACCOUNT" "cc-tools overridden" --as work_1-a a
+resolves "5 installed" "cc-tools overridden, overrides off" --no-plugin-overrides a
+resolves "5 installed" "cc-tools overridden, overrides off" --as work_1-a --no-plugin-overrides a
+resolves "5 installed" "cc-tools overridden, overrides off" --no-plugin-overrides --design --as work_1-a a
+resolves "6 default unset" "the flag after a name word" a --no-plugin-overrides
+design_config 'cr-plugin-overrides: false'
+resolves "5 installed" "cr-plugin-overrides: false" a
+resolves "6 default unset" "cr-plugin-overrides: false" --plugin-overrides a
+rm "$CC_CONFIG"
+rm -r "$SETS/default/cc-tools"
+resolves "5 installed" "a set without cc-tools" a
+bad_as "resolver, both flags" "give at most one of --plugin-overrides and --no-plugin-overrides" \
+  run_resolver "$SANDBOX/withjq" --plugin-overrides --cr-strict --no-plugin-overrides a
+rm -r "$SETS"
 
-run_resolver "$SANDBOX/nojq" a
-check "$RC" "1" "resolver, no jq: exit 1"
-check_contains "$ERR" "cr: jq is not on PATH" "resolver, no jq: stderr says so"
-check "$([ -f "$SANDBOX/enabled.args" ] && echo ran)" "" "resolver, no jq: bin/cr does not run"
+# Prerequisites, whatever the arguments, ahead of the environment.
+for tool in claude jq yq; do
+  mv "$SANDBOX/withjq/$tool" "$SANDBOX/aside/$tool"
+  bad_as "resolver, no $tool" "cannot start: $tool is not on PATH" run_resolver "$SANDBOX/withjq" a
+  mv "$SANDBOX/aside/$tool" "$SANDBOX/withjq/$tool"
+done
+for flags in x "--as nobody" --as; do
+  read -ra words <<<"$flags"
+  ERR=$(env -u HOME CLAUDE_CONFIG_DIR=/x PATH="$SANDBOX/nothing" /bin/bash "$RESOLVER" "${words[@]}" 2>&1)
+  check "$?:$ERR" "1:cr: cannot start: HOME is not set; claude is not on PATH; jq is not on PATH; yq is not on PATH" \
+    "resolver $flags, nothing on PATH and no HOME: every one named"
+done
+bad_as "resolver, a yq that is not mikefarah's" "${PYTHON_YQ_MSG#cr: }" run_resolver "$SANDBOX/yq-python:$SANDBOX/withjq" a
+bad_as "resolver, mikefarah yq v3" "${V3_YQ_MSG#cr: }" run_resolver "$SANDBOX/yq-v3:$SANDBOX/withjq" a
 
 echo "[$(entry cc-tools@thevoskamps false "$SANDBOX/install/disabled")]" >"$SANDBOX/plugins.json"
 run_resolver "$SANDBOX/withjq" a

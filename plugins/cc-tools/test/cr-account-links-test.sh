@@ -110,7 +110,7 @@ for args in "" "bogus" "list x" "add" "remove" "add a b" "remove a b" "gh-login"
   check "$RC:$OUT:$ERR" "$USAGE" "arguments '$args': refused with the usage"
 done
 for mode in add remove gh-login; do
-  for bad in "" backup a.b a/b "a b" .. "é"; do
+  for bad in "" backup default a.b a/b "a b" .. "é"; do
     before=$(tree)
     run "$mode" "$bad"
     check "$RC:$ERR" "1:cr-account-links: '$bad' is not a valid account name" "$mode '$bad': refused"
@@ -233,7 +233,7 @@ fresh
 run list
 check "$RC:$OUT" "0:no accounts" "list: no accounts"
 
-mkdir "$WORK" "$HOME/.claude.backup" "$HOME/.claude.backup.20260101_000000" "$HOME/.claude.backup.20260101_000000.2" "$HOME/elsewhere"
+mkdir "$WORK" "$HOME/.claude.default" "$HOME/.claude.backup" "$HOME/.claude.backup.20260101_000000" "$HOME/.claude.backup.20260101_000000.2" "$HOME/elsewhere"
 echo '{}' >"$HOME/.claude.json"
 ln -s "$HOME/elsewhere" "$HOME/.claude.linked"
 whitelist CLAUDE.md rules skills docs plugins settings.json
@@ -269,7 +269,7 @@ $(row "real file" settings.json)
 $(row "not whitelisted" ".hidden -> $CLAUDE/gone/deep")
 $(row "not whitelisted" "extra -> $CLAUDE/extra")
 $(row "gh present" "$WORK/gh/work.keychain-db")" \
-  "list: every state, unlisted links into ~/.claude, the gh keychain last, no backup directory, no plain file"
+  "list: every state, unlisted links into ~/.claude, the gh keychain last, no default or backup directory, no plain file"
 check "$(tree)" "$before" "list: nothing changed"
 
 whitelist extra

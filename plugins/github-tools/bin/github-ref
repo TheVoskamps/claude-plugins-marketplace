@@ -66,7 +66,10 @@
 #      becomes github.com; where ssh is not on PATH, fails or reports no
 #      hostname, the host is used as written;
 #   3. hands that URL to `gh repo view <url> --json url --jq .url`, which
-#      keeps gh from choosing another remote by its own priority rules;
+#      keeps gh from choosing another remote by its own priority rules. When
+#      the URL's host is github.com or *.ghe.com, in any letter case, a
+#      failed call is retried twice, ten seconds apart; for any other URL it
+#      is made once;
 #   4. splits the URL gh returned, one trailing / ignored, into host,
 #      owner and repository at its first two `/` after the scheme, and
 #      checks each against the part rules, in that order.
@@ -91,8 +94,12 @@
 #      `shape` when the URL is not https://host/owner/repo.
 #   3  the checkout's repository is needed and cannot be resolved: not in
 #      a git work tree, no `origin` remote, or gh cannot resolve its URL.
-#      Nothing is printed.
-# Nothing is ever written to stderr, so each caller words its own refusal.
+#      When gh cannot, and the URL's host is github.com or *.ghe.com, the
+#      last call's stderr is printed on stderr and nothing on stdout. For any
+#      other URL, `origin` prints one line, the URL handed to gh. Otherwise
+#      nothing is printed.
+# Nothing else is ever written to stderr, so each caller words its own
+# refusal.
 #
 # Runs under the bash 3.2 macOS ships, and needs git and gh on PATH only
 # where the context repository is resolved.
@@ -270,17 +277,63 @@ https_url() {
   printf 'https://%s/%s\n' "$host" "${path#/}"
 }
 
+# on_github <url> -- whether <url>, as https_url prints it, is on GitHub:
+# its host is github.com or *.ghe.com, in any letter case.
+on_github() {
+  local host
+  case "$1" in https://*) ;; *) return 1 ;; esac
+  host=${1#https://}
+  case "${host%%/*}" in
+    [Gg][Ii][Tt][Hh][Uu][Bb].[Cc][Oo][Mm] | ?*.[Gg][Hh][Ee].[Cc][Oo][Mm]) return 0 ;;
+  esac
+  return 1
+}
+
+# gh_repo_url <url> -- set O_URL to the URL `gh repo view` returns for <url>
+# and GH_ERR to what that call wrote on stderr. Returns 1 when the call
+# fails or returns no URL.
+gh_repo_url() {
+  # ASCII RS, which neither gh's error nor a URL holds, divides the two.
+  local rs=$'\036' both
+  both=$(
+    {
+      url=$(gh repo view "$1" --json url --jq .url 2>&3)
+      rc=$?
+    } 3>&1
+    printf '%s%s%s%s' "$rs" "$rc" "$rs" "$url"
+  )
+  O_URL=${both##*"$rs"}
+  both=${both%"$rs"*}
+  GH_ERR=${both%"$rs"*}
+  [ "${both##*"$rs"}" = 0 ] && [ -n "$O_URL" ]
+}
+
 # resolve_origin -- set O_HOST, O_OWNER and O_REPO to the checkout's
 # repository. Returns 3 when it cannot be resolved, and 2 when a part of
 # what gh returned is refused, with O_URL the URL gh returned, O_PART the
-# refused part and O_WHY the reason line a short form prints for it.
+# refused part and O_WHY the reason line a short form prints for it. When gh
+# cannot resolve the URL, writes gh's error on stderr for an origin on
+# GitHub, and sets O_OTHER to the URL handed to gh for any other.
 resolve_origin() {
-  local url rest
+  local url rest tries=1
+  O_OTHER=
   git rev-parse --is-inside-work-tree >/dev/null 2>&1 || return 3
   url=$(git remote get-url origin 2>/dev/null) || return 3
   [ -n "$url" ] || return 3
-  O_URL=$(gh repo view "$(https_url "$url")" --json url --jq .url 2>/dev/null) || return 3
-  [ -n "$O_URL" ] || return 3
+  url=$(https_url "$url")
+  if on_github "$url"; then tries=3; fi
+  until gh_repo_url "$url"; do
+    if [ "$tries" -eq 1 ]; then
+      if on_github "$url"; then
+        printf '%s' "$GH_ERR" >&2
+      else
+        O_OTHER=$url
+      fi
+      return 3
+    fi
+    tries=$((tries - 1))
+    sleep 10
+  done
   rest=${O_URL#https://}
   rest=${rest%/}
   O_PART=$O_URL
@@ -397,6 +450,7 @@ case "$sub" in
     case "$rc" in
       0) printf '%s|%s|%s\n' "$O_HOST" "$O_OWNER" "$O_REPO" ;;
       2) printf '%s|%s\n' "$O_URL" "$O_PART" ;;
+      3) [ -z "$O_OTHER" ] || printf '%s\n' "$O_OTHER" ;;
     esac
     exit "$rc"
     ;;
