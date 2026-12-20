@@ -267,7 +267,8 @@ cache_git() {
 # and safe.directory, without which git may refuse to read the checkout. No
 # other setting is copied, so none can name another repository, as
 # url.<base>.insteadOf and remote.<url>.url do, or another login, as
-# credential.*, http.extraHeader and http.cookieFile do.
+# credential.*, http.extraHeader and http.cookieFile do. A leading ~ is
+# written out, since cache_fetch runs git with another HOME.
 write_fetch_config() {
   local entry key value
   : >"$scratch/gitconfig" || die "cannot write $scratch/gitconfig"
@@ -290,6 +291,10 @@ write_fetch_config() {
       *$'\n'*) value=${entry#*$'\n'} ;;
       *) value=true ;;
     esac
+    case "$value" in
+      \~ | \~/*) value="$HOME${value#?}" ;;
+      ':(optional)~/'*) value=":(optional)$HOME/${value#*/}" ;;
+    esac
     git config --file "$scratch/gitconfig" --add "$key" "$value" || die "cannot write $key to $scratch/gitconfig"
   done <"$scratch/settings"
 }
@@ -297,11 +302,16 @@ write_fetch_config() {
 # cache_fetch <repository> <refspec> -- fetch <refspec> from <repository>, a
 # URL or a path, into $cache, on the config write_fetch_config wrote. Git asks
 # gh alone for a login: an empty GIT_ASKPASS keeps it from running any askpass
-# program. Protocol v2 lets a fetch name any commit. Run it in a subshell.
+# program, and $scratch as HOME keeps libcurl, which git has no setting to
+# stop, from taking one from ~/.netrc. gh gets the real HOME back, to find its
+# own config and login. Protocol v2 lets a fetch name any commit. Run it in a
+# subshell.
 cache_fetch() {
   unset GIT_CONFIG_COUNT GIT_CONFIG_PARAMETERS
   export GIT_CONFIG_GLOBAL="$scratch/gitconfig" GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=
-  cache_git -c protocol.version=2 -c credential.helper= -c credential.helper='!gh auth git-credential' \
+  export GH_HOME="$HOME" HOME="$scratch"
+  cache_git -c protocol.version=2 -c credential.helper= \
+    -c credential.helper="!HOME=\"\$GH_HOME\" gh auth git-credential" \
     fetch --quiet --no-tags --no-write-fetch-head --no-recurse-submodules "$1" "$2"
 }
 

@@ -6,12 +6,13 @@
 # repositories are bare repositories in the sandbox, reached through an
 # insteadOf the stub git adds to each fetch. Covers the prerequisites, the
 # arguments, the account and its token, every source form, the plugins a
-# source touches, the git config a fetch runs on, the conflicts, the marker,
-# the retries, the cache, the symlinked folders, and clear, list and prune.
+# source touches, the git config and the login a fetch runs on, the conflicts,
+# the marker, the retries, the cache, the symlinked folders, and clear, list
+# and prune.
 #
-# Needs git, jq and mikefarah yq v4+ on PATH, and
+# Needs git, jq and mikefarah yq v4+ on PATH, /usr/bin/perl, and
 # plugins/github-tools/bin/github-ref in the same checkout. Reaches no
-# network.
+# network but a server of its own on 127.0.0.1.
 #
 # Usage: cr-plugin-override-test.sh    (exit 0 when every case passes)
 
@@ -21,7 +22,8 @@ TEST_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TOOL="$TEST_DIR/../bin/cr-plugin-override"
 GITHUB_TOOLS_BIN="$(cd "$TEST_DIR/../../github-tools/bin" && pwd)"
 SANDBOX="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/cr-plugin-override-test.XXXXXX")" && pwd -P)"
-trap 'rm -rf "$SANDBOX"' EXIT
+SERVER=
+trap '[ -z "$SERVER" ] || kill "$SERVER"; rm -rf "$SANDBOX"' EXIT
 FAILURES=0
 
 # check <actual> <expected> <label> -- passes when the two are equal, and
@@ -68,6 +70,8 @@ CACHES="$XDG_STATE_HOME/cc-tools/plugin-overrides-cache"
 # repository spelled Acme/Widgets as GitHub spells them. `api graphql`
 # answers from $SANDBOX/gh/<number>.json, or for a query of no number with
 # the default branch main; a number with no file fails as gh does.
+# `auth git-credential get` prints $HOME/gh-login, or fails when that file is
+# absent, as gh does with no login.
 cat >"$SANDBOX/bin/gh" <<EOF
 #!/bin/bash
 printf '%s\n' "\${*//\$'\n'/ }" >>"$SANDBOX/gh.calls"
@@ -98,6 +102,7 @@ case "\$1 \$2" in
       exit 1
     fi
     ;;
+  "auth git-credential") [ "\$3" != get ] || cat "\$HOME/gh-login" 2>/dev/null ;;
 esac
 EOF
 # The stub security logs its call and prints $SANDBOX/security.token.
@@ -239,6 +244,8 @@ git config --file "$GIT_CONFIG_SYSTEM" --add url."$SANDBOX/wrong-system.git".ins
 # These a fetch may need to reach its host, so they stay in force.
 git config --global http.lowSpeedTime 99
 git config --global http.https://github.com.sslCAInfo "$SANDBOX/ca \"1\".pem"
+git config --global http.https://github.com.sslCert ':(optional)~/cert.pem'
+git config --global http.https://github.com.sslKey \~/key.pem
 git config --global safe.directory '*'
 
 # Through file://, since a clone by path takes every object, reachable or not.
@@ -421,13 +428,15 @@ check "$(git -C "$SANDBOX/tree" ls-tree -r "$(git -C "$SANDBOX/tree" write-tree)
 
 # Fetches: as gh's user, without a prompt, from the URL GitHub returned.
 tool add 1
-check "$(grep -c '' "$SANDBOX/fetches"):$(grep -c "^prompt=0 askpass= .* -c credential.helper= -c credential.helper=!gh auth git-credential .* https://github.com/Acme/Widgets.git " "$SANDBOX/fetches")" \
+check "$(grep -c '' "$SANDBOX/fetches"):$(grep -c "^prompt=0 askpass= .* -c credential.helper= -c credential.helper=!HOME=\"\$GH_HOME\" gh auth git-credential .* https://github.com/Acme/Widgets.git " "$SANDBOX/fetches")" \
   "2:2" "every fetch goes through gh's credential helper alone"
 # fetch_settings -- the settings the last fetch ran on, sorted.
 fetch_settings() {
   sort "$SANDBOX/fetch-config"
 }
 REACH="http.https://github.com.sslcainfo=$SANDBOX/ca \"1\".pem
+http.https://github.com.sslcert=:(optional)$HOME/cert.pem
+http.https://github.com.sslkey=$HOME/key.pem
 http.lowspeedtime=99
 safe.directory=*"
 check "$(fetch_settings)" "$REACH" "a fetch from GitHub runs on the settings that reach its host, and no other"
@@ -435,6 +444,8 @@ fresh
 GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=url."$SANDBOX/wrong.git".insteadOf GIT_CONFIG_VALUE_0=https://github.com/Acme/Widgets.git \
   GIT_CONFIG_KEY_1=http.proxy GIT_CONFIG_VALUE_1=http://proxy.example tool add 1
 check "$RC:$(plugins):$(fetch_settings)" "0:alpha :http.https://github.com.sslcainfo=$SANDBOX/ca \"1\".pem
+http.https://github.com.sslcert=:(optional)$HOME/cert.pem
+http.https://github.com.sslkey=$HOME/key.pem
 http.lowspeedtime=99
 http.proxy=http://proxy.example
 safe.directory=*" "the config in the environment is filtered the same"
@@ -443,6 +454,53 @@ git config --file "$SANDBOX/template/config" url."$SANDBOX/wrong.git".insteadOf 
 fresh
 GIT_TEMPLATE_DIR="$SANDBOX/template" tool add 1
 check "$RC:$(plugins)" "0:alpha " "the user's repository template gives the cache no config"
+
+# The login a fetch sends, with an entry for the host in ~/.netrc. The server
+# answers every request 401, logging the login it came with, or `none`, to
+# $SANDBOX/logins.
+/usr/bin/perl -MIO::Socket::INET -MMIME::Base64 -e '
+  my ($port, $log) = @ARGV;
+  my $s = IO::Socket::INET->new(LocalAddr => "127.0.0.1", LocalPort => 0, Listen => 5) or die "listen: $!";
+  open(my $p, ">", "$port.new") or die "$port.new: $!";
+  print $p $s->sockport;
+  close $p;
+  rename "$port.new", $port;
+  while (my $c = $s->accept) {
+    my $login = "none";
+    while (my $line = <$c>) {
+      $login = decode_base64($1) if $line =~ /^Authorization: Basic (\S+)/i;
+      last if $line =~ /^\r?\n$/;
+    }
+    open(my $l, ">>", $log) or die "$log: $!";
+    print $l "$login\n";
+    close $l;
+    print $c "HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"x\"\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+    close $c;
+  }' "$SANDBOX/port" "$SANDBOX/logins" &
+SERVER=$!
+while [ ! -e "$SANDBOX/port" ] && kill -0 "$SERVER" 2>/dev/null; do /bin/sleep 0.1; done
+SERVER_URL="http://127.0.0.1:$(cat "$SANDBOX/port")/widgets.git"
+printf 'machine 127.0.0.1 login netrc password wrong\n' >"$HOME/.netrc"
+git config --file "$SANDBOX/github.gitconfig" --rename-section url."$UP" url."$SERVER_URL"
+# logins <source> -- the distinct logins the fetches of adding it sent.
+logins() {
+  fresh
+  rm -f "$SANDBOX/logins"
+  no_proxy=127.0.0.1 tool add "$1"
+  sort -u "$SANDBOX/logins" | tr '\n' ' '
+}
+for form in 1 feature/x; do
+  check "$(logins "$form")" "none " "add $form, gh with no login: the one in ~/.netrc is not sent"
+done
+printf 'username=gh-user\npassword=gh-token\n' >"$HOME/gh-login"
+for form in 1 feature/x; do
+  check "$(logins "$form")" "gh-user:gh-token none " "add $form, gh with a login: no other is sent"
+done
+rm "$HOME/.netrc" "$HOME/gh-login"
+git config --file "$SANDBOX/github.gitconfig" --rename-section url."$SERVER_URL" url."$UP"
+kill "$SERVER"
+wait "$SERVER" 2>/dev/null
+SERVER=
 
 # Issues.
 for form in 21 '#21' https://github.com/acme/widgets/issues/21; do
