@@ -47,11 +47,14 @@
 # refs/tags/<name> always name the branch and the tag. Two sources with the
 # same repository and ref are one.
 #
-# A source is fetched from the address of the checkout's `origin` when
-# `origin` resolves to the source's repository, and from
-# https://<repository>.git otherwise. prune fetches from the address add did,
-# which the marker holds. Every fetch runs on the user's own git
-# configuration and login, with or without --as.
+# The address of a source's repository is that of the checkout's `origin`
+# when `origin` resolves to that repository, and https://<repository>.git
+# otherwise. add fetches a pull request's head, and the branch any source's
+# merge base is taken with, from there; the commit of a branch, tag or commit
+# that this does not bring comes from the checkout. prune fetches from the
+# same address, which the marker holds. Every fetch runs on the user's own
+# git configuration, with or without --as. A credential helper that asks gh
+# for the login gets the one gh runs on here.
 #
 # A source touches a plugin when a file that differs between its commit and
 # the merge base belongs to it: the nearest folder above the file, in the
@@ -63,7 +66,7 @@
 # State, under ${XDG_STATE_HOME:-$HOME/.local/state}/cc-tools/:
 #   plugin-overrides/<account>/<plugin>/  the plugin's tree at the commit,
 #       with the marker .cr-plugin-override.yml, holding source, kind,
-#       repository, commit, ref and url, the address it was fetched from
+#       repository, commit, ref and url, the address of the repository
 #   plugin-overrides-cache/<account>/<host>/<owner>/<repo>.git  a bare
 #       repository every fetch goes into, so the checkout gains nothing
 # Either <account> folder may be a symlink to another account's. An override
@@ -300,7 +303,7 @@ quoted() {
 # --- add --------------------------------------------------------------------
 # The sources, one index each: the text as given, the kind, the repository,
 # the ref, the branch its merge base is taken with, the commit, which is empty
-# for a pull request until it is fetched, and the address it is fetched from,
+# for a pull request until it is fetched, and the address of the repository,
 # which resolve_source sets.
 src_text=()
 src_kind=()
@@ -369,7 +372,8 @@ classify_item() {
 
 # find_origin -- set ORIGIN to the repository the checkout's `origin`
 # resolves to and ORIGIN_URL to its address. Returns 1, with ERR set to
-# github-ref's error and ORIGIN empty, when it does not resolve.
+# github-ref's error and ORIGIN empty, when it does not resolve, and exits 1
+# when git cannot give the address.
 ORIGIN=
 find_origin() {
   local line
@@ -464,7 +468,8 @@ plug_root=()
 plug_src=()
 
 # resolve_source <index> -- fetch the source's commit, set it and the address
-# it came from, and add the plugins it touches. find_origin must have run.
+# of its repository, and add the plugins it touches. find_origin must have
+# run.
 resolve_source() {
   local i=$1 text=${src_text[$1]} repo=${src_repo[$1]} commit=${src_commit[$1]} url base checkout roots root name first
   url="https://$repo.git"
@@ -479,8 +484,8 @@ resolve_source() {
   fi
   fetch_branch "$url" "${src_base[i]}" || die "cannot fetch the branch ${src_base[i]} of $repo:$(quoted "$ERR")"
   if ! cache_git cat-file -e "$commit^{commit}" 2>/dev/null; then
-    # A commit the checkout has not pushed comes from the checkout itself.
-    # Protocol v2 lets a fetch name any commit.
+    # A commit the cache still lacks, pushed or not, comes from the checkout
+    # itself. Protocol v2 lets a fetch name any commit.
     checkout=$(git rev-parse --path-format=absolute --git-common-dir) || die "cannot find this checkout's git directory"
     cache_git -c protocol.version=2 fetch --quiet --no-tags --no-write-fetch-head --no-recurse-submodules \
       "$checkout" "+$commit:refs/commits/$commit" 2>"$scratch/stderr" ||
