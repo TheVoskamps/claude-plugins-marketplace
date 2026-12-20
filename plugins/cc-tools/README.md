@@ -61,23 +61,29 @@ Each of these gets worse the longer you leave it:
 ## Before it will work
 
 - **`gh`, authenticated.** `cr` resolves the repo's host, owner and
-  name through it, and refuses to launch without it. The skills that
-  report on upstream Claude Code read `anthropics/claude-code` through
-  it.
+  name through it, and refuses to launch without it. The plugin
+  override script reads pull requests and default branches through it,
+  and refuses to start without it. The skills that report on upstream
+  Claude Code read `anthropics/claude-code` through it.
 - **Claude Code 2.1.280 or later**, if you want `cr`. That is the
   first version that loads a folder of plugins named in
   `CLAUDE_CODE_PLUGIN_DIRS`, which is how `cr` loads plugin overrides.
   `cr` refuses to launch on an older one, whether or not the launch
   loads an override.
 - **The `github-tools` plugin, installed and enabled**, if you want
-  `cr`. Its `github-ref` is what turns the repo's `origin` into a
-  host, owner and name. It is installed with cc-tools as a dependency;
-  under `--as <name>` it has to be enabled for that account.
-- **`jq`**, if you want `cr`. The resolver at `~/.local/bin/cr` reads
-  `claude plugin list --json` through it to find where the enabled
-  cc-tools is installed, and the launcher merges the settings layers
-  with it; each refuses with a message on stderr without it, rather
-  than guessing a path or launching with the layers dropped.
+  `cr` or the plugin override skills. Its `github-ref` is what turns
+  the repo's `origin` into a host, owner and name, and what the
+  override script resolves each source with; that script refuses to
+  start without `github-ref` on `PATH`. It is installed with cc-tools
+  as a dependency; under `--as <name>` it has to be enabled for that
+  account.
+- **`jq`**, if you want `cr` or the plugin override skills. The
+  resolver at `~/.local/bin/cr` reads `claude plugin list --json`
+  through it to find where the enabled cc-tools is installed, the
+  launcher merges the settings layers with it, and the override script
+  reads GitHub's answers and its markers with it; each refuses with a
+  message on stderr without it, rather than guessing a path, launching
+  with the layers dropped or acting on an answer it could not read.
 - **mikefarah `yq`, v4 or higher**, if you want `cr`, the plugin
   override skills or the account link skills. `cr` reads the cc-tools
   config with it, the override script its markers, and the link skills
@@ -760,9 +766,9 @@ what it could not reach.
   `cr-plugin-override` from an overridden `cc-tools`.
 
 With no plugin in the set, `cr` prints nothing about overrides and does
-not wait. With overrides off, or the set empty or absent, `cr` runs no
-prune and builds the `claude` command line and environment it builds
-without this feature.
+not wait. With overrides off, `cr` runs no prune. With overrides off,
+or the set empty or absent, `cr` builds the `claude` command line and
+environment it builds without this feature.
 
 **Turning overrides on and off.** These keys of the config file
 decide, each a boolean that is `true` when absent:
