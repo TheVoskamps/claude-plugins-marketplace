@@ -172,6 +172,9 @@ up:
    becomes `github.com`. Where `ssh` is not on `PATH`, fails or reports
    no hostname, the host is used as written.
 4. It hands that URL to `gh repo view <url> --json url --jq .url`.
+   When the URL's host is `github.com` or `*.ghe.com`, in any letter
+   case, a call that fails is retried twice, ten seconds apart. For any
+   other URL the call is made once.
 5. It splits the URL `gh` returned, one trailing `/` ignored, into
    host, owner and repository at its first two `/` after `https://`,
    and checks each against the part rules, in that order. Whatever
@@ -186,16 +189,43 @@ repository and not `origin`'s. `gh`'s argument parser also takes an
 scp-like URL only when it begins `git@`, which is why every one is
 rewritten.
 
+`github-ref item` and `github-ref repo` resolve `origin` by these same
+steps, retries included, for a short reference that leaves out a part.
+
+An `origin` on GitHub is one `gh` should resolve, so a failure there is
+retried and then shown, rather than taken for a repository that is not
+on GitHub. The host is tested after step 3, so an ssh alias that
+reaches `github.com` is on GitHub. An `origin` on any other host, or
+one naming no host, such as a local path, still gets its one call, so
+a GitHub Enterprise Server host `gh` is logged in to resolves.
+
 ## `github-ref`'s output and exit statuses
 
 | Exit | Meaning | Stdout |
 | --- | --- | --- |
 | 0 | The reference is well formed, or `origin` resolved. | One line, described below; nothing for `name`. |
 | 2 | The text or an argument is malformed, the subcommand is missing or unknown, `item` has no `--type`, a URL names the other type, or the checkout's repository has a part the rules refuse. | A reason line for `item` and `repo`, the refused URL and part for `origin` when the checkout's repository is refused, nothing otherwise. |
-| 3 | The checkout's repository is needed and cannot be resolved: the directory is not in a git work tree, it has no `origin` remote, or `gh` cannot resolve its URL. | Nothing. |
+| 3 | The checkout's repository is needed and cannot be resolved: the directory is not in a git work tree, it has no `origin` remote, or `gh` cannot resolve its URL. | Nothing, except from `origin` for a URL not on GitHub, described below. |
 
-`github-ref` never writes to stderr, on any exit, so each caller words
-its own refusal.
+`github-ref` writes to stderr in one case, and words no message of its
+own, so each caller words its refusal. The case is exit 3 because `gh`
+cannot resolve an `origin` on `github.com` or `*.ghe.com`: once the
+last retry has failed, the error `gh` printed on that attempt goes to
+stderr as it stands, and stdout stays empty. `origin`, `item` and
+`repo` all do this.
+
+For an `origin` on any other host, exit 3 leaves stderr empty, and
+`github-ref origin` prints one line on stdout, the URL it handed to
+`gh`:
+
+```text
+https://git.example.com/owner/repo
+```
+
+`item` and `repo` print nothing there. A caller of `origin` can
+therefore tell the two failures apart on exit 3: an empty stdout is a
+repository on GitHub that did not resolve, or a directory with no
+`origin` to resolve, and a URL is an `origin` that is not on GitHub.
 
 On exit 0 the line's fields are separated by `|`:
 

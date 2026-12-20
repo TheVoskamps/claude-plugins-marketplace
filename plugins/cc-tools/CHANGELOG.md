@@ -1,5 +1,72 @@
 # cc-tools changelog
 
+## 0.18.0 — 2026-12-19
+
+`cr` can load plugins from unmerged pull requests, branches, tags and
+commits over the installed ones. It also checks more before it
+launches, and refuses several launches it used to make.
+
+Plugin overrides:
+
+- Each account has an override set, a folder of plugins under
+  `${XDG_STATE_HOME:-~/.local/state}/cc-tools/plugin-overrides/<account>/`,
+  with `default` as the account of a launch without `--as`. `cr` hands
+  it to `claude` in `CLAUDE_CODE_PLUGIN_DIRS`, and a plugin in it takes
+  precedence over the installed plugin of the same name.
+- `cr-plugin-override` is new, with `add`, `clear`, `list` and `prune`
+  subcommands and a skill for each: `/cc-tools:cr-plugin-override-add`,
+  `-clear`, `-list` and `-prune`. `add` takes a pull request, an issue
+  that one open pull request closes, or a branch, tag or commit of the
+  current checkout, and overrides every plugin that source touches.
+  Sources are fetched into a cache repository of the account's, never
+  into your checkout.
+- Before each launch `cr` prunes the set, clearing an override whose
+  pull request is merged or closed or whose commit is on the default
+  branch, prints the overrides it will load, and waits for Enter.
+- `cr --plugin-overrides` and `cr --no-plugin-overrides` turn loading
+  on or off for one launch. The new config keys `cr-plugin-overrides`
+  and `cr-plugin-overrides-confirm`, both `true` when absent, turn
+  loading and the wait for Enter off otherwise.
+- With `cc-tools` itself overridden, `cr` runs that override's
+  launcher, and a session deploys that override's resolver to
+  `~/.local/bin/cr` until a session without it restores the installed
+  one.
+- An override uses a Claude Code data folder of its own, and a plugin
+  that managed settings force on or off cannot be overridden.
+
+`default` is now a reserved account name, as `backup` is: `--as default`
+is refused, and `~/.claude.default` is never listed or linked as an
+account.
+
+Launches `cr` now refuses, each with a message naming the cause:
+
+- One started with `CLAUDE_CONFIG_DIR` set in the environment, which
+  `cr` used to run in. Name the account with `--as` instead.
+- One started with `CLAUDE_CODE_PLUGIN_DIRS` set.
+- One started with `GH_TOKEN` or `GITHUB_TOKEN` set, without `--as` or
+  for an account with no GitHub token of its own. `cr` used to hand an
+  inherited `GH_TOKEN` to the session. An account with its own token
+  still launches, on that token.
+- One in a checkout whose `origin` is on `github.com` or `*.ghe.com`
+  and cannot be resolved, which used to launch without the owner and
+  repo settings layers. An `origin` on any other host still does.
+- One where git's check for a repository fails for any reason but
+  there being none. `cr` used to treat every failure as no repository
+  and run `git init`.
+- One with a malformed `config.yml`, a `schema-version` that is absent,
+  not an integer or below 1, or a `cr-plugin-overrides` or
+  `cr-plugin-overrides-confirm` that is not a boolean. `cr` now reads
+  the file on every launch, where it read it under `--design` only.
+- One whose prune fails, such as when GitHub cannot be reached.
+  `--no-plugin-overrides` launches without the set.
+- One without mikefarah `yq` v4 or higher or without macOS's `security`
+  on `PATH`, whatever the flags. `cr` used to need `yq` under
+  `--design` only, and `security` only for an account with a token.
+- One on a Claude Code older than 2.1.280.
+
+`cr` and the resolver each check all their prerequisites together
+before any other work, and name every one missing in one line.
+
 ## 0.17.1 — 2026-12-09
 
 Documentation only; `cr` behaves as before. The README now gives the

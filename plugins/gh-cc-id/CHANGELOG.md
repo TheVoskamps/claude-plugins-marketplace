@@ -1,5 +1,15 @@
 # gh-cc-id changelog
 
+## 0.4.1 — 2026-12-19
+
+Where the plugin runs `gh` as you, it now clears `GITHUB_TOKEN` and
+`GITHUB_ENTERPRISE_TOKEN` as well as `GH_TOKEN` and
+`GH_ENTERPRISE_TOKEN`. `gh` reads the `GITHUB_` pair when the `GH_`
+pair is unset, so a session that inherited one ran those calls on that
+token rather than on your `gh` login. This covers the `gh` shim's call
+for a repository no App covers, its lookup of a checkout's `origin`,
+and the `gh auth git-credential` helper the session's git config sets.
+
 ## 0.4.0 — 2026-12-09
 
 The plugin can now apply its identities to a session. A session
