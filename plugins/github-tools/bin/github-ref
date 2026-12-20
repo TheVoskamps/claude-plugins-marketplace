@@ -101,8 +101,8 @@
 # Nothing else is ever written to stderr, so each caller words its own
 # refusal.
 #
-# Runs under the bash 3.2 macOS ships, and needs git and gh on PATH only
-# where the context repository is resolved.
+# Runs under the bash 3.2 macOS ships, and needs git and gh, and sleep for a
+# retry, on PATH only where the checkout's repository is resolved.
 
 set -u
 

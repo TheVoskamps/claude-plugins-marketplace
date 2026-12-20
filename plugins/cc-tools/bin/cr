@@ -171,8 +171,8 @@ self_root=$(CDPATH='' cd -P -- "$self_root" && pwd -P) || exit 1
 # shellcheck source=lib/cr-common.sh
 . "$self_root/bin/lib/cr-common.sh"
 
-# Every tool any launch runs, so that a launch never fails halfway for want
-# of one.
+# Every tool this script itself runs on any launch, so that it never fails
+# halfway for want of one. cr-plugin-override checks for its own.
 missing_prerequisites claude git gh jq yq security date mkdir mktemp cat rm
 if command -v claude >/dev/null 2>&1; then
   claude_version=$(claude --version 2>&1)
