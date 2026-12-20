@@ -47,6 +47,12 @@
 # refs/tags/<name> always name the branch and the tag. Two sources with the
 # same repository and ref are one.
 #
+# A source is fetched from the address of the checkout's `origin` when
+# `origin` resolves to the source's repository, and from
+# https://<repository>.git otherwise. prune fetches from the address add did,
+# which the marker holds. Every fetch runs on the user's own git
+# configuration and login, with or without --as.
+#
 # A source touches a plugin when a file that differs between its commit and
 # the merge base belongs to it: the nearest folder above the file, in the
 # commit's tree, that holds .claude-plugin/plugin.json is the plugin's root,
@@ -57,7 +63,7 @@
 # State, under ${XDG_STATE_HOME:-$HOME/.local/state}/cc-tools/:
 #   plugin-overrides/<account>/<plugin>/  the plugin's tree at the commit,
 #       with the marker .cr-plugin-override.yml, holding source, kind,
-#       repository, commit and ref
+#       repository, commit, ref and url, the address it was fetched from
 #   plugin-overrides-cache/<account>/<host>/<owner>/<repo>.git  a bare
 #       repository every fetch goes into, so the checkout gains nothing
 # Either <account> folder may be a symlink to another account's. An override
@@ -206,15 +212,15 @@ set_plugins() {
   done
 }
 
-# read_marker <plugin> -- set M_SOURCE, M_KIND, M_REPOSITORY, M_COMMIT and
-# M_REF from the plugin's marker, or exit 1.
+# read_marker <plugin> -- set M_SOURCE, M_KIND, M_REPOSITORY, M_COMMIT, M_REF
+# and M_URL from the plugin's marker, or exit 1.
 read_marker() {
   local file="$set_dir/$1/$MARKER" line
   line=$(yq -o=json -I=0 . "$file" 2>/dev/null | jq -ers '
-    select(length == 1) | .[0] | [.source, .kind, .repository, .commit, .ref]
+    select(length == 1) | .[0] | [.source, .kind, .repository, .commit, .ref, .url]
     | select(all(.[]; type == "string" and . != "")) | @tsv' 2>/dev/null) ||
     die "the override of $1 has no readable marker $file; remove it with: cr-plugin-override clear $1"
-  IFS=$'\t' read -r M_SOURCE M_KIND M_REPOSITORY M_COMMIT M_REF <<<"$line"
+  IFS=$'\t' read -r M_SOURCE M_KIND M_REPOSITORY M_COMMIT M_REF M_URL <<<"$line"
 }
 
 # remove_override <plugin> -- take the plugin's override out of the set.
@@ -261,16 +267,10 @@ cache_git() {
   git --git-dir="$cache" "$@"
 }
 
-# fetch_remote <repository> <refspec> -- fetch <refspec> from <repository>,
-# host/owner/repo, into $cache, as retry runs it. gh's credential helper is
-# the only one asked for a login, and the user's git config applies otherwise,
-# except that the URL is made its own insteadOf, so that no rule for a shorter
-# prefix of it sends the fetch elsewhere, such as to ssh under another login.
+# fetch_remote <url> <refspec> -- fetch <refspec> from <url> into $cache, as
+# retry runs it.
 fetch_remote() {
-  local url="https://$1.git"
-  GIT_TERMINAL_PROMPT=0 retry git --git-dir="$cache" -c credential.helper= \
-    -c credential.helper='!gh auth git-credential' -c "url.$url.insteadOf=$url" \
-    fetch --quiet --no-tags --no-write-fetch-head --no-recurse-submodules "$url" "$2"
+  retry cache_git fetch --quiet --no-tags --no-write-fetch-head --no-recurse-submodules "$1" "$2"
 }
 
 # open_cache <repository> -- set cache to the cache repository of
@@ -282,10 +282,10 @@ open_cache() {
   git init --quiet --bare "$cache" || die "cannot create the cache repository $cache"
 }
 
-# fetch_branch <repository> <branch> -- fetch <branch> of <repository> into
-# $cache and set BRANCH_REF to the ref holding it there, as retry returns. The
-# ref's name is flat, with `%` for each `/`, since git can hold no ref a/b
-# beside a ref a, and the remote may have replaced one by the other.
+# fetch_branch <url> <branch> -- fetch <branch> from <url> into $cache and set
+# BRANCH_REF to the ref holding it there, as retry returns. The ref's name is
+# flat, with `%` for each `/`, since git can hold no ref a/b beside a ref a,
+# and the remote may have replaced one by the other.
 fetch_branch() {
   BRANCH_REF="refs/branches/${2//\//%}"
   fetch_remote "$1" "+refs/heads/$2:$BRANCH_REF"
@@ -299,14 +299,16 @@ quoted() {
 
 # --- add --------------------------------------------------------------------
 # The sources, one index each: the text as given, the kind, the repository,
-# the ref, the branch its merge base is taken with, and the commit, which is
-# empty for a pull request until it is fetched.
+# the ref, the branch its merge base is taken with, the commit, which is empty
+# for a pull request until it is fetched, and the address it is fetched from,
+# which resolve_source sets.
 src_text=()
 src_kind=()
 src_repo=()
 src_ref=()
 src_base=()
 src_commit=()
+src_url=()
 
 # add_source <text> <kind> <repository> <ref> <base branch> <commit> -- add a
 # source, unless one with its repository and ref is there.
@@ -365,16 +367,27 @@ classify_item() {
   add_source "$text" 'pr' "$repo" "refs/pull/$number/head" "$row" ''
 }
 
-# origin_repository <source> -- set ORIGIN to the repository the checkout's
-# `origin` resolves to and ORIGIN_BASE to its default branch, or exit 1
-# naming <source>.
+# find_origin -- set ORIGIN to the repository the checkout's `origin`
+# resolves to and ORIGIN_URL to its address. Returns 1, with ERR set to
+# github-ref's error and ORIGIN empty, when it does not resolve.
 ORIGIN=
-origin_repository() {
+find_origin() {
   local line
   [ -z "$ORIGIN" ] || return 0
-  line=$(github-ref origin 2>"$scratch/stderr") ||
-    die "cannot resolve the repository of this checkout's \`origin\`, which \`$1\` needs$(quoted "$(cat -- "$scratch/stderr")")"
+  if ! line=$(github-ref origin 2>"$scratch/stderr"); then
+    ERR=$(cat -- "$scratch/stderr")
+    return 1
+  fi
+  ORIGIN_URL=$(git remote get-url origin) || die "cannot read the address of this checkout's \`origin\`"
   ORIGIN=${line//|//}
+}
+
+# origin_repository <source> -- run find_origin and set ORIGIN_BASE to the
+# default branch of ORIGIN, or exit 1 naming <source>.
+ORIGIN_BASE=
+origin_repository() {
+  [ -z "$ORIGIN_BASE" ] || return 0
+  find_origin || die "cannot resolve the repository of this checkout's \`origin\`, which \`$1\` needs$(quoted "$ERR")"
   default_branch "$ORIGIN" || die "cannot look up $ORIGIN, which \`$1\` needs:$(quoted "$ERR")"
   ORIGIN_BASE=$DEFAULT_BRANCH
 }
@@ -450,18 +463,21 @@ plug_name=()
 plug_root=()
 plug_src=()
 
-# resolve_source <index> -- fetch the source's commit, set it, and add the
-# plugins it touches.
+# resolve_source <index> -- fetch the source's commit, set it and the address
+# it came from, and add the plugins it touches. find_origin must have run.
 resolve_source() {
-  local i=$1 text=${src_text[$1]} repo=${src_repo[$1]} commit=${src_commit[$1]} base checkout roots root name first
+  local i=$1 text=${src_text[$1]} repo=${src_repo[$1]} commit=${src_commit[$1]} url base checkout roots root name first
+  url="https://$repo.git"
+  if [ "$repo" = "$ORIGIN" ]; then url=$ORIGIN_URL; fi
+  src_url[i]=$url
   open_cache "$repo"
   if [ "${src_kind[i]}" = 'pr' ]; then
-    fetch_remote "$repo" "+${src_ref[i]}:${src_ref[i]}" ||
+    fetch_remote "$url" "+${src_ref[i]}:${src_ref[i]}" ||
       die "cannot fetch pull request \`$text\`:$(quoted "$ERR")"
     commit=$(cache_git rev-parse --verify "${src_ref[i]}^{commit}") || die "cannot read the head of \`$text\` in $cache"
     src_commit[i]=$commit
   fi
-  fetch_branch "$repo" "${src_base[i]}" || die "cannot fetch the branch ${src_base[i]} of $repo:$(quoted "$ERR")"
+  fetch_branch "$url" "${src_base[i]}" || die "cannot fetch the branch ${src_base[i]} of $repo:$(quoted "$ERR")"
   if ! cache_git cat-file -e "$commit^{commit}" 2>/dev/null; then
     # A commit the checkout has not pushed comes from the checkout itself.
     # Protocol v2 lets a fetch name any commit.
@@ -524,9 +540,9 @@ build_override() {
   # Never write through a link the plugin's own tree puts in the marker's
   # place.
   rm -rf -- "${dest:?}/$MARKER"
-  SOURCE="${src_text[i]}" KIND="${src_kind[i]}" REPOSITORY="${src_repo[i]}" COMMIT="${src_commit[i]}" REF="${src_ref[i]}" \
+  SOURCE="${src_text[i]}" KIND="${src_kind[i]}" REPOSITORY="${src_repo[i]}" COMMIT="${src_commit[i]}" REF="${src_ref[i]}" URL="${src_url[i]}" \
     yq -n '.source = strenv(SOURCE) | .kind = strenv(KIND) | .repository = strenv(REPOSITORY)
-      | .commit = strenv(COMMIT) | .ref = strenv(REF)' >"$dest/$MARKER" || die "cannot write $dest/$MARKER"
+      | .commit = strenv(COMMIT) | .ref = strenv(REF) | .url = strenv(URL)' >"$dest/$MARKER" || die "cannot write $dest/$MARKER"
 }
 
 # swap_in <plugin> -- replace the plugin's override by the one built in the
@@ -544,6 +560,8 @@ swap_in() {
 add() {
   local text i j conflicts=0
   for text in "${operands[@]}"; do classify "$text"; done
+  # An `origin` that does not resolve is no source's repository.
+  find_origin || :
   for ((i = 0; i < ${#src_text[@]}; i++)); do resolve_source "$i"; done
 
   for ((i = 0; i < ${#plug_name[@]}; i++)); do
@@ -651,7 +669,7 @@ judge_pr() {
 judge_commit() {
   default_branch "$M_REPOSITORY" || die "cannot reach $M_REPOSITORY; nothing was changed:$(quoted "$ERR")"
   open_cache "$M_REPOSITORY"
-  fetch_branch "$M_REPOSITORY" "$DEFAULT_BRANCH" ||
+  fetch_branch "$M_URL" "$DEFAULT_BRANCH" ||
     die "cannot fetch the branch $DEFAULT_BRANCH of $M_REPOSITORY; nothing was changed:$(quoted "$ERR")"
   # A commit the cache lacks after that fetch is not on the branch.
   if cache_git cat-file -e "$M_COMMIT^{commit}" 2>/dev/null && cache_git merge-base --is-ancestor "$M_COMMIT" "$BRANCH_REF"; then
@@ -664,10 +682,10 @@ judge_commit() {
 prune() {
   local i j seen=() reasons=() warnings=()
   set_plugins
-  # Overrides from one commit of one source are judged once.
+  # Overrides from one commit of one source at one address are judged once.
   for ((i = 0; i < ${#PLUGINS[@]}; i++)); do
     read_marker "${PLUGINS[i]}"
-    seen[i]="$M_REPOSITORY $M_REF $M_COMMIT"
+    seen[i]="$M_REPOSITORY $M_REF $M_COMMIT $M_URL"
     REASON=
     WARNING=
     for ((j = 0; j < i; j++)); do

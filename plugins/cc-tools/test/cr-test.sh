@@ -1000,7 +1000,7 @@ SETS="$XDG_STATE_HOME/cc-tools/plugin-overrides"
 # taken at commit c<N>, in the account's set.
 override() {
   mkdir -p "$SETS/$1/$2/bin"
-  printf 'source: "%s"\nkind: pr\nrepository: github.com/o/r\ncommit: c%s\nref: refs/pull/%s/head\n' "$3" "$3" "$3" \
+  printf 'source: "%s"\nkind: pr\nrepository: github.com/o/r\ncommit: c%s\nref: refs/pull/%s/head\nurl: https://github.com/o/r.git\n' "$3" "$3" "$3" \
     >"$SETS/$1/$2/.cr-plugin-override.yml"
 }
 # pr <state> <head> -- what gh answers about every pull request.

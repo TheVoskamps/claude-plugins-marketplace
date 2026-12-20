@@ -2,12 +2,13 @@
 #
 # cr-plugin-override-test.sh -- drive plugins/cc-tools/bin/cr-plugin-override
 # under the bash 3.2 macOS ships, with HOME and XDG_STATE_HOME in a sandbox
-# and a stub gh, a stub security and a stub sleep first on PATH. GitHub's
-# repositories are bare repositories in the sandbox, reached through git's
-# insteadOf. Covers the prerequisites, the arguments, the account and its
-# token, every source form, the plugins a source touches, the conflicts, the
-# marker, the retries, the cache, the symlinked folders, and clear, list and
-# prune.
+# and a stub gh, a stub ssh, a stub security and a stub sleep first on PATH.
+# GitHub's repositories are bare repositories in the sandbox, reached over
+# https through git's insteadOf and over ssh through the stub ssh. Covers the
+# prerequisites, the arguments, the account and its token, every source form,
+# the address a source is fetched from, the plugins it touches, the conflicts,
+# the marker, the retries, the cache, the symlinked folders, and clear, list
+# and prune.
 #
 # Needs git, jq and mikefarah yq v4+ on PATH, and
 # plugins/github-tools/bin/github-ref in the same checkout. Reaches no
@@ -53,8 +54,7 @@ check_contains() {
 
 export HOME="$SANDBOX/home"
 export XDG_STATE_HOME="$SANDBOX/state"
-# No git here reads the machine's config, whose credential helper may be the
-# keychain's.
+# No git here reads the machine's config.
 unset CLAUDE_CONFIG_DIR GH_TOKEN GITHUB_TOKEN XDG_CONFIG_HOME GIT_CONFIG_GLOBAL GIT_CONFIG_COUNT GIT_CONFIG_PARAMETERS
 export GIT_CONFIG_NOSYSTEM=1
 export GIT_CEILING_DIRECTORIES="$SANDBOX"
@@ -113,13 +113,27 @@ cat >"$SANDBOX/bin/sleep" <<EOF
 #!/bin/sh
 printf '%s\n' "\$1" >>"$SANDBOX/sleeps"
 EOF
-# The git on PATH logs each fetch's GIT_TERMINAL_PROMPT, `unset` when it is,
-# and arguments to $SANDBOX/fetches, and runs the real git.
+# The stub ssh serves acme/widgets.git from upstream.git, and fails while
+# $SANDBOX/ssh.fails exists. It fails `ssh -G` too, so github-ref takes the
+# host as written.
+cat >"$SANDBOX/bin/ssh" <<EOF
+#!/bin/sh
+if [ -e "$SANDBOX/ssh.fails" ]; then
+  echo "stub ssh: unreachable" >&2
+  exit 255
+fi
+case "\$*" in
+  *"git@github.com git-upload-pack 'acme/widgets.git'") exec git upload-pack "$SANDBOX/upstream.git" ;;
+esac
+exit 255
+EOF
+# The git on PATH logs each fetch's arguments to $SANDBOX/fetches, and runs
+# the real git.
 GIT="$(command -v git)"
 cat >"$SANDBOX/bin/git" <<EOF
 #!/bin/sh
 case " \$* " in
-  *' fetch '*) printf 'prompt=%s %s\n' "\${GIT_TERMINAL_PROMPT-unset}" "\$*" >>"$SANDBOX/fetches" ;;
+  *' fetch '*) printf '%s\n' "\$*" >>"$SANDBOX/fetches" ;;
 esac
 exec "$GIT" "\$@"
 EOF
@@ -206,10 +220,9 @@ commit main2 >/dev/null
 git -C "$SEED" push -q "$UP" main base4 feature/x v1 pr1:refs/pull/1/head pr2:refs/pull/2/head pr3:refs/pull/3/head \
   pr4:refs/pull/4/head pr5:refs/pull/5/head pr6:refs/pull/6/head
 
-# The URL is Acme/Widgets whatever spelling the source has, so that only
-# the repository GitHub returns is ever fetched from.
+# The https URL is Acme/Widgets whatever spelling the source has, so that an
+# https fetch reaches only the repository GitHub returns.
 git config --global url."$UP".insteadOf https://github.com/Acme/Widgets.git
-git config --global credential.helper '!echo wrong'
 git config --global protocol.version 0
 
 CHECKOUT="$SANDBOX/checkout"
@@ -293,6 +306,12 @@ snapshot() {
   find "$SETS" -type f -print0 2>/dev/null | sort -z | xargs -0 cksum
 }
 
+# fetched -- the addresses the last run fetched from, each once, on one line.
+# A fetch's last two arguments are the address and the refspec.
+fetched() {
+  awk '{print $(NF - 1)}' "$SANDBOX/fetches" | sort -u | tr '\n' ' '
+}
+
 # refuses <status> <message> <argument>… -- that status, the message in
 # stderr, and no change to any set.
 refuses() {
@@ -373,11 +392,11 @@ for form in 1 '#1' 'widgets#1' 'acme/widgets#1' 'github.com/ACME/widgets#1' http
   fresh
   tool add "$form"
   check "$RC:$ERR:$OUT" "0::alpha  from $form  at $C1" "add $form: says what it wrote"
-  check "$(marker alpha source)|$(marker alpha kind)|$(marker alpha repository)|$(marker alpha commit)|$(marker alpha ref)" \
-    "$form|pr|github.com/Acme/Widgets|$C1|refs/pull/1/head" "add $form: the marker"
+  check "$(marker alpha source)|$(marker alpha kind)|$(marker alpha repository)|$(marker alpha commit)|$(marker alpha ref)|$(marker alpha url)" \
+    "$form|pr|github.com/Acme/Widgets|$C1|refs/pull/1/head|git@github.com:acme/widgets.git" "add $form: the marker"
 done
 check "$(yq '.source | tag' "$SETS/default/alpha/.cr-plugin-override.yml")" '!!str' "the marker's source is a string"
-check "$(yq 'keys | join(" ")' "$SETS/default/alpha/.cr-plugin-override.yml")" "source kind repository commit ref" "the marker's keys"
+check "$(yq 'keys | join(" ")' "$SETS/default/alpha/.cr-plugin-override.yml")" "source kind repository commit ref url" "the marker's keys"
 check "$(find "$CACHES" -name '*.git' -prune)" "$CACHES/default/github.com/Acme/Widgets.git" "the cache is per account and repository"
 tool list
 check "$RC:$OUT" "0:alpha	https://github.com/acme/WIDGETS/pull/1	pr	github.com/Acme/Widgets	$C1" "list: one line of five fields"
@@ -391,12 +410,22 @@ git -C "$SANDBOX/tree" add -A
 check "$(git -C "$SANDBOX/tree" ls-tree -r "$(git -C "$SANDBOX/tree" write-tree)")" "$(cat "$SANDBOX/want")" \
   "the override is the plugin's complete tree: an export-ignored file, a link and modes included"
 
-# Fetches: as gh's user, without a prompt, from the URL GitHub returned, which
-# is its own insteadOf.
+# The address a source is fetched from.
+SSH_URL=git@github.com:acme/widgets.git
+HTTPS_URL=https://github.com/acme/widgets.git
 tool add 1
-URL=https://github.com/Acme/Widgets.git
-check "$(grep -c '' "$SANDBOX/fetches"):$(grep -c "^prompt=0 .* -c credential.helper= -c credential.helper=!gh auth git-credential -c url.$URL.insteadOf=$URL fetch .* $URL " "$SANDBOX/fetches")" \
-  "2:2" "every fetch goes through gh's credential helper alone, from a URL that is its own insteadOf"
+check "$RC:$(fetched)" "0:$SSH_URL " "a source in origin's repository is fetched from origin's ssh address"
+# The rule that leads https to the sandbox is kept from the checkout, whose
+# origin would otherwise read as a path, by a longer one there.
+mkdir "$SANDBOX/acme"
+ln -s "$UP" "$SANDBOX/acme/widgets.git"
+git config --global url."$SANDBOX/acme/".insteadOf https://github.com/acme/
+git -C "$CHECKOUT" config url."$HTTPS_URL".insteadOf "$HTTPS_URL"
+git -C "$CHECKOUT" remote set-url origin "$HTTPS_URL"
+tool add 1
+check "$RC:$(fetched):$(marker alpha url)" "0:$HTTPS_URL :$HTTPS_URL" \
+  "a source in origin's repository is fetched from origin's https address"
+git -C "$CHECKOUT" remote set-url origin "$SSH_URL"
 
 # Issues.
 for form in 21 '#21' https://github.com/acme/widgets/issues/21; do
@@ -417,8 +446,8 @@ refuses 1 "2 open pull requests close it rather than one; pull requests closing 
 added() {
   fresh
   tool add "$1"
-  check "$RC:$(plugins)|$(marker nested kind)|$(marker nested ref)|$(marker nested commit)|$(marker nested repository)" \
-    "0:nested |$2|$3|$4|github.com/Acme/Widgets" "add $1: a $2 of the checkout"
+  check "$RC:$(plugins)|$(marker nested kind)|$(marker nested ref)|$(marker nested commit)|$(marker nested repository)|$(marker nested url)" \
+    "0:nested |$2|$3|$4|github.com/Acme/Widgets|$SSH_URL" "add $1: a $2 of the checkout"
 }
 added feature/x branch refs/heads/feature/x "$CX"
 added refs/heads/feature/x branch refs/heads/feature/x "$CX"
@@ -458,7 +487,8 @@ refuses 1 "\`topic\` is not a PR reference" --dir "$SANDBOX/plain" add topic
 tool --dir "$SANDBOX/plain" add acme/widgets#1
 check "$RC" "1" "owner/repo#N outside a checkout: its host is unknown"
 tool --dir "$SANDBOX/plain" add github.com/acme/widgets#1
-check "$RC" "0" "host/owner/repo#N needs no checkout"
+check "$RC:$(fetched):$(marker alpha url)" "0:https://github.com/Acme/Widgets.git :https://github.com/Acme/Widgets.git" \
+  "host/owner/repo#N needs no checkout, and is fetched over https"
 
 # --- add: nothing reaches the checkout --------------------------------------
 fresh
@@ -499,6 +529,8 @@ pr_json 31 OPEN main "" github.com/Other/rooted
 fresh
 tool add other/rooted#31 1
 check "$RC:$(plugins):$(cat "$SETS/default/rooted/file")" "0:alpha rooted :x" "a plugin at its repository's root, beside one from another repository"
+check "$(marker rooted url):$(marker alpha url)" "https://github.com/Other/rooted.git:$SSH_URL" \
+  "a source in a repository other than origin's is fetched over https"
 
 # --- add: conflicts ---------------------------------------------------------
 fresh
@@ -639,11 +671,18 @@ cleared beta: github.com/Acme/Widgets#2 is closed without merging" "" "" "prune,
 
 tool add feature/x
 pruned "" "" "nested " "prune, a branch not on the default branch: kept"
-# The URL leads to no repository, rather than to the network.
-git config --global --rename-section url."$UP" url."$SANDBOX/nowhere.git"
+tool --dir "$SANDBOX/plain" prune
+check "$RC:$(fetched):$(plugins)" "0:$SSH_URL :nested " "prune outside the checkout: fetches from the marker's url"
+: >"$SANDBOX/ssh.fails"
 refuses 1 "cannot fetch the branch main of github.com/Acme/Widgets; nothing was changed:
-fatal: '$SANDBOX/nowhere.git' does not appear to be a git repository" prune
-git config --global --rename-section url."$SANDBOX/nowhere.git" url."$UP"
+stub ssh: unreachable" prune
+check "$SLEEPS" "10 10 " "prune, the remote unreachable: two retries, ten seconds apart"
+rm "$SANDBOX/ssh.fails"
+fresh
+tool --dir "$SANDBOX/plain" add github.com/acme/widgets#1
+yq -i '.kind = "branch"' "$SETS/default/alpha/.cr-plugin-override.yml"
+tool prune
+check "$RC:$(fetched)" "0:https://github.com/Acme/Widgets.git " "prune in a checkout whose origin has another address: fetches from the marker's url"
 git -C "$SEED" checkout -q main
 git -C "$SEED" merge -q --no-edit feature/x
 git -C "$SEED" push -q "$UP" main
