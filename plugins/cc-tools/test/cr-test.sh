@@ -88,6 +88,8 @@ unset GIT_CONFIG_GLOBAL CLAUDE_CONFIG_DIR CLAUDE_CODE_PLUGIN_DIRS GH_TOKEN GITHU
 # outside-a-repo cases into inside-a-repo ones.
 export GIT_CEILING_DIRECTORIES="$SANDBOX"
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
+# With no init.defaultBranch set, git init prints a hint about it on stderr.
+git config --global init.defaultBranch main
 JQ="$(command -v jq)"
 
 # The stub claude answers `plugin list --json` with $SANDBOX/plugins.json

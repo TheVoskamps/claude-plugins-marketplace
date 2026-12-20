@@ -55,7 +55,7 @@ export HOME="$SANDBOX/home"
 export XDG_STATE_HOME="$SANDBOX/state"
 # No git here reads the machine's config, whose credential helper may be the
 # keychain's.
-unset CLAUDE_CONFIG_DIR GH_TOKEN GITHUB_TOKEN GIT_CONFIG_GLOBAL GIT_CONFIG_COUNT GIT_CONFIG_PARAMETERS
+unset CLAUDE_CONFIG_DIR GH_TOKEN GITHUB_TOKEN XDG_CONFIG_HOME GIT_CONFIG_GLOBAL GIT_CONFIG_COUNT GIT_CONFIG_PARAMETERS
 export GIT_CONFIG_NOSYSTEM=1
 export GIT_CEILING_DIRECTORIES="$SANDBOX"
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
@@ -207,10 +207,8 @@ git -C "$SEED" push -q "$UP" main base4 feature/x v1 pr1:refs/pull/1/head pr2:re
   pr4:refs/pull/4/head pr5:refs/pull/5/head pr6:refs/pull/6/head
 
 # The URL is Acme/Widgets whatever spelling the source has, so that only
-# the repository GitHub returns is ever fetched from. The shorter insteadOf,
-# which would send every github.com fetch elsewhere, must lose.
+# the repository GitHub returns is ever fetched from.
 git config --global url."$UP".insteadOf https://github.com/Acme/Widgets.git
-git config --global url."$SANDBOX/wrong/".insteadOf https://github.com/
 git config --global credential.helper '!echo wrong'
 git config --global protocol.version 0
 
@@ -393,10 +391,12 @@ git -C "$SANDBOX/tree" add -A
 check "$(git -C "$SANDBOX/tree" ls-tree -r "$(git -C "$SANDBOX/tree" write-tree)")" "$(cat "$SANDBOX/want")" \
   "the override is the plugin's complete tree: an export-ignored file, a link and modes included"
 
-# Fetches: as gh's user, without a prompt, from the URL GitHub returned.
+# Fetches: as gh's user, without a prompt, from the URL GitHub returned, which
+# is its own insteadOf.
 tool add 1
-check "$(grep -c '' "$SANDBOX/fetches"):$(grep -c "^prompt=0 .* -c credential.helper= -c credential.helper=!gh auth git-credential .* https://github.com/Acme/Widgets.git " "$SANDBOX/fetches")" \
-  "2:2" "every fetch goes through gh's credential helper alone"
+URL=https://github.com/Acme/Widgets.git
+check "$(grep -c '' "$SANDBOX/fetches"):$(grep -c "^prompt=0 .* -c credential.helper= -c credential.helper=!gh auth git-credential -c url.$URL.insteadOf=$URL fetch .* $URL " "$SANDBOX/fetches")" \
+  "2:2" "every fetch goes through gh's credential helper alone, from a URL that is its own insteadOf"
 
 # Issues.
 for form in 21 '#21' https://github.com/acme/widgets/issues/21; do
