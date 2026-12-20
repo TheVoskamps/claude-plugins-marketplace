@@ -83,7 +83,9 @@ export HOME="$SANDBOX/home"
 export XDG_CONFIG_HOME="$SANDBOX/config"
 export XDG_STATE_HOME="$SANDBOX/state"
 mkdir -p "$HOME"
-unset GIT_CONFIG_GLOBAL CLAUDE_CONFIG_DIR CLAUDE_CODE_PLUGIN_DIRS GH_TOKEN GITHUB_TOKEN
+unset CLAUDE_CONFIG_DIR CLAUDE_CODE_PLUGIN_DIRS GH_TOKEN GITHUB_TOKEN
+# No git here reads an inherited GIT_ variable.
+unset "${!GIT_@}"
 # Keeps git from finding a repo above the sandbox, which would turn the
 # outside-a-repo cases into inside-a-repo ones.
 export GIT_CEILING_DIRECTORIES="$SANDBOX"

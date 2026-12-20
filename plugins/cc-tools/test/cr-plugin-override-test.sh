@@ -54,8 +54,9 @@ check_contains() {
 
 export HOME="$SANDBOX/home"
 export XDG_STATE_HOME="$SANDBOX/state"
-# No git here reads the machine's config.
-unset CLAUDE_CONFIG_DIR GH_TOKEN GITHUB_TOKEN XDG_CONFIG_HOME GIT_CONFIG_GLOBAL GIT_CONFIG_COUNT GIT_CONFIG_PARAMETERS
+unset CLAUDE_CONFIG_DIR GH_TOKEN GITHUB_TOKEN XDG_CONFIG_HOME
+# No git here reads the machine's config or an inherited GIT_ variable.
+unset "${!GIT_@}"
 export GIT_CONFIG_NOSYSTEM=1
 export GIT_CEILING_DIRECTORIES="$SANDBOX"
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
