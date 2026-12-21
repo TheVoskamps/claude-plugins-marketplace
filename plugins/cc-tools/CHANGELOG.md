@@ -1,5 +1,26 @@
 # cc-tools changelog
 
+## 0.19.0 — 2026-12-20
+
+`cr` takes `--remote-work rc|slack|none`, which chooses how a session
+can be worked remotely. Until now every session got Claude Code's
+remote control.
+
+- `--remote-work rc`, like a launch without the flag, passes
+  `--remote-control` to `claude`.
+- `--remote-work slack` launches the session for the
+  `slack-remote-control` plugin instead: `cr` passes
+  `--dangerously-load-development-channels plugin:slack-remote-control@thevoskamps-remote-work`
+  and sets `SLACK_REMOTE_CONTROL=1` for the session. It checks nothing
+  about the plugin or Slack, so the session launches also where Slack
+  cannot work; Claude Code names a missing plugin at startup, and the
+  session says any other reason. Claude Code shows a "Development
+  channels warning" at each such launch, which you have to accept.
+- `--remote-work none` launches with no remote control.
+
+`cr` refuses a value other than those, `--remote-work` with no value,
+a second `--remote-work` and `--remote-work=<value>`.
+
 ## 0.18.0 — 2026-12-19
 
 `cr` can load plugins from unmerged pull requests, branches, tags and

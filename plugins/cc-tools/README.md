@@ -175,12 +175,14 @@ repo you are in, named after that repo. Its shape:
 ```text
 cr [--cr-strict] [--as <name>] [--design] [--name-prefix <text>]
    [--plugin-overrides | --no-plugin-overrides]
+   [--remote-work rc|slack|none]
    [--issues | --orchestrate | --orchestrate-ready]
    [<issue>… | <name-word>…] [<claude-argument>…]
 ```
 
 `--cr-strict`, `--as <name>`, `--design`, `--name-prefix <text>`,
-`--plugin-overrides` and `--no-plugin-overrides`
+`--plugin-overrides`, `--no-plugin-overrides` and
+`--remote-work <value>`
 are `cr`'s own flags, and come first, in any order. At most one of
 `--issues`, `--orchestrate` and `--orchestrate-ready` follows them, and
 names the session after the issues given, per "Naming a session after
@@ -206,7 +208,9 @@ running `git init` inside a repo git could not read. A signal that
 arrives while `claude` runs is `claude`'s to handle: when `claude`
 survives it, `cr` cleans up once `claude` returns and exits with
 `claude`'s status. The session
-gets `--remote-control`, a debug log under the config directory's
+gets Claude Code's remote control unless `--remote-work` says
+otherwise, per "Working a session remotely" below, a debug log under
+the config directory's
 `logs/` named after the session, and `Grep` and `Glob` allowed without
 a prompt; `cr` creates that `logs/` when it is absent, and refuses to
 launch when it cannot. When
@@ -443,6 +447,50 @@ launching nothing, and a message naming what is at fault:
 - a design settings key whose type differs from the same key's in
   another layer, named as any other layer conflict is.
 
+**Working a session remotely.** `--remote-work <value>` chooses how
+the session can be worked from somewhere other than its terminal:
+
+- `rc` passes `--remote-control` to `claude`, which is Claude Code's
+  own remote control. A launch without `--remote-work` gets the same.
+- `slack` is for working the session from Slack through the
+  `slack-remote-control` plugin. `cr` passes no `--remote-control`,
+  passes
+  `--dangerously-load-development-channels plugin:slack-remote-control@thevoskamps-remote-work`,
+  and sets `SLACK_REMOTE_CONTROL=1` in `claude`'s environment, which
+  tells the plugin that the session is to run in Slack.
+- `none` passes neither flag, so the session has no remote control.
+
+`slack` checks nothing about Slack. `cr` launches wherever it launches
+without it, outside a git repo and in a repo with no `origin` included,
+and refuses what it refuses without it, with the same messages: it does
+not look for the plugin, for a repository the plugin can route or for a
+Slack route. So a session launches also where Slack cannot work. When
+the plugin is not installed, Claude Code says so at startup, showing
+`plugin not installed` for the channel; any other reason the session
+itself says, through the plugin.
+
+Because the channel is loaded as a development channel, Claude Code
+shows a "Development channels warning" at each `slack` launch, which
+the person launching has to accept.
+
+The channels flag reads every bare word after it as another channel.
+`cr` therefore places it where an option always follows its one value,
+so a prompt, the design arguments and the arguments you pass through
+reach `claude` as they do without `slack`.
+
+Only `slack` touches `SLACK_REMOTE_CONTROL`. Under any other launch
+`cr` neither sets nor unsets it, so a value already in the environment
+reaches `claude` as it is. The naming run of an issue flag gets neither
+the channels flag nor the variable.
+
+`cr` refuses each of these before it launches, with one line on stderr
+and exit 1:
+
+- a value other than `rc`, `slack` and `none`, or `--remote-work` with
+  no argument after it; the line lists the values it takes;
+- a second `--remote-work`;
+- `--remote-work=<value>` in place of `--remote-work <value>`.
+
 **Naming a session after issues.** `--issues`, `--orchestrate` and
 `--orchestrate-ready` each take the arguments after them, up to the
 next `-`-prefixed one, as issues of the repo, each `N` or `#N`, at
@@ -542,7 +590,10 @@ account being launched. It reads `--plugin-overrides` and
 flags. And it reads `cr-plugin-overrides` from the config file. It
 accepts and refuses each exactly as `bin/cr` does, so a bad `--as`, a
 malformed config file or both override flags at once fails the same
-way whichever of the two meets it first. It also refuses to start with
+way whichever of the two meets it first. To find those flags it steps
+over `--remote-work` and the argument after it without reading the
+value: it refuses no use of `--remote-work` and prints nothing about
+one, which is `bin/cr`'s to do. It also refuses to start with
 `CLAUDE_CODE_PLUGIN_DIRS` or `CLAUDE_CONFIG_DIR` set in its
 environment, and checks its own prerequisites together before any
 other work: `HOME` set, `claude`, `jq` and `yq` on `PATH`, and a `yq`
