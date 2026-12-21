@@ -3,8 +3,9 @@
 # dependency-install-gate.sh
 #
 # Installed verbatim (no placeholders) at
-# <repo-root>/.github/scripts/dependency-install-gate.sh by
-# /gh-repo-setup-protection, alongside its workflow at
+# <repo-root>/.github/scripts/dependency-install-gate.sh by the
+# converger (VERBATIM_SCRIPTS in src/converge/files.ts), alongside its
+# workflow at
 # <repo-root>/.github/workflows/dependency-install-gate.yml.
 #
 # Strict, lockfile-honoring install gate over the repo's dependency
@@ -23,11 +24,14 @@
 #   $1 -- mode: "npm", "pip", "pnpm", "yarn", or "--present"
 #
 #   --present emits a JSON array of the package managers whose manifest
-#   is actually present in the tracked tree (e.g. ["npm","pip"]), used by
-#   the workflow's `detect` job to build the runtime matrix. It reuses
-#   the SAME discovery predicate the run loop uses, so the matrix cannot
-#   drift from what the gate checks. Emits `[]` (valid JSON, not an empty
-#   string) when none are present.
+#   is actually present in the tracked tree (e.g. ["npm","pip"]), read by
+#   the workflow's detect STEP. Its output decides which PMs the single
+#   `install-gate-required` job's install LOOP runs this script for, and
+#   arms that job's conditional toolchain steps (`Set up Node`, `Set up
+#   Python`, CodeArtifact auth). It reuses the SAME discovery predicate
+#   the run loop uses, so what the detect step reports cannot drift from
+#   what the gate checks. Emits `[]` (valid JSON, not an empty string)
+#   when none are present.
 #
 # Behavior:
 #   - Discovers every relevant manifest via `git ls-files` (tracked
@@ -43,6 +47,8 @@
 #   - pnpm: runs `pnpm install --frozen-lockfile --ignore-scripts`
 #     (Corepack-aware -- honors a `packageManager` pin in package.json;
 #     --frozen-lockfile fails on any package.json/pnpm-lock.yaml drift).
+#   - pnpm and yarn run `corepack enable` first and fail the manifest's
+#     check, running no install, when it fails.
 #   - yarn: replays yarn.lock and fails on any package.json/yarn.lock
 #     drift, blocking install/build lifecycle scripts to the same ACE
 #     standard as npm/pnpm (Corepack-aware). The flag surface is version-
@@ -72,11 +78,11 @@ set -uo pipefail
 MODE="${1:-}"
 
 # The full armed set of package managers this gate supports, in a stable
-# order. Used by --present to build the workflow's runtime matrix.
+# order. Used by --present to report which of them the tree carries.
 ALL_MODES="npm pnpm yarn pip"
 
 case "$MODE" in
-  npm | pip | pnpm | yarn | --present) ;;
+  npm|pip|pnpm|yarn|--present) ;;
   *)
     echo "usage: $0 <npm|pip|pnpm|yarn|--present>" >&2
     exit 2
@@ -91,23 +97,23 @@ esac
 discover() {
   case "$MODE" in
     npm)
-      git ls-files '*package-lock.json' |
-        grep -vE '(^|/)(node_modules|cdk\.out|\.build)/' || true
+      git ls-files '*package-lock.json' \
+        | grep -vE '(^|/)(node_modules|cdk\.out|\.build)/' || true
       ;;
     pnpm)
-      git ls-files '*pnpm-lock.yaml' |
-        grep -vE '(^|/)(node_modules|cdk\.out|\.build)/' || true
+      git ls-files '*pnpm-lock.yaml' \
+        | grep -vE '(^|/)(node_modules|cdk\.out|\.build)/' || true
       ;;
     yarn)
-      git ls-files '*yarn.lock' |
-        grep -vE '(^|/)(node_modules|cdk\.out|\.build)/' || true
+      git ls-files '*yarn.lock' \
+        | grep -vE '(^|/)(node_modules|cdk\.out|\.build)/' || true
       ;;
     *)
       # pip: requirements*.txt plus pyproject.toml (the latter is
       # validate-when-present: a deps-less, config-only pyproject is
       # filtered out by declares_deps() below, not installed here).
-      git ls-files '*requirements*.txt' '*pyproject.toml' |
-        grep -vE '(^|/)(node_modules|cdk\.out|\.build)/' || true
+      git ls-files '*requirements*.txt' '*pyproject.toml' \
+        | grep -vE '(^|/)(node_modules|cdk\.out|\.build)/' || true
       ;;
   esac
 }
@@ -138,10 +144,11 @@ PY
 
 # present_mode <mode> -> exit 0 when the mode has at least one
 # install-relevant manifest in the tracked tree. Reuses the SAME
-# discover() predicate the run loop uses, so the runtime matrix (which
-# jobs to spawn) cannot drift from what the gate actually checks. For
-# pip, a config-only pyproject that declares no dependencies does NOT
-# count as present (matching the run loop's declares_deps filter).
+# discover() predicate the run loop uses, so the detected set (which PMs
+# the workflow's loop iterates over) cannot drift from what the gate
+# actually checks. For pip, a config-only pyproject that declares no
+# dependencies does NOT count as present (matching the run loop's
+# declares_deps filter).
 present_mode() {
   local m="$1" line
   MODE="$m"
@@ -156,11 +163,12 @@ present_mode() {
 }
 
 # --present: emit a JSON array of the package managers actually present
-# in the tracked tree, for the CodeQL-style runtime matrix in
+# in the tracked tree, for the runtime arming decision in
 # dependency-install-gate.yml. Emits `[]` (valid JSON, NOT an empty
-# string) when none are present, so the workflow's fromJSON spawns zero
-# legs cleanly and the aggregator passes (fail-open). A PM whose manifest
-# lands after setup lights its leg up on the next PR with no skill re-run.
+# string) when none are present, so the workflow's detect step yields an
+# empty list and the gate job takes its fail-open branch BEFORE the
+# install loop, passing green. A PM whose manifest lands after setup is
+# picked up on the next PR with nothing re-installed.
 if [ "$MODE" = "--present" ]; then
   entries=""
   for m in $ALL_MODES; do
@@ -173,12 +181,30 @@ if [ "$MODE" = "--present" ]; then
     fi
   done
   json="[$entries]"
+  # STDOUT IS THE WHOLE INTERFACE. This mode used to ALSO write
+  # `pms=$json` into `$GITHUB_OUTPUT`, which the retired `detect` job
+  # re-exported as a job output for its `gate` matrix to consume. The
+  # issue-#77 collapse removed that job, and the detect STEP that
+  # replaced it captures this stdout and derives its OWN `pm_csv` /
+  # `node` / `pip` outputs from it. Nothing reads a `pms` output any
+  # more, so writing one back would be dead code. Do not reinstate it.
   echo "$json"
-  if [ -n "${GITHUB_OUTPUT:-}" ]; then
-    echo "pms=$json" >>"$GITHUB_OUTPUT"
-  fi
   exit 0
 fi
+
+# enable_corepack <manifest> <dir>: run `corepack enable` in <dir> so the
+# install runs the package manager version `packageManager` pins. Fails
+# closed: on failure it prints corepack's output and an error naming
+# <manifest> and returns non-zero, so the caller runs no install rather
+# than whatever pnpm or yarn is on PATH.
+enable_corepack() {
+  local manifest="$1" dir="$2" out
+  if ! out="$( cd "$dir" && corepack enable 2>&1 )"; then
+    echo "$out"
+    echo "::error file=$manifest::corepack enable failed for $manifest; running no $MODE install for it."
+    return 1
+  fi
+}
 
 # Strict, lockfile-honoring install for one manifest. No build steps.
 install_one() {
@@ -193,7 +219,7 @@ install_one() {
     # any script would, so drift detection is fully preserved.
     local dir
     dir="$(dirname "$manifest")"
-    (cd "$dir" && npm ci --ignore-scripts)
+    ( cd "$dir" && npm ci --ignore-scripts )
   elif [ "$MODE" = "pnpm" ]; then
     # pnpm install --frozen-lockfile replays pnpm-lock.yaml exactly and
     # fails on any drift between package.json and pnpm-lock.yaml.
@@ -203,9 +229,8 @@ install_one() {
     # the project does.
     local dir
     dir="$(dirname "$manifest")"
-    (cd "$dir" &&
-      { corepack enable >/dev/null 2>&1 || true; } &&
-      pnpm install --frozen-lockfile --ignore-scripts)
+    enable_corepack "$manifest" "$dir" || return 1
+    ( cd "$dir" && pnpm install --frozen-lockfile --ignore-scripts )
   elif [ "$MODE" = "yarn" ]; then
     # Replay yarn.lock exactly (drift check) AND block install/build
     # lifecycle scripts -- the same ACE rationale as npm/pnpm above: the
@@ -227,22 +252,24 @@ install_one() {
     # detection is fully preserved.
     local dir
     dir="$(dirname "$manifest")"
-    # FAILS CLOSED: if yarn cannot be provisioned (Corepack absent or
-    # unbundled, shim dir not writable, no registry egress to download the
-    # pinned `packageManager` yarn, an unresolvable `packageManager` pin, or a
-    # yarn.lock present with no pin and no yarn on the runner), `yarn --version`
-    # fails, $yarn_major is empty, the && chain short-circuits, and this gate
-    # job goes RED. That is the correct direction for an integrity gate: a red
-    # check the operator investigates beats a silent green that gives false
-    # assurance the lockfile was actually verified.
-    (cd "$dir" &&
-      { corepack enable >/dev/null 2>&1 || true; } &&
-      yarn_major="$(yarn --version 2>/dev/null | cut -d. -f1)" &&
-      if [ "$yarn_major" = "1" ]; then
-        yarn install --frozen-lockfile --ignore-scripts
-      else
-        yarn install --immutable --mode=skip-build
-      fi)
+    # FAILS CLOSED: if Corepack is absent or its shim dir is not writable,
+    # `corepack enable` fails and no install runs. If yarn otherwise cannot
+    # be provisioned (no registry egress to download the pinned
+    # `packageManager` yarn, an unresolvable `packageManager` pin, or a
+    # yarn.lock present with no pin and no yarn on the runner),
+    # `yarn --version` fails, $yarn_major is empty, the && chain
+    # short-circuits, and this gate job goes RED. That is the correct
+    # direction for an integrity gate: a red check the operator
+    # investigates beats a silent green that gives false assurance the
+    # lockfile was actually verified.
+    enable_corepack "$manifest" "$dir" || return 1
+    ( cd "$dir" \
+      && yarn_major="$(yarn --version 2>/dev/null | cut -d. -f1)" \
+      && if [ "$yarn_major" = "1" ]; then
+           yarn install --frozen-lockfile --ignore-scripts
+         else
+           yarn install --immutable --mode=skip-build
+         fi )
   elif [ "${manifest##*/}" = "pyproject.toml" ]; then
     # Validate-when-present: only deps-declaring pyprojects reach here
     # (filtered in the discovery loop). Resolver-only pre-flight on the
@@ -250,7 +277,7 @@ install_one() {
     # build -- consistent with the requirements*.txt path below.
     local dir
     dir="$(dirname "$manifest")"
-    (cd "$dir" && pip install --dry-run --ignore-installed .)
+    ( cd "$dir" && pip install --dry-run --ignore-installed . )
   else
     # Resolver-only pre-flight: host-Python independent, does NOT build
     # wheels, catches mutually-incompatible pins. --ignore-installed so
