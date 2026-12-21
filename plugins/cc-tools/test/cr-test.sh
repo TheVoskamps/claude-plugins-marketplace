@@ -12,11 +12,11 @@
 # missing or disabled github-tools among them, GIT_CONFIG_GLOBAL, --as and
 # the config directory, --as and the account's gh token, the config file,
 # --design, the plugin overrides, the issue flags, their naming run and
-# their prompts, and exit status; the resolver's exec of the enabled
-# cc-tools or the override, its --as, behind --design and --name-prefix
-# too, its config file, its refusals and its failed execs; and the deploy
-# hook's missing, differing, current and unwritable targets and its unset or
-# empty HOME.
+# their prompts, --remote-work, and exit status; the resolver's exec of the
+# enabled cc-tools or the override, its --as, behind --design, --name-prefix
+# and --remote-work too, its config file, its refusals and its failed execs;
+# and the deploy hook's missing, differing, current and unwritable targets
+# and its unset or empty HOME.
 #
 # Needs git, jq and mikefarah yq v4+ on PATH, and
 # plugins/github-tools/bin/github-ref in the same checkout. Reaches no
@@ -83,7 +83,7 @@ export HOME="$SANDBOX/home"
 export XDG_CONFIG_HOME="$SANDBOX/config"
 export XDG_STATE_HOME="$SANDBOX/state"
 mkdir -p "$HOME"
-unset CLAUDE_CONFIG_DIR CLAUDE_CODE_PLUGIN_DIRS GH_TOKEN GITHUB_TOKEN
+unset CLAUDE_CONFIG_DIR CLAUDE_CODE_PLUGIN_DIRS GH_TOKEN GITHUB_TOKEN SLACK_REMOTE_CONTROL
 # No git here reads an inherited GIT_ variable.
 unset "${!GIT_@}"
 # Keeps git from finding a repo above the sandbox, which would turn the
@@ -100,7 +100,8 @@ JQ="$(command -v jq)"
 # $SANDBOX/claude.version, or 2.1.280 when absent. A call whose first
 # argument is -p is the naming run: it writes its arguments one per line to
 # $SANDBOX/naming.args, its directory, CLAUDE_CONFIG_DIR, GH_TOKEN and
-# CLAUDE_CODE_PLUGIN_DIRS to $SANDBOX/naming.env, prints
+# CLAUDE_CODE_PLUGIN_DIRS to $SANDBOX/naming.env, its whole environment to
+# $SANDBOX/naming.allenv, prints
 # $SANDBOX/naming.out, or when absent a result of `Fix the thing` and each
 # issue its prompt names as #N, followed by whitespace, as
 # /sdlc:orchestrate-slug ends its line, prints $SANDBOX/naming.err on
@@ -140,6 +141,7 @@ if [ "\$1" = -p ]; then
     echo "ght=\${GH_TOKEN-unset}"
     echo "cpd=\${CLAUDE_CODE_PLUGIN_DIRS-unset}"
   } >"$SANDBOX/naming.env"
+  /usr/bin/env >"$SANDBOX/naming.allenv"
   if [ -f "$SANDBOX/naming.out" ]; then
     /bin/cat "$SANDBOX/naming.out"
   else
@@ -259,7 +261,7 @@ reset() {
   rm -f "$SANDBOX/claude.args" "$SANDBOX/claude.env" "$SANDBOX/claude.rc" "$SANDBOX/claude.signal" \
     "$SANDBOX/claude.survive" "$SANDBOX/claude.settings" "$SANDBOX/gh.calls" "$SANDBOX/gh.token" \
     "$SANDBOX/ssh.calls" "$SANDBOX/security.calls" "$SANDBOX/list.ccd" "$SANDBOX/naming.args" \
-    "$SANDBOX/naming.env" "$SANDBOX/claude.allenv"
+    "$SANDBOX/naming.env" "$SANDBOX/naming.allenv" "$SANDBOX/claude.allenv"
 }
 
 # entry <id> <enabled> <path> -- one `claude plugin list --json` element.
@@ -1303,6 +1305,128 @@ for flag in --issues --orchestrate --orchestrate-ready; do
   done
 done
 
+# --- bin/cr: --remote-work --------------------------------------------------
+CHANNELS=(--dangerously-load-development-channels plugin:slack-remote-control@thevoskamps-remote-work)
+
+# src <file> -- the SLACK_REMOTE_CONTROL line of an environment dump, empty
+# when the variable is unset.
+src() {
+  grep '^SLACK_REMOTE_CONTROL=' "$SANDBOX/$1"
+}
+
+# remote_args <value> -- the arguments claude gets for --remote-work <value>,
+# one per line.
+remote_args() {
+  case "$1" in
+    rc) lines --remote-control ;;
+    slack) lines "${CHANNELS[@]}" ;;
+  esac
+}
+
+# swapped <value> -- the last launch's arguments with those --remote-work
+# <value> gives in place of --remote-control.
+swapped() {
+  local a
+  while IFS= read -r a; do
+    if [ "$a" = --remote-control ]; then remote_args "$1"; else lines "$a"; fi
+  done <"$SANDBOX/claude.args"
+}
+
+# Each launch without the flag, then with each value: the arguments differ
+# in the remote ones alone. The date stamp could differ between two
+# launches, so every case names the session.
+design_config 'cr-design-args: "Bash --effort high"'
+for flags in "x --model opus" "--orchestrate 7 --model opus" "--orchestrate-ready 7 --verbose" "--issues 7" \
+  "--design x --model opus" "--design --orchestrate 7 --model opus" "--cr-strict --as work_1-a x"; do
+  read -ra words <<<"$flags"
+  run_cr "$REPO" "${words[@]}"
+  check "$RC:$(grep -c '^--remote-control$' "$SANDBOX/claude.args"):$(src claude.allenv)" "0:1:" \
+    "cr $flags: --remote-control, no SLACK_REMOTE_CONTROL"
+  check_lacks "$ARGS" "--dangerously-load-development-channels" "cr $flags: no channels flag"
+  RC_ARGS=$(swapped rc)
+  SLACK_ARGS=$(swapped slack)
+  NONE_ARGS=$(swapped none)
+  PLAIN_ERR=$ERR
+  run_cr "$REPO" --remote-work rc "${words[@]}"
+  check "$RC:$ARGS:$(src claude.allenv):$ERR" "0:$RC_ARGS::$PLAIN_ERR" "--remote-work rc $flags: as without it"
+  run_cr "$REPO" --remote-work none "${words[@]}"
+  check "$RC:$ARGS:$(src claude.allenv):$ERR" "0:$NONE_ARGS::$PLAIN_ERR" \
+    "--remote-work none $flags: no remote-control flag, all else as without it"
+  run_cr "$REPO" --remote-work slack "${words[@]}"
+  check "$RC:$ARGS:$(src claude.allenv):$ERR" "0:$SLACK_ARGS:SLACK_REMOTE_CONTROL=1:$PLAIN_ERR" \
+    "--remote-work slack $flags: the channels flag and SLACK_REMOTE_CONTROL=1, all else as without it"
+  # An option straight after the channel ends the flag's values.
+  check "$(grep -A 1 '^plugin:slack-remote-control@' "$SANDBOX/claude.args" | sed -n '2s/^--.*/option/p')" "option" \
+    "--remote-work slack $flags: an option follows the channel"
+done
+rm "$CC_CONFIG"
+
+for flag in --issues --orchestrate --orchestrate-ready; do
+  run_cr "$REPO" --remote-work slack "$flag" 7
+  check "$RC:$(cat "$SANDBOX/naming.args"):$(src naming.allenv)" \
+    "0:$(naming_args "/sdlc:orchestrate-slug 7" "cr naming #7 my-repo"):" \
+    "--remote-work slack $flag: the naming run gets no channels flag and no SLACK_REMOTE_CONTROL"
+done
+
+# An inherited SLACK_REMOTE_CONTROL: only slack replaces it.
+for flags in x "--remote-work rc x" "--remote-work none x"; do
+  read -ra words <<<"$flags"
+  for value in 1 other ''; do
+    SLACK_REMOTE_CONTROL="$value" run_cr "$REPO" "${words[@]}"
+    check "$RC:$(src claude.allenv)" "0:SLACK_REMOTE_CONTROL=$value" "cr $flags, inherited SLACK_REMOTE_CONTROL '$value': left as it is"
+  done
+done
+SLACK_REMOTE_CONTROL=other run_cr "$REPO" --remote-work slack x
+check "$RC:$(src claude.allenv)" "0:SLACK_REMOTE_CONTROL=1" "--remote-work slack, inherited SLACK_REMOTE_CONTROL: set to 1"
+
+# Before and after each other leading option.
+for own in --cr-strict "--as work_1-a" --design "--name-prefix p" --plugin-overrides --no-plugin-overrides; do
+  for flags in "--remote-work slack $own" "$own --remote-work slack"; do
+    read -ra words <<<"$flags"
+    run_cr "$REPO" "${words[@]}" --issues 7
+    check "$RC:$(src claude.allenv):$(grep -c -e '^--remote-work$' "$SANDBOX/claude.args")" "0:SLACK_REMOTE_CONTROL=1:0" \
+      "cr $flags: accepted"
+  done
+done
+
+run_cr "$REPO" x --remote-work slack
+check "$RC:$(sed -n '9,$p' "$SANDBOX/claude.args"):$(sed -n 3p "$SANDBOX/claude.args"):$(src claude.allenv)" \
+  "0:$(lines --remote-work slack):--remote-control:" "--remote-work after a name word: passed to claude"
+run_cr "$REPO" --issues 7 --remote-work=bogus
+check "$RC:$(sed -n '9,$p' "$SANDBOX/claude.args")" "0:--remote-work=bogus" "--remote-work=<value> after an issue flag's issues: passed to claude"
+run_cr "$REPO" --issues 7 --remote-work bogus
+check "$RC:$(sed -n '9,$p' "$SANDBOX/claude.args")" "0:$(lines --remote-work bogus)" \
+  "--remote-work after an issue flag's issues: passed to claude"
+
+for bad in bogus '' RC --as; do
+  bad_flags "--remote-work '$bad'" "--remote-work: '$bad' is not one of rc, slack and none" --remote-work "$bad" x
+done
+bad_flags "--remote-work with no value" "--remote-work needs one of rc, slack and none" --cr-strict --remote-work
+for value in rc slack none; do
+  bad_flags "--remote-work twice, $value first" "--remote-work is given twice" --remote-work "$value" --design --remote-work slack x
+  bad_flags "--remote-work=$value" "spell the remote work as '--remote-work <value>', not '--remote-work=$value'" \
+    "--remote-work=$value" x
+done
+
+# slack adds no refusal and no message, and removes none.
+mkdir -p "$SANDBOX/slackplain"
+for dir in "$LOCAL" "$SANDBOX/slackplain"; do
+  run_cr "$dir" x
+  PLAIN_ERR=$ERR
+  run_cr "$dir" --remote-work slack x
+  check "$RC:$ERR:$(src claude.allenv)" "0:$PLAIN_ERR:SLACK_REMOTE_CONTROL=1" "--remote-work slack in ${dir##*/}: launches, printing what it prints without it"
+  run_cr "$dir" --cr-strict x
+  PLAIN_ERR=$ERR
+  run_cr "$dir" --cr-strict --remote-work slack x
+  check "$RC:$ERR:$(no_claude)" "1:$PLAIN_ERR:" "--remote-work slack --cr-strict in ${dir##*/}: refused as without it"
+done
+echo 1 >"$SANDBOX/gh.rc"
+run_cr "$REPO" x
+PLAIN_ERR=$ERR
+run_cr "$REPO" --remote-work slack x
+check "$RC:$ERR:$(no_claude)" "1:$PLAIN_ERR:" "--remote-work slack, gh cannot resolve the origin: refused as without it"
+rm "$SANDBOX/gh.rc"
+
 # --- bin/cr: a repo with no origin ------------------------------------------
 run_cr "$LOCAL" x
 check "$(sed -n 2p "$SANDBOX/claude.args")" "x (local)" "no origin: the repo is named (local)"
@@ -1480,6 +1604,21 @@ run_resolver "$SANDBOX/withjq" --design --name-prefix
 check "$RC:$(cat "$SANDBOX/enabled.args")" "5:$(lines --design --name-prefix)" \
   "resolver, --name-prefix with no text: passed on for bin/cr to refuse"
 
+# --as behind --remote-work <value>, and each use of it bin/cr refuses.
+for value in rc slack none; do
+  run_resolver "$SANDBOX/withjq" --remote-work "$value" --as work_1-a x
+  check "$RC:$ERR:$(cat "$SANDBOX/list.ccd"):$(cat "$SANDBOX/enabled.ccd"):$(cat "$SANDBOX/enabled.args")" \
+    "5::$ACCOUNT:$ACCOUNT:$(lines --remote-work "$value" --as work_1-a x)" \
+    "resolver --remote-work $value --as: the plugin list and bin/cr run as the account, the arguments unchanged"
+done
+for flags in "--remote-work bogus x" --remote-work "--remote-work rc --remote-work slack x" "--remote-work=slack x" \
+  "--remote-work --as nobody"; do
+  read -ra words <<<"$flags"
+  run_resolver "$SANDBOX/withjq" "${words[@]}"
+  check "$RC:$ERR:$(cat "$SANDBOX/enabled.args")" "5::$(lines "${words[@]}")" \
+    "resolver $flags: passed on as typed for bin/cr to refuse, nothing printed"
+done
+
 # An inherited CLAUDE_CONFIG_DIR or CLAUDE_CODE_PLUGIN_DIRS is refused.
 for value in "$HOME/inherited" "$ACCOUNT" ''; do
   for flags in x "--as work_1-a x"; do
@@ -1534,9 +1673,16 @@ resolves "5 installed" "cc-tools overridden, overrides off" --no-plugin-override
 resolves "5 installed" "cc-tools overridden, overrides off" --as work_1-a --no-plugin-overrides a
 resolves "5 installed" "cc-tools overridden, overrides off" --no-plugin-overrides --design --as work_1-a a
 resolves "6 default unset" "the flag after a name word" a --no-plugin-overrides
+for value in rc slack none; do
+  resolves "6 work_1-a $ACCOUNT" "cc-tools overridden" --remote-work "$value" --as work_1-a a
+  resolves "5 installed" "cc-tools overridden, overrides off" --remote-work "$value" --no-plugin-overrides a
+done
 design_config 'cr-plugin-overrides: false'
 resolves "5 installed" "cr-plugin-overrides: false" a
 resolves "6 default unset" "cr-plugin-overrides: false" --plugin-overrides a
+for value in rc slack none; do
+  resolves "6 default unset" "cr-plugin-overrides: false" --remote-work "$value" --plugin-overrides a
+done
 rm "$CC_CONFIG"
 rm -r "$SETS/default/cc-tools"
 resolves "5 installed" "a set without cc-tools" a
