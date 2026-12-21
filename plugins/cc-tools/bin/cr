@@ -8,12 +8,14 @@
 # ${CLAUDE_CONFIG_DIR:-$HOME/.claude}. When GIT_CONFIG_GLOBAL is unset or
 # empty and ~/.gitconfig-claude is readable, cr exports GIT_CONFIG_GLOBAL
 # pointing at that file for itself and the session. Runs under the bash
-# 3.2 macOS ships. Needs claude, git, gh and jq on PATH, security too
-# under --as for an account with a gh keychain, yq under --design, and the
-# github-tools plugin installed and enabled; an issue flag needs the sdlc
-# plugin enabled.
+# 3.2 macOS ships. Before any other work, whatever its options, it refuses
+# when HOME is unset, when any tool it runs is not on PATH, when yq is not
+# mikefarah yq v4+, or when Claude Code is older than 2.1.280, naming each.
+# It needs the github-tools plugin installed and enabled, or in the plugin
+# override set it loads; an issue flag needs the sdlc plugin enabled.
 #
 # Usage: cr [--cr-strict] [--as <name>] [--design] [--name-prefix <text>]
+#           [--plugin-overrides | --no-plugin-overrides]
 #           [--issues | --orchestrate | --orchestrate-ready]
 #           [<issue>… | <name-word>…] [<claude-argument>…]
 #
@@ -23,24 +25,27 @@
 #                $HOME/.claude.<name>, which must be a directory or a
 #                symlink to one, and add the account's settings layer.
 #                <name> holds only ASCII letters, digits, `_` and `-`, and
-#                is not `backup`. Without it, an inherited
-#                CLAUDE_CONFIG_DIR and GH_TOKEN are left as they are.
+#                is neither `backup` nor `default`.
 #                When $HOME/.claude.<name>/gh/<name>.keychain-db exists,
 #                cr reads the generic password with service
 #                cr-gh:github.com and account <name> from that keychain,
 #                named by its absolute path, and exports it as GH_TOKEN,
-#                replacing an inherited one, before it resolves the
-#                origin, so gh and its git credential helper act as that
-#                account's GitHub user; it refuses when the read fails or
-#                yields an empty token. A locked keychain makes macOS ask
-#                for its password. With no
-#                such keychain, cr leaves GH_TOKEN as it is and runs no
-#                security command. cr never writes to the keychain and
-#                never changes gh's stored logins;
+#                replacing an inherited one, before it resolves the origin,
+#                so gh and its git credential helper act as that account's
+#                GitHub user; an inherited GITHUB_TOKEN, which gh takes only
+#                without GH_TOKEN, stays as it is. It refuses when the read
+#                fails or yields an empty token. A locked keychain
+#                makes macOS ask for its password. With no such keychain, gh
+#                uses the machine's own login and cr runs no security
+#                command. cr never writes to the keychain and never changes
+#                gh's stored logins;
 #                `cr-account-links gh-login <name>` stores the token.
-#   --design     add the claude arguments the cr-design-args key of
-#                ${XDG_CONFIG_HOME:-~/.config}/cc-tools/config.yml holds,
-#                read with mikefarah yq v4+; see "Design mode" below
+#   --design     add the claude arguments the cr-design-args key of the
+#                config file holds; see "Design mode" below
+#   --plugin-overrides, --no-plugin-overrides
+#                load the account's plugin override set, or do not, for this
+#                launch, whatever the config file says; not both. See
+#                "Plugin overrides" below
 #   --name-prefix <text>
 #                with an issue flag only: name the session
 #                `<text>: <slug-line> <repo>`
@@ -58,12 +63,39 @@
 #   the next `-`-prefixed argument and everything after it pass to
 #   claude unchanged, after cr's own arguments and the design arguments
 #
-# --cr-strict, --as, --design and --name-prefix come first, in any order,
-# then at most one issue flag; after the first name word or other argument
-# each passes to claude. Before it, cr refuses a second --as, --design or
-# --name-prefix, `--as=<name>`, `--name-prefix=<text>`, an empty
-# --name-prefix, --name-prefix without an issue flag, an issue flag with
-# no issue, an issue not N or #N, and a second issue flag.
+# --cr-strict, --as, --design, --name-prefix and the two plugin override
+# flags come first, in any order, then at most one issue flag; after the
+# first name word or other argument each passes to claude. Before it, cr
+# refuses a second --as, --design or --name-prefix, `--as=<name>`,
+# `--name-prefix=<text>`, an empty --name-prefix, --name-prefix without an
+# issue flag, an issue flag with no issue, an issue not N or #N, and a
+# second issue flag.
+#
+# Environment cr refuses to start in, naming the variable:
+# CLAUDE_CODE_PLUGIN_DIRS set; CLAUDE_CONFIG_DIR set, except to
+# $HOME/.claude.<name> under --as <name>, as a deployed resolver sets it;
+# and GH_TOKEN or GITHUB_TOKEN set, except under --as for an account with a
+# gh keychain.
+#
+# The config file is ${XDG_CONFIG_HOME:-~/.config}/cc-tools/config.yml. cr
+# reads it on every launch when it exists, and never writes it. It refuses
+# an unreadable or malformed one, a schema-version that is not an integer of
+# at least 1, and a cr-plugin-overrides or cr-plugin-overrides-confirm that
+# is not a boolean; each of the two is true when absent.
+#
+# Plugin overrides: the override set is the folder of plugins
+# ${XDG_STATE_HOME:-~/.local/state}/cc-tools/plugin-overrides/<name>,
+# `default` for a launch without --as, which cr-plugin-override writes.
+# Unless --no-plugin-overrides, or cr-plugin-overrides: false without
+# --plugin-overrides, turns them off, cr runs `cr-plugin-override prune` on
+# the set before it resolves anything, and refuses when that fails. When the
+# prune cleared the cc-tools override this cr runs from, it refuses too. When
+# the set still holds a plugin, cr prints each one's name, source and commit
+# on stderr, waits for Enter on stdin unless cr-plugin-overrides-confirm is
+# false, refusing at end of file, and exports CLAUDE_CODE_PLUGIN_DIRS naming
+# the set, so the session and the run that names it both load it. It takes
+# github-ref and cr-plugin-override from the set's own github-tools and
+# cc-tools when it holds them.
 #
 # Design mode: cr-design-args is a string of claude arguments written as
 # they would be typed in a shell; with no config file or no such key it is
@@ -75,12 +107,9 @@
 # unbalanced quote. The values of its `--settings <value>` and
 # `--settings=<value>` arguments become the last settings layers, in
 # order, each a JSON object given inline or else the path of a file
-# holding one; every other argument passes to claude. cr refuses a
-# missing yq or one that is not mikefarah yq v4 or higher, an unreadable
-# or malformed config, a schema-version that is not an integer of at
-# least 1, a cr-design-args that is not a string, and a design --settings
-# with no value or one that is neither form. cr never writes the config,
-# and reads it under --design only.
+# holding one; every other argument passes to claude. Under --design cr
+# refuses a cr-design-args that is not a string, and a design --settings
+# with no value or one that is neither form.
 #
 # Issue-named sessions: at the repo root, under the account --as names,
 # cr runs `claude -p '/sdlc:orchestrate-slug <issue>…'` as a saved session
@@ -94,7 +123,8 @@
 #
 # Outside a git repo, cr runs `git init` in the current directory so the
 # session has a repo, and removes that .git again on exit, interrupt or
-# termination.
+# termination. It refuses when git's check for a repo fails for any reason
+# but there being none, showing git's error.
 #
 # Settings layers, each optional, applied in this order, where <config>
 # is ${XDG_CONFIG_HOME:-~/.config}/cc-tools/cr-settings:
@@ -109,13 +139,15 @@
 # <host>, <owner> and <repo> are the repository `github-ref origin`
 # resolves the `origin` remote to. github-ref is the github-tools
 # plugin's, and cr runs before any session puts a plugin's bin/ on PATH,
-# so on every launch, before it resolves anything, cr finds it under the
-# installPath `claude plugin list --json` reports for the enabled
-# github-tools, and refuses to launch when the list fails or names no
-# enabled github-tools. With no `origin`, after a `git init`, or when gh
-# cannot resolve the `origin`, the identity is `local` and the <host>
-# layers do not apply. cr refuses an identity whose <host>, <owner> or
-# <repo> github-ref refuses.
+# so on every launch, before it resolves anything, cr finds it in the
+# override set it loads, or else under the installPath
+# `claude plugin list --json` reports for the enabled github-tools, and
+# refuses to launch when the list fails or names no enabled github-tools.
+# With no `origin`, after a `git init`, or when gh cannot resolve an
+# `origin` on a host other than github.com and *.ghe.com, the identity is
+# `local` and the <host> layers do not apply. cr refuses an `origin` on
+# github.com or *.ghe.com that gh cannot resolve, and an identity whose
+# <host>, <owner> or <repo> github-ref refuses.
 # Merging concatenates lists, dropping an entry equal to an earlier one,
 # merges objects key by key, and lets a later scalar override an earlier
 # one. cr refuses when a layer is not a single JSON value, or when a key
@@ -127,14 +159,46 @@
 # is written.
 #
 # Exit status: claude's own; or 1 when cr refuses or a step before claude
-# fails, with stderr saying which, the plugin list a missing claude fails
-# included.
+# fails, with stderr saying which.
 set -uo pipefail
 
-# hooks/cr-resolver parses --as by these same rules and messages before it
-# execs this script, so a change here belongs there too. The letters are
-# spelled out because a bracket range can follow the locale's collation.
+case "${BASH_SOURCE[0]}" in
+  */*) self_root=${BASH_SOURCE[0]%/*}/.. ;;
+  *) self_root=.. ;;
+esac
+# cr changes directory below, and runs files under here after that.
+self_root=$(CDPATH='' cd -P -- "$self_root" && pwd -P) || exit 1
+# shellcheck source=lib/cr-common.sh
+. "$self_root/bin/lib/cr-common.sh"
+
+# Every tool this script itself runs on any launch, so that it never fails
+# halfway for want of one. cr-plugin-override checks for its own.
+missing_prerequisites claude git gh jq yq security date mkdir mktemp cat rm
+if command -v claude >/dev/null 2>&1; then
+  claude_version=$(claude --version 2>&1)
+  if ! [[ $claude_version =~ ([0-9]+)\.([0-9]+)\.([0-9]+) ]]; then
+    MISSING="${MISSING}Claude Code 2.1.280 or later, and \`claude --version\` names no version: $claude_version; "
+  elif [ $((10#${BASH_REMATCH[1]} * 1000000000 + 10#${BASH_REMATCH[2]} * 1000000 + 10#${BASH_REMATCH[3]})) -lt 2001000280 ]; then
+    MISSING="${MISSING}Claude Code is ${BASH_REMATCH[0]}, older than 2.1.280; "
+  fi
+fi
+if [ -n "$MISSING" ]; then
+  echo "cr: cannot start: ${MISSING%; }" >&2
+  exit 1
+fi
+
+if [ -n "${CLAUDE_CODE_PLUGIN_DIRS+set}" ]; then
+  echo "cr: CLAUDE_CODE_PLUGIN_DIRS is set in the environment; unset it, since cr sets it itself" >&2
+  exit 1
+fi
+inherited_config_dir_set=${CLAUDE_CONFIG_DIR+set}
+inherited_config_dir=${CLAUDE_CONFIG_DIR-}
+
+# hooks/cr-resolver parses --as and the plugin override flags by these same
+# rules and messages before it execs this script, so a change here belongs
+# there too.
 strict=0
+overrides=
 account=
 design=0
 prefix=
@@ -145,6 +209,15 @@ issue_refs=()
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --cr-strict) strict=1 ;;
+    --plugin-overrides | --no-plugin-overrides)
+      wanted=true
+      if [ "$1" = --no-plugin-overrides ]; then wanted=false; fi
+      if [ -n "$overrides" ] && [ "$overrides" != "$wanted" ]; then
+        echo "cr: give at most one of --plugin-overrides and --no-plugin-overrides" >&2
+        exit 1
+      fi
+      overrides=$wanted
+      ;;
     --design)
       if [ "$design" -eq 1 ]; then
         echo "cr: --design is given twice" >&2
@@ -209,14 +282,8 @@ while [ "$#" -gt 0 ]; do
         echo "cr: --as needs an account name" >&2
         exit 1
       fi
-      case "$2" in
-        '' | backup | *[!abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-]*)
-          echo "cr: --as: '$2' is not a valid account name" >&2
-          exit 1
-          ;;
-      esac
-      if [ -z "${HOME-}" ]; then
-        echo "cr: --as: HOME is not set" >&2
+      if ! valid_account "$2"; then
+        echo "cr: --as: '$2' is not a valid account name" >&2
         exit 1
       fi
       account=$2
@@ -236,12 +303,70 @@ if [ "$prefix_set" -eq 1 ] && [ -z "$issue_flag" ]; then
   exit 1
 fi
 
-for tool in git gh jq; do
-  if ! command -v "$tool" >/dev/null 2>&1; then
-    echo "cr: $tool is not on PATH" >&2
+if [ -n "$inherited_config_dir_set" ]; then
+  if [ -z "$account" ]; then
+    echo "cr: CLAUDE_CONFIG_DIR is set in the environment, to '$inherited_config_dir'; unset it, and name an account with --as" >&2
+    exit 1
+  elif [ "$inherited_config_dir" != "$CLAUDE_CONFIG_DIR" ]; then
+    echo "cr: CLAUDE_CONFIG_DIR is set in the environment, to '$inherited_config_dir' rather than the $CLAUDE_CONFIG_DIR that --as $account names; unset it" >&2
     exit 1
   fi
-done
+fi
+
+# hooks/cr-resolver reads the config file by these same rules and messages,
+# so a change here belongs there too. config_json stays empty with no file.
+cc_config="${XDG_CONFIG_HOME:-$HOME/.config}/cc-tools/config.yml"
+config_json=
+if [ -e "$cc_config" ]; then
+  if [ ! -r "$cc_config" ]; then
+    echo "cr: cannot read $cc_config" >&2
+    exit 1
+  fi
+  if ! config_json=$(yq -o=json -I=0 . "$cc_config" 2>/dev/null); then
+    echo "cr: $cc_config is malformed: $(yq -o=json . "$cc_config" 2>&1 >/dev/null)" >&2
+    exit 1
+  fi
+  # `malformed`, `no-schema`, `low-schema <v>`, `not-boolean <key>` or `ok`.
+  verdict=$(printf '%s' "$config_json" | jq -rs '
+    if length > 1 or (length == 1 and (.[0] | type) != "object") then "malformed"
+    else (.[0] // {}) as $c
+      | ($c["schema-version"]) as $v
+      | [("cr-plugin-overrides", "cr-plugin-overrides-confirm") | select(. as $k | $c | has($k) and (.[$k] | type) != "boolean")] as $bad
+      | if ($v | type) != "number" or $v != ($v | floor) then "no-schema"
+        elif $v < 1 then "low-schema \($v)"
+        elif $bad != [] then "not-boolean \($bad[0])"
+        else "ok" end
+    end' 2>/dev/null) || verdict=malformed
+  case "$verdict" in
+    malformed)
+      echo "cr: $cc_config is malformed: it is not a single YAML mapping" >&2
+      exit 1
+      ;;
+    no-schema)
+      echo "cr: $cc_config has no integer schema-version" >&2
+      exit 1
+      ;;
+    low-schema*)
+      echo "cr: $cc_config has schema-version ${verdict#low-schema }, lower than 1" >&2
+      exit 1
+      ;;
+    not-boolean*)
+      echo "cr: ${verdict#not-boolean } in $cc_config is not a boolean" >&2
+      exit 1
+      ;;
+  esac
+fi
+
+# config_off <key> -- whether the config file sets the boolean <key> to
+# false.
+config_off() {
+  [ -n "$config_json" ] &&
+    printf '%s' "$config_json" | jq -es --arg k "$1" '.[0] // {} | .[$k] == false' >/dev/null
+}
+if [ -z "$overrides" ]; then
+  overrides=true
+  if config_off cr-plugin-overrides; then overrides=false; fi
+fi
 
 # split_words <string> -- set words to <string> split by shell quoting
 # rules: single quotes, double quotes and backslash escapes, with nothing
@@ -317,53 +442,17 @@ design_args=()
 design_settings=()
 design_source=
 if [ "$design" -eq 1 ]; then
-  cc_config="${XDG_CONFIG_HOME:-$HOME/.config}/cc-tools/config.yml"
-  if ! command -v yq >/dev/null 2>&1; then
-    echo "cr: --design: yq is not on PATH; it needs mikefarah yq v4 or higher" >&2
-    exit 1
-  fi
-  yq_version=$(yq --version 2>&1)
-  yq_re='mikefarah.* version v?([0-9]+)'
-  if ! [[ $yq_version =~ $yq_re ]] || [ "${BASH_REMATCH[1]}" -lt 4 ]; then
-    echo "cr: --design: yq is not mikefarah yq v4 or higher: $yq_version" >&2
-    exit 1
-  fi
   design_source="the default cr-design-args"
   design_string='--effort medium --settings '\''{"autoCompactEnabled": false, "idleCompaction": false}'\'''
-  if [ -e "$cc_config" ]; then
-    if [ ! -r "$cc_config" ]; then
-      echo "cr: --design: cannot read $cc_config" >&2
-      exit 1
-    fi
-    if ! config_json=$(yq -o=json -I=0 . "$cc_config" 2>/dev/null); then
-      echo "cr: --design: $cc_config is malformed: $(yq -o=json . "$cc_config" 2>&1 >/dev/null)" >&2
-      exit 1
-    fi
-    # `malformed`, `no-schema`, `low-schema <v>`, `not-string`, `default`,
-    # or `string` followed by the key's value, which can span lines.
+  if [ -n "$config_json" ]; then
+    # `default`, `not-string`, or `string` followed by the key's value,
+    # which can span lines.
     verdict=$(printf '%s' "$config_json" | jq -rs '
-      if length > 1 or (length == 1 and (.[0] | type) != "object") then "malformed"
-      else (.[0] // {}) as $c
-        | ($c["schema-version"]) as $v
-        | if ($v | type) != "number" or $v != ($v | floor) then "no-schema"
-          elif $v < 1 then "low-schema \($v)"
-          elif ($c | has("cr-design-args") | not) then "default"
-          elif ($c["cr-design-args"] | type) != "string" then "not-string"
-          else "string \($c["cr-design-args"])" end
-      end' 2>/dev/null) || verdict=malformed
+      .[0] // {}
+      | if has("cr-design-args") | not then "default"
+        elif (.["cr-design-args"] | type) != "string" then "not-string"
+        else "string \(.["cr-design-args"])" end')
     case "$verdict" in
-      malformed)
-        echo "cr: --design: $cc_config is malformed: it is not a single YAML mapping" >&2
-        exit 1
-        ;;
-      no-schema)
-        echo "cr: --design: $cc_config has no integer schema-version" >&2
-        exit 1
-        ;;
-      low-schema*)
-        echo "cr: --design: $cc_config has schema-version ${verdict#low-schema }, lower than 1" >&2
-        exit 1
-        ;;
       not-string)
         echo "cr: --design: cr-design-args in $cc_config is not a string" >&2
         exit 1
@@ -404,36 +493,100 @@ fi
 
 # Read before anything resolves the origin, so github-ref's gh call runs
 # as the account's GitHub user too.
+token_rc=2
 if [ -n "$account" ]; then
-  keychain="$HOME/.claude.$account/gh/$account.keychain-db"
-  if [ -e "$keychain" ]; then
-    if ! token=$(security find-generic-password -s cr-gh:github.com -a "$account" -w "$keychain" 2>/dev/null) ||
-      [ -z "$token" ]; then
-      echo "cr: --as: no gh token for $account in $keychain; log in with: cr-account-links gh-login $account" >&2
+  token_rc=0
+  account_gh_token "$account" || token_rc=$?
+fi
+case "$token_rc" in
+  1)
+    echo "cr: --as: no gh token for $account in $KEYCHAIN; log in with: cr-account-links gh-login $account" >&2
+    exit 1
+    ;;
+  2)
+    inherited_tokens="${GH_TOKEN+GH_TOKEN }${GITHUB_TOKEN+GITHUB_TOKEN }"
+    if [ -n "$inherited_tokens" ]; then
+      echo "cr: set in the environment: ${inherited_tokens% }; unset it, since cr runs gh on the machine's own login here" >&2
       exit 1
     fi
-    export GH_TOKEN="$token"
-    unset token
-  fi
-fi
+    ;;
+esac
 
-# Found whether or not this directory has an `origin` to resolve, so a
-# launch without github-tools fails the same way everywhere rather than
-# silently dropping the owner and repo layers where it has one.
-github_tools_needed="cr: cc-tools needs the github-tools plugin installed and enabled; install or enable github-tools@thevoskamps to use cr"
-if ! plugins=$(claude plugin list --json 2>/dev/null); then
-  echo "$github_tools_needed" >&2
-  exit 1
-fi
-github_tools=$(printf '%s' "$plugins" |
-  jq -r 'first(.[]? | select(.id == "github-tools@thevoskamps" and .enabled == true) | .installPath) // empty' 2>/dev/null)
-if [ -z "$github_tools" ]; then
-  echo "$github_tools_needed" >&2
-  exit 1
-fi
+override_set=$(overrides_path "$account")
+
+# overridden <plugin> -- whether this launch takes <plugin> from the override
+# set.
+overridden() {
+  [ "$overrides" = true ] && [ -d "$override_set/$1" ]
+}
+
+# find_github_tools -- set github_tools to the github-tools this launch runs,
+# or refuse. The lookup does not depend on this directory having an `origin`
+# to resolve, so a launch without github-tools fails the same way everywhere
+# rather than silently dropping the owner and repo layers where it has one.
+find_github_tools() {
+  local plugins
+  if overridden github-tools; then
+    github_tools="$override_set/github-tools"
+    return
+  fi
+  github_tools=
+  if plugins=$(claude plugin list --json 2>/dev/null); then
+    github_tools=$(printf '%s' "$plugins" |
+      jq -r 'first(.[]? | select(.id == "github-tools@thevoskamps" and .enabled == true) | .installPath) // empty' 2>/dev/null)
+  fi
+  if [ -z "$github_tools" ]; then
+    echo "cr: cc-tools needs the github-tools plugin installed and enabled; install or enable github-tools@thevoskamps to use cr" >&2
+    exit 1
+  fi
+}
+find_github_tools
 
 if [ -z "${GIT_CONFIG_GLOBAL:-}" ] && [ -r "$HOME/.gitconfig-claude" ]; then
   export GIT_CONFIG_GLOBAL="$HOME/.gitconfig-claude"
+fi
+
+# override_tool <argument>… -- run cr-plugin-override on this launch's
+# override set, which it finds from CLAUDE_CONFIG_DIR, with this launch's
+# github-ref on PATH. It runs under this bash, as github-ref does below.
+override_tool() {
+  local root=$self_root
+  if overridden cc-tools; then root="$override_set/cc-tools"; fi
+  PATH="$github_tools/bin:$PATH" "$BASH" "$root/bin/cr-plugin-override" "$@"
+}
+
+if [ "$overrides" = true ]; then
+  from_override=0
+  if [ "$override_set/cc-tools" -ef "$self_root" ]; then from_override=1; fi
+  if ! override_tool prune >&2; then
+    echo "cr: cr-plugin-override prune failed; launching nothing. --no-plugin-overrides launches without the overrides" >&2
+    exit 1
+  fi
+  if [ "$from_override" -eq 1 ] && ! overridden cc-tools; then
+    echo "cr: the prune cleared the cc-tools override this cr runs from; launching nothing. Relaunch, or add another cc-tools override and relaunch" >&2
+    exit 1
+  fi
+  if [ ! -d "$github_tools" ]; then find_github_tools; fi
+  if ! loaded=$(override_tool list); then
+    echo "cr: cr-plugin-override list failed; launching nothing" >&2
+    exit 1
+  fi
+  if [ -n "$loaded" ]; then
+    echo "cr: loading plugin overrides from $override_set:" >&2
+    while IFS=$'\t' read -r plugin source _ _ commit; do
+      echo "  $plugin  from $source  at $commit" >&2
+    done <<<"$loaded"
+    # cr itself creates no file before this point, so an interrupt here
+    # leaves it nothing to clean up.
+    if ! config_off cr-plugin-overrides-confirm; then
+      printf 'cr: press Enter to launch with them ' >&2
+      if ! read -r _; then
+        printf '\ncr: no Enter was given; launching nothing\n' >&2
+        exit 1
+      fi
+    fi
+    export CLAUDE_CODE_PLUGIN_DIRS="$override_set"
+  fi
 fi
 
 name_words=()
@@ -480,7 +633,20 @@ trap 'cleanup; exit 130' INT
 trap 'cleanup; exit 143' TERM
 
 identity=local
-if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+# C, because the one failure that means there is no repo is told by git's
+# words.
+repo_check=$(LC_ALL=C git rev-parse --is-inside-work-tree 2>&1)
+repo_check_rc=$?
+if [ "$repo_check_rc" -ne 0 ]; then
+  case "$repo_check" in
+    *'not a git repository (or any '*) ;;
+    *)
+      echo "cr: git cannot tell whether this directory is in a repo: $repo_check" >&2
+      exit 1
+      ;;
+  esac
+fi
+if [ "$repo_check_rc" -eq 0 ]; then
   url=$(git remote get-url origin 2>/dev/null)
   if [ -z "$url" ] && [ "$strict" -eq 1 ]; then
     echo "cr: --cr-strict: this git repo has no 'origin' remote" >&2
@@ -509,6 +675,12 @@ if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
         exit 1
         ;;
       3)
+        # github-ref prints the URL it gave gh for an origin not on GitHub
+        # alone.
+        if [ -z "$resolved" ]; then
+          echo "cr: gh repo view could not resolve 'origin', $url, which is on GitHub; launching nothing" >&2
+          exit 1
+        fi
         echo "cr: gh repo view could not resolve 'origin'; leaving out the owner and per-machine repo settings layers" >&2
         ;;
       *)

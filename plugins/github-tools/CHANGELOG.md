@@ -1,5 +1,29 @@
 # github-tools changelog
 
+## 0.4.0 — 2026-12-19
+
+`github-ref` now retries when it resolves a checkout's `origin` on
+GitHub, and shows `gh`'s error when that still fails. Before, one
+failed `gh repo view` ended the lookup with exit 3 and nothing
+printed, so a caller could not tell an outage from an `origin` that is
+not on GitHub.
+
+- For an `origin` whose host is `github.com` or `*.ghe.com`, in any
+  letter case and after an ssh alias is resolved, a failed
+  `gh repo view` is retried twice, ten seconds apart. `github-ref
+  origin` does this, and so do `github-ref item` and `github-ref repo`
+  for a short reference that takes a part from the checkout. A lookup
+  that fails every time therefore takes twenty seconds longer.
+- When the last attempt fails too, `github-ref` exits 3 as before, now
+  with that attempt's `gh` error on stderr. This is the one thing
+  `github-ref` writes to stderr; a caller that needs it silent
+  redirects it.
+- For an `origin` on any other host, or naming none, `gh repo view`
+  still runs once and stderr stays empty. On exit 3 there,
+  `github-ref origin` now prints one line on stdout, the URL it handed
+  to `gh`, where it printed nothing. `item` and `repo` still print
+  nothing.
+
 ## 0.3.0 — 2026-11-30
 
 `github-repo-view [<repo>] --json <fields> [--jq <expr>]` is new, with

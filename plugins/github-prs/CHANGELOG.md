@@ -1,5 +1,15 @@
 # github-prs changelog
 
+## 0.14.2 — 2026-12-19
+
+A failed lookup of the checkout's repository now shows `gh`'s error
+above the verb's own line. Before, a verb that could not resolve the
+current repository from `origin` exited 1 with its own line alone,
+which named the lookup and not why it failed. The error comes from
+`github-tools` 0.4.0, whose `github-ref` now prints it; no verb's
+status or own line changes. Such a lookup of an `origin` on GitHub is
+also retried twice, ten seconds apart, before the verb fails.
+
 ## 0.14.1 — 2026-12-09
 
 The `gh auth token` call behind a PR-body read now names the

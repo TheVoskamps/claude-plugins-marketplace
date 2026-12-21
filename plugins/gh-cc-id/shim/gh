@@ -67,11 +67,12 @@
 #
 # The shim passes the mint command no --role. The mint command runs with
 # --dry-run first. On exit 3 no App applies, and the real gh runs with
-# GH_TOKEN and GH_ENTERPRISE_TOKEN unset, and, for `gh api`, the target's
-# host in GH_HOST. On exit 0 the token is minted, and the real gh runs with
-# it in GH_TOKEN, and in GH_ENTERPRISE_TOKEN as well when the target's host
-# is a GitHub Enterprise Server host, GH_ENTERPRISE_TOKEN unset otherwise,
-# and the target's host in GH_HOST.
+# GH_TOKEN, GITHUB_TOKEN, GH_ENTERPRISE_TOKEN and GITHUB_ENTERPRISE_TOKEN
+# unset, and, for `gh api`, the target's host in GH_HOST. On exit 0 the token
+# is minted, and the real gh runs with it in GH_TOKEN, and in
+# GH_ENTERPRISE_TOKEN as well when the target's host is a GitHub Enterprise
+# Server host, GH_ENTERPRISE_TOKEN unset otherwise, and the target's host in
+# GH_HOST.
 #
 # Each origin URL's lookup is cached for the session in
 # ${XDG_STATE_HOME:-$HOME/.local/state}/gh-cc-id/origin/<GH_CC_ID_SESSION>/,
@@ -204,7 +205,7 @@ lookup_origin() {
     # The lookup runs with the shim off PATH, since github-ref calls gh, and
     # as the user, as every call no App covers does.
     line=$(
-      unset GH_TOKEN GH_ENTERPRISE_TOKEN
+      unset GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN
       PATH=$clean_path
       need github-ref
       GH_CC_ID_LOOKUP=1 github-ref origin </dev/null
@@ -1770,7 +1771,7 @@ case "$rc" in
     export GH_HOST=$host
     ;;
   3)
-    unset GH_TOKEN GH_ENTERPRISE_TOKEN
+    unset GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN
     # gh api runs with the target's host in GH_HOST, as under a token;
     # fill_args set GH_REPO or filled its placeholders, so GH_HOST changes no
     # repository.

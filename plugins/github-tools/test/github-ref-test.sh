@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 #
 # github-ref-test.sh -- drive plugins/github-tools/bin/github-ref under the
-# bash 3.2 macOS ships, with a stub gh and a stub ssh first on PATH: every
-# item and repository form, every part rule, --type, --in and --prefix,
-# `name`, exits 2 and 3 with nothing on stderr, the locale case, and `origin`
-# for each URL shape, an ssh alias, a second remote and each exit.
+# bash 3.2 macOS ships, with a stub gh, a stub ssh and a stub sleep first on
+# PATH: every item and repository form, every part rule, --type, --in and
+# --prefix, `name`, exit 2 with nothing on stderr, exit 3, the retries of a
+# failed lookup on GitHub and the single call on any other host, the locale
+# case, and `origin` for each URL shape, an ssh alias, a second remote and
+# each exit.
 #
 # Needs git on PATH. Reaches no network.
 #
@@ -39,13 +41,19 @@ export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER
 # that file is absent the https:// URL `repo view` was given, without
 # `.git`, or https://github.com/upstream/upstream-repo when it was given
 # none, as a real gh can pick a fork's `upstream`; it exits with the status
-# in $SANDBOX/gh.rc, 0 when absent, saying so on stderr when non-zero.
+# in $SANDBOX/gh.rc, 0 when absent, saying so on stderr, with the number of
+# the call, when non-zero. $SANDBOX/gh.fails, when present, limits the
+# failures to that many calls.
 mkdir -p "$SANDBOX/bin"
 cat >"$SANDBOX/bin/gh" <<EOF
 #!/bin/sh
 printf '%s\n' "\$*" >>"$SANDBOX/gh.calls"
 rc=\$(cat "$SANDBOX/gh.rc" 2>/dev/null || echo 0)
-if [ "\$rc" -ne 0 ]; then echo "stub gh: refused" >&2; exit "\$rc"; fi
+if [ -f "$SANDBOX/gh.fails" ] && [ "\$(grep -c '' "$SANDBOX/gh.calls")" -gt "\$(cat "$SANDBOX/gh.fails")" ]; then rc=0; fi
+if [ "\$rc" -ne 0 ]; then
+  echo "stub gh: refused call \$(grep -c '' "$SANDBOX/gh.calls")" >&2
+  exit "\$rc"
+fi
 case "\$3" in
   https://*) u=\${3%.git} ;;
   *) u=https://github.com/upstream/upstream-repo ;;
@@ -67,7 +75,12 @@ esac
 printf 'host %s\nuser git\nhostname %s\nport 22\n' "\$3" "\$h"
 exit "\$(cat "$SANDBOX/ssh.rc" 2>/dev/null || echo 0)"
 EOF
-chmod +x "$SANDBOX/bin/gh" "$SANDBOX/bin/ssh"
+# The stub sleep logs the seconds asked for to $SANDBOX/sleeps.
+cat >"$SANDBOX/bin/sleep" <<EOF
+#!/bin/sh
+printf '%s\n' "\$1" >>"$SANDBOX/sleeps"
+EOF
+chmod +x "$SANDBOX/bin/gh" "$SANDBOX/bin/ssh" "$SANDBOX/bin/sleep"
 
 REPO="$SANDBOX/repo"
 git init -q "$REPO"
@@ -78,18 +91,20 @@ PLAIN="$SANDBOX/plain"
 mkdir -p "$PLAIN"
 
 # ref [--dir <dir>] <arg>... -- run github-ref from <dir>, $REPO by
-# default; leaves OUT, ERR, RC and GH (gh's calls).
+# default; leaves OUT, ERR, RC, GH (gh's calls) and SLEEPS (the seconds of
+# each sleep, on one line).
 ref() {
   local dir=$REPO
   if [ "${1-}" = --dir ]; then
     dir=$2
     shift 2
   fi
-  rm -f "$SANDBOX/gh.calls" "$SANDBOX/ssh.calls"
+  rm -f "$SANDBOX/gh.calls" "$SANDBOX/ssh.calls" "$SANDBOX/sleeps"
   OUT=$(cd "$dir" && PATH="$SANDBOX/bin:$PATH" /bin/bash "$REF" "$@" 2>"$SANDBOX/stderr")
   RC=$?
   ERR=$(cat "$SANDBOX/stderr")
   GH=$(cat "$SANDBOX/gh.calls" 2>/dev/null)
+  SLEEPS=$(tr '\n' ' ' 2>/dev/null <"$SANDBOX/sleeps")
 }
 
 # accepts <expected line> <arg>... -- exit 0 with exactly that one line,
@@ -294,10 +309,46 @@ refuses 3 --dir "$NO_ORIGIN" item --type issue 7
 refuses 3 --dir "$PLAIN" item --type issue other#7
 check "$GH" "" "outside a work tree: no gh call"
 accepts "h.example|o|r|7|issue" --dir "$PLAIN" item --type issue h.example/o/r#7
+
+# lookup_fails <calls> <sleeps> <stdout> <stderr> <arg>... -- exit 3 with
+# those streams, after that many gh calls and those waits.
+lookup_fails() {
+  local calls=$1 sleeps=$2 out=$3 err=$4
+  shift 4
+  ref "$@"
+  check "$RC|$OUT|$ERR" "3|$out|$err" "lookup fails, $(git -C "$REPO" remote get-url origin): $* exits 3"
+  check "$(grep -c '' <<<"$GH")|$SLEEPS" "$calls|$sleeps" \
+    "lookup fails, $(git -C "$REPO" remote get-url origin): $* makes $calls gh calls"
+}
+# On GitHub: three calls, ten seconds apart, and the last one's error.
 echo 1 >"$SANDBOX/gh.rc"
-refuses 3 item --type issue 7
-refuses 3 repo r
-rm "$SANDBOX/gh.rc"
+for form in git@github.com:acme/widgets.git https://GitHub.COM/acme/widgets https://acme.ghe.com/acme/widgets \
+  ssh://git@Acme.GHE.com/acme/widgets git@github-work:acme/widgets.git git@github-443:acme/widgets.git; do
+  git -C "$REPO" remote set-url origin "$form"
+  lookup_fails 3 "10 10 " "" "stub gh: refused call 3" origin
+  lookup_fails 3 "10 10 " "" "stub gh: refused call 3" item --type issue 7
+  lookup_fails 3 "10 10 " "" "stub gh: refused call 3" repo r
+done
+# On any other host, or none: one call, and the URL handed to gh from `origin`.
+for case in "git@ghe.example.com:acme/widgets.git|https://ghe.example.com/acme/widgets.git" \
+  "https://notgithub.com/acme/widgets|https://notgithub.com/acme/widgets" \
+  "https://ghe.com/acme/widgets|https://ghe.com/acme/widgets" \
+  "https://github.com.example/acme/widgets|https://github.com.example/acme/widgets" \
+  "$SANDBOX/github.com/widgets|$SANDBOX/github.com/widgets"; do
+  git -C "$REPO" remote set-url origin "${case%%|*}"
+  lookup_fails 1 "" "${case#*|}" "" origin
+  lookup_fails 1 "" "" "" item --type issue 7
+  lookup_fails 1 "" "" "" repo r
+done
+git -C "$REPO" remote set-url origin git@github.com:acme/widgets.git
+# A call that succeeds on a retry: the answer, and nothing on stderr.
+echo 2 >"$SANDBOX/gh.fails"
+accepts "github.com|acme|widgets" origin
+check "$(grep -c '' <<<"$GH")|$SLEEPS" "3|10 10 " "origin: a third call that succeeds is the last"
+echo 1 >"$SANDBOX/gh.fails"
+accepts "github.com|acme|widgets|7|issue" item --type issue 7
+check "$(grep -c '' <<<"$GH")|$SLEEPS" "2|10 " "item: a second call that succeeds is the last"
+rm "$SANDBOX/gh.rc" "$SANDBOX/gh.fails"
 # A short form resolved through an origin whose repository has a refused
 # part names that part, or `shape` when gh's URL is no repository URL.
 echo https://github.com/acme/.. >"$SANDBOX/gh.url"
@@ -361,9 +412,6 @@ rm "$SANDBOX/gh.url"
 refuses 3 --dir "$NO_ORIGIN" origin
 refuses 3 --dir "$PLAIN" origin
 check "$GH" "" "origin outside a work tree: no gh call"
-echo 1 >"$SANDBOX/gh.rc"
-refuses 3 origin
-rm "$SANDBOX/gh.rc"
 refuses 2 origin x
 refuses 2 origin --in h.example/o/r
 

@@ -67,6 +67,17 @@ topics:
   written as they would be typed in a shell. Its only reader is `cr`,
   which reads it under `--design` only; absent, it is
   `--effort medium --settings '{"autoCompactEnabled": false, "idleCompaction": false}'`.
+- **`cr-plugin-overrides`** — optional, a boolean, default `true`:
+  whether `cr` loads the account's plugin override set. Its
+  `--plugin-overrides` and `--no-plugin-overrides` override the key for
+  one launch.
+- **`cr-plugin-overrides-confirm`** — optional, a boolean, default
+  `true`: whether `cr`, having printed the plugin overrides it is about
+  to load, waits for Enter before launching.
+
+`cr` reads the file on every launch when it exists, and refuses the
+launch when the file is malformed, its `schema-version` is missing or
+lower than the pin, or either boolean key holds anything else.
 
 The topics skills ignore every key prefixed `cr-`, and
 `/cc-tools:cc-seed-config` writes none.

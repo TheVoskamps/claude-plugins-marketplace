@@ -611,9 +611,9 @@ as before. It also sets that host's credential helpers, in this order:
    Git then neither asks your own helper first nor hands it an App
    token to store.
 2. `gh-cc-id-app-git-credential-helper`, by absolute path.
-3. The real `gh`, as `gh auth git-credential` with `GH_TOKEN` and
-   `GH_ENTERPRISE_TOKEN` cleared, so an HTTPS repository no App covers
-   gets your `gh` login.
+3. The real `gh`, as `gh auth git-credential` with `GH_TOKEN`,
+   `GITHUB_TOKEN`, `GH_ENTERPRISE_TOKEN` and `GITHUB_ENTERPRISE_TOKEN`
+   cleared, so an HTTPS repository no App covers gets your `gh` login.
 
 It sets no `url.<base>.insteadOf` key. That is the `git` shim's work,
 one exact URL at a time.
@@ -690,8 +690,9 @@ exits 1. For each call it:
    when the call names the grant's pull request.
 5. Otherwise runs `gh-cc-id-app-token-mint --dry-run` for the target,
    with no `--role`:
-   - Exit 3, no App: it runs the real `gh` with `GH_TOKEN` and
-     `GH_ENTERPRISE_TOKEN` unset, so the call runs as you.
+   - Exit 3, no App: it runs the real `gh` with `GH_TOKEN`,
+     `GITHUB_TOKEN`, `GH_ENTERPRISE_TOKEN` and
+     `GITHUB_ENTERPRISE_TOKEN` unset, so the call runs as you.
    - Exit 0: it mints, and runs the real `gh` with the token in
      `GH_TOKEN`, and in `GH_ENTERPRISE_TOKEN` as well when the host is
      a GitHub Enterprise Server host, and the target's host in

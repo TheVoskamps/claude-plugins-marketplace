@@ -1,0 +1,725 @@
+#!/usr/bin/env bash
+#
+# cr-plugin-override -- manage an account's plugin override set, the folder
+# of plugins `cr` loads over the installed ones. Runs under the bash 3.2
+# macOS ships. Before any other work, whatever its arguments, it refuses when
+# HOME is unset, when any tool it runs is not on PATH, github-tools'
+# github-ref included, or when yq is not mikefarah yq v4+, naming each.
+#
+# Usage: cr-plugin-override [--as <name>] add [--replace] <source>…
+#        cr-plugin-override [--as <name>] clear [<plugin>…]
+#        cr-plugin-override [--as <name>] list
+#        cr-plugin-override [--as <name>] prune
+#
+#   add    override each plugin each <source> touches with that plugin as
+#          the source has it. --replace also replaces an override that came
+#          from another source; one from the same source is always replaced.
+#   clear  remove the named overrides, or all of them with none named. When
+#          a named plugin has no override, remove nothing and exit 1.
+#   list   print one line per override: plugin, source, kind, repository and
+#          commit, separated by tabs
+#   prune  clear each override whose pull request is merged into its
+#          repository's default branch or is closed, or whose branch, tag or
+#          commit's commit is on that branch, saying why. Keep, with a
+#          warning on stderr, one whose pull request merged into another
+#          branch or has a newer head. Changes nothing when GitHub cannot be
+#          reached.
+#
+# The options may stand anywhere before a `--`, after which every argument
+# is a source or a plugin.
+#
+# The account: --as <name>, by the rule bin/cr applies; without it, <name>
+# when CLAUDE_CONFIG_DIR is $HOME/.claude.<name>, and `default` when it is
+# unset. Any other CLAUDE_CONFIG_DIR is refused. Under --as, gh runs on the
+# token in the account's gh keychain, or, with no such keychain, on the
+# machine's own login, GH_TOKEN and GITHUB_TOKEN unset. Without --as, gh
+# runs on the environment as it is.
+#
+# A <source> is one of
+#   - a pull request, in any form `github-ref item --type pr` accepts;
+#   - an issue, its URL or any of those forms, standing for the one open pull
+#     request that closes it;
+#   - a branch, tag or commit of the current checkout, which need not be
+#     pushed. A name is looked for as a branch, then a tag, then a
+#     remote-tracking branch, then whatever `git rev-parse` takes for a
+#     commit.
+# A text that reads as an item is one, except that refs/heads/<name> and
+# refs/tags/<name> always name the branch and the tag. Two sources with the
+# same repository and ref are one.
+#
+# The address of a source's repository is that of the checkout's `origin`
+# when `origin` resolves to that repository, and https://<repository>.git
+# otherwise. add fetches a pull request's head, and the branch any source's
+# merge base is taken with, from there; the commit of a branch, tag or commit
+# that this does not bring comes from the checkout. prune fetches from the
+# same address, which the marker holds. Every fetch runs on the user's own
+# git configuration, with or without --as. A credential helper that asks gh
+# for the login gets the one gh runs on here.
+#
+# A source touches a plugin when a file that differs between its commit and
+# the merge base belongs to it: the nearest folder above the file, in the
+# commit's tree, that holds .claude-plugin/plugin.json is the plugin's root,
+# and the manifest's name its name. The merge base is with the pull
+# request's base branch, or the repository's default branch for a branch, tag
+# or commit.
+#
+# State, under ${XDG_STATE_HOME:-$HOME/.local/state}/cc-tools/:
+#   plugin-overrides/<account>/<plugin>/  the plugin's tree at the commit,
+#       with the marker .cr-plugin-override.yml, holding source, kind,
+#       repository, commit, ref and url, the address of the repository
+#   plugin-overrides-cache/<account>/<host>/<owner>/<repo>.git  a bare
+#       repository every fetch goes into, so the checkout gains nothing
+# Either <account> folder may be a symlink to another account's. An override
+# is built and removed in a .staging folder beside the set's real folder and
+# renamed in or out whole, so no reader of the set finds part of a plugin.
+#
+# Every gh call and every fetch from GitHub this script makes itself is
+# retried twice, ten seconds apart, before it counts as failed. The gh call
+# github-ref makes to resolve the checkout's `origin` is github-ref's own to
+# retry, which it does only for an `origin` on github.com or *.ghe.com.
+#
+# Exit status: 0; 1 on a failure, with stderr naming it; 2 on a usage error,
+# with nothing done; 3 when two sources touch one plugin and 4 when a plugin
+# is overridden from another source and --replace is absent, with nothing
+# written to the set on either.
+set -uo pipefail
+
+case "${BASH_SOURCE[0]}" in
+  */*) bin_dir=${BASH_SOURCE[0]%/*} ;;
+  *) bin_dir=. ;;
+esac
+# shellcheck source=lib/cr-common.sh
+. "$bin_dir/lib/cr-common.sh"
+
+# warn <message> -- print <message> on stderr.
+warn() {
+  printf 'cr-plugin-override: %s\n' "$1" >&2
+}
+
+# die <message> -- print <message> on stderr and exit 1.
+die() {
+  warn "$1"
+  exit 1
+}
+
+# usage_die <message> -- print <message> and the synopsis on stderr and exit
+# 2.
+usage_die() {
+  warn "$1"
+  echo "usage: cr-plugin-override [--as <name>] add [--replace] <source>… | clear [<plugin>…] | list | prune" >&2
+  exit 2
+}
+
+missing_prerequisites git gh jq yq security github-ref cat mkdir mktemp mv rm sleep tr
+[ -z "$MISSING" ] || die "cannot start: ${MISSING%; }"
+
+# --- arguments --------------------------------------------------------------
+mode=
+account=
+replace=0
+operands=()
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --)
+      shift
+      [ -n "$mode" ] || usage_die "no subcommand was given before \`--\`"
+      operands+=("$@")
+      break
+      ;;
+    --as)
+      [ -z "$account" ] || usage_die "--as is given twice"
+      [ "$#" -ge 2 ] || usage_die "--as needs an account name"
+      valid_account "$2" || usage_die "--as: '$2' is not a valid account name"
+      account=$2
+      shift
+      ;;
+    --replace) replace=1 ;;
+    -*) usage_die "\`$1\` is not an option cr-plugin-override takes" ;;
+    *)
+      if [ -z "$mode" ]; then mode=$1; else operands+=("$1"); fi
+      ;;
+  esac
+  shift
+done
+case "$mode" in
+  add) [ "${#operands[@]}" -gt 0 ] || usage_die "add needs at least one source" ;;
+  clear) ;;
+  list | prune) [ "${#operands[@]}" -eq 0 ] || usage_die "$mode takes no argument" ;;
+  '') usage_die "no subcommand was given" ;;
+  *) usage_die "\`$mode\` is not a subcommand cr-plugin-override takes" ;;
+esac
+[ "$replace" -eq 0 ] || [ "$mode" = add ] || usage_die "only add takes --replace"
+
+if [ -n "$account" ]; then
+  [ -d "$HOME/.claude.$account" ] || die "--as: no account directory $HOME/.claude.$account"
+  rc=0
+  account_gh_token "$account" || rc=$?
+  case "$rc" in
+    1) die "--as: no gh token for $account in $KEYCHAIN; log in with: cr-account-links gh-login $account" ;;
+    2) unset GH_TOKEN GITHUB_TOKEN ;;
+  esac
+elif [ -n "${CLAUDE_CONFIG_DIR+set}" ]; then
+  account=${CLAUDE_CONFIG_DIR#"$HOME/.claude."}
+  if [ "$account" = "$CLAUDE_CONFIG_DIR" ] || ! valid_account "$account"; then
+    die "CLAUDE_CONFIG_DIR is '$CLAUDE_CONFIG_DIR', which names no account; name one with --as, or unset it"
+  fi
+fi
+set_dir=$(overrides_path "$account")
+cache_root=$(overrides_cache_path "$account")
+readonly MARKER=.cr-plugin-override.yml
+
+# --- scratch and cleanup ----------------------------------------------------
+scratch=
+staging=
+# The plugin whose old override is out of the set while its new one is not
+# yet in it, so cleanup can put the old one back.
+swapping=
+# cleanup -- put back an override whose swap was cut short, then remove the
+# temporary folders. It forgets what it removed, so the EXIT trap that
+# follows an INT or TERM trap's exit finds nothing left to do.
+cleanup() {
+  if [ -n "$swapping" ] && [ ! -e "$set_dir/$swapping" ] && [ -e "$staging/old/$swapping" ]; then
+    mv -- "$staging/old/$swapping" "$set_dir/$swapping"
+  fi
+  swapping=
+  if [ -n "$staging" ]; then rm -rf -- "$staging"; fi
+  if [ -n "$scratch" ]; then rm -rf -- "$scratch"; fi
+  staging=
+  scratch=
+}
+trap cleanup EXIT
+trap 'cleanup; exit 130' INT
+trap 'cleanup; exit 143' TERM
+scratch=$(mktemp -d "${TMPDIR:-/tmp}/cr-plugin-override.XXXXXX") || die "cannot create a temporary directory"
+
+# make_staging -- create the folder the set's overrides are built in and
+# moved out to. It stands beside the set's real folder: on the same file
+# system, so that each move is one rename, and outside the set, so that Claude
+# Code never loads from it.
+make_staging() {
+  local real
+  real=$(CDPATH='' cd -P -- "$set_dir" && pwd -P) || die "cannot enter $set_dir"
+  staging=$(mktemp -d "${real%/*}/.staging.XXXXXX") || die "cannot create a folder in ${real%/*}"
+  mkdir -- "$staging/new" "$staging/old" || die "cannot create a folder in $staging"
+}
+
+# --- the override set -------------------------------------------------------
+# set_plugins -- set PLUGINS to the name of every override in the set.
+set_plugins() {
+  local dir
+  PLUGINS=()
+  for dir in "$set_dir"/*/; do
+    [ -d "$dir" ] || continue
+    dir=${dir%/}
+    PLUGINS+=("${dir##*/}")
+  done
+}
+
+# read_marker <plugin> -- set M_SOURCE, M_KIND, M_REPOSITORY, M_COMMIT, M_REF
+# and M_URL from the plugin's marker, or exit 1.
+read_marker() {
+  local file="$set_dir/$1/$MARKER" line
+  line=$(yq -o=json -I=0 . "$file" 2>/dev/null | jq -ers '
+    select(length == 1) | .[0] | [.source, .kind, .repository, .commit, .ref, .url]
+    | select(all(.[]; type == "string" and . != "")) | @tsv' 2>/dev/null) ||
+    die "the override of $1 has no readable marker $file; remove it with: cr-plugin-override clear $1"
+  IFS=$'\t' read -r M_SOURCE M_KIND M_REPOSITORY M_COMMIT M_REF M_URL <<<"$line"
+}
+
+# remove_override <plugin> -- take the plugin's override out of the set.
+# make_staging must have run.
+remove_override() {
+  mv -- "$set_dir/$1" "$staging/old/$1" || die "cannot remove $set_dir/$1"
+}
+
+# --- GitHub -----------------------------------------------------------------
+# retry <command>… -- run <command> up to three times, ten seconds apart,
+# until it succeeds. Sets OUT to its stdout and, when the last run fails, ERR
+# to that run's stderr, and returns 1.
+retry() {
+  local tries=3
+  while :; do
+    if OUT=$("$@" 2>"$scratch/stderr"); then return 0; fi
+    tries=$((tries - 1))
+    if [ "$tries" -eq 0 ]; then
+      ERR=$(cat -- "$scratch/stderr")
+      return 1
+    fi
+    sleep 10
+  done
+}
+
+# graphql <repository> <fields of repository> [<number>] -- query those
+# fields of <repository>, host/owner/repo, with <number> as the variable
+# $number when given, as retry runs it, leaving the answer in OUT.
+graphql() {
+  local host=${1%%/*} owner=${1#*/} fields=$2 number=${3-} repo params='' args=()
+  repo=${owner#*/}
+  owner=${owner%%/*}
+  if [ -n "$number" ]; then
+    params=", \$number: Int!"
+    args=(-F number="$number")
+  fi
+  retry gh api graphql --hostname "$host" -f owner="$owner" -f repo="$repo" ${args[@]+"${args[@]}"} \
+    -f query="query(\$owner: String!, \$repo: String!$params) {
+      repository(owner: \$owner, name: \$repo) { $fields } }"
+}
+
+# cache_git <argument>… -- git on the bare repository $cache.
+cache_git() {
+  git --git-dir="$cache" "$@"
+}
+
+# fetch_remote <url> <refspec> -- fetch <refspec> from <url> into $cache, as
+# retry runs it.
+fetch_remote() {
+  retry cache_git fetch --quiet --no-tags --no-write-fetch-head --no-recurse-submodules "$1" "$2"
+}
+
+# open_cache <repository> -- set cache to the cache repository of
+# <repository>, host/owner/repo, creating it when absent.
+open_cache() {
+  cache="$cache_root/$1.git"
+  mkdir -p -- "$cache_root" || die "cannot create $cache_root"
+  mkdir -p -- "$cache" || die "cannot create $cache"
+  git init --quiet --bare "$cache" || die "cannot create the cache repository $cache"
+}
+
+# fetch_branch <url> <branch> -- fetch <branch> from <url> into $cache and set
+# BRANCH_REF to the ref holding it there, as retry returns. The ref's name is
+# flat, with `%` for each `/`, since git can hold no ref a/b beside a ref a,
+# and the remote may have replaced one by the other.
+fetch_branch() {
+  BRANCH_REF="refs/branches/${2//\//%}"
+  fetch_remote "$1" "+refs/heads/$2:$BRANCH_REF"
+}
+
+# quoted <text> -- print <text> with a line break before it, for an error
+# quoted under a message, or nothing when it is empty.
+quoted() {
+  [ -z "$1" ] || printf '\n%s' "$1"
+}
+
+# --- add --------------------------------------------------------------------
+# The sources, one index each: the text as given, the kind, the repository,
+# the ref, the branch its merge base is taken with, the commit, which is empty
+# for a pull request until it is fetched, and the address of the repository,
+# which resolve_source sets.
+src_text=()
+src_kind=()
+src_repo=()
+src_ref=()
+src_base=()
+src_commit=()
+src_url=()
+
+# add_source <text> <kind> <repository> <ref> <base branch> <commit> -- add a
+# source, unless one with its repository and ref is there.
+add_source() {
+  local i
+  for ((i = 0; i < ${#src_text[@]}; i++)); do
+    if [ "${src_repo[i]}" = "$3" ] && [ "${src_ref[i]}" = "$4" ]; then return; fi
+  done
+  src_text+=("$1")
+  src_kind+=("$2")
+  src_repo+=("$3")
+  src_ref+=("$4")
+  src_base+=("$5")
+  src_commit+=("$6")
+}
+
+# classify_item <source> <github-ref's line> -- add the pull request the line
+# names, or the one open pull request closing the issue it names.
+classify_item() {
+  local text=$1 host owner repo number row state rows
+  IFS='|' read -r host owner repo number _ <<<"$2"
+  host=$(printf '%s' "$host" | tr '[:upper:]' '[:lower:]')
+  # One field holds the GraphQL type and the rows below share one shape,
+  # since GitHub numbers issues and pull requests in one sequence.
+  graphql "$host/$owner/$repo" "issueOrPullRequest(number: \$number) {
+    __typename
+    ... on PullRequest { number state baseRefName repository { url } }
+    ... on Issue { closedByPullRequestsReferences(first: 100, includeClosedPrs: true) {
+      nodes { number state baseRefName repository { url } } } } }" "$number" ||
+    die "cannot look up \`$text\` on $host:$(quoted "$ERR")"
+  rows=$(printf '%s' "$OUT" | jq -r '
+    .data.repository.issueOrPullRequest
+    | (if .__typename == "PullRequest" then . else .closedByPullRequestsReferences.nodes[]? end)
+    | [(.repository.url | ltrimstr("https://")), (.number | tostring), .state, .baseRefName] | join("\t")') ||
+    die "cannot read GitHub's answer about \`$text\`: $OUT"
+  case "$(printf '%s' "$OUT" | jq -r .data.repository.issueOrPullRequest.__typename)" in
+    PullRequest) ;;
+    Issue)
+      local open=0 found='' open_row=
+      while IFS=$'\t' read -r repo number state row; do
+        [ -n "$repo" ] || continue
+        found="$found, $repo#$number ($state)"
+        if [ "$state" = OPEN ]; then
+          open=$((open + 1))
+          open_row="$repo"$'\t'"$number"$'\t'"$state"$'\t'"$row"
+        fi
+      done <<<"$rows"
+      found=${found#, }
+      [ "$open" -eq 1 ] ||
+        die "\`$text\` is an issue, and $open open pull requests close it rather than one; pull requests closing it: ${found:-none}"
+      rows=$open_row
+      ;;
+    *) die "GitHub has no issue or pull request \`$text\`" ;;
+  esac
+  IFS=$'\t' read -r repo number _ row <<<"$rows"
+  add_source "$text" 'pr' "$repo" "refs/pull/$number/head" "$row" ''
+}
+
+# find_origin -- set ORIGIN to the repository the checkout's `origin`
+# resolves to and ORIGIN_URL to its address. Returns 1, with ERR set to
+# github-ref's error and ORIGIN empty, when it does not resolve, and exits 1
+# when git cannot give the address.
+ORIGIN=
+find_origin() {
+  local line
+  [ -z "$ORIGIN" ] || return 0
+  if ! line=$(github-ref origin 2>"$scratch/stderr"); then
+    ERR=$(cat -- "$scratch/stderr")
+    return 1
+  fi
+  ORIGIN_URL=$(git remote get-url origin) || die "cannot read the address of this checkout's \`origin\`"
+  ORIGIN=${line//|//}
+}
+
+# origin_repository <source> -- run find_origin and set ORIGIN_BASE to the
+# default branch of ORIGIN, or exit 1 naming <source>.
+ORIGIN_BASE=
+origin_repository() {
+  [ -z "$ORIGIN_BASE" ] || return 0
+  find_origin || die "cannot resolve the repository of this checkout's \`origin\`, which \`$1\` needs$(quoted "$ERR")"
+  default_branch "$ORIGIN" || die "cannot look up $ORIGIN, which \`$1\` needs:$(quoted "$ERR")"
+  ORIGIN_BASE=$DEFAULT_BRANCH
+}
+
+# default_branch <repository> -- set DEFAULT_BRANCH to the name of the
+# repository's default branch. Returns 1 with ERR set when GitHub cannot be
+# asked, and exits 1 when the repository has none.
+default_branch() {
+  graphql "$1" 'defaultBranchRef { name }' || return 1
+  DEFAULT_BRANCH=$(printf '%s' "$OUT" | jq -er '.data.repository.defaultBranchRef.name') ||
+    die "$1 has no default branch"
+}
+
+# classify_local <source> -- add the branch, tag or commit of the checkout
+# the text names, or refuse it.
+classify_local() {
+  local text=$1 ref kind='' commit
+  for ref in "$text" "refs/heads/$text" "refs/tags/$text" "refs/remotes/$text"; do
+    case "$ref" in
+      refs/heads/* | refs/remotes/*) kind=branch ;;
+      refs/tags/*) kind=tag ;;
+      *) continue ;;
+    esac
+    if git show-ref --verify --quiet "$ref" 2>/dev/null; then break; fi
+    kind=
+  done
+  if [ -z "$kind" ]; then
+    kind='commit'
+    ref=$text
+  fi
+  commit=$(git rev-parse --verify --quiet --end-of-options "$ref^{commit}" 2>/dev/null) ||
+    die "\`$text\` is not a PR reference, branch, tag or commit in this checkout"
+  if [ "$kind" = 'commit' ]; then ref=$commit; fi
+  origin_repository "$text"
+  add_source "$text" "$kind" "$ORIGIN" "$ref" "$ORIGIN_BASE" "$commit"
+}
+
+# classify <source> -- add the source the text names, or refuse it.
+classify() {
+  local type line rc
+  case "$1" in
+    refs/heads/* | refs/tags/*)
+      classify_local "$1"
+      return
+      ;;
+  esac
+  for type in pr issue; do
+    rc=0
+    line=$(github-ref item --type "$type" -- "$1" 2>"$scratch/stderr") || rc=$?
+    case "$rc:$line" in
+      0:*)
+        classify_item "$1" "$line"
+        return
+        ;;
+      2:shape) ;;
+      2:part*)
+        line=${line#part|}
+        die "\`$1\` is no reference GitHub can hold: '${line#*|}' is not a valid ${line%%|*} name"
+        ;;
+      3:*)
+        die "\`$1\` leaves its repository out, and this checkout's \`origin\` does not resolve to one$(quoted "$(cat -- "$scratch/stderr")")"
+        ;;
+      *) die "github-ref item failed on \`$1\` (exit $rc)$(quoted "$(cat -- "$scratch/stderr")")" ;;
+    esac
+  done
+  classify_local "$1"
+}
+
+# The plugins the sources touch, one index each: its name, its root folder in
+# the commit's tree with a trailing /, empty for the tree's own root, and the
+# index of its source.
+plug_name=()
+plug_root=()
+plug_src=()
+
+# resolve_source <index> -- fetch the source's commit, set it and the address
+# of its repository, and add the plugins it touches. find_origin must have
+# run.
+resolve_source() {
+  local i=$1 text=${src_text[$1]} repo=${src_repo[$1]} commit=${src_commit[$1]} url base checkout roots root name first
+  url="https://$repo.git"
+  if [ "$repo" = "$ORIGIN" ]; then url=$ORIGIN_URL; fi
+  src_url[i]=$url
+  open_cache "$repo"
+  if [ "${src_kind[i]}" = 'pr' ]; then
+    fetch_remote "$url" "+${src_ref[i]}:${src_ref[i]}" ||
+      die "cannot fetch pull request \`$text\`:$(quoted "$ERR")"
+    commit=$(cache_git rev-parse --verify "${src_ref[i]}^{commit}") || die "cannot read the head of \`$text\` in $cache"
+    src_commit[i]=$commit
+  fi
+  fetch_branch "$url" "${src_base[i]}" || die "cannot fetch the branch ${src_base[i]} of $repo:$(quoted "$ERR")"
+  if ! cache_git cat-file -e "$commit^{commit}" 2>/dev/null; then
+    # A commit the cache still lacks, pushed or not, comes from the checkout
+    # itself. Protocol v2 lets a fetch name any commit.
+    checkout=$(git rev-parse --path-format=absolute --git-common-dir) || die "cannot find this checkout's git directory"
+    cache_git -c protocol.version=2 fetch --quiet --no-tags --no-write-fetch-head --no-recurse-submodules \
+      "$checkout" "+$commit:refs/commits/$commit" 2>"$scratch/stderr" ||
+      die "cannot fetch the commit of \`$text\` from this checkout:$(quoted "$(cat -- "$scratch/stderr")")"
+  fi
+  base=$(cache_git merge-base "$BRANCH_REF" "$commit") ||
+    die "\`$text\` has no commit in common with the branch ${src_base[i]} of $repo"
+  cache_git diff-tree -r -z --name-only --no-renames "$base" "$commit" >"$scratch/changed" ||
+    die "cannot compare \`$text\` with its merge base $base"
+  cache_git ls-tree -r -z --name-only --full-tree "$commit" >"$scratch/tree" || die "cannot list the tree of \`$text\`"
+  # Each root is printed behind a ./ so that the tree's own root is a line
+  # that is not empty.
+  roots=$(jq -rn --rawfile changed "$scratch/changed" --rawfile tree "$scratch/tree" '
+    (reduce ($tree | split("\u0000")[] | select(. == ".claude-plugin/plugin.json" or endswith("/.claude-plugin/plugin.json")))
+      as $m ({}; .[$m | rtrimstr(".claude-plugin/plugin.json")] = true)) as $roots
+    | [$changed | split("\u0000")[] | select(. != "") | split("/")[:-1]
+        | . as $dirs
+        | first(range($dirs | length; -1; -1) | $dirs[:.] | map(. + "/") | add // "" | select($roots[.]))]
+    | unique[] | "./" + .') || die "cannot find the plugins \`$text\` touches"
+  [ -n "$roots" ] || die "\`$text\` touches no plugin"
+  first=${#plug_name[@]}
+  while IFS= read -r root; do
+    root=${root#./}
+    name=$(cache_git show "$commit:${root}.claude-plugin/plugin.json" | jq -er '.name | strings') ||
+      die "\`$text\`: ${root}.claude-plugin/plugin.json names no plugin"
+    # The name becomes a folder in the set.
+    case "$name" in
+      '' | .* | -* | *[!abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-]*)
+        die "\`$text\`: ${root}.claude-plugin/plugin.json holds '$name', which is not a valid plugin name"
+        ;;
+    esac
+    local j
+    for ((j = first; j < ${#plug_name[@]}; j++)); do
+      [ "${plug_name[j]}" != "$name" ] ||
+        die "\`$text\` holds two plugins named $name, in ${plug_root[j]:-its root} and ${root:-its root}"
+    done
+    plug_name+=("$name")
+    plug_root+=("$root")
+    plug_src+=("$i")
+  done <<<"$roots"
+}
+
+# build_override <index> -- write the plugin's tree at its source's commit,
+# with its marker, to the staging folder. The tree goes through an index of
+# its own rather than `git archive`, which leaves out what an export-ignore
+# attribute names.
+build_override() {
+  local name=${plug_name[$1]} root=${plug_root[$1]} i=${plug_src[$1]} dest
+  dest="$staging/new/$name"
+  cache="$cache_root/${src_repo[i]}.git"
+  mkdir -- "$dest" || die "cannot create $dest"
+  rm -f -- "$scratch/index"
+  GIT_INDEX_FILE="$scratch/index" cache_git read-tree "${src_commit[i]}:${root%/}" ||
+    die "cannot read the tree of $name at ${src_commit[i]}"
+  GIT_INDEX_FILE="$scratch/index" cache_git --work-tree="$dest" checkout-index --quiet --all --force ||
+    die "cannot write the files of $name to $dest"
+  # Never write through a link the plugin's own tree puts in the marker's
+  # place.
+  rm -rf -- "${dest:?}/$MARKER"
+  SOURCE="${src_text[i]}" KIND="${src_kind[i]}" REPOSITORY="${src_repo[i]}" COMMIT="${src_commit[i]}" REF="${src_ref[i]}" URL="${src_url[i]}" \
+    yq -n '.source = strenv(SOURCE) | .kind = strenv(KIND) | .repository = strenv(REPOSITORY)
+      | .commit = strenv(COMMIT) | .ref = strenv(REF) | .url = strenv(URL)' >"$dest/$MARKER" || die "cannot write $dest/$MARKER"
+}
+
+# swap_in <plugin> -- replace the plugin's override by the one built in the
+# staging folder.
+swap_in() {
+  swapping=$1
+  if [ -e "$set_dir/$1" ]; then remove_override "$1"; fi
+  mv -- "$staging/new/$1" "$set_dir/$1" || die "cannot write $set_dir/$1"
+  swapping=
+}
+
+# add -- the add subcommand, for the sources in operands. Every source is
+# resolved and every conflict found before the set is written; exits 3 or 4
+# on a conflict.
+add() {
+  local text i j conflicts=0
+  for text in "${operands[@]}"; do classify "$text"; done
+  # An `origin` that does not resolve is no source's repository.
+  find_origin || :
+  for ((i = 0; i < ${#src_text[@]}; i++)); do resolve_source "$i"; done
+
+  for ((i = 0; i < ${#plug_name[@]}; i++)); do
+    for ((j = 0; j < i; j++)); do
+      if [ "${plug_name[i]}" = "${plug_name[j]}" ]; then
+        warn "\`${src_text[${plug_src[j]}]}\` and \`${src_text[${plug_src[i]}]}\` both touch ${plug_name[i]}"
+        conflicts=1
+      fi
+    done
+  done
+  if [ "$conflicts" -eq 1 ]; then exit 3; fi
+
+  if [ "$replace" -eq 0 ]; then
+    for ((i = 0; i < ${#plug_name[@]}; i++)); do
+      [ -e "$set_dir/${plug_name[i]}" ] || continue
+      read_marker "${plug_name[i]}"
+      j=${plug_src[i]}
+      if [ "$M_REPOSITORY" != "${src_repo[j]}" ] || [ "$M_REF" != "${src_ref[j]}" ]; then
+        warn "${plug_name[i]} is overridden from \`$M_SOURCE\` ($M_REPOSITORY $M_REF), not from \`${src_text[j]}\` (${src_repo[j]} ${src_ref[j]}); --replace replaces it"
+        conflicts=1
+      fi
+    done
+    if [ "$conflicts" -eq 1 ]; then exit 4; fi
+  fi
+
+  mkdir -p -- "$set_dir" || die "cannot create $set_dir"
+  make_staging
+  for ((i = 0; i < ${#plug_name[@]}; i++)); do build_override "$i"; done
+  for ((i = 0; i < ${#plug_name[@]}; i++)); do
+    swap_in "${plug_name[i]}"
+    j=${plug_src[i]}
+    printf '%s  from %s  at %s\n' "${plug_name[i]}" "${src_text[j]}" "${src_commit[j]}"
+  done
+}
+
+# --- clear and list ---------------------------------------------------------
+# clear_overrides -- the clear subcommand, for the plugins in operands, or
+# every one in the set when there are none. Reads no marker, so it removes an
+# override whose marker is missing or unreadable.
+clear_overrides() {
+  local name have unknown=0
+  set_plugins
+  if [ "${#operands[@]}" -eq 0 ]; then
+    operands=(${PLUGINS[@]+"${PLUGINS[@]}"})
+  fi
+  for name in ${operands[@]+"${operands[@]}"}; do
+    for have in ${PLUGINS[@]+"${PLUGINS[@]}"}; do
+      [ "$have" != "$name" ] || continue 2
+    done
+    warn "'$name' has no override"
+    unknown=1
+  done
+  [ "$unknown" -eq 0 ] || die "nothing was removed"
+  [ "${#operands[@]}" -gt 0 ] || return 0
+  make_staging
+  for name in "${operands[@]}"; do
+    # A name given twice is gone the second time.
+    [ -e "$set_dir/$name" ] || continue
+    remove_override "$name"
+    echo "cleared $name"
+  done
+}
+
+# list -- the list subcommand. bin/cr reads its fields by position.
+list() {
+  local name
+  set_plugins
+  for name in ${PLUGINS[@]+"${PLUGINS[@]}"}; do
+    read_marker "$name"
+    printf '%s\t%s\t%s\t%s\t%s\n' "$name" "$M_SOURCE" "$M_KIND" "$M_REPOSITORY" "$M_COMMIT"
+  done
+}
+
+# --- prune ------------------------------------------------------------------
+# judge_pr -- set REASON to why the pull request M_REF names is done with, or
+# WARNING to what is wrong with keeping it, or neither.
+judge_pr() {
+  local number=${M_REF#refs/pull/} state base head default
+  number=${number%/head}
+  graphql "$M_REPOSITORY" "defaultBranchRef { name }
+    pullRequest(number: \$number) { state baseRefName headRefOid }" "$number" ||
+    die "cannot reach $M_REPOSITORY about pull request $number; nothing was changed:$(quoted "$ERR")"
+  IFS=$'\t' read -r state base head default <<<"$(printf '%s' "$OUT" | jq -r '.data.repository
+    | [.pullRequest.state, .pullRequest.baseRefName, .pullRequest.headRefOid, .defaultBranchRef.name] | join("\t")')"
+  case "$state" in
+    MERGED)
+      if [ "$base" = "$default" ]; then
+        REASON="$M_REPOSITORY#$number is merged into $default"
+      else
+        WARNING="$M_REPOSITORY#$number is merged into $base, not into the default branch $default"
+      fi
+      ;;
+    CLOSED) REASON="$M_REPOSITORY#$number is closed without merging" ;;
+    OPEN)
+      if [ "$head" != "$M_COMMIT" ]; then
+        WARNING="it is stale: $M_REPOSITORY#$number has moved from $M_COMMIT to $head; add \`$M_SOURCE\` again to update it"
+      fi
+      ;;
+    *) die "cannot read GitHub's answer about $M_REPOSITORY#$number; nothing was changed: $OUT" ;;
+  esac
+}
+
+# judge_commit -- set REASON when M_COMMIT is on M_REPOSITORY's default
+# branch.
+judge_commit() {
+  default_branch "$M_REPOSITORY" || die "cannot reach $M_REPOSITORY; nothing was changed:$(quoted "$ERR")"
+  open_cache "$M_REPOSITORY"
+  fetch_branch "$M_URL" "$DEFAULT_BRANCH" ||
+    die "cannot fetch the branch $DEFAULT_BRANCH of $M_REPOSITORY; nothing was changed:$(quoted "$ERR")"
+  # A commit the cache lacks after that fetch is not on the branch.
+  if cache_git cat-file -e "$M_COMMIT^{commit}" 2>/dev/null && cache_git merge-base --is-ancestor "$M_COMMIT" "$BRANCH_REF"; then
+    REASON="$M_COMMIT is on $DEFAULT_BRANCH of $M_REPOSITORY"
+  fi
+}
+
+# prune -- the prune subcommand. Every override is judged before any is
+# cleared, so a failure to judge one leaves the set as it was.
+prune() {
+  local i j seen=() reasons=() warnings=()
+  set_plugins
+  # Overrides from one commit of one source at one address are judged once.
+  for ((i = 0; i < ${#PLUGINS[@]}; i++)); do
+    read_marker "${PLUGINS[i]}"
+    seen[i]="$M_REPOSITORY $M_REF $M_COMMIT $M_URL"
+    REASON=
+    WARNING=
+    for ((j = 0; j < i; j++)); do
+      if [ "${seen[j]}" = "${seen[i]}" ]; then
+        REASON=${reasons[j]}
+        WARNING=${warnings[j]}
+        break
+      fi
+    done
+    if [ "$j" -eq "$i" ]; then
+      if [ "$M_KIND" = 'pr' ]; then judge_pr; else judge_commit; fi
+    fi
+    reasons[i]=$REASON
+    warnings[i]=$WARNING
+  done
+  for ((i = 0; i < ${#PLUGINS[@]}; i++)); do
+    if [ -n "${reasons[i]}" ]; then
+      [ -n "$staging" ] || make_staging
+      remove_override "${PLUGINS[i]}"
+      echo "cleared ${PLUGINS[i]}: ${reasons[i]}"
+    elif [ -n "${warnings[i]}" ]; then
+      warn "warning: kept ${PLUGINS[i]}: ${warnings[i]}"
+    fi
+  done
+}
+
+case "$mode" in
+  add) add ;;
+  clear) clear_overrides ;;
+  list) list ;;
+  prune) prune ;;
+esac
