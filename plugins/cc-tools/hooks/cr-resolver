@@ -12,14 +12,15 @@
 #
 # Usage: cr [--cr-strict] [--as <name>] [--design] [--name-prefix <text>]
 #           [--plugin-overrides | --no-plugin-overrides]
+#           [--remote-work rc|slack|none]
 #           [--issues | --orchestrate | --orchestrate-ready]
 #           [<issue>… | <name-word>…] [<claude-argument>…]
 #
 # It accepts and refuses --as, --plugin-overrides and --no-plugin-overrides
 # by the rules bin/cr applies, wherever they stand among --cr-strict,
-# --design and --name-prefix <text>, passes them on with the other
-# arguments, and reads nothing else in them but those it steps over to find
-# these.
+# --design, --name-prefix <text> and --remote-work <value>, passes them on
+# with the other arguments, and reads nothing else in them but those it
+# steps over to find these.
 #
 # Before any other work, whatever its arguments, it refuses when HOME is
 # unset, when claude, jq or yq is not on PATH, or when yq is not mikefarah
@@ -90,9 +91,9 @@ read_leading() {
         fi
         overrides=$wanted
         ;;
-      --name-prefix)
-        # bin/cr refuses a --name-prefix with no text; stop here and let
-        # it.
+      --name-prefix | --remote-work)
+        # bin/cr refuses either with no argument after it, and a
+        # --remote-work value it does not take; leave both to it.
         [ "$#" -ge 2 ] || break
         shift
         ;;
