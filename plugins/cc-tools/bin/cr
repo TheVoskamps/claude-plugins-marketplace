@@ -80,8 +80,8 @@
 # Before it, cr refuses a second --as, --design, --name-prefix or
 # --remote-work, `--as=<name>`, `--name-prefix=<text>`,
 # `--remote-work=<value>`, an empty --name-prefix, --name-prefix without an
-# issue flag, a --remote-work value other than the three, an issue flag
-# with no issue, an issue not N or #N, and a second issue flag.
+# issue flag, a --remote-work value other than rc, slack and none, an issue
+# flag with no issue, an issue not N or #N, and a second issue flag.
 #
 # Environment cr refuses to start in, naming the variable:
 # CLAUDE_CODE_PLUGIN_DIRS set; CLAUDE_CONFIG_DIR set, except to
