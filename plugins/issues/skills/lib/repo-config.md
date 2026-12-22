@@ -27,11 +27,10 @@ file is older.
 
 Version `8` narrows the `issues` front-matter key to the one value
 `GitHub`, and drops the body block a version-`7` file could carry for
-another tracker. The bump is not additive, yet a reader pinned at `6`
-still reads every version `6`, `7` and `8` file correctly: the step
+another tracker. The bump is not additive, yet the `issues` scripts,
+which pin `6`, read a GitHub file at `6`, `7` or `8` alike: the step
 that reads `issues` refuses any value but `GitHub`, so a file naming
-another tracker is refused rather than read as a GitHub config, and a
-GitHub file at any of the three versions means the same thing.
+another tracker is refused rather than read as a GitHub config.
 
 Why a minimum rather than an exact match:
 
