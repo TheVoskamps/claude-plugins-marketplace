@@ -27,9 +27,10 @@
 # The hook exits 0 on every input. It either refuses the call, printing one
 # JSON object whose hookSpecificOutput denies it with a reason, or abstains,
 # printing nothing. Without jq on PATH, or on input that is not exactly one
-# JSON object, it refuses. Otherwise it abstains on a call that is neither a Write nor an
-# Edit, or whose file_path is not absolute or lies in no memory directory, and
-# refuses every other call, a memory Write it could not record included.
+# JSON object, it refuses. Otherwise it abstains on a call that is neither a
+# Write nor an Edit, or whose file_path is not absolute or lies in no memory
+# directory, and refuses every other call, a memory Write it could not record
+# included.
 # Runs under the bash 3.2 macOS ships.
 set -u
 
