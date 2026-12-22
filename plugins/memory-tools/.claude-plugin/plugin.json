@@ -1,6 +1,6 @@
 {
   "name": "memory-tools",
-  "description": "Captures every Write or Edit into agent memory or auto memory with a PostToolUse hook, one YAML record per call under ${XDG_STATE_HOME:-~/.local/state}/memory-tools/<host>/<owner>/<repo>/, and grades what it captured for a checkout with the read-only /memory-tools:memory-grade skill: delete, durable, or no code home, each with its evidence or its destination.",
+  "description": "Records every Write into agent memory or auto memory with a PreToolUse hook, one YAML record per call under ${XDG_STATE_HOME:-~/.local/state}/memory-tools/<host>/<owner>/<repo>/, and then refuses the write, so no memory file lands ungraded; refuses every Edit of a memory file unrecorded; and grades what it captured for a checkout with the read-only /memory-tools:memory-grade skill: delete, durable, or no code home, each with its evidence or its destination.",
   "version": "0.1.1",
   "author": {
     "name": "Edwin Voskamp",

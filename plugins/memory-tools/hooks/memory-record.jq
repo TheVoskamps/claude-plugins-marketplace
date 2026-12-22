@@ -1,6 +1,6 @@
 # memory-record.jq -- render one memory-capture record as YAML, from the
-# --arg values kind, source_path, tool, session_id, branch and captured_at
-# and the --rawfile value content. Run with jq -n -j.
+# --arg values kind, source_path, tool, session_id and captured_at and the
+# --rawfile value content. Run with jq -n -j.
 
 # The four lowercase hex digits of a code point below U+10000.
 def hex4:
@@ -31,6 +31,5 @@ def scalar:
 + "source-path: " + ($source_path | scalar) + "\n"
 + "tool: " + ($tool | scalar) + "\n"
 + "session-id: " + ($session_id | scalar) + "\n"
-+ "branch: " + ($branch | scalar) + "\n"
 + "captured-at: " + ($captured_at | scalar) + "\n"
 + "content: " + ($content | quoted) + "\n"
