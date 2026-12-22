@@ -3,8 +3,7 @@
 # the validity checks the issue verbs apply when they read one. It is the one
 # writer of that file: a draft that fails a check is refused before anything is
 # written, so an existing file stays untouched, and the write itself is a
-# rename over the target. The
-# contract is the "Write the file" step of
+# rename over the target. The contract is the "Write the file" step of
 # plugins/issues/skills/repo-config/SKILL.md.
 set -uo pipefail
 # shellcheck source-path=SCRIPTDIR source=lib/issues-common.sh

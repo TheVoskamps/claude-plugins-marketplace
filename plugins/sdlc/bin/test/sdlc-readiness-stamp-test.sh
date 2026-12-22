@@ -13,11 +13,11 @@
 # inside the tree stored repo-relative, and editing it in place; and `write`
 # refusing, with nothing written, a dirty tree, an untracked file, a HEAD
 # origin lacks, a --commit that is not HEAD, an unknown --commit, an absolute
-# --file outside the tree and a --file with a `..` component;
-# `write --fast-forward` pulling a clone behind origin and
-# stamping the new HEAD when no stamped file changed, a clone whose fetch
-# refspec maps only another branch included, and refusing, with
-# nothing written, a stamped file changed or renamed onto, a --commit that
+# --file outside the tree and a --file with a `..` component; `write
+# --fast-forward` pulling a clone behind origin and stamping the new HEAD
+# when no stamped file changed, a clone whose fetch refspec maps only
+# another branch included, and refusing, with nothing written, a stamped
+# file changed or renamed onto, a --commit that
 # is not an ancestor, another branch, a detached HEAD, a dirty tree, a
 # pull that cannot fast-forward and a clean clone ahead of an unmoved
 # origin, the last five leaving the checkout where it was, and a stamped
