@@ -16,62 +16,70 @@ no file and no remote state.
 ```
 
 One argument: the tenets as literal text, one tenet per numbered item.
-An item's number is its priority, so the lowest number wins a conflict.
+An item opens a line with its number and a space, then text; any other
+non-blank line is indented under the item above it.
 
-`$ARGUMENTS` is a numbered list when every non-blank line either opens
-an item — a number, a period and a space, then text — or is indented
-under the item above it, and the items are numbered 1, 2, 3 and on
-with no gap. Refuse any other argument, an empty one included: say
-that the skill takes the tenets as one numbered list, report no grade,
-and stop.
+Every number in the list takes one of two forms, and a list never mixes
+them:
 
-To test tenets against what they inherit, put the inherited tenets
-first in the list, in their own priority order, and the tenets under
-test after them. The skill reads every item before a tenet as what
-that tenet inherits.
+- **Level numbers**, `<level>.<n>`, with or without a closing period.
+  The level is 1 for the org, 2 for the repo, 3 for a component, and 4
+  and up for the issues, from the top of the parent chain down, the
+  highest level being the issue itself.
+- **Bare numbers**, `<n>.`. The whole list is then one level, and it
+  needs a short name for Memorable as level 1, 2 or 3 does.
+
+On each level the items run 1, 2, 3 and on with no gap. The order of
+the lines does not matter: sort the items by level, then by `<n>`. The
+sorted order is the priority, so an earlier item wins a conflict.
+
+A tenet inherits every item on a lower level, and nothing else: items on
+its own level are siblings, never what it inherits.
+
+Refuse any other argument, an empty one and one that mixes bare and
+level numbers included: say that the skill takes the tenets as one
+numbered list of bare or level numbers, report no grade, and stop.
 
 ## Process
 
 1. Read `skills/lib/tenets-for-tenets.md`.
 2. Name the program the tenets are scoped to: the repo this skill runs
-   in and that repo's org, from the owner and name in:
+   in and that repo's org, the owner and repo fields of the line this
+   prints:
 
    ```bash
-   git remote get-url origin
+   github-ref origin
    ```
 
-   The Well-scoped test swaps in the nouns of an org, a repo or a
-   component outside that program.
 3. For each tenet, apply the test of every rule in the rules file's
-   table that has one, and grade it pass or fail with the evidence the
-   test produced: the opposite you stated, the halves you split and
-   whether they sort, the clause you removed, the nouns you swapped in,
-   the second design that satisfies it, or the choice it settles that
-   nothing before it in the list settles. Grade no tenet on the Durable
-   rule, which has no test. For the Memorable rule's short name, a
-   tenet with none fails, and the evidence says it passes if it is an
-   issue-level tenet.
-4. Across the list, apply the leave-one-out test: for each tenet, name
-   the decision it settles that no other tenet in the list settles, or
-   report that you found none.
-5. Across the list, apply the Well-ordered test: name each pair of
-   tenets that can conflict, the one the numbers make win, and whether
-   that is the winner the pair's wording means to have.
+   table but Durable and Well-ordered, as the rules file states it, and
+   grade it pass or fail with the evidence the test produced. The
+   tenet's level is the one its number names: level 4 and up is the
+   issue level, so a tenet there with no short name passes Memorable's
+   short-name check. A tenet that inherits nothing passes "Adds to what
+   it inherits".
+4. Across the list, apply the rules file's leave-one-out test, naming
+   for each tenet the decision it alone settles, or reporting that you
+   found none.
+5. Across the list, apply the Well-ordered test, reading the sorted
+   order as the priority.
+
+Every grade is pass or fail.
 
 ## Output
 
 ```text
 Program: <org>/<repo>
 
-1. <short name, or the tenet's first words>
+<number>. <short name, or the tenet's first words>
    <rule>: <pass | fail> — <evidence>
    …
    Leave one out: <the decision it alone settles | none found>
 …
 
 Well-ordered:
-  - <n> over <m>: <pass | fail> — <evidence>
+  - <number> over <number>: <pass | fail> — <evidence>
 ```
 
-Under `Well-ordered:`, a list with no pair that can conflict reads
-`(no conflicting pair)`.
+Tenets print in sorted order. Under `Well-ordered:`, a list with no pair
+that can conflict reads `(no conflicting pair)`.
