@@ -1,9 +1,8 @@
 # issues
 
-Issue-tracker verbs for Claude Code: create, view, update, link, and
+GitHub issue verbs for Claude Code: create, view, update, link, and
 set fields on an issue, list a project board's issues in work order,
-and report what a field accepts. The same verbs serve a GitHub or a
-Jira tracker, chosen by the `issues:` value in the repo's config.
+and report what a field accepts.
 
 ## Why you would want it
 
@@ -19,11 +18,10 @@ the repo's config. Afterwards `/issue-create` files a fully configured
 issue in one invocation, `/issue-view` prints one issue's body, project
 fields, the pull requests that close it and every relationship without
 a follow-up command, and the relationship verbs set and clear edges by
-issue reference from whichever end you are thinking from. The flags do
-not change when the tracker does.
+issue reference from whichever end you are thinking from.
 
-On GitHub each verb is a script rather than a procedure Claude carries
-out from prose. The same invocation makes the same calls every time,
+Each verb is a script rather than a procedure Claude carries out from
+prose. The same invocation makes the same calls every time,
 reports a failure in the same words, and checks its own writes, so a
 verb that exits zero did what it printed.
 
@@ -32,16 +30,14 @@ verb that exits zero did what it printed.
 - **A git working tree.** Every verb finds the repo root itself and
   reads the config from there.
 - **`.issues/repo-config.md`, written by `/issues:repo-config`.** The
-  interview asks which VCS and tracker the repo uses, discovers the
-  project board's fields and options, and writes them down. The file is
-  team-shared and committed, so one person runs the interview per repo.
-  A verb acting on an issue here stops and points you back at
-  `/issues:repo-config` when the file is missing, older than the verb
-  supports, or invalid.
-- **An authenticated CLI for the tracker.** For GitHub: `gh`, `jq` and
-  `curl`, and nothing newer than the bash 3.2 that macOS ships. For
-  Jira: `acli`, plus the `issues-jira` plugin.
-- **The `github-tools` plugin**, for GitHub. Its `github-ref` parses
+  interview asks which VCS the repo uses, discovers the project board's
+  fields and options, and writes them down. The file is team-shared and
+  committed, so one person runs the interview per repo. A verb acting
+  on an issue here stops and points you back at `/issues:repo-config`
+  when the file is missing, older than the verb supports, or invalid.
+- **An authenticated `gh`**, with `jq` and `curl`, and nothing newer
+  than the bash 3.2 that macOS ships.
+- **The `github-tools` plugin.** Its `github-ref` parses
   every issue and repository reference a verb is given and finds the
   repository the checkout belongs to. It is installed and enabled with
   this plugin, and a verb that reaches a `github-ref` call without it
@@ -110,9 +106,8 @@ reads only the config, so it needs no board and makes no call.
 
 ## Skills
 
-Every verb but `/issue-list` addresses one issue: an issue reference on
-GitHub, a key on Jira. `/issue-list` takes none and prints one line per
-issue it finds.
+Every verb but `/issue-list` addresses one issue, by issue reference.
+`/issue-list` takes none and prints one line per issue it finds.
 
 | Skill | What it does |
 | ------- | -------------- |
@@ -152,8 +147,8 @@ it from either end.
 
 ## Issues in other repositories
 
-On GitHub an issue operand, and `--parent`'s value, is an issue
-reference, and a reference can name any repository:
+An issue operand, and `--parent`'s value, is an issue reference, and a
+reference can name any repository:
 
 - `N` or `#N` for an issue in this repo;
 - `repo#N` for one under the same owner;
@@ -252,28 +247,13 @@ status names. With either, it lists any board you can read, across its
 repositories or in one, needs no config in this checkout, and
 `--status` is an option of the board's own `Status` field.
 
-## On Jira
-
-When the repo's config says `issues: Jira`, the same verbs take the
-same flags and address work items by key, such as `PROJ-412`; a bare
-number is completed with the project's key prefix. Claude carries the
-verb out through `acli`, which needs the `issues-jira` plugin
-installed.
-
-What differs:
-
-- `/issue-list` does not support Jira.
-- `/issue-view` prints `closed-by: unsupported`.
-- The repository-qualified reference forms are GitHub-only, because a
-  Jira key is already unique across projects. An operand naming a
-  repository that is tracked in Jira stops the verb before the issue is
-  read.
-
-`/issues:issue-branch-prefix` and `/issue-field-options` read only
-config, so they work under either tracker and without `acli`.
-
 ## What it deliberately does not do
 
+- **No tracker but GitHub.** The config's `issues:` key is required and
+  accepts `GitHub` alone. A config naming anything else stops a verb
+  that reads it before any call, in this repo's config and in another
+  repo's alike, rather than being read as a GitHub config. That is why the key stays
+  although it has one value.
 - **No search or list-the-backlog verb.** Every verb takes an issue you
   already have a reference to. `/issue-list` is the one exception: it
   lists one board at one status, and searches nothing else.

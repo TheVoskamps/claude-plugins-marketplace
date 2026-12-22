@@ -1,5 +1,20 @@
 # sdlc changelog
 
+## 0.122.0 — 2026-12-21
+
+Jira support is removed, following its removal from the `issues`
+plugin.
+
+- **sdlc no longer reads the `issues:` key** of
+  `.issues/repo-config.md`. No script, skill or agent chooses a path by
+  tracker.
+- **The readiness stamp no longer special-cases a Jira tracker.**
+  `sdlc-readiness-stamp check` used to answer `full` there without
+  reading the issue, and `write` refused. Both now read the issue on
+  every run.
+- **`sdlc-readiness-check` no longer accepts `closed-by: unsupported`**
+  as naming no pull request, since `/issue-view` no longer prints it.
+
 ## 0.121.1 — 2026-12-12
 
 `/sdlc:orchestrate`'s plan asks for a resolving install only when a

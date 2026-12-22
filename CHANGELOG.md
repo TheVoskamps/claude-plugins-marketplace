@@ -3,6 +3,12 @@
 Each plugin has its own `CHANGELOG.md`. This file records plugins added
 to, renamed in, delisted from, or retired from the marketplace.
 
+## 2026-12-21
+
+- Delisted `issues-jira`: Jira support is removed from `issues` and
+  `sdlc`. Its directory stays in the repository, as the starting point
+  if a Jira backend is built again.
+
 ## 2026-11-30
 
 - Renamed `github-claude-identity` to `gh-cc-id`.
