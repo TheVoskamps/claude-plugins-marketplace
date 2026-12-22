@@ -90,13 +90,12 @@ run_hook() {
 }
 
 # spliced <text> <bytes> -- write <text> to the hook's stdin file with its
-# one @X@ replaced by <bytes>, a printf format, so the input can carry a NUL
-# or a byte sequence that is not UTF-8.
+# one @X@ replaced by <bytes>, backslash escapes as printf's %b expands them,
+# so the input can carry a NUL or a byte sequence that is not UTF-8.
 spliced() {
   {
     printf '%s' "${1%%@X@*}"
-    # shellcheck disable=SC2059 # <bytes> is a printf format.
-    printf "$2"
+    printf '%b' "$2"
     printf '%s' "${1#*@X@}"
   } >"$SANDBOX/stdin"
 }
@@ -240,8 +239,8 @@ expect_refused "two concatenated JSON documents are refused" "could not read the
 run_hook "memory Write twice" "$(event Write "$MEMORY" "$REPO" x)$(event Write "$MEMORY" "$REPO" x)"
 expect_refused "a memory Write concatenated with itself is refused, nothing recorded" "could not read the hook input"
 
-# Forms jq parses and RFC 8259 does not allow, each standing for the whole
-# input and inside a memory Write.
+# Forms RFC 8259 does not allow, some of which jq parses, each standing for
+# the whole input and inside a memory Write.
 WRITE=$(event Write "$MEMORY" "$REPO" x | jq -c '.n = "@N@"')
 value='"@N@"'
 for form in NaN nan -NaN Infinity -Infinity infinity 01 -01 +1 1. .5 1e 0x1 truex '[1,]'; do
@@ -254,7 +253,10 @@ escape='\x'
 run_hook "invalid escape" "${WRITE/@N@/$escape}"
 expect_refused "a memory Write holding the escape \\x is refused, nothing recorded" "could not read the hook input"
 
-# Bytes a command substitution or jq's reading would drop or replace.
+# Raw bytes, written to the stdin file by spliced: a NUL, which a command
+# substitution would drop; a byte order mark; a control character inside a
+# string, which RFC 8259 does not allow; and bytes that are not UTF-8, which
+# jq's reading would replace.
 WRITE=$(event Write "$MEMORY" "$REPO" x | jq -c '.tool_use_id = "ab@X@cd"')
 spliced "$WRITE" '\000'
 run_hook_bytes "raw NUL in tool_use_id"
