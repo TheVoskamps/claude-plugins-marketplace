@@ -107,7 +107,7 @@ record_files() {
 
 # refusal_reason -- print the last run's reason when its stdout is one JSON
 # object whose hookSpecificOutput denies the call on PreToolUse with a
-# non-empty reason, and fail otherwise.
+# non-empty reason, and return non-zero otherwise.
 refusal_reason() {
   printf '%s' "$OUT" | jq -e -s -j '
     select(length == 1) | .[0].hookSpecificOutput
@@ -116,8 +116,8 @@ refusal_reason() {
 }
 
 # check_refused <label> <needle>… -- check that the last run refused the
-# call with a reason containing every needle. Prints nothing and returns 1
-# on failure, having recorded it.
+# call with a reason containing every needle. Prints nothing on success; on
+# failure records it with fail and returns 1.
 check_refused() {
   local label=$1 reason needle
   shift
