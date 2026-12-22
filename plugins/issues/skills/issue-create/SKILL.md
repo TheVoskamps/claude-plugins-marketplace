@@ -340,12 +340,3 @@ A `<repo>` target without a repo-config prints, instead of warnings:
 ```text
 note: project fields skipped: `<owner>/<repo>` has no `.issues/repo-config.md`.
 ```
-
-## Jira backend
-
-The script serves the GitHub backend only. Under `issues: Jira` in
-the repo-config that governs the create — the current repo's, or with
-a `<repo>` the target's alone — it exits non-zero with its fixed Jira
-message before filing anything; follow
-`skills/lib/issue.md` → "Jira backend" → "Create" instead, running
-Step 2's prompts the same way and producing the same checklist.

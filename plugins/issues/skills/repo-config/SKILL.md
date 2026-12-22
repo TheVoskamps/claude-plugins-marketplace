@@ -1,6 +1,6 @@
 ---
 name: repo-config
-description: Interactively create or fully rewrite `.issues/repo-config.md` by interviewing the user about VCS, issue tracker, and (for GitHub repos) the associated Project V2 board.
+description: Interactively create or fully rewrite `.issues/repo-config.md` by interviewing the user about VCS, branches, and the associated GitHub Project V2 board.
 ---
 
 You are running the `/repo-config` skill. Your job is to create the
@@ -74,21 +74,16 @@ carried over so an accept-everything run reproduces them.
   1. Display to the user in Step 2.5 before they decide whether to
      overwrite.
   2. Parse for carry-over defaults. Parse the YAML front-matter into
-     per-field values, and parse whichever **tracker-metadata block**
-     the existing file carries (or note a skip marker) for the
-     downstream per-slot recommendations: the `github-project:` block
-     when present, feeding the Step 3b per-slot recommendations, and
-     the `jira:` block when present, feeding the Step 3c per-slot
-     recommendations. The two are mutually exclusive (selected by the
-     `issues:` value), so at most one is present; parse the one that
-     is. Each recognized field's parsed value becomes the recommended
-     (first, `(Recommended)`-suffixed) option for its interview
-     question in Step 3 (and Step 3b or Step 3c). A field present in
-     the file but unrecognized by the current schema is ignored,
-     not surfaced. A field absent or unparseable falls back to the
-     built-in default. Do **not** validate parsed values against the
-     live project — carry-over is convenience, not authority (see
-     Step 3b).
+     per-field values, and parse the existing file's
+     `github-project:` block (or note a skip marker) for the Step 3b
+     per-slot recommendations. Each recognized field's parsed value
+     becomes the recommended (first, `(Recommended)`-suffixed) option
+     for its interview question in Step 3 (and Step 3b). A field
+     present in the file but unrecognized by the current schema is
+     ignored, not surfaced. A field absent or unparseable falls back
+     to the built-in default. Do **not** validate parsed values
+     against the live project — carry-over is convenience, not
+     authority (see Step 3b).
 - **If it does not exist**: nothing to read; the recommended option
   for every interview question is the **built-in default** baked into
   this skill. Proceed straight to Step 3.
@@ -102,16 +97,16 @@ The built-in front-matter defaults (used when the file is absent, or
 per-field when a field is missing or unparseable) are:
 
 - `source-control`: `GitHub`
-- `issues`: `GitHub`
 - `issue-link-prefix`: `#`
 - `default-issue-source-branch`: `main`
 - `default-pr-target-branch`: `main`
 - `issue-branch-naming-prefix`: `none`
 
-`schema-version` is **not** in this list — it is a write-time
-constant (currently `7`) baked into this skill, not an interview
-question, and it is never carried over from the existing file. See
-`skills/lib/repo-config.md` for the reader contract that consumes it.
+`schema-version` and `issues` are **not** in this list — each is a
+write-time constant baked into this skill, `schema-version: 8` and
+`issues: GitHub`, not an interview question, and neither is carried
+over from the existing file. See `skills/lib/repo-config.md` for the
+reader contract that consumes them.
 
 Also, before Step 3, gather the local branch list with
 `git branch --format='%(refname:short)'` so you can offer real
@@ -145,7 +140,7 @@ with a single overwrite prompt.
 
 ## Step 3: Interview
 
-Use the `AskUserQuestion` tool to interview the user. Ask the six
+Use the `AskUserQuestion` tool to interview the user. Ask the five
 fields **in the order below**. Group them into multiple
 `AskUserQuestion` calls as feels natural — the tool allows 1–4
 questions per call, and exact grouping is left to your judgment.
@@ -167,29 +162,20 @@ the existing file in Step 2 for that field, if present and parseable.
 When a carry-over value exists, recommend it; otherwise recommend the
 built-in default named in the field's description.
 
-The six fields, in order:
+The five fields, in order:
 
 1. **`source-control`** — choose `GitHub` or `CodeCommit`. Recommend
    the carry-over value; built-in default `GitHub`.
-2. **`issues`** — choose `GitHub` or `Jira`. Recommend the carry-over
-   value; built-in default `GitHub`.
-3. **`issue-link-prefix`** — the literal string concatenated with
+2. **`issue-link-prefix`** — the literal string concatenated with
    the issue number in commit messages and PR bodies. Recommend the
-   carry-over value if present and parseable. Otherwise the
-   recommended value depends on the **just-chosen** value of `issues`
-   (field 2):
-   - If the user picked `GitHub` for `issues`, recommend `#`
-     (`#123` is the only sensible GitHub form).
-   - If the user picked `Jira` for `issues`, do not pre-recommend a
-     value — prompt the user to enter the Jira project key plus a
-     trailing dash via "Other" (e.g. `SET-`, `PROJ-`).
+   carry-over value; built-in default `#`.
 
    Refuse a value that `issue-link-prefix`'s entry in
    `skills/lib/repo-config.md` → "Front-matter fields" calls invalid,
    saying why, and ask again; never recommend a carry-over value that
    entry calls invalid. `repo-config-write` refuses a draft carrying
    one.
-4. **`default-issue-source-branch`** — branch that new issue work
+3. **`default-issue-source-branch`** — branch that new issue work
    branches FROM. Offer the local branches you gathered in Step 2
    as options, plus "Other" for any branch name. Recommend the
    carry-over value if present in the local branch list; else
@@ -197,25 +183,18 @@ The six fields, in order:
    branches without a recommendation and require the user to pick.
    (If the carry-over branch is no longer a local branch, still offer
    it via "Other" — do not validate it against the remote.)
-5. **`default-pr-target-branch`** — branch that issue PRs target.
-   Same option set as field 4. Recommend the carry-over value if
+4. **`default-pr-target-branch`** — branch that issue PRs target.
+   Same option set as field 3. Recommend the carry-over value if
    present; else recommend whatever the user just chose for
    `default-issue-source-branch` (often the same).
-6. **`issue-branch-naming-prefix`** — branch naming style.
+5. **`issue-branch-naming-prefix`** — branch naming style.
    Choose one of `none`, `initials`, `name`. Recommend the carry-over
    value; built-in default `none`.
 
 Do not validate that the chosen branches actually exist on the
 remote; that is out of scope for this skill.
 
-## Step 3b: GitHub Project interview (conditional)
-
-This step runs **only when the just-chosen `issues` value is `GitHub`**.
-If `issues` is `Jira`, skip this step entirely and run **Step 3c**
-(the Jira interview) instead. If `issues` is anything other than
-`GitHub` or `Jira`, skip both Step 3b and Step 3c and proceed to
-Step 4. The `github-project:` block is a GitHub-only concept; the
-Jira repo gets the parallel `jira:` block built in Step 3c.
+## Step 3b: GitHub Project interview
 
 The purpose of this step is to populate (or intentionally omit) the
 `github-project:` body block defined in `skills/lib/issue.md`. The
@@ -786,190 +765,6 @@ so an accept-everything run reproduces the marker.
 The skip marker documents the deliberate omission so anyone reading
 the file later knows it was a choice, not an oversight.
 
-## Step 3c: Jira interview (conditional)
-
-This step runs **only when the just-chosen `issues` value is `Jira`**.
-If `issues` is `GitHub`, Step 3b ran instead and this step is skipped.
-If `issues` is anything else, both are skipped.
-
-The purpose of this step is to populate (or intentionally omit) the
-`jira:` body block defined in `skills/lib/repo-config.md` ("`jira:`
-block") and the `/issues-jira:jira-lib` skill. The block carries the Jira project
-key plus the status / priority / size slot maps and issue-type map
-so the `/issue-*` commands (delivered in #9) can translate
-human-readable names into the identifiers `acli` consumes. It is the
-Jira analogue of the Step 3b `github-project:` interview, run through
-`acli` instead of `gh`.
-
-All discovery here uses the `acli` command templates in
-the `/issues-jira:jira-lib` skill — read that file's "Discovery
-primitives (for `/repo-config`)" section for the exact command shapes
-and their version caveat. Do not invent `acli` flags inline;
-reference the library.
-
-### 3c.0 — Preflight: `acli` and auth
-
-1. **Detect `acli`.** Run `command -v acli`. If it is not on `PATH`,
-   do **not** install it (host modification — forbidden). Surface a
-   message that `acli` is required for the Jira interview and point
-   the user at Atlassian's install docs, then offer to **Skip** the
-   `jira:` block (jump to 3c.5 to record a skip marker) so the rest of
-   the file can still be written.
-2. **Check auth.** Run `acli jira auth status`. If unauthenticated or
-   the session is expired, run `acli jira auth login --web` and wait
-   for the user to complete the browser/SSO flow (a
-   credential-prompting command, allowed per
-   `~/.claude/rules/credential-surfaces.md`). On an auth failure that
-   `--web` login does not resolve, **stop and report** — never
-   introspect the user's Atlassian credential state. See
-   the `/issues-jira:jira-lib` skill "Auth expectation and failure surface".
-
-### 3c.1 — Decide whether to populate
-
-Use `AskUserQuestion` to ask how to handle the `jira:` block. Offer:
-
-- **Populate** — run discovery (3c.2 – 3c.4) and build the block,
-  using the existing file's parsed `jira:` values (if any) as per-slot
-  recommendations.
-- **Skip** — write a skip marker instead, with a short reason captured
-  via "Other". Skip the rest of Step 3c except 3c.5.
-
-Recommend **Populate** when the existing file had a `jira:` block (or
-no metadata block at all); recommend **Skip** when the existing file
-had a `jira:` skip marker, pre-filling its prior reason. The carry-over
-is not live-validated — recommending a stale value is fine.
-
-### 3c.2 — Pick the project
-
-List the projects visible to the authenticated user:
-
-```bash
-acli jira project list --json
-```
-
-Show the user the discovered projects (key + name), plus `Other` to
-type a project key by hand and `Skip` (jump to 3c.5). Record the
-chosen project **key** (e.g. `SET`) as `project-key`. Confirm the key
-matches the `issue-link-prefix` chosen in Step 3 (e.g. key `SET` ↔
-prefix `SET-`); if they disagree, note the mismatch to the user but do
-not auto-correct — the front-matter answer stands.
-
-### 3c.3 — Per-slot interview (status, priority, size)
-
-Run the same generic interview once per conceptually-standard slot, in
-this order: `status`, `priority`, `size`. The slot list is hardcoded
-(matching Step 3b) — making it user-configurable is out of scope, so
-a repo wanting a different slot has no supported path to add one
-today.
-
-**Carry-over takes precedence over discovery.** When the existing file
-recorded a slot, recommend the kind and values it used. Otherwise use
-the discovery + per-slot defaults below. Carry-over is not
-live-validated.
-
-Discover the project's metadata once, up front, via the
-the `/issues-jira:jira-lib` skill "Discovery primitives (for
-`/repo-config`)" templates:
-
-- **Issue types** — from `acli jira project view --key <KEY> --json`,
-  falling back to `acli jira workitem create --project <KEY>
-  --generate-json` (which enumerates valid types and fields).
-- **Statuses** — from a representative work item
-  (`acli jira workitem search --jql "project = <KEY>" --json`, then
-  `acli jira workitem view <KEY-N> --json` — the key is positional;
-  `workitem view` has no `--key` flag); confirm/extend the
-  status names with the user.
-- **Custom fields** — from the `--generate-json` create template,
-  which lists fields keyed by `customfield_NNNNN` with display names.
-
-For each slot, present (via `AskUserQuestion`) the kinds the slot can
-take, mark the recommended one, and follow up on the pick:
-
-1. **`status`** — recommend `kind: status`. Capture the status
-   `options:` as a name→name map from the discovered status names; ask
-   which is the **default** (recommend `Backlog` if present, else the
-   first). `Skip` is allowed but discouraged (warn that
-   `/issue-set-status` will warn-and-skip).
-2. **`priority`** — offer `kind: custom-field` (recommend when a
-   custom field named `Priority`/`Importance`/`Severity` is discovered,
-   capturing its `field-id:` and its allowed-value names as a name→name
-   `options:` map), `kind: label`, or `kind: skip`. Ask for the
-   **default** option.
-3. **`size`** — offer `kind: custom-field` (when a `Size`/`T-Shirt`
-   field is discovered), `kind: label` (recommend, with namespace
-   `size:` and a user-entered option list, matching the GitHub size
-   fallback), or `kind: skip`. Ask for the **default** option.
-
-Hold each slot's captured state in memory for 3c.4's render. For
-`kind: label`, ask for the namespace (recommend `<slot>:`) and a
-comma-separated option list exactly as Step 3b.3 does.
-
-### 3c.4 — Issue types and assemble the block
-
-From the discovered (and user-confirmed) issue types, build the
-`issue-types:` name→name map and ask which is the **default**
-(recommend `Task` if present, else the first). If the project exposes
-no enumerable types, offer to skip the `issue-types:` sub-block or let
-the user enter names via `Other`.
-
-Assemble the `jira:` block from the captured per-slot state and the
-issue-types map, using the exact shapes in the
-`skills/lib/repo-config.md` "`jira:` block" schema:
-
-```yaml
-jira:
-  project-key: <KEY>
-  fields:
-    status:
-      kind: status
-      default: <name>
-      options:
-        <Name>: <Name>
-        ...
-    priority:
-      <per-kind shape: custom-field | label | skip>
-    size:
-      <per-kind shape: custom-field | label | skip>
-  issue-types:
-    default: <Type Name>
-    <Type Name>: <Type Name>
-    ...
-```
-
-Per-kind render shapes:
-
-- **`kind: status`** — emit `kind`, `default`, and the name→name
-  `options:` map.
-- **`kind: custom-field`** — emit `kind`, `field-id:`
-  (`customfield_NNNNN`), `default`, and the name→name `options:` map.
-- **`kind: label`** — emit `kind`, `namespace` (double-quoted),
-  `default`, and the flat `options:` list — identical to Step 3b's
-  label shape.
-- **`kind: skip`** — emit `kind: skip` and nothing else.
-
-The same conditional-rendering, YAML-quoting, and slot-order rules
-from Step 3b.5 apply: slot order is fixed (`status`, `priority`,
-`size`); a slot the user skipped is emitted as `kind: skip`; quote any
-option/type key that contains consecutive spaces or a YAML-special
-character. The renderer is purely a function of the captured state —
-it never invents identifiers.
-
-### 3c.5 — Skip marker (when the user chose to skip)
-
-When the user chose `Skip` in 3c.1 (or `acli` was unavailable in
-3c.0), do not write a `jira:` block. Instead, plan to write a
-single-line HTML comment of the exact form:
-
-```text
-<!-- jira: intentionally omitted; <reason>. -->
-```
-
-Place the comment where the block would have gone (Step 5 compose
-order). Use the reason captured from the user. When the existing file
-already had a `jira:` skip marker, its prior reason is the recommended
-free-text default per 3c.1, so an accept-everything run reproduces the
-marker.
-
 ## Step 4: Show the proposed file and wait for approval
 
 Render the **full file** that will be written, exactly as it will
@@ -986,9 +781,9 @@ Compose the preview in the same order Step 5 will write it:
 
    ```yaml
    ---
-   schema-version: 7
+   schema-version: 8
    source-control: <value>
-   issues: <value>
+   issues: GitHub
    issue-link-prefix: "<value>"
    default-issue-source-branch: <value>
    default-pr-target-branch: <value>
@@ -999,33 +794,24 @@ Compose the preview in the same order Step 5 will write it:
    Notes:
 
    - `schema-version` is **always the first key** and **always
-     `7`** in files this skill writes. It is a constant baked
-     into the writer, not an interview question — see
-     `skills/lib/repo-config.md` for how readers consume it.
-     When the schema bumps, update this skill's constant and the
-     library's `SCHEMA_VERSION`. Readers pin a **minimum**
-     required version and accept any file at that version or
-     newer (bumps are additive by construction), so a reader's
-     pin is bumped only when that reader needs to consume a
-     newly-added field — there is no lockstep requirement.
+     `8`** in files this skill writes, and `issues` is always
+     `GitHub`. Both are constants baked into the writer, not
+     interview questions — see `skills/lib/repo-config.md` for how
+     readers consume them. When the schema bumps, update this
+     skill's constant and the library's `SCHEMA_VERSION`. Readers
+     pin a **minimum** required version and accept any file at that
+     version or newer, so a reader's pin is bumped only when that
+     reader needs to consume a newly-added field — there is no
+     lockstep requirement.
    - `issue-link-prefix` is always quoted because values like
      `#` are otherwise interpreted as a YAML comment.
 
 2. A blank line.
 
-3. The tracker-metadata block, selected by `issues`:
-   - **GitHub** — **if Step 3b produced a `github-project:` block**
-     (user chose `Populate`): the rendered block from 3b.5, followed
-     by a blank line. **If Step 3b produced a skip marker** (user
-     chose `Skip`): the single-line HTML comment from 3b.6, followed
-     by a blank line.
-   - **Jira** — **if Step 3c produced a `jira:` block** (user chose
-     `Populate`): the rendered block from 3c.4, followed by a blank
-     line. **If Step 3c produced a skip marker** (user chose `Skip`,
-     or `acli` was unavailable): the single-line HTML comment from
-     3c.5, followed by a blank line.
-   - **Neither ran** (some other `issues` value): no extra content
-     here.
+3. **If Step 3b produced a `github-project:` block** (user chose
+   `Populate`): the rendered block from 3b.5, followed by a blank
+   line. **If Step 3b produced a skip marker** (user chose `Skip`):
+   the single-line HTML comment from 3b.6, followed by a blank line.
 
 4. The canonical body template (the same `# Repo Config` ... body
    used in Step 5).
@@ -1037,8 +823,8 @@ Then ask explicitly for approval, e.g.:
 
 Wait for explicit approval (`y`, `yes`, `go`, `do it`, etc.) before
 moving to Step 5. If the user asks for changes, loop back to Step
-3, Step 3b, or Step 3c as appropriate, then re-render the full file
-in this step.
+3 or Step 3b as appropriate, then re-render the full file in this
+step.
 
 ## Step 5: Write the file
 
@@ -1077,24 +863,16 @@ mechanism: the write always emits a fresh full file.
 Compose the draft in this order:
 
 1. The resolved YAML front-matter (the canonical seven-key block
-   from Step 4 — `schema-version: 7` followed by the six
-   user-resolved fields, in that exact order).
+   from Step 4, in that exact order).
 2. A blank line.
-3. The tracker-metadata block, selected by `issues`:
-   - **GitHub** — **if Step 3b produced a resolved `github-project:`
-     block**: that block exactly as rendered in 3b.5, followed by a
-     blank line. **If Step 3b produced a skip marker**: the
-     single-line HTML comment from 3b.6, followed by a blank line.
-   - **Jira** — **if Step 3c produced a resolved `jira:` block**:
-     that block exactly as rendered in 3c.4, followed by a blank
-     line. **If Step 3c produced a skip marker**: the single-line
-     HTML comment from 3c.5, followed by a blank line.
-   - **Neither ran** (some other `issues` value): no extra content
-     here.
+3. **If Step 3b produced a resolved `github-project:` block**: that
+   block exactly as rendered in 3b.5, followed by a blank line. **If
+   Step 3b produced a skip marker**: the single-line HTML comment from
+   3b.6, followed by a blank line.
 4. The canonical body template (below), starting with `# Repo Config`.
 
 The canonical body template (body only — front-matter and any
-tracker-metadata content are composed in steps 1-3 above):
+`github-project:` content are composed in steps 1-3 above):
 
 ````markdown
 # Repo Config
@@ -1108,15 +886,14 @@ After the script exits zero, re-read the file with `Read` and
 confirm:
 
 - The front-matter parses as YAML and contains exactly the seven
-  canonical keys: `schema-version: 7` (first) followed by the six
-  fields with the values the user approved in Step 4.
-- If Step 3b produced a `github-project:` block (GitHub) or Step 3c
-  produced a `jira:` block (Jira), the block appears at column 0 and
-  parses as YAML; it terminates at a column-0 non-blank line (heading
-  or next top-level key) as `skills/lib/issue.md` /
+  canonical keys with the values the user approved in Step 4,
+  `schema-version: 8` first.
+- If Step 3b produced a `github-project:` block, the block appears at
+  column 0 and parses as YAML; it terminates at a column-0 non-blank
+  line (heading or next top-level key) as `skills/lib/issue.md` /
   `skills/lib/repo-config.md` expect.
 - The canonical body template is present below the front-matter
-  (and below the tracker-metadata block, if any).
+  (and below the `github-project:` block, if any).
 
 If verification fails, surface the discrepancy to the user and stop
 — do not attempt a corrective second write. The user should re-run
@@ -1127,15 +904,12 @@ If verification fails, surface the discrepancy to the user and stop
 After the file is written, report back:
 
 - The absolute path written.
-- The final resolved values for all six front-matter fields.
-- The tracker-metadata outcome — for the block matching `issues`
-  (`github-project:` on GitHub, `jira:` on Jira), one of:
-  - `populated` (GitHub: project title/number, count of status
-    options, count of issue types; Jira: project key, count of status
-    options, count of issue types).
+- The final resolved values for all six front-matter fields that
+  follow `schema-version`.
+- The `github-project:` outcome, one of:
+  - `populated` (project title/number, count of status options, count
+    of issue types).
   - `skipped` (no block present; skip marker written with reason).
-  - `not applicable` (`issues` is neither `GitHub` nor `Jira`, so no
-    tracker-metadata block applies).
 - Whether the prior file (if any) was replaced. If the user
   declined the Step 2.5 overwrite prompt, this step is not reached
   — the skill exits in Step 2.5 with a "left unchanged" message.
@@ -1167,24 +941,9 @@ After the file is written, report back:
   on `.issues/repo-config.md`: the script is what refuses a file the
   issue verbs would reject, and it replaces the file in full.
 - **Do not validate remote branch existence** — out of scope.
-- **Run the tracker-matching interview, never both.** Step 3b
-  (`github-project:`) runs only under `issues: GitHub`; Step 3c
-  (`jira:`) runs only under `issues: Jira`. The two blocks are
-  mutually exclusive — never prompt for or emit a `github-project:`
-  block on a Jira repo, or a `jira:` block on a GitHub repo. Under any
-  other `issues` value, skip both.
 - **Never invent project IDs, field IDs, option IDs, issue type IDs,
-  Jira project keys, custom-field ids, status names, or type names.**
-  All identifiers written to the `github-project:` block must come
-  from a live `issues-discover` lookup in Step 3b, and all identifiers written to
-  the `jira:` block must come from a live `acli` query in Step 3c (or,
-  in either case, with explicit user override via `Other`, from values
-  the user typed in). Do not copy identifiers from the schema examples
-  in this file, `skills/lib/issue.md`, or the `/issues-jira:jira-lib` skill — those
-  are illustrative placeholders.
-- **Never install `acli` or introspect Jira credential state.** If
-  `acli` is missing in Step 3c, report and offer to skip — do not
-  install it (host modification). On an `acli` auth failure, run
-  `acli jira auth login --web` once and wait; never read or manipulate
-  the user's Atlassian token cache. See the `/issues-jira:jira-lib` skill "Auth
-  expectation and failure surface".
+  or type names.** All identifiers written to the `github-project:`
+  block must come from a live `issues-discover` lookup in Step 3b
+  (or, with explicit user override via `Other`, from values the user
+  typed in). Do not copy identifiers from the schema examples in this
+  file or `skills/lib/issue.md` — those are illustrative placeholders.

@@ -7,15 +7,14 @@
 # unchanged origin and on one whose change touches no listed file, `diff`
 # on a rename from a listed path and on a rename onto one, `full`
 # for a changed body, a changed blocked-by edge, a changed sdlc version,
-# an unreadable stamp, a stamped commit origin no longer carries and a
-# Jira tracker, blank lines before its front matter included; a blocked-by
-# reference spelled another way still matching; `write` composing the stamp
-# from the files-affected section and --file, an absolute --file inside the
-# tree stored repo-relative, and editing it in place; and `write` refusing,
-# with nothing written, a dirty tree, an untracked file, a HEAD origin
-# lacks, a --commit that is not HEAD, an unknown --commit, an absolute
-# --file outside the tree, a --file with a `..` component and a Jira
-# tracker; `write --fast-forward` pulling a clone behind origin and
+# an unreadable stamp and a stamped commit origin no longer carries; a
+# blocked-by reference spelled another way still matching; `write` composing
+# the stamp from the files-affected section and --file, an absolute --file
+# inside the tree stored repo-relative, and editing it in place; and `write`
+# refusing, with nothing written, a dirty tree, an untracked file, a HEAD
+# origin lacks, a --commit that is not HEAD, an unknown --commit, an absolute
+# --file outside the tree and a --file with a `..` component;
+# `write --fast-forward` pulling a clone behind origin and
 # stamping the new HEAD when no stamped file changed, a clone whose fetch
 # refspec maps only another branch included, and refusing, with
 # nothing written, a stamped file changed or renamed onto, a --commit that
@@ -472,21 +471,6 @@ check "$(git -C "$REPO" rev-parse refs/remotes/origin/main)" "$FF4" "fast-forwar
 check "$(grep '^commit: ' "$SANDBOX/comment")" "commit: $FF4" "fast-forward: a narrowed fetch refspec stamps the pulled tip"
 git -C "$REPO" config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
 TIP=$FF4
-
-# --- Jira ----------------------------------------------------------------
-
-mkdir -p "$REPO/.issues"
-printf -- '---\nschema-version: 7\nissues: jira\n---\n' >"$REPO/.issues/repo-config.md"
-run check 7
-check "$RC:$OUT" "0:full the tracker is Jira, which carries no stamp" "Jira: check is full"
-before=$(writes)
-run write 7 --commit "$TIP"
-check "$RC:$OUT" "3:refused: the tracker is Jira, which carries no stamp; no stamp was written" "Jira: write refuses"
-check "$(writes)" "$before" "Jira: nothing written"
-printf -- '\n\n---\nissues: Jira\n---\n' >"$REPO/.issues/repo-config.md"
-run check 7
-check "$RC:$OUT" "0:full the tracker is Jira, which carries no stamp" "Jira: blank lines before the front matter are skipped"
-rm -r "$REPO/.issues"
 
 echo
 if [ "$FAILURES" -eq 0 ]; then

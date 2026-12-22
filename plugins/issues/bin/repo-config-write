@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
 # Write the current repo's .issues/repo-config.md from a drafted file, after
-# the validity checks the issue verbs apply when they read one, less their
-# refusal of a Jira config, and with their slot checks run over a jira: block
-# as well as a github-project: one. It is the one writer of that file: a draft
-# that fails a check is refused before anything is written, so an existing file
-# stays untouched, and the write itself is a rename over the target. The
+# the validity checks the issue verbs apply when they read one. It is the one
+# writer of that file: a draft that fails a check is refused before anything is
+# written, so an existing file stays untouched, and the write itself is a
+# rename over the target. The
 # contract is the "Write the file" step of
 # plugins/issues/skills/repo-config/SKILL.md.
 set -uo pipefail
@@ -20,7 +19,7 @@ root=$(git rev-parse --show-toplevel 2>/dev/null) || iss_die "not inside a git w
 [ -f "$draft" ] || iss_die "draft \`$draft\` does not exist"
 [ -r "$draft" ] || iss_die "draft \`$draft\` is not readable"
 
-iss_validate_config_text "$(cat "$draft")" "refusing to write the draft \`$draft\`: "
+iss_parse_config_text "$(cat "$draft")" "refusing to write the draft \`$draft\`: "
 
 target=$root/.issues/repo-config.md
 mkdir -p "$root/.issues" || iss_die "could not create \`$root/.issues\`"

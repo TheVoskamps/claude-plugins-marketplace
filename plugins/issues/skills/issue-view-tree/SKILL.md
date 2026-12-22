@@ -55,11 +55,3 @@ then its children:
   its subtree is skipped; a root that does not resolve is an error.
 - Every node and related issue prints as `skills/lib/issue.md` →
   "Repositories and issue references" states.
-
-## Jira backend
-
-The script serves the GitHub backend only. Under `issues: Jira` it
-exits non-zero with its fixed Jira message before it reads or writes an
-issue; follow
-`skills/lib/issue.md` → "Jira backend" → "Read / view" instead, and
-render the same shape.

@@ -22,9 +22,8 @@ this skill exists to prevent.
 Every read and write of the issue goes through an `issues:*` skill —
 `/issue-view`, `/issue-update`, `/issue-set-status`, and the
 relationship verbs. Never hand-roll a `gh api graphql` issue mutation
-here: the skills read repo-config, dispatch on the repo's tracker, and
-emit the namespace's canonical abort wording, and a raw call silently
-skips all of it.
+here: the skills read repo-config and emit the namespace's canonical
+abort wording, and a raw call silently skips all of it.
 
 ## Resolve the sdlc config first
 

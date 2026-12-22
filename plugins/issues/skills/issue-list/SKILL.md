@@ -84,8 +84,8 @@ One line per issue, tab-separated, in this column order:
   either, they are the slot values of the issue's own repository's
   repo-config, read from its default branch even for the current
   repository, once per repository; when that repo-config is absent or
-  unusable — tracked in Jira, at an unsupported schema version, or
-  otherwise invalid — they are the item's value of the board field of
+  unusable — at an unsupported schema version, or otherwise invalid —
+  they are the item's value of the board field of
   the same name, else `-`.
 - `<open-blockers>` counts the issue's blocked-by issues that are open.
 - `<assignees>` is the logins joined with `,`, or `-`.
@@ -114,10 +114,3 @@ the run. It aborts too on:
   positional's owner or with `--project`;
 - `--view <url>` and `--project` naming different projects;
 - a board with no single-select field named `Status`.
-
-## Jira backend
-
-This verb does not support `issues: Jira`: the script's refusal under
-it ends the run, and there is no Jira procedure to follow instead. With
-`--project` or a URL no repo-config governs the run, so a Jira-tracked
-local one does not stop it.

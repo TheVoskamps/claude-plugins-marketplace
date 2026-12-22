@@ -43,10 +43,3 @@ https://github.com/<owner>/<repo>/issues/<P>
 
 The no-op prints `Issue #<C> is not a sub-issue of #<P>; no change.`
 and exits zero.
-
-## Jira backend
-
-The script serves the GitHub backend only. Under `issues: Jira` it
-exits non-zero with its fixed Jira message before it reads or writes an
-issue; follow
-`skills/lib/issue.md` → "Jira backend" → "Relationships" instead.

@@ -93,12 +93,3 @@ naming what was asked for:
 A title or body whose re-read differs from what was sent is reported
 the same way. A label or assignee that was already in the requested
 state is neither a change nor a failure.
-
-## Jira backend
-
-The script serves the GitHub backend only. Under `issues: Jira` it
-exits non-zero with its fixed Jira message before it reads or writes an
-issue; follow
-`skills/lib/issue.md` → "Jira backend" → "Update" instead, resolving
-`@default-assignee` the same way with the `acli` account as the last
-fallback.

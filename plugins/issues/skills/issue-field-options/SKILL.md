@@ -90,12 +90,3 @@ effort: unconfigured
 
 With no slot named and no tracker block, the whole output is
 `No fields configured.`
-
-## Jira backend
-
-The script reads the `github-project:` block only. Under
-`issues: Jira` — in the repo-config it reads, the target's when a
-`<repo>` is named — it exits non-zero with its fixed Jira message; read the
-`jira:` block of that `.issues/repo-config.md` instead — its `fields:`
-map has the same shape (`skills/lib/repo-config.md` → "`jira:` block") —
-and render the same output from it. Nothing here needs `acli`.

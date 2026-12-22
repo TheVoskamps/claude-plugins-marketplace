@@ -48,15 +48,11 @@ one's (`skills/lib/user-config.md` → "Owned keys").
 
 It exits non-zero, before printing anything, when:
 
-- `.issues/repo-config.md` is missing, stale, or lacks the
-  `issue-branch-naming-prefix` key;
+- `.issues/repo-config.md` is missing, stale, lacks the
+  `issue-branch-naming-prefix` key, or names an `issues:` value other
+  than `GitHub`;
 - the mode is not `none`, `initials` or `name`;
 - the mode's user-config key is unset or empty in both scopes — the
   message names the key and the two skills that set it,
   `/issues:user-config` and `/issues:global-user-config`;
 - the resolved value contains `/` or whitespace.
-
-## Jira backend
-
-The prefix does not depend on the tracker: the script reads a repo
-tracked in Jira exactly as one tracked in GitHub.

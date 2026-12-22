@@ -1,6 +1,6 @@
 {
   "name": "issues",
-  "description": "Issue tracker management: create, view, update, link, and set fields on issues, list a board's issues in work order, and report each field slot's configured options, across GitHub and Jira backends.",
+  "description": "Issue tracker management: create, view, update, link, and set fields on issues, list a board's issues in work order, and report each field slot's configured options, on GitHub.",
   "version": "0.21.3",
   "author": {
     "name": "Edwin Voskamp",

@@ -18,10 +18,6 @@
 - `iss_gql` takes the owner and repository a call acts on after the host,
   an empty repository for an owner-level call, and sends them as the
   `owner` and `repo` fields; no caller passes either field itself.
-- The Jira path in `skills/lib/issue.md` restates the resolution rules
-  and error wording the scripts own, on purpose: under `issues: Jira`
-  the scripts refuse and that prose runs instead. A change to either
-  edits both.
 - No file in this plugin holds a reference grammar or a check on a host,
   owner or repository name; a reference is parsed by running
   `github-ref`.

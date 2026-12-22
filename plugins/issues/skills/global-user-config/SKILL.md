@@ -101,14 +101,11 @@ Ask which machine-wide per-user settings to record. Present the keys
 this skill knows about, each with a "leave unset" option, plus an
 "Other" branch:
 
-1. **`default-assignee`** — an optional assignee identifier in the
-   form the tracker accepts wherever it is used (a GitHub login on
-   GitHub; an Atlassian account identifier on Jira), used as a
+1. **`default-assignee`** — an optional GitHub login, used as a
    machine-wide self-assign default by the example consumer in
    `skills/lib/user-config.md`. One value serves every repo on this
-   machine, so a user whose repos span both trackers sets the
-   repo-level key with `/user-config` instead. Recommended: leave
-   unset.
+   machine; a repo that needs another sets the repo-level key with
+   `/user-config` instead. Recommended: leave unset.
 2. **`branch-prefix-initials`** — the initials an issue-branch name
    carries in front of `/` in every repo whose repo-config sets
    `issue-branch-naming-prefix: initials`, unless that repo's

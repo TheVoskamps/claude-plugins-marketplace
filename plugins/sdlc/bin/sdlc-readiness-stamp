@@ -29,19 +29,16 @@
 # issues plugin, and every reference it reads is parsed by github-tools'
 # `github-ref`. The remote
 # default branch is the one `git-default-branch`, of git-tools, names; it
-# is fetched from origin into refs/remotes/origin/<branch> on every run
-# but a Jira one, and, but for write --fast-forward's pull, that fetch is
-# the only ref either mode moves. The tracker is Jira when the `issues:`
-# front-matter key of the repository's .issues/repo-config.md reads
-# `Jira`, in any case. Runs under the bash 3.2 macOS ships.
+# is fetched from origin into refs/remotes/origin/<branch> on every run,
+# and, but for write --fast-forward's pull, that fetch is the only ref
+# either mode moves. Runs under the bash 3.2 macOS ships.
 #
 # Usage: sdlc-readiness-stamp check <N>
 #        sdlc-readiness-stamp write <N> --commit <sha> [--fast-forward] [--file <path>]...
 #
 # <N> is the issue in any form `github-ref item --type issue` accepts, a
 # form that leaves out its repository taking the checkout's `origin`; it
-# must name an issue in the checkout's `origin` repository. Under a Jira
-# tracker it is not read.
+# must name an issue in the checkout's `origin` repository.
 #
 # check writes nothing to the issue and prints one verdict, its first line
 # naming it:
@@ -54,9 +51,8 @@
 #                         one `kept <path>` line per listed file it
 #                         leaves alone
 #   full <reason>         the hash or version differs, there is no
-#                         readable stamp, the stamped commit is not an
-#                         ancestor of the remote default branch, or the
-#                         tracker is Jira
+#                         readable stamp, or the stamped commit is not an
+#                         ancestor of the remote default branch
 # A file renamed in the diff counts as touched under its old and its new
 # path.
 #
@@ -66,11 +62,10 @@
 # it, editing the existing stamp when there is one. A --file path inside
 # the working tree given as an absolute path is stored relative to its
 # root, and one leading `./` is dropped from every --file path. It
-# refuses, writing nothing, when the tracker is Jira, the working tree has
-# a change or an untracked file, a --file path is absolute outside the
-# working tree or has an empty, `.` or `..` component, --commit names
-# no commit, or HEAD, --commit and the fetched remote default branch are
-# not one commit.
+# refuses, writing nothing, when the working tree has a change or an
+# untracked file, a --file path is absolute outside the working tree or
+# has an empty, `.` or `..` component, --commit names no commit, or HEAD,
+# --commit and the fetched remote default branch are not one commit.
 #
 # write --fast-forward moves the checkout: in place of the fetch, it runs
 # `git pull --ff-only origin <branch>`, with the fetch's refspec so the
@@ -163,25 +158,6 @@ case "$mode" in
 esac
 
 root=$(git rev-parse --show-toplevel) || fail 1 "not inside a git working tree"
-
-# The tracker, from an inline parse of the one front-matter key; blank
-# lines before the opening `---` are skipped, as the issues plugin does.
-tracker=''
-config=$root/.issues/repo-config.md
-if [ -f "$config" ]; then
-  tracker=$(awk '
-    !started { if ($0 ~ /^[ \t]*$/) next; if ($0 == "---") { started = 1; next } exit }
-    $0 == "---" { exit }
-    sub(/^issues:[ \t]*/, "") { sub(/[ \t]+#.*$/, ""); gsub(/["\x27]/, ""); print; exit }
-  ' "$config" | tr '[:upper:]' '[:lower:]') || fail 1 "could not read the issues: key of $config"
-fi
-if [ "$tracker" = jira ]; then
-  [ "$mode" = check ] && {
-    printf 'full the tracker is Jira, which carries no stamp\n'
-    exit 0
-  }
-  refuse "the tracker is Jira, which carries no stamp"
-fi
 
 for tool in issue-view issue-comment git-default-branch github-ref; do
   command -v "$tool" >/dev/null 2>&1 || fail 1 "$tool is not on PATH"

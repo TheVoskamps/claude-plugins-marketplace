@@ -240,8 +240,8 @@ you put in each.
 Read `issue-link-prefix` from `.issues/repo-config.md` with an
 **inline** parse of that one front-matter field — the `issues` plugin's
 reader contract is behind the plugin sandbox, so `Read` no
-`repo-config.md` lib by any path. It prefixes `References:` trailers
-(`"#"` on GitHub, `"SET-"` on Jira), written `<link-prefix>` below.
+`repo-config.md` lib by any path. It prefixes `References:` trailers,
+written `<link-prefix>` below.
 
 If `.issues/repo-config.md` is missing, abort with: "This repo has
 no `.issues/repo-config.md`. Run `/repo-config` to create one."

@@ -96,13 +96,6 @@ field.
    /issue-view <N>
    ```
 
-   `/issue-view` itself dispatches on the `issues:` tracker value —
-   GitHub via `gh`/GraphQL, Jira via `acli` (see the
-   `/issues:issue-view` skill → "Jira backend" and the
-   `/issues-jira:jira-lib` skill) — so you call it the same way
-   regardless of tracker and do not need a separate Jira branch
-   here.
-
 2. Create the feature branch — **one call for the whole batch** — via
    `/git-tools:git-branch-create <N…> [<compound-slug>]`, passing the
    issue numbers in implementation order, space-separated. It encodes

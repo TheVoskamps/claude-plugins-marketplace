@@ -7,7 +7,6 @@
   },
   "plugins": [
     { "name": "issues", "source": "./plugins/issues" },
-    { "name": "issues-jira", "source": "./plugins/issues-jira" },
     { "name": "sdlc", "source": "./plugins/sdlc" },
     { "name": "github-prs", "source": "./plugins/github-prs" },
     { "name": "github-setup", "source": "./plugins/github-setup" },
