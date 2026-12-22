@@ -251,9 +251,10 @@ repositories or in one, needs no config in this checkout, and
 
 - **No tracker but GitHub.** The config's `issues:` key is required and
   accepts `GitHub` alone. A config naming anything else stops a verb
-  that reads it before any call, in this repo's config and in another
-  repo's alike, rather than being read as a GitHub config. That is why the key stays
-  although it has one value.
+  that reads it before any issue call, in this repo's config and in
+  another repo's alike, rather than being read as a GitHub config.
+  Another repo's config is itself fetched from GitHub, so that one read
+  comes first. That is why the key stays although it has one value.
 - **No search or list-the-backlog verb.** Every verb takes an issue you
   already have a reference to. `/issue-list` is the one exception: it
   lists one board at one status, and searches nothing else.

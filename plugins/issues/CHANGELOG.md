@@ -7,7 +7,7 @@ Jira support is removed. The verbs work against GitHub alone, and the
 
 - **`issues:` accepts `GitHub` alone.** The key stays required in
   `.issues/repo-config.md`. A config naming any other tracker, Jira
-  included, stops a verb that reads it before any call with
+  included, stops a verb that reads it before any issue call with
   ``unsupported `issues:` value``, in this repo's config and in another
   repo's alike. The key was kept, rather than removed, so that such a
   config is refused instead of read as a GitHub config.
