@@ -60,6 +60,9 @@ issue-branch-naming-prefix: none
 ---
 '
 
+# The refusal of a repo-config whose issues: value is not GitHub.
+UNSUPPORTED_TRACKER="unsupported \`issues:\` value \`GitLab\` in \`.issues/repo-config.md\`"
+
 CONFIG_MAIN="$FRONT_MATTER
 github-project:
   project-id: PVT_1
@@ -122,9 +125,9 @@ CONFIG_NO_BLOCK="$FRONT_MATTER
 # under its owner, octo/lib one under another owner, and corp/tools one on a
 # GitHub Enterprise host; every other repo is on github.com.
 BASE_STATE="$SANDBOX/base-state.json"
-python3 - "$BASE_STATE" "$CONFIG_MAIN" "$(printf '%s\n' "$FRONT_MATTER" | sed 's/^issues: GitHub$/issues: Jira/')" <<'PY'
+python3 - "$BASE_STATE" "$CONFIG_MAIN" "$(printf '%s\n' "$FRONT_MATTER" | sed 's/^issues: GitHub$/issues: GitLab/')" <<'PY'
 import json, sys
-path, config, jira_config = sys.argv[1], sys.argv[2], sys.argv[3]
+path, config, gitlab_config = sys.argv[1], sys.argv[2], sys.argv[3]
 def issue(repo, n, title, **kw):
     d = {"id": "I_%s_%d" % (repo.replace("/", "_"), n), "number": n, "title": title, "body": "Body of %d.\n" % n,
          "state": "OPEN", "labels": [], "assignees": [], "blockedBy": [], "projectItems": [], "issueFields": {}}
@@ -181,7 +184,7 @@ state = {
                        "validLabels": ["bug"], "collaborators": ["octocat"]},
         "acme/stale": {"issues": {}, "config": "---\nschema-version: 5\n---\n", "validLabels": [],
                        "collaborators": ["octocat"]},
-        "acme/jira": {"issues": {}, "config": jira_config, "validLabels": [], "collaborators": ["octocat"]},
+        "acme/gitlab": {"issues": {}, "config": gitlab_config, "validLabels": [], "collaborators": ["octocat"]},
         "octo/lib": {"issues": {"5": issue("octo/lib", 5, "Library issue")}, "config": None,
                      "validLabels": [], "collaborators": ["octocat"]},
         "corp/tools": {"host": "ghe.example.com", "issues": {}, "config": None, "validLabels": ["bug"],
@@ -401,11 +404,11 @@ source-control: GitHub
   run "$verb" "${ARGS[@]}"
   expect "$verb: absent schema-version" 1 "predates schema versioning"
 
-  new_case "$(printf '%s\n' "$FRONT_MATTER" | sed 's/^issues: GitHub$/issues: Jira/')"
+  new_case "$(printf '%s\n' "$FRONT_MATTER" | sed 's/^issues: GitHub$/issues: GitLab/')"
   args_for "$verb"
   run "$verb" "${ARGS[@]}"
-  expect "$verb: Jira exits non-zero" 1 "\`issues: Jira\` is configured, and this script serves only the GitHub backend."
-  check "$(wc -l <"$CASE_DIR/gh.log" | tr -d ' ')" 0 "$verb: Jira makes no gh call"
+  expect "$verb: an issues: value other than GitHub exits non-zero" 1 "$UNSUPPORTED_TRACKER"
+  check "$(wc -l <"$CASE_DIR/gh.log" | tr -d ' ')" 0 "$verb: an issues: value other than GitHub makes no gh call"
 done
 
 for verb in issue-close issue-set-status issue-set-type issue-sub-list issue-unset-parent issue-update issue-view issue-view-tree; do
@@ -599,9 +602,9 @@ expect "issue-field-options <repo>: a slot in a target without repo-config" 0 "s
 run issue-field-options acme/stale --all
 expect "issue-field-options <repo>: stale target schema aborts" 1 \
   "target repo \`acme/stale\`: This repo's \`.issues/repo-config.md\` is at schema-version \`5\`"
-run issue-field-options acme/jira --all
-expect "issue-field-options <repo>: Jira target exits non-zero" 1 \
-  "\`issues: Jira\` is configured, and this script serves only the GitHub backend."
+run issue-field-options acme/gitlab --all
+expect "issue-field-options <repo>: a target whose issues: value is not GitHub exits non-zero" 1 \
+  "target repo \`acme/gitlab\`: $UNSUPPORTED_TRACKER"
 run issue-field-options a//b status
 expect "issue-field-options <repo>: a malformed repository is a usage error" 2 "\`a//b\` is not a repository"
 run issue-field-options --repo acme/widgets
@@ -612,7 +615,7 @@ expect "issue-field-options: three positionals is a usage error" 2 "usage: issue
 run issue-field-options acme/widgets status --all
 expect "issue-field-options: --all with a slot is a usage error" 2 "\`--all\` reports every slot, so it takes no slot"
 
-new_case "$(printf '%s\n' "$FRONT_MATTER" | sed 's/^issues: GitHub$/issues: Jira/')"
+new_case "$(printf '%s\n' "$FRONT_MATTER" | sed 's/^issues: GitHub$/issues: GitLab/')"
 run issue-field-options acme/widgets status
 expect "issue-field-options <repo>: the invoking repo's tracker is not read" 0 \
   "status: single-select (default: Backlog)${ISS_NL}  Backlog${ISS_NL}  In progress${ISS_NL}  Done"
@@ -741,8 +744,8 @@ run issue-list --status Done --limit x
 expect "issue-list: a non-integer --limit prints the synopsis" 2 "\`--limit\` takes a non-negative integer, not \`x\`; usage: issue-list"
 run issue-list acme/other --status Done
 expect "issue-list <repo>: a target without repo-config" 1 "\`acme/other\` has no \`.issues/repo-config.md\`"
-run issue-list acme/jira --status Done
-expect "issue-list <repo>: a Jira-tracked target" 1 "\`issues: Jira\` is configured"
+run issue-list acme/gitlab --status Done
+expect "issue-list <repo>: a target whose issues: value is not GitHub" 1 "$UNSUPPORTED_TRACKER"
 # One trailing / is ignored on every form, and two are refused.
 for target in other/ acme/other/ github.com/acme/other/ https://github.com/acme/other/; do
   run issue-list "$target" --status Done
@@ -844,10 +847,10 @@ expect "issue-list <repo>: a bare word without --project is a repository here" 1
 # ---------------------------------------------------------------------------
 
 # board_state: board 1's Status field gains In progress and the board a Size
-# field; acme/other's #3 and #4, acme/jira's #1 and acme/stale's #1 join it.
-# acme/other has no repo-config, acme/jira's is Jira-tracked and acme/stale's
-# at schema-version 5, so each of their rows reads its priority and size from
-# the board's fields of those names.
+# field; acme/other's #3 and #4, acme/gitlab's #1 and acme/stale's #1 join it.
+# acme/other has no repo-config, acme/gitlab's names a tracker other than
+# GitHub and acme/stale's is at schema-version 5, so each of their rows reads
+# its priority and size from the board's fields of those names.
 board_state() {
   edit_state '
     def blank(nwo; n; title): {id: "I_\(nwo | sub("/"; "_"))_\(n)", number: n, title: title, state: "OPEN",
@@ -860,7 +863,7 @@ board_state() {
     | .repos["acme/other"].issues["3"] |= on_board("PVTI_O3"; 1; {PVTSSF_status: {name: "Done", optionId: "OPT_done"},
         PVTF_prio: {number: 5}, PVTSSF_size: {name: "L", optionId: "OPT_l"}})
     | .repos["acme/other"].issues["4"] = (blank("acme/other"; 4; "Other repo issue 4") | on_board("PVTI_O4"; 2; {}))
-    | .repos["acme/jira"].issues["1"] = (blank("acme/jira"; 1; "Jira issue") | on_board("PVTI_J1"; 3; {PVTF_prio: {number: 2}}))
+    | .repos["acme/gitlab"].issues["1"] = (blank("acme/gitlab"; 1; "GitLab issue") | on_board("PVTI_J1"; 3; {PVTF_prio: {number: 2}}))
     | .repos["acme/stale"].issues["1"] = (blank("acme/stale"; 1; "Stale issue")
         | on_board("PVTI_S1"; 4; {PVTSSF_size: {name: "S", optionId: "OPT_s"}}))'
 }
@@ -870,7 +873,7 @@ contents_reads() {
   jq -c --arg p "repos/$1/contents/" 'select(any(.[]; startswith($p)))' "$CASE_DIR/gh.log" | wc -l | tr -d ' '
 }
 
-BOARD_REFS="#2 #12 other#3 other#4 jira#1 stale#1"
+BOARD_REFS="#2 #12 other#3 other#4 gitlab#1 stale#1"
 new_case "$CONFIG_MAIN"
 board_state
 run issue-list acme --project 1 --status 'done'
@@ -880,7 +883,7 @@ expect "issue-list <owner> --project: every repository's items, each row's slots
   "${ISS_NL}#12${TAB}In progress${TAB}High${TAB}L${TAB}110${TAB}" \
   "other#3${TAB}Done${TAB}5${TAB}L${TAB}0${TAB}-${TAB}Other repo issue${ISS_NL}" \
   "other#4${TAB}-${TAB}-${TAB}-${TAB}0${TAB}-${TAB}Other repo issue 4" \
-  "jira#1${TAB}-${TAB}2${TAB}-${TAB}0${TAB}-${TAB}Jira issue" \
+  "gitlab#1${TAB}-${TAB}2${TAB}-${TAB}0${TAB}-${TAB}GitLab issue" \
   "stale#1${TAB}-${TAB}-${TAB}S${TAB}0${TAB}-${TAB}Stale issue"
 check "$(refs)" "$BOARD_REFS" "issue-list <owner> --project: drops no item, from any repository"
 check "$(last_search)" 'status:"Done" is:issue is:open' \
@@ -915,7 +918,7 @@ done
 run issue-list acme --project 1 --view 2 --status Done
 view_out=$OUT
 view_search=$(last_search)
-check "$(refs)" "other#3 jira#1 #2 #12 other#4 stale#1" "issue-list <owner> --project --view: the view's sort orders the board's items"
+check "$(refs)" "other#3 gitlab#1 #2 #12 other#4 stale#1" "issue-list <owner> --project --view: the view's sort orders the board's items"
 check "$view_search" '(label:bug OR label:docs) status:"Done" is:issue is:open' "issue-list <owner> --project --view: the view's filter leads"
 run issue-list --view https://github.com/orgs/acme/projects/1/views/2 --status Done
 check "$OUT" "$view_out" "issue-list --view <url>: lists what <owner> --project <n> --view <v> lists"
@@ -962,18 +965,19 @@ done
 check "$(wc -l <"$CASE_DIR/gh.log" | tr -d ' ')" 0 "issue-list: a URL disagreeing with another argument, and a usage error, make no gh call"
 
 # The local repo-config never gates a run on a named board: missing,
-# Jira-tracked or stale, and its issue-link-prefix still spells the
-# references, read unvalidated.
+# naming a tracker other than GitHub or stale, and its issue-link-prefix still
+# spells the references, read unvalidated.
 new_case none
 board_state
 run issue-list acme --project 1 --status Done
 expect "issue-list --project: runs with no repo-config here" 0 "other#3${TAB}Done"
 check "$(refs)" "$BOARD_REFS" "issue-list --project: with no repo-config here, the references take #"
-new_case "$(printf '%s\n' "$FRONT_MATTER" | sed -e 's/^issues: GitHub$/issues: Jira/' -e 's/^issue-link-prefix: "#"$/issue-link-prefix: GH-/')"
+new_case "$(printf '%s\n' "$FRONT_MATTER" | sed -e 's/^issues: GitHub$/issues: GitLab/' -e 's/^issue-link-prefix: "#"$/issue-link-prefix: GH-/')"
 board_state
 run issue-list acme --project 1 --status Done
-expect "issue-list --project: runs with a Jira-tracked repo-config here" 0 "other#3${TAB}Done"
-check "$(refs)" "GH-2 GH-12 other#3 other#4 jira#1 stale#1" "issue-list --project: the Jira-tracked repo-config's prefix spells the references"
+expect "issue-list --project: runs with a repo-config here naming another tracker" 0 "other#3${TAB}Done"
+check "$(refs)" "GH-2 GH-12 other#3 other#4 gitlab#1 stale#1" \
+  "issue-list --project: the prefix of a repo-config naming another tracker spells the references"
 expect "issue-list --project: an issue here takes its slots from its default branch's repo-config, not the local one" 0 \
   "GH-2${TAB}In progress${TAB}High${TAB}S${TAB}1"
 new_case "---
@@ -1121,64 +1125,19 @@ check "$(cmp "$CASE_DIR/draft.md" "$CASE_DIR/repo/.issues/repo-config.md" && ech
 run issue-field-options priority
 expect "repo-config-write: the written file reads" 0 "priority: number (default: 3)${ISS_NL}  min: 1${ISS_NL}  max: 9"
 
-new_case "$CONFIG_NUMBER"
-printf '%s\n' "$FRONT_MATTER" | sed 's/^issues: GitHub$/issues: Jira/' >"$CASE_DIR/draft.md"
-run repo-config-write "$CASE_DIR/draft.md"
-expect "repo-config-write: a Jira draft replaces the config" 0 "Wrote "
-check "$(grep -c '^issues: Jira$' "$CASE_DIR/repo/.issues/repo-config.md")" 1 "repo-config-write: the Jira file landed"
+refuse_write "an issues: value other than GitHub" \
+  "$(printf '%s\n' "$CONFIG_MAIN" | sed 's/^issues: GitHub$/issues: GitLab/')" "$UNSUPPORTED_TRACKER"
 
-# A jira: block's slot defaults and number ranges get the github-project:
-# block's checks.
-CONFIG_JIRA="$(printf '%s\n' "$FRONT_MATTER" | sed 's/^issues: GitHub$/issues: Jira/')
-jira:
-  project-key: SET
-  fields:
-    status:
-      kind: status
-      default: Backlog
-      options:
-        Backlog: Backlog
-        In Progress: In Progress
-    priority:
-      kind: custom-field
-      field-id: customfield_10031
-      default: Medium
-      options:
-        Low: Low
-        Medium: Medium
-    size:
-      kind: label
-      namespace: \"size:\"
-      default: M
-      options: [S, M, L]
-    estimate:
-      kind: number
-      min: 1
-      max: 9
-      default: 3
-  issue-types:
-    default: Task
-    Task: Task"
-
-new_case "$CONFIG_NUMBER"
-printf '%s\n' "$CONFIG_JIRA" >"$CASE_DIR/draft.md"
-run repo-config-write "$CASE_DIR/draft.md"
-expect "repo-config-write: a Jira draft with valid jira: slots is written" 0 "Wrote "
-check "$(cmp "$CASE_DIR/draft.md" "$CASE_DIR/repo/.issues/repo-config.md" && echo same)" same \
-  "repo-config-write: the Jira file is the draft, byte for byte"
-
-refuse_write "Jira status default outside the options" \
-  "$(printf '%s\n' "$CONFIG_JIRA" | sed 's/default: Backlog$/default: Done/')" \
-  "sets \`status\`'s \`default:\` to \`Done\`, which is not one of its options: \`Backlog, In Progress\`"
-refuse_write "Jira custom-field default outside the options" \
-  "$(printf '%s\n' "$CONFIG_JIRA" | sed 's/default: Medium$/default: High/')" \
-  "sets \`priority\`'s \`default:\` to \`High\`, which is not one of its options: \`Low, Medium\`"
-refuse_write "Jira label default outside the options" \
-  "$(printf '%s\n' "$CONFIG_JIRA" | sed 's/default: M$/default: XL/')" \
-  "sets \`size\`'s \`default:\` to \`XL\`, which is not one of its options: \`S, M, L\`"
-refuse_write "Jira min above max" \
-  "$(printf '%s\n' "$CONFIG_JIRA" | sed -e 's/min: 1$/min: 9/' -e 's/max: 9$/max: 1/')" \
-  "sets \`estimate\`'s range to \`[9, 1]\`"
+# A GitHub config reads at the scripts' pinned schema-version and at the one
+# the interview writes, as it does at the fixture's 7.
+for version in 6 8; do
+  new_case none
+  printf '%s\n' "$CONFIG_NUMBER" | sed "s/^schema-version: 7\$/schema-version: $version/" >"$CASE_DIR/draft.md"
+  run repo-config-write "$CASE_DIR/draft.md"
+  expect "repo-config-write: a GitHub draft at schema-version $version is written" 0 "Wrote "
+  run issue-field-options priority
+  expect "repo-config-write: the file at schema-version $version reads" 0 "priority: number (default: 3)"
+done
 
 # ---------------------------------------------------------------------------
 # Set-slot verbs.
@@ -1443,29 +1402,29 @@ check "$(state '.repos["acme/widgets"].issues | has("211")')" false "issue-creat
 check "$(jq -c 'select(.[0] == "issue" and .[1] != "create")' "$CASE_DIR/gh.log" | jq -r '.[2]' | grep -c '^50$')" 0 \
   "no gh issue call reached the pull request"
 
-# An operand in a Jira-tracked repository gets the fixed Jira message.
+# An operand in a repository whose issues: value is not GitHub gets the
+# unsupported-value refusal.
 new_case "$CONFIG_MAIN"
 printf 'New body.\n' >"$CASE_DIR/repo/new.md"
-for call in "issue-view jira#1" "issue-view-tree jira#1" "issue-sub-list jira#1" "issue-close jira#1" \
-  "issue-comment jira#1 --body-file new.md" "issue-update jira#1 --title x" "issue-set-status jira#1 Done" \
-  "issue-set-priority jira#1 Low" "issue-set-size jira#1 M" "issue-set-type jira#1 Bug" \
-  "issue-set-parent 2 jira#1" "issue-set-child jira#1 2" "issue-unset-parent jira#1" "issue-unset-child 2 jira#1" \
-  "issue-set-blocked-by 2 jira#1" "issue-set-blocks jira#1 2" "issue-unset-blocked-by 2 jira#1" \
-  "issue-unset-blocks jira#1 2" "issue-create --title x --body-file new.md --parent jira#1"; do
+for call in "issue-view gitlab#1" "issue-view-tree gitlab#1" "issue-sub-list gitlab#1" "issue-close gitlab#1" \
+  "issue-comment gitlab#1 --body-file new.md" "issue-update gitlab#1 --title x" "issue-set-status gitlab#1 Done" \
+  "issue-set-priority gitlab#1 Low" "issue-set-size gitlab#1 M" "issue-set-type gitlab#1 Bug" \
+  "issue-set-parent 2 gitlab#1" "issue-set-child gitlab#1 2" "issue-unset-parent gitlab#1" "issue-unset-child 2 gitlab#1" \
+  "issue-set-blocked-by 2 gitlab#1" "issue-set-blocks gitlab#1 2" "issue-unset-blocked-by 2 gitlab#1" \
+  "issue-unset-blocks gitlab#1 2" "issue-create --title x --body-file new.md --parent gitlab#1"; do
   run $call
-  expect "${call%% *}: an operand in a Jira repository exits non-zero" 1 \
-    "\`issues: Jira\` is configured, and this script serves only the GitHub backend."
+  expect "${call%% *}: an operand in a repository naming another tracker exits non-zero" 1 "$UNSUPPORTED_TRACKER"
 done
 check "$(jq -c 'select(.[0] == "issue" or index("graphql") != null)' "$CASE_DIR/gh.log" | wc -l | tr -d ' ')" 0 \
-  "an operand in a Jira repository: no issue read or write"
+  "an operand in a repository naming another tracker: no issue read or write"
 
 # Only the operand's repository's repo-config governs a verb on it: a checkout
-# that is Jira-tracked, or has none, stops a verb on its own issues and not one
-# on another repository's.
-for checkout in jira none; do
-  if [ "$checkout" = jira ]; then
-    new_case "$(printf '%s\n' "$FRONT_MATTER" | sed 's/^issues: GitHub$/issues: Jira/')"
-    local_refusal="\`issues: Jira\` is configured, and this script serves only the GitHub backend."
+# whose repo-config names another tracker, or that has none, stops a verb on its
+# own issues and not one on another repository's.
+for checkout in gitlab none; do
+  if [ "$checkout" = gitlab ]; then
+    new_case "$(printf '%s\n' "$FRONT_MATTER" | sed 's/^issues: GitHub$/issues: GitLab/')"
+    local_refusal=$UNSUPPORTED_TRACKER
   else
     new_case none
     local_refusal="This repo has no \`.issues/repo-config.md\`. Run \`/repo-config\` to create one."
@@ -1721,12 +1680,12 @@ expect "issue-create <repo>: stale target schema aborts" 1 \
   "target repo \`acme/stale\`: This repo's \`.issues/repo-config.md\` is at schema-version \`5\`"
 check "$(state '.repos["acme/stale"].issues | length')" 0 "issue-create <repo>: nothing created in a stale target"
 
-run issue-create acme/jira --title "Tracked elsewhere" --body-file new.md
-expect "issue-create <repo>: Jira target exits non-zero" 1 \
-  "\`issues: Jira\` is configured, and this script serves only the GitHub backend."
-check "$(state '.repos["acme/jira"].issues | length')" 0 "issue-create <repo>: nothing created in a Jira target"
+run issue-create acme/gitlab --title "Tracked elsewhere" --body-file new.md
+expect "issue-create <repo>: a target naming another tracker exits non-zero" 1 "$UNSUPPORTED_TRACKER"
+check "$(state '.repos["acme/gitlab"].issues | length')" 0 \
+  "issue-create <repo>: nothing created in a target naming another tracker"
 
-new_case "$(printf '%s\n' "$FRONT_MATTER" | sed 's/^issues: GitHub$/issues: Jira/')"
+new_case "$(printf '%s\n' "$FRONT_MATTER" | sed 's/^issues: GitHub$/issues: GitLab/')"
 printf 'New body.\n' >"$CASE_DIR/repo/new.md"
 run issue-create acme/widgets --title "Elsewhere" --body-file new.md
 expect "issue-create <repo>: the invoking repo's tracker is not read" 0 \
@@ -2267,12 +2226,11 @@ run issue-branch-prefix
 expect "issue-branch-prefix: an unknown mode quotes it" 1 \
   "sets \`issue-branch-naming-prefix\` to \`Initials\`, which is not one of" "\`/issues:repo-config\`"
 
-# The prefix is not a tracker property: a Jira-tracked repo resolves it too.
-new_case "$(printf '%s\n' "$FRONT_MATTER" | sed -e 's/^issues: GitHub$/issues: Jira/' \
+new_case "$(printf '%s\n' "$FRONT_MATTER" | sed -e 's/^issues: GitHub$/issues: GitLab/' \
   -e 's/^issue-branch-naming-prefix: none$/issue-branch-naming-prefix: initials/')"
 user_config repo $'schema-version: 1\nbranch-prefix-initials: ev'
 run issue-branch-prefix
-check "$OUT" "mode: initials${ISS_NL}prefix: ev/" "issue-branch-prefix: a Jira-tracked repo is read, not refused"
+expect "issue-branch-prefix: an issues: value other than GitHub is refused" 1 "$UNSUPPORTED_TRACKER"
 
 run issue-branch-prefix extra
 expect "issue-branch-prefix: takes no arguments" 2 "usage: issue-branch-prefix"

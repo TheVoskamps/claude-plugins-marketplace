@@ -43,10 +43,3 @@ Removed blocked-by relationship: issue <N> is no longer blocked by <B>.
 The no-op prints `Issue <N> is not blocked by <B>; no change.` and
 exits zero. An issue reference prints as
 `skills/lib/issue.md` → "Repositories and issue references" states.
-
-## Jira backend
-
-The script serves the GitHub backend only. Under `issues: Jira` it
-exits non-zero with its fixed Jira message before it reads or writes an
-issue; follow
-`skills/lib/issue.md` → "Jira backend" → "Relationships" instead.

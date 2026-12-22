@@ -217,10 +217,10 @@ printed verbatim.
 
 ### Read each issue, in parallel
 
-Read each issue via `/issue-view <N>`, which dispatches on the
-tracker and surfaces the issue's type, slot fields, and relationships
-in one shot; reach for `/issue-view-tree` / `/issue-sub-list` when you
-need the hierarchy beyond the single issue.
+Read each issue via `/issue-view <N>`, which surfaces the issue's
+type, slot fields, and relationships in one shot; reach for
+`/issue-view-tree` / `/issue-sub-list` when you need the hierarchy
+beyond the single issue.
 
 For each issue, also read the files most likely affected, starting
 from the body's files-affected section as `sdlc:orchestrate-readiness`

@@ -1,5 +1,29 @@
 # issues changelog
 
+## 0.22.0 — 2026-12-21
+
+Jira support is removed. The verbs work against GitHub alone, and the
+`issues-jira` plugin is no longer published.
+
+- **`issues:` accepts `GitHub` alone.** The key stays required in
+  `.issues/repo-config.md`. A config naming any other tracker, Jira
+  included, is invalid: a verb that checks a repository's config stops
+  on it with ``unsupported `issues:` value``, this repo's and another
+  repo's alike. The key was kept, rather than removed, so that such a
+  config is refused instead of read as a GitHub config. `/issue-list`
+  with `--project` or a URL checks no config, so it does not stop: it
+  reads the config of each listed issue's repository after listing the
+  board, and treats one naming another tracker as it treats a
+  repository with no config.
+- **The repo-config schema is at 8.** `/issues:repo-config` no longer
+  asks which tracker the repo uses, and writes `issues: GitHub` and
+  `schema-version: 8`. The `jira:` block and its `status` and
+  `custom-field` slot kinds are gone from the schema. A GitHub config
+  written at schema-version 6 or 7 is read as before, so nothing needs
+  re-running.
+- **No verb has a Jira path.** Each is carried out by its script
+  alone, and `/issue-view` no longer prints `closed-by: unsupported`.
+
 ## 0.21.3 — 2026-12-09
 
 The `gh auth token` call behind an issue-body read now names the

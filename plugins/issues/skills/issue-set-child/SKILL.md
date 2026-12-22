@@ -47,10 +47,3 @@ change.` and exits zero. A child under another parent is an error:
 
 > issue `#<C>` already has parent `#<existing-P>`; remove it first
 > with `/issue-unset-parent #<C>` before setting a new parent
-
-## Jira backend
-
-The script serves the GitHub backend only. Under `issues: Jira` it
-exits non-zero with its fixed Jira message before it reads or writes an
-issue; follow
-`skills/lib/issue.md` → "Jira backend" → "Relationships" instead.

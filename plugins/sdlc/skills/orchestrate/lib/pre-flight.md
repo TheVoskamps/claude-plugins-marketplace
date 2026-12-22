@@ -27,11 +27,11 @@ with a lightweight **inline** parse of just the fields below — the
 `issues` plugin's reader contract is not reachable across the plugin
 sandbox, and the orchestrator needs only:
 
-- `issue-link-prefix` (string, e.g. `"#"` for GitHub or `"SET-"` for
-  Jira) — used in the plan and final-report tables (`<link-prefix>101`).
-- The optional `github-project:` block (GitHub) or the Jira `status`
-  slot — read only for the status-slot gate every issue-status
-  transition applies; both degrade to warn-and-skip when absent.
+- `issue-link-prefix` (string, e.g. `"#"`) — used in the plan and
+  final-report tables (`<link-prefix>101`).
+- The optional `github-project:` block — read only for the status-slot
+  gate every issue-status transition applies; it degrades to
+  warn-and-skip when absent.
 
 If `.issues/repo-config.md` is missing, abort with: "This repo has
 no `.issues/repo-config.md`. Run `/repo-config` to create one."

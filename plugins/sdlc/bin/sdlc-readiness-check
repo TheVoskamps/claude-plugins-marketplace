@@ -26,8 +26,8 @@
 # issue, in this order:
 #   Closed           the issue's state is not OPEN.
 #   Open closing PR  the `closed-by:` row names a PR whose state is OPEN;
-#                    `none` and the Jira backend's `unsupported` name none,
-#                    and no `closed-by:` row at all fails with exit 1.
+#                    `none` names none, and no `closed-by:` row at all
+#                    fails with exit 1.
 #   Local branch     a local branch decodes, through `git-issue-branch
 #                    decode`, to an issue set holding the issue; the
 #                    numbers are compared, never the names.
@@ -168,7 +168,7 @@ state=''
 
 closed_by=$(printf '%s\n' "$header" | awk 'sub(/^closed-by: /, "") { print; exit }')
 case "$closed_by" in
-  '' | none | unsupported) ;;
+  '' | none) ;;
   *)
     open_prs=''
     rest=$closed_by

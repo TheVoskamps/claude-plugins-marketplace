@@ -376,14 +376,10 @@ cfg_global = read_user_config(scope = "user-global",  required_version = 1)
 
 assignee = cfg_repo.get("default-assignee")
         or cfg_global.get("default-assignee")
-        or <current tracker identity>   # built-in fallback (degrade)
+        or <current gh login>   # built-in fallback (degrade)
 ```
 
-The key's value is whatever identifier the repo's configured
-tracker accepts as an assignee: a GitHub login on GitHub, an
-Atlassian account identifier on Jira. The key itself is
-tracker-neutral, so a reader resolves it without dispatching on
-the tracker; only the built-in fallback is tracker-specific.
+The key's value is a GitHub login.
 
 `default-assignee` is an example owned key (owned by `/user-config`
 / `/global-user-config`'s "Other" interview branch). It is not a

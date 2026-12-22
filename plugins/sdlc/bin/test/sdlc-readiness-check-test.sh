@@ -222,9 +222,6 @@ check "$RC:$OUT" "4:Open closing PR: issue 7 is closed by the open PR #61, #63" 
 serve OPEN 'Parent:     (none)' 'closed-by: #60 (MERGED), other/repo#62 (CLOSED)'
 run "$PASSING"
 check "$RC:$OUT" "0:" "open closing PR: only closed and merged closing PRs pass"
-serve OPEN 'Parent:     (none)' 'closed-by: unsupported'
-run "$PASSING"
-check "$RC:$OUT" "0:" "open closing PR: the Jira backend's unsupported names no PR"
 for state in OPEN CLOSED; do
   serve "$state" 'Parent:     (none)'
   run "$PASSING"

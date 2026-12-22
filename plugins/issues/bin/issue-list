@@ -69,8 +69,8 @@ item_value() {
 # repository, since the local file is read for its issue-link-prefix alone,
 # flattened as ISS_GP holds it. Run it in a command substitution: it exits
 # non-zero, through the catalogue's abort or its own status, when that
-# repo-config is absent, Jira-tracked, at an unsupported schema-version,
-# invalid, or unreadable.
+# repo-config is absent, at an unsupported schema-version, invalid, or
+# unreadable.
 row_config_read() {
   iss_load_target_config "$1" "$2" "$3" || exit 1
   printf '%s' "$ISS_GP"
@@ -297,7 +297,7 @@ if [ "$board_named" = yes ]; then
   row_gp=
 else
   if [ "$target_set" = no ]; then
-    # The local repo-config is read before any gh call, so a Jira-tracked or
+    # The local repo-config is read before any gh call, so an invalid or
     # missing one stops the verb with none made.
     iss_load_config
     iss_current_repo

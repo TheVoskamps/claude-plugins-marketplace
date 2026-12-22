@@ -215,8 +215,7 @@ stamp decides the rest:
 | There is none or it cannot be read, the body or a blocked-by edge changed, another sdlc version graded it, or its commit is not an ancestor of the default branch | Run in full. |
 
 A file the diff renames counts as changed under its old and its new
-path. A Jira tracker carries no stamp, so every check there runs in
-full.
+path.
 
 `/sdlc:orchestrate-ready` writes the stamp after its final `ready`
 verdict, once no design question waits on your answer.
@@ -980,9 +979,7 @@ that hands its PR to `pr-view` reports the refusal as a failed
 
 - `sdlc-readiness-check` and `sdlc-readiness-stamp` grade this
   checkout's tree, so each refuses an issue outside the `origin`
-  repository. Under a Jira tracker `sdlc-readiness-stamp` answers
-  before it reads the issue argument, and checks neither its form nor
-  its repository.
+  repository.
 - `sdlc-agent-result-persist --mode dispose` takes what an `--issues`
   member leaves out from the PR's repository, and refuses a member
   outside it.

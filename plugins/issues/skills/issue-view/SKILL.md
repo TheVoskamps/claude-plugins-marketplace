@@ -77,17 +77,8 @@ Body:
 - **`closed-by:`** lists each pull request whose closing reference
   names the issue, closed and merged ones included, as its reference
   and its state — `OPEN`, `CLOSED` or `MERGED` — comma-separated. It
-  reads `closed-by: none` when no pull request closes the issue, and
-  `closed-by: unsupported` under the Jira backend.
+  reads `closed-by: none` when no pull request closes the issue.
 - Every other empty section reads `(none)`.
 - The issue and every related issue print as `skills/lib/issue.md` →
   "Repositories and issue references" states.
 - Lists keep GitHub's order, and the body is printed verbatim.
-
-## Jira backend
-
-The script serves the GitHub backend only. Under `issues: Jira` it
-exits non-zero with its fixed Jira message before it reads or writes an
-issue; follow
-`skills/lib/issue.md` → "Jira backend" → "Read / view" instead, which
-renders the same block from `acli`.

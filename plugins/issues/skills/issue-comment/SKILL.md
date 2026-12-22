@@ -1,6 +1,6 @@
 ---
 name: issue-comment
-description: Add a comment to an issue by its reference, in this repo or another, with the body read from a file; or, by a marker line, edit that issue's marker comment in place or read it back. Dispatches by repo's `issues:` tracker.
+description: Add a comment to an issue by its reference, in this repo or another, with the body read from a file; or, by a marker line, edit that issue's marker comment in place or read it back.
 ---
 
 Post a single comment to one issue, identified by its reference. The
@@ -73,15 +73,6 @@ Updated the comment on issue #<N> "<title>".
 ```
 
 `--read` prints the marker comment's body and nothing else.
-
-## Jira backend
-
-The script serves the GitHub backend only. Under `issues: Jira` it
-exits non-zero with its fixed Jira message before it reads or writes an
-issue; follow
-`skills/lib/issue.md` → "Jira backend" → "Comment" instead, with the
-same body-file rules. The two marker forms have no Jira path: given one
-under `issues: Jira`, relay the script's Jira message and stop.
 
 ## Hard constraints
 

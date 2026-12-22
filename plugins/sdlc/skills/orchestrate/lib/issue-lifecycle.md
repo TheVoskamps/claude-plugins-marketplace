@@ -84,8 +84,8 @@ closes, as every member here is — and no one is assigned.
 ## The status-slot gate
 
 Every transition is **gated on a configured status slot**: the repo
-must have `github-project.fields.status` (GitHub) or the Jira `status`
-slot in `.issues/repo-config.md`. If no status slot is configured,
+must have `github-project.fields.status` in `.issues/repo-config.md`.
+If no status slot is configured,
 **warn-and-skip** — emit a one-line note that status tracking is not
 configured and continue the run. Do **not** abort.
 
@@ -106,8 +106,8 @@ that abort fail the whole run.
 
 Wherever a `/issue-*` skill exists for an operation, use it rather
 than the raw `gh issue …` or `gh api graphql` call: the skills read
-repo-config, respect the board, and dispatch on the tracker, and a raw
-call silently does the GitHub-only thing. Where no skill exists — a
+repo-config and respect the board, and a raw call silently skips
+both. Where no skill exists — a
 bulk `gh issue list` filter, a field the namespace does not expose,
 the read-only `git` planning commands — raw `gh` and `git` stay the
 tool. A PR call goes through the `/github-prs:*` skill that has a verb

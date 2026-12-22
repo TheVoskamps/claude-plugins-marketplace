@@ -75,10 +75,6 @@ iss_err_invalid_link_prefix() {
   iss_die "${2:-}This repo's \`.issues/repo-config.md\` sets \`issue-link-prefix\` to \`$1\`, which is neither \`#\`, empty, nor at most 100 letters, digits, \`.\`, \`_\` and \`-\`. Run \`/repo-config\` to fix it."
 }
 
-iss_err_jira() {
-  iss_die "\`issues: Jira\` is configured, and this script serves only the GitHub backend. Follow the Jira backend path in the skill's SKILL.md instead."
-}
-
 iss_err_not_found() {
   # $1 host, $2 owner, $3 repo, $4 number
   iss_die "issue \`#$4\` not found in \`$(iss_repo_name "$1" "$2" "$3")\`"
@@ -271,14 +267,9 @@ iss_require_tools() {
 #                                     one "<path><TAB><value>" line per node,
 #                                     path components joined by ISS_SEP
 #   ISS_HAS_GP                        1 when the block is present, else 0
-# It aborts with the canonical repo-config messages, with the fixed Jira
-# message when the tracker is Jira — before any gh call — and on a slot the
-# config gets wrong (iss_check_slots).
-#
-# iss_validate_config_text <text> runs the same checks without the Jira
-# refusal, and runs iss_check_slots over a jira: block as well: it is what
-# repo-config-write accepts before writing a file, and a Jira config is one it
-# writes.
+# It aborts with the canonical repo-config messages — before any gh call — and
+# on a slot the config gets wrong (iss_check_slots). It is also what
+# repo-config-write accepts before writing a file.
 # ---------------------------------------------------------------------------
 
 # iss_frontmatter <text>: print the lines between the opening "---" and the
@@ -307,7 +298,7 @@ EOF
 }
 
 # iss_flatten_block <block> <body>: flatten a column-0 block of a repo-config
-# body -- github-project: or jira: -- with every path rooted at <block>. The
+# body -- github-project: -- with every path rooted at <block>. The
 # block starts at a column-0 "<block>:" line and runs to the next column-0
 # non-blank line. Mappings nest by indentation; a flow list "[a, b]" or a
 # block list of "- a" lines becomes an identity map (a -> a) so every option
@@ -389,14 +380,7 @@ EOF
 
 iss_parse_config_text() {
   iss_config_frontmatter "$1" "${2:-}"
-  [ "$ISS_ISSUES" != Jira ] || iss_err_jira
   iss_config_github_project "$1" "${2:-}"
-}
-
-iss_validate_config_text() {
-  iss_config_frontmatter "$1" "${2:-}"
-  iss_config_github_project "$1" "${2:-}"
-  iss_config_jira "$1" "${2:-}"
 }
 
 # iss_config_frontmatter <text> [<message-prefix>]: the schema-version,
@@ -420,7 +404,7 @@ iss_config_frontmatter() {
   ISS_LINK_PREFIX=$(iss_fm_get "$fm" issue-link-prefix)
   ISS_BRANCH_PREFIX_MODE=$(iss_fm_get "$fm" issue-branch-naming-prefix)
   case "$ISS_ISSUES" in
-    GitHub | Jira) ;;
+    GitHub) ;;
     *) iss_die "${prefix}unsupported \`issues:\` value \`$ISS_ISSUES\` in \`.issues/repo-config.md\`" ;;
   esac
   iss_valid_link_prefix "$ISS_LINK_PREFIX" || iss_err_invalid_link_prefix "$ISS_LINK_PREFIX" "$prefix"
@@ -449,15 +433,6 @@ iss_config_github_project() {
   [ "$ISS_HAS_GP" = 0 ] || iss_check_slots "${2:-}"
 }
 
-# iss_config_jira <text> [<message-prefix>]: check the jira: block's slots.
-# The accessors read ISS_GP below ISS_CFG_ROOT, so both are shadowed here and
-# the github-project: block's flattening survives the call.
-iss_config_jira() {
-  local ISS_GP ISS_CFG_ROOT=jira
-  ISS_GP=$(iss_flatten_block jira "$(iss_body "$1")")
-  [ -z "$ISS_GP" ] || iss_check_slots "${2:-}"
-}
-
 # iss_check_slots [<message-prefix>]: abort when a kind: number slot's range
 # makes no sense, or when a slot's default: is a value the slot itself would
 # refuse -- not an integer in min/max for kind: number, not among the options
@@ -476,7 +451,7 @@ iss_check_slots() {
           iss_err_invalid_default "$slot" "$value" "an integer in \`[$ISS_NUM_MIN, $ISS_NUM_MAX]\`" "$prefix"
         fi
         ;;
-      single-select | label | issue-field | status | custom-field)
+      single-select | label | issue-field)
         [ -z "$value" ] || iss_resolve_name all "$value" fields "$slot" options >/dev/null ||
           iss_err_invalid_default "$slot" "$value" "one of its options: \`$(iss_slot_options "$slot")\`" "$prefix"
         ;;
@@ -511,7 +486,7 @@ iss_number_check() {
 
 # iss_load_config [frontmatter-only]: read the current repo's
 # .issues/repo-config.md. With frontmatter-only, only iss_config_frontmatter's
-# checks run, so a Jira config is read rather than refused. Its
+# checks run, so a github-project: block's slots go unchecked. Its
 # issue-link-prefix is also kept in ISS_HERE_LINK_PREFIX, which a later
 # iss_load_target_config leaves alone.
 iss_load_config() {
@@ -811,12 +786,11 @@ iss_names_no_repo() {
 
 # ---------------------------------------------------------------------------
 # Flattened-config accessors. Arguments are path components below
-# ISS_CFG_ROOT -- github-project unless iss_config_jira sets it -- e.g.
-# iss_cfg_get fields status kind.
+# github-project, e.g. iss_cfg_get fields status kind.
 # ---------------------------------------------------------------------------
 
 iss_cfg_path() {
-  local p=${ISS_CFG_ROOT:-github-project} c
+  local p=github-project c
   for c in "$@"; do p="$p$ISS_SEP$c"; done
   printf '%s' "$p"
 }
@@ -930,10 +904,10 @@ iss_operand() {
 # one whose repo-config the verb has read already, and passes. Without it, the
 # current repository's is read with iss_load_config. Any other repository's
 # is read with iss_load_target_config, aborting wherever that does: on a
-# repo-config it cannot read or that fails validation, and with the fixed Jira
-# message under issues: Jira. That read runs in a subshell, so the repo-config
-# the verb itself reads is left as it was. A repository it finds no repo-config
-# in passes; iss_load_config instead aborts on a missing one.
+# repo-config it cannot read or that fails validation. That read runs in a
+# subshell, so the repo-config the verb itself reads is left as it was. A
+# repository it finds no repo-config in passes; iss_load_config instead aborts
+# on a missing one.
 iss_check_repo() {
   if [ "$#" -eq 6 ]; then
     iss_same_repo "$@" && return 0

@@ -159,11 +159,6 @@ below are their canonical references.
    /issue-view <ISSUE_REF>
    ```
 
-   `/issue-view` dispatches on the `issues:` tracker value — GitHub via
-   `gh`/GraphQL, Jira via `acli` (see the `/issues:issue-view` skill → "Jira
-   backend" and the `/issues-jira:jira-lib` skill) — so you call it the same way
-   regardless of tracker.
-
 4. Fetch the full PR diff for context via `/github-prs:pr-diff
    <PR_REF>` (preloaded via the `skills:` frontmatter above).
 

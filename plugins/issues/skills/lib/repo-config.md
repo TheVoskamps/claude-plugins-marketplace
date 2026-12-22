@@ -16,33 +16,31 @@ same role for the repo-config file itself.
 ## Current schema version
 
 ```text
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 ```
 
-`7` is the version readers should require as of this writing. A
-reader pins the **minimum** version it knows how to consume in its
-own code (see "Reader-side version pin" below) and aborts cleanly
-when the target file is older. The writer (`/repo-config`) stamps
-`7` into every file it produces; see `skills/repo-config/SKILL.md`.
+`8` is the version the writer (`/repo-config`) stamps into every file
+it produces; see `skills/repo-config/SKILL.md`. A reader pins the
+**minimum** version it knows how to consume in its own code (see
+"Reader-side version pin" below) and aborts cleanly when the target
+file is older.
 
-Version `7` adds the optional `jira:` body block (the Jira analogue
-of `github-project:`), parallel to it and mutually exclusive with it
-by tracker: a `github-project:` block appears under `issues: GitHub`,
-a `jira:` block under `issues: Jira`. The bump is additive by
-construction — the seven canonical front-matter keys are unchanged,
-so a reader written against version `6` still reads a version `7`
-file correctly (it simply ignores the `jira:` block it doesn't know
-about). Only a reader that needs to **consume** the `jira:` block
-bumps its required version to `7`.
+Version `8` narrows the `issues` front-matter key to the one value
+`GitHub`, and drops the body block a version-`7` file could carry for
+another tracker. The bump is not additive, yet the `issues` scripts,
+which pin `6`, read a GitHub file at `6`, `7` or `8` alike: the step
+that reads `issues` refuses any value but `GitHub`, so a file naming
+another tracker is refused rather than read as a GitHub config.
 
 Why a minimum rather than an exact match:
 
-- Schema bumps are **additive by construction** — a bump adds new
-  fields or new option values without changing the meaning of the
-  existing seven canonical front-matter keys. A reader written
-  against version `N` can therefore safely read a version `N+1`
-  file: the keys it knows about still mean what they did, and the
-  keys it doesn't know about are simply ignored.
+- A schema bump either adds fields or option values without
+  changing the meaning of the existing seven canonical front-matter
+  keys, or, as version `8` does, removes a value that the read
+  already refuses. A reader written against version `N` can
+  therefore safely read a version `N+1` file: the keys it knows
+  about still mean what they did, and the keys it doesn't know
+  about are simply ignored.
 - Readers accordingly accept **anything ≥ their pinned version**.
   Equal versions are read as-is; newer versions are read as if
   they were the pinned version, with unknown fields skipped. A
@@ -50,10 +48,9 @@ Why a minimum rather than an exact match:
   older files trigger a clean "Schema-version stale" abort with a
   re-run-`/repo-config` fix hint.
 - Every bump to the schema is paired with a writer update and a
-  bump to this constant. A future breaking-change bump (one that
-  would invalidate the "additive by construction" guarantee) may
-  revisit this policy and require readers to pin an exact value;
-  until then, newer-is-fine.
+  bump to this constant. A future bump that changes the meaning of a
+  value an older reader accepts may revisit this policy and require
+  readers to pin an exact value; until then, newer-is-fine.
 
 ## What the file looks like
 
@@ -65,16 +62,12 @@ Why a minimum rather than an exact match:
    the six canonical front-matter fields documented under
    "Front-matter fields" below.
 2. A body. Everything after the closing `---`. The body may
-   contain an optional tracker-metadata block — a `github-project:`
-   block under `issues: GitHub`, or a `jira:` block under
-   `issues: Jira` (both parsed as YAML at column 0) — and a short
-   heading plus a hand-edit warning directing readers to
-   `/repo-config`. The two blocks are mutually exclusive: a file
-   carries at most one, selected by the `issues` front-matter value.
-   The heading and warning are for humans reading the file directly;
-   neither is part of the read contract.
+   contain an optional `github-project:` block, parsed as YAML at
+   column 0, and a short heading plus a hand-edit warning directing
+   readers to `/repo-config`. The heading and warning are for humans
+   reading the file directly; neither is part of the read contract.
 3. (Optional) A single-line skip marker HTML comment in place of
-   the tracker-metadata block when the repo author deliberately
+   the `github-project:` block when the repo author deliberately
    omitted it. See "Skip marker" below.
 
 ## Canonical read sequence
@@ -112,40 +105,31 @@ namespace presents consistent errors.
      version, the reader was written against an older schema than
      the target file. Today's policy is to proceed and read only
      the fields documented here — newer schema versions are
-     forward-compatible by construction (additive). A future
-     breaking-change bump may revisit this; until then, do not
-     abort on a higher-than-required version.
+     forward-compatible by construction (see "Current schema
+     version" above). A future bump may revisit this; until then,
+     do not abort on a higher-than-required version.
 
 5. **Read front-matter fields.** Pull the six canonical fields
-   (see "Front-matter fields" below). A `schema-version: 7` file
-   is required to populate all six; if any canonical field is
-   missing on an otherwise-current file (schema-version present
-   and ≥ the reader's required version), abort with the
-   "Front-matter incomplete" message, naming the missing field.
-   This is distinct from the "Schema-version stale" abort, which
-   covers files at an older version: a current-version file with
-   a missing field is not stale, it is incomplete, and the user
-   needs to be told *which* field is absent.
+   (see "Front-matter fields" below). A current file is required
+   to populate all six; if any canonical field is missing on an
+   otherwise-current file (schema-version present and ≥ the
+   reader's required version), abort with the "Front-matter
+   incomplete" message, naming the missing field. This is
+   distinct from the "Schema-version stale" abort, which covers
+   files at an older version: a current-version file with a
+   missing field is not stale, it is incomplete, and the user
+   needs to be told *which* field is absent. An `issues` value
+   other than `GitHub` aborts with the "Tracker unsupported"
+   message.
 
-6. **(Optional) Read the tracker-metadata block.** Which block to
-   read is selected by the `issues` front-matter value:
-   - Under `issues: GitHub`, scan the body for a line that starts
-     with `github-project:` at column 0. If present, parse the
-     indented YAML beneath it per the schema documented in
-     `skills/lib/issue.md`. If absent, the read still succeeds; what
-     an absent block means is stated under "Locating the
-     `github-project:` block" in `skills/lib/issue.md`.
-   - Under `issues: Jira`, scan the body for a line that starts with
-     `jira:` at column 0. If present, parse the indented YAML
-     beneath it per the `jira:` schema documented under "`jira:`
-     block" below and in the `/issues-jira:jira-lib` skill. If absent,
-     the read still succeeds, with the same meaning as an absent
-     `github-project:`.
-
+6. **(Optional) Read the `github-project:` block.** Scan the body
+   for a line that starts with `github-project:` at column 0. If
+   present, parse the indented YAML beneath it per the schema
+   documented in `skills/lib/issue.md`. If absent, the read still
+   succeeds; what an absent block means is stated under "Locating
+   the `github-project:` block" in `skills/lib/issue.md`.
    Skip-marker HTML comments (see below) count as "absent" for read
-   purposes. A reader should not look for a `github-project:` block
-   on a Jira repo or a `jira:` block on a GitHub repo — the `issues`
-   value is authoritative for which one to expect.
+   purposes.
 
 7. **Return resolved values.** Hand the parsed values back to the
    caller. Do not cache across runs — readers re-read the file
@@ -170,15 +154,15 @@ the file is at an *older* version. When the schema bumps:
 1. The writer (`/repo-config`) bumps its emitted value.
 2. This library bumps `SCHEMA_VERSION` to match.
 3. Existing readers continue to work against the newer files
-   without modification, because bumps are additive by
-   construction (they read only the fields they know about). A
+   without modification, because no bump changes what a value they
+   accept means (they read only the fields they know about). A
    reader's pin is bumped only when the reader needs to consume a
    newly-added field — there is no lockstep requirement.
 
-A future breaking-change bump that invalidates the additive
-guarantee would change this — at that point readers would need to
-abort on newer files too, and the policy in "Current schema
-version" above would be revised accordingly.
+A future bump that changes what an accepted value means would
+change this — at that point readers would need to abort on newer
+files too, and the policy in "Current schema version" above would
+be revised accordingly.
 
 ## Abort messages
 
@@ -233,6 +217,14 @@ Variable parts are wrapped in backticks.
   (likely hand-edited). The fix is to re-run `/repo-config`, which
   rewrites the file from scratch with all canonical fields
   present.
+
+- **Tracker unsupported**
+
+  > unsupported `issues:` value `<value>` in `.issues/repo-config.md`
+
+  Triggered when the `issues` front-matter field is anything other
+  than `GitHub`, at any schema-version. `<value>` is the field's
+  value as read.
 
 - **Slot default invalid**
 
@@ -293,11 +285,11 @@ catalogue rather than ad-hoc wording in the reader.
 ## Front-matter fields
 
 The six canonical front-matter fields, alongside `schema-version`,
-make up the seven keys that appear in every `schema-version: 7`
-file. Order is fixed; `schema-version` is always first.
+make up the seven keys that appear in every current file. Order is
+fixed; `schema-version` is always first.
 
-- **`schema-version`** — integer. The file's schema version. As
-  of this writing the only valid value is `7`. Readers consult
+- **`schema-version`** — integer. The file's schema version. The
+  writer emits `8`. Readers consult
   this field per the canonical read sequence above. The writer
   (`/repo-config`) emits the current version as a constant; users
   do not edit it by hand. Older or absent values trigger the
@@ -310,18 +302,14 @@ file. Order is fixed; `schema-version` is always first.
   stays a required front-matter field so a future non-GitHub reader
   has one place to read it from.
 
-- **`issues`** — `GitHub` or `Jira`. Selects between `gh issue`
-  and the Atlassian CLI (`acli`) for issue operations. Both backends
-  are implemented across `/issue-*`: the GitHub path uses
-  `gh`/GraphQL, the Jira path uses `acli` (see the "Jira backend"
-  section of `skills/lib/issue.md` and the `acli` access library the
-  `/issues-jira:jira-lib` skill).
+- **`issues`** — `GitHub`, the only accepted value. The key stays
+  required so a file naming another tracker is refused with the
+  "Tracker unsupported" message rather than read as a GitHub config.
 
 - **`issue-link-prefix`** — string. The literal string
   concatenated with an issue number in commit messages and PR
-  bodies. A reader substitutes it as `<issue-link-prefix><N>`. For
-  GitHub repos, `#` so references render as `#123`; for Jira, the
-  project key plus dash (e.g. `SET-` for `SET-123`). The value is
+  bodies. A reader substitutes it as `<issue-link-prefix><N>`;
+  usually `#`, so references render as `#123`. The value is
   valid only when it is `#` itself, empty, or a name
   `github-ref name` accepts as a repository name:
   `issue-create` checks a `--parent` reference that holds a `#`
@@ -383,13 +371,11 @@ the absent-block case.
 
 ### Skip marker
 
-When a repo author deliberately omits the tracker-metadata block,
-`/repo-config` writes a single-line HTML comment in its place. The
-comment names whichever block was omitted:
+When a repo author deliberately omits the `github-project:` block,
+`/repo-config` writes a single-line HTML comment in its place:
 
 ```text
 <!-- github-project: intentionally omitted; <reason>. -->
-<!-- jira: intentionally omitted; <reason>. -->
 ```
 
 For read purposes, the skip marker is equivalent to "block
@@ -403,114 +389,16 @@ prior reason as the recommended free-text default (see
 run reproduces the marker. This carry-over is a *writer* convenience
 and does not change how readers treat the marker.
 
-## `jira:` block
-
-The `jira:` block is the Jira analogue of `github-project:`. It lives
-in the body, parsed as YAML at column 0, and appears only under
-`issues: Jira` (mutually exclusive with `github-project:`). It
-mirrors the tracker-neutral metadata axes (status, priority, size,
-issue-types) so the `/issue-*` namespace resolves them the same way
-on Jira, but its identifiers reflect how `acli` addresses Jira (most
-are human-readable names, not opaque IDs — see
-the `/issues-jira:jira-lib` skill "How Jira addressing differs from GitHub").
-
-Schema:
-
-```yaml
-jira:
-  project-key: SET            # Jira project key (basis of issue-link-prefix)
-  fields:
-    status:
-      kind: status            # Jira-specific: transition by target status name
-      default: Backlog
-      options:                # name -> name (identity); name is what --status consumes
-        Backlog:     Backlog
-        In Progress: In Progress
-        Done:        Done
-    priority:
-      kind: custom-field       # Jira custom field, addressed by customfield_NNNNN
-      field-id: customfield_10031
-      default: Medium
-      options:
-        Low:    Low
-        Medium: Medium
-        High:   High
-    size:
-      kind: label              # label namespace (same as GitHub label kind)
-      namespace: "size:"
-      default: M
-      options: [XS, S, M, L, XL]
-  issue-types:
-    default: Task
-    Task:    Task              # name -> name (identity); name is what --type consumes
-    Bug:     Bug
-    Story:   Story
-```
-
-Keys:
-
-- **project-key** — the Jira project key (e.g. `SET`). The stable
-  project identifier `acli` uses and the basis of the
-  `issue-link-prefix` front-matter value (`SET-`).
-- **fields.\<slot\>.kind** — required discriminator on every populated
-  slot, the Jira-side parallel of the `github-project:` kinds. The
-  Jira kinds are:
-  - **`kind: status`** — a workflow status slot, written via a Jira
-    transition (`acli jira workitem transition --status <name>`). The
-    `options:` map is **name → name** (an identity map that pins the
-    canonical spelling and the closed status set); the option value is
-    the status name `--status` consumes. There is no opaque transition
-    ID because `acli` selects a transition by its target status name.
-  - **`kind: custom-field`** — a Jira custom field (priority), the
-    one opaque-id case. Carries `field-id:` (`customfield_NNNNN`) and an
-    `options:` name→name map for the field's allowed values. Written via
-    `acli jira workitem edit` with a JSON field payload.
-  - **`kind: label`** — identical in shape and behavior to the
-    `github-project:` `kind: label`: a label **namespace** (not a Jira
-    field) with a flat `options:` list. Concrete labels are
-    `<namespace><option>`, managed via `acli jira workitem edit
-    --label`.
-  - **`kind: skip`** — the slot is explicitly unused; verbs warn and
-    exit zero. Equivalent to slot-absent, mirroring the GitHub side.
-- **fields.\<slot\>.default** — optional per-slot default, resolved the
-  same way the `github-project:` `default:` is (see "Default-resolution
-  order" in `skills/lib/issue.md`).
-- **fields.\<slot\>.options** — name→name map (for `status` /
-  `custom-field`) or flat list (for `label`). Name matching is
-  case-insensitive; canonical capitalization comes from the key. A
-  value that does not resolve aborts with the live valid list per the
-  abort-if-missing contract (see the `/issues-jira:jira-lib` skill).
-- **fields.\<custom-field-slot\>.field-id** — the Jira custom-field id
-  (`customfield_NNNNN`). Present only on `kind: custom-field` slots.
-- **issue-types** — name→name map (identity) plus a `default:`. The
-  type name is what `acli jira workitem create --type` consumes.
-
-The full `acli` discovery and application command templates for this
-block live in the `/issues-jira:jira-lib` skill. The block is
-**optional**, and a Jira repo without it (or with a skip marker)
-means exactly what a GitHub repo without `github-project:` means.
-
-> Note: the `/issue-*` Jira operations that consume this block are
-> implemented (issue #9, built on the #249 foundation). They live in
-> the "Jira backend" section of `skills/lib/issue.md` and call `acli`
-> per the `/issues-jira:jira-lib` skill.
-
 ## Migration policy
 
-This library introduces `schema-version: 7` (the `jira:` block) on
-top of the `schema-version: 6` baseline, but does **not** migrate
-every reader at once. The bump is additive: the `jira:` block lives
-in the body, so an un-migrated reader ignores it and a
-schema-version-6 reader still reads a schema-version-7 file. Some
+This library does **not** migrate every reader at once. Some
 readers sit outside this contract altogether: they parse the one or
 two fields they need inline, reuse at most this library's "File
 missing" abort wording, and check neither `schema-version` nor any
 other part of the read sequence. The user-facing `/issue-*` namespace
 is migrated: its scripts pin schema-version 6 as a constant in
-`bin/lib/issues-common.sh` and emit this library's abort messages, and
-its Jira path pins the same version in `skills/lib/issue.md`
-"Repo-config parsing". Remaining reader migrations land in their own
-follow-up issues.
+`bin/lib/issues-common.sh` and emit this library's abort messages.
+Remaining reader migrations land in their own follow-up issues.
 
 When migrating a reader:
 
@@ -525,11 +413,9 @@ When migrating a reader:
    readers do.
 
 Readers that are not yet migrated keep working — they parse the
-front-matter ad-hoc and never look at `schema-version`. A
-`schema-version: 7` file is fully readable by them because the six
-canonical front-matter fields are unchanged from the pre-versioned
-shape; the `jira:` block the bump adds lives in the body, which
-un-migrated readers already ignore.
+front-matter ad-hoc and never look at `schema-version`. A current
+file is fully readable by them because the six canonical
+front-matter fields are unchanged from the pre-versioned shape.
 
 ## Conventions for readers
 
