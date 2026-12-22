@@ -27,39 +27,57 @@
 # The hook exits 0 on every input. It either refuses the call, printing one
 # JSON object whose hookSpecificOutput denies it with a reason, or abstains,
 # printing nothing. Without jq on PATH, or on input that is not exactly one
-# JSON object, it refuses. Otherwise it abstains on a call that is neither a
-# Write nor an Edit, or whose file_path is not absolute or lies in no memory
-# directory, and refuses every other call, a memory Write it could not record
-# included.
+# JSON document as RFC 8259 defines it, a raw NUL byte or a byte sequence
+# that is not UTF-8 included, it refuses. Otherwise it abstains on a call
+# that is neither a Write nor an Edit, a document that is not an object
+# included, or whose file_path is not absolute or lies in no memory
+# directory, and refuses every other call, a memory Write it could not
+# record included.
 # Runs under the bash 3.2 macOS ships.
 set -u
 
-input=$(cat)
-
 if ! command -v jq >/dev/null 2>&1; then
+  # The input is read, as on every other path, before the hook answers.
+  cat >/dev/null 2>&1
   printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"memory-tools needs jq on PATH, and refuses every Write and Edit until jq is installed."}}'
   exit 0
 fi
 
+hooks_dir=$(dirname "${BASH_SOURCE[0]}")
+
 # refuse <reason> -- print the PreToolUse decision denying the call with
-# <reason>, and exit 0. When jq cannot render it, a fixed decision denying
-# the call is printed instead.
+# <reason>, and exit 0. The decision is rendered whole before one printf
+# writes it, and when jq cannot render it, a fixed decision denying the
+# call is printed instead.
 refuse() {
-  jq -n -c --arg reason "$1" \
-    '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: $reason}}' 2>/dev/null ||
-    printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"memory-tools could not render the reason it refuses this call, and refuses it."}}'
+  local decision
+  decision=$(jq -n -c --arg reason "$1" \
+    '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: $reason}}' 2>/dev/null) ||
+    decision='{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"memory-tools could not render the reason it refuses this call, and refuses it."}}'
+  printf '%s\n' "$decision"
   exit 0
 }
 
+# A command substitution drops a NUL byte, so each one is read as U+0001,
+# which RFC 8259 allows nowhere raw: input holding a NUL is refused below
+# rather than read without it. The substitution also drops trailing
+# newlines, which turns no input that is not one JSON document into one.
+input=$(LC_ALL=C tr '\000' '\001')
+
+# json-document.jq prints the input back only when it is exactly one JSON
+# document, with each byte sequence that is not UTF-8 replaced, so input it
+# does not print back unchanged is refused.
+document=$(printf '%s' "$input" | jq -n -j --rawfile text /dev/stdin -f "$hooks_dir/json-document.jq" 2>/dev/null) &&
+  [ "$document" = "$input" ] ||
+  refuse "memory-tools could not read the hook input as one JSON document, so it refuses the call."
+
 # holds <jq-filter> -- succeed when <jq-filter>, run on the hook input,
-# yields neither false nor null. A check on a string read here sees it
-# exactly, as no command substitution has stripped a newline or a NUL.
+# yields neither false nor null. The input holds no raw NUL, so a string
+# read here is exactly the one the input encodes, an escaped NUL or a
+# trailing newline included.
 holds() {
   printf '%s' "$input" | jq -e "$1" >/dev/null 2>&1
 }
-
-printf '%s' "$input" | jq -n -e '[inputs] | length == 1 and (.[0] | type) == "object"' >/dev/null 2>&1 ||
-  refuse "memory-tools could not read the hook input as one JSON object, so it refuses the call."
 
 # field <jq-path> -- print the string at <jq-path> in the hook input, or
 # nothing when it is absent or not a string.
@@ -214,7 +232,7 @@ if printf '%s' "$input" | jq -j '.tool_input.content' >"$content" 2>/dev/null &&
     --arg session_id "$session_id" \
     --arg captured_at "$captured_at" \
     --rawfile content "$content" \
-    -f "$(dirname "${BASH_SOURCE[0]}")/memory-record.jq" >"$tmp" 2>/dev/null &&
+    -f "$hooks_dir/memory-record.jq" >"$tmp" 2>/dev/null &&
   mv -f "$tmp" "$record" 2>/dev/null; then
   rm -f "$content"
   refuse "memory-tools recorded this memory at $record, and refuses the Write: the memory file is not to be written by any other means."
