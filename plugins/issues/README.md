@@ -250,11 +250,14 @@ repositories or in one, needs no config in this checkout, and
 ## What it deliberately does not do
 
 - **No tracker but GitHub.** The config's `issues:` key is required and
-  accepts `GitHub` alone. A config naming anything else stops a verb
-  that reads it before any issue call, in this repo's config and in
-  another repo's alike, rather than being read as a GitHub config.
-  Another repo's config is itself fetched from GitHub, so that one read
-  comes first. That is why the key stays although it has one value.
+  accepts `GitHub` alone. A config naming anything else is invalid: a
+  verb that checks a repository's config stops on it with
+  ``unsupported `issues:` value``, this repo's and another repo's
+  alike, rather than reading it as a GitHub config. That is why the key
+  stays although it has one value. `/issue-list` with `--project` or a
+  URL checks no config, so it does not stop: it reads the config of
+  each listed issue's repository after listing the board, and treats
+  one naming another tracker as it treats a repository with no config.
 - **No search or list-the-backlog verb.** Every verb takes an issue you
   already have a reference to. `/issue-list` is the one exception: it
   lists one board at one status, and searches nothing else.
