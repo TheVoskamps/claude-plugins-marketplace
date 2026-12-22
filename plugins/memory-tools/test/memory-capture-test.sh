@@ -208,12 +208,39 @@ expect_refused "no jq: a memory Write is refused, naming jq" jq
 run_hook "no jq, Read" "$(event Read "$REPO/src/a.md" "$REPO")" PATH="$NO_JQ"
 expect_refused "no jq: every other call is refused too, naming jq" jq
 
-# --- input that is not JSON -------------------------------------------------------
+# --- input that is not exactly one JSON object ---------------------------------------
 
 run_hook "malformed" '{"tool_name": "Write", '
 expect_refused "malformed JSON is refused" "could not read the hook input"
 run_hook "empty" ''
 expect_refused "empty input is refused" "could not read the hook input"
+run_hook "two documents" '{"tool_name":"Read"}{"a":1}'
+expect_refused "two concatenated JSON documents are refused" "could not read the hook input"
+run_hook "memory Write twice" "$(event Write "$MEMORY" "$REPO" x)$(event Write "$MEMORY" "$REPO" x)"
+expect_refused "a memory Write concatenated with itself is refused, nothing recorded" "could not read the hook input"
+run_hook "NaN" 'NaN'
+expect_refused "the literal NaN is refused" "could not read the hook input"
+run_hook "array" '[]'
+expect_refused "a JSON value that is not an object is refused" "could not read the hook input"
+
+# --- a refusal jq cannot render ---------------------------------------------------
+
+# A jq that fails when asked to render a refusal and runs the real jq
+# otherwise.
+RENDER_FAILS="$SANDBOX/render-fails"
+mkdir -p "$RENDER_FAILS"
+cat >"$RENDER_FAILS/jq" <<EOF
+#!/bin/sh
+case "\$*" in *permissionDecisionReason*) exit 5 ;; esac
+exec "$(command -v jq)" "\$@"
+EOF
+chmod +x "$RENDER_FAILS/jq"
+
+run_hook "render fails, Edit" "$(event Edit "$MEMORY" "$REPO")" PATH="$RENDER_FAILS:$PATH"
+expect_refused "Edit of a memory file whose refusal jq cannot render: still refused" "could not render"
+run_hook "render fails, Write" "$(event Write "$MEMORY" "$REPO" x)" PATH="$RENDER_FAILS:$PATH"
+check_refused "memory Write whose refusal jq cannot render: still refused" "could not render" &&
+  pass "memory Write whose refusal jq cannot render: still refused"
 
 # --- calls the hook abstains on --------------------------------------------------
 
@@ -221,6 +248,9 @@ run_hook "Read" "$(event Write "$MEMORY" "$REPO" x | jq -c '.tool_name = "Read"'
 expect_abstained "abstains: a tool other than Write or Edit"
 run_hook "relative file_path" "$(event Write .claude/agent-memory/x/MEMORY.md "$REPO" x)"
 expect_abstained "abstains: a file_path that is not absolute"
+run_hook "NUL-led file_path" "$(event Write "$MEMORY" "$REPO" x | jq -c --arg p "$REPO/.claude/agent-memory/x/MEMORY.md" \
+  '.tool_input.file_path = "\u0000" + $p')"
+expect_abstained "abstains: a file_path that opens with a NUL"
 run_hook "outside, Write" "$(event Write "$REPO/src/notes.md" "$REPO" x)"
 expect_abstained "abstains: a Write outside every memory directory"
 run_hook "outside, Edit" "$(event Edit "$REPO/src/notes.md" "$REPO")"
@@ -240,6 +270,15 @@ run_hook "empty tool_use_id" "$(event Write "$MEMORY" "$REPO" x | jq -c '.tool_u
 expect_refused "Write with an empty tool_use_id: refused, nothing recorded" tool_use_id
 run_hook "bad tool_use_id" "$(event Write "$MEMORY" "$REPO" x | jq -c '.tool_use_id = "../x"')"
 expect_refused "Write with a tool_use_id holding /: refused, nothing recorded" tool_use_id
+run_hook "tool_use_id with a trailing newline" "$(event Write "$MEMORY" "$REPO" x | jq -c '.tool_use_id = "toolu_ok\n"')"
+expect_refused "Write with a tool_use_id ending in a newline: refused, nothing recorded" tool_use_id
+run_hook "tool_use_id with a NUL" "$(event Write "$MEMORY" "$REPO" x | jq -c '.tool_use_id = "tool\u0000u"')"
+expect_refused "Write with a tool_use_id holding a NUL: refused, nothing recorded" tool_use_id
+for id in é ß toolu_é1; do
+  run_hook "tool_use_id $id" "$(event Write "$MEMORY" "$REPO" x | jq -c --arg id "$id" '.tool_use_id = $id')" \
+    LC_ALL=en_US.UTF-8
+  expect_refused "Write with the non-ASCII tool_use_id $id under en_US.UTF-8: refused, nothing recorded" tool_use_id
+done
 
 run_hook "numeric content" "$(event Write "$MEMORY" "$REPO" x | jq -c '.tool_input.content = 5')"
 expect_refused "Write whose content is a number: refused, nothing recorded" tool_input.content

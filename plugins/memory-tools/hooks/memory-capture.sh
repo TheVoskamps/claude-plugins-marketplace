@@ -26,8 +26,8 @@
 #
 # The hook exits 0 on every input. It either refuses the call, printing one
 # JSON object whose hookSpecificOutput denies it with a reason, or abstains,
-# printing nothing. Without jq on PATH, or on input that is not JSON, it
-# refuses. Otherwise it abstains on a call that is neither a Write nor an
+# printing nothing. Without jq on PATH, or on input that is not exactly one
+# JSON object, it refuses. Otherwise it abstains on a call that is neither a Write nor an
 # Edit, or whose file_path is not absolute or lies in no memory directory, and
 # refuses every other call, a memory Write it could not record included.
 # Runs under the bash 3.2 macOS ships.
@@ -41,15 +41,24 @@ if ! command -v jq >/dev/null 2>&1; then
 fi
 
 # refuse <reason> -- print the PreToolUse decision denying the call with
-# <reason>, and exit 0.
+# <reason>, and exit 0. When jq cannot render it, a fixed decision denying
+# the call is printed instead.
 refuse() {
   jq -n -c --arg reason "$1" \
-    '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: $reason}}'
+    '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: $reason}}' 2>/dev/null ||
+    printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"memory-tools could not render the reason it refuses this call, and refuses it."}}'
   exit 0
 }
 
-printf '%s' "$input" | jq -e type >/dev/null 2>&1 ||
-  refuse "memory-tools could not read the hook input as JSON, so it refuses the call."
+# holds <jq-filter> -- succeed when <jq-filter>, run on the hook input,
+# yields neither false nor null. A check on a string read here sees it
+# exactly, as no command substitution has stripped a newline or a NUL.
+holds() {
+  printf '%s' "$input" | jq -e "$1" >/dev/null 2>&1
+}
+
+printf '%s' "$input" | jq -n -e '[inputs] | length == 1 and (.[0] | type) == "object"' >/dev/null 2>&1 ||
+  refuse "memory-tools could not read the hook input as one JSON object, so it refuses the call."
 
 # field <jq-path> -- print the string at <jq-path> in the hook input, or
 # nothing when it is absent or not a string.
@@ -64,7 +73,7 @@ session_id=$(field .session_id)
 tool_use_id=$(field .tool_use_id)
 
 case $tool in Write | Edit) ;; *) exit 0 ;; esac
-case $file_path in /*) ;; *) exit 0 ;; esac
+holds '.tool_input.file_path | strings | startswith("/")' || exit 0
 
 config=${CLAUDE_CONFIG_DIR:-${HOME:-}/.claude}
 config=${config%/}
@@ -113,10 +122,11 @@ fi
 
 not_recorded="memory-tools refuses this Write to the memory file $file_path, and the memory was not recorded"
 case $cwd in /*) ;; *) refuse "$not_recorded: the hook input's cwd is not an absolute path." ;; esac
-# The id becomes part of a file name.
-case $tool_use_id in
-  '' | *[!A-Za-z0-9_-]*) refuse "$not_recorded: the hook input's tool_use_id is empty or holds a character outside A-Za-z0-9_-." ;;
-esac
+# The id becomes part of a file name. Its code points are checked, so no
+# locale widens A-Za-z.
+holds '.tool_use_id | strings | length > 0 and (explode | all(
+    (. >= 65 and . <= 90) or (. >= 97 and . <= 122) or (. >= 48 and . <= 57) or . == 95 or . == 45))' ||
+  refuse "$not_recorded: the hook input's tool_use_id is empty or holds a character outside A-Za-z0-9_-."
 [ "$(printf '%s' "$input" | jq -r '.tool_input.content | type' 2>/dev/null)" = string ] ||
   refuse "$not_recorded: the hook input's tool_input.content is not a string."
 
