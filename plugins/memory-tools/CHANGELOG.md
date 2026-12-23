@@ -16,7 +16,7 @@ ungraded. It runs on `PreToolUse`, where it ran on `PostToolUse`.
   with a reason naming what failed: no usable `origin`, a state
   directory that cannot be created or written, or a call without an
   absolute working directory, a usable `tool_use_id` or string
-  `content`. Before, such a write landed unrecorded.
+  `content`.
 - Without `jq` on `PATH` the hook still does nothing, so memory writes
   land unrecorded.
 - Every kind's record is filed under the repository of the session's
