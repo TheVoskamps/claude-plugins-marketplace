@@ -17,7 +17,7 @@ the order of the tenets does that.
 | Well-scoped | It holds for the level it is written at and the levels above it, and not beyond them. One that is equally true outside them communicates nothing | Swap in the nouns of something outside that chain: another org, another repo, another component. If it is still true, its scope is too wide |
 | Counsels | It says what matters and does not choose. The design says what is done about it | Could two different designs both satisfy it? If only one can, it is that design's decision, and belongs in the design as a why |
 | Durable | It holds still while in use: for the run at the issue level, and at a named level until an issue of its own changes it | None. It is a rule for writing tenets |
-| Adds to what it inherits | It says something no tenet above it says. It may broaden one, narrow it, make it specific, or apply it to a case | Name a choice at its own level that it settles and no inherited tenet does. If there is none, it restates |
+| Adds to what it inherits | It says something no tenet above it says. It may broaden one, narrow it, make it specific, or apply it to a case | A tenet with no tenet above it passes. Otherwise, name a choice at its own level that it settles and no inherited tenet does. If there is none, it restates |
 | Well-ordered | For every pair that can conflict, the higher one is the one meant to win | Find the pairs that can conflict, and check each has the intended winner |
 
 ## The tests on a set
