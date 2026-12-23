@@ -54,11 +54,10 @@ EOF
 chmod +x "$SANDBOX/bin/ssh"
 export PATH="$SANDBOX/bin:$PATH"
 
-# A PATH holding bash and cat and no jq, for the hook's jq check.
+# A PATH holding bash and no jq, for the hook's jq check.
 NO_JQ="$SANDBOX/no-jq"
 mkdir -p "$NO_JQ"
 ln -s "$(command -v bash)" "$NO_JQ/bash"
-ln -s "$(command -v cat)" "$NO_JQ/cat"
 
 pass() { echo "PASS  $1"; }
 fail() {
@@ -205,16 +204,12 @@ MEMORY="$REPO/.claude/agent-memory/issue-developer/MEMORY.md"
 # --- jq is not on PATH ----------------------------------------------------------
 
 run_hook "no jq, memory Write" "$(event Write "$MEMORY" "$REPO" x)" PATH="$NO_JQ"
-expect_refused "no jq: a memory Write is refused, naming jq" jq
-run_hook "no jq, Read" "$(event Read "$REPO/src/a.md" "$REPO")" PATH="$NO_JQ"
-expect_refused "no jq: every other call is refused too, naming jq" jq
+expect_abstained "abstains: jq is not on PATH"
 
 # --- input that is not JSON -----------------------------------------------------
 
 run_hook "malformed" '{"tool_name": "Write", '
-expect_refused "malformed JSON is refused" "could not read the hook input"
-run_hook "empty" ''
-expect_refused "empty input is refused" "could not read the hook input"
+expect_abstained "abstains: input jq does not parse as JSON"
 
 # --- calls the hook abstains on --------------------------------------------------
 

@@ -26,20 +26,15 @@
 #
 # The hook exits 0 on every input. It either refuses the call, printing one
 # JSON object whose hookSpecificOutput denies it with a reason, or abstains,
-# printing nothing. Without jq on PATH, or on input jq cannot parse as JSON,
-# empty input included, it refuses. Otherwise it abstains on a call that is
-# neither a Write nor an Edit, or whose file_path is not absolute or lies in
-# no memory directory, and refuses every other call, a memory Write it could
-# not record included.
+# printing nothing. It abstains without jq on PATH, on input jq cannot parse
+# as JSON, and on a call that is neither a Write nor an Edit or whose
+# file_path is not absolute or lies in no memory directory, so it never
+# refuses a call outside memory. It refuses every call it has classified as
+# a memory Write or Edit, a memory Write it could not record included.
 # Runs under the bash 3.2 macOS ships.
 set -u
 
-if ! command -v jq >/dev/null 2>&1; then
-  # The input is read, as on every other path, before the hook answers.
-  cat >/dev/null 2>&1
-  printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"memory-tools needs jq on PATH, and refuses every Write and Edit until jq is installed."}}'
-  exit 0
-fi
+command -v jq >/dev/null 2>&1 || exit 0
 
 # refuse <reason> -- print the PreToolUse decision denying the call with
 # <reason>, and exit 0.
@@ -51,8 +46,7 @@ refuse() {
 
 input=$(cat)
 
-printf '%s' "$input" | jq -e -s 'length > 0' >/dev/null 2>&1 ||
-  refuse "memory-tools could not read the hook input as JSON, so it refuses the call."
+printf '%s' "$input" | jq -e -s 'length > 0' >/dev/null 2>&1 || exit 0
 
 # field <jq-path> -- print the string at <jq-path> in the hook input, or
 # nothing when it is absent or not a string.
