@@ -68,11 +68,12 @@ The marketplace currently ships these plugins (one entry each in
   logging reverse proxy that writes every request and response to disk
   verbatim, so two sessions launched identically except for one setting
   can be compared.
-- **`memory-tools`** — `PostToolUse` (matcher `Write|Edit`) hook that
-  records every write into agent memory or auto memory as a YAML file
+- **`memory-tools`** — `PreToolUse` (matcher `Write|Edit`) hook that
+  records every `Write` into agent memory or auto memory as a YAML file
   under `${XDG_STATE_HOME:-~/.local/state}/memory-tools/`, filed by
-  repository, plus a read-only skill that grades what was captured as
-  delete, durable or no code home.
+  repository, and refuses the write after recording it, plus a
+  read-only skill that grades what was captured as delete, durable or
+  no code home.
 - **`github-tools`** — how a GitHub item is named: the `github-ref`
   executable parses and validates issue, pull-request and repository
   references against one grammar, and resolves a checkout's `origin`

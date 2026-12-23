@@ -1,15 +1,20 @@
 # memory-tools
 
-Keeps a copy of every memory Claude Code writes, outside any repository,
-and grades those copies on request without changing anything.
+Records every memory Claude Code writes with `Write`, outside any
+repository, refuses the write itself, and grades the records on request
+without changing anything.
 
 ## Why you would want it
 
-Memory is written where it is easy to lose and hard to review:
+Left to itself, Claude Code puts memory where it is loaded unreviewed
+and is easy to lose:
 
+- **Nothing grades a memory before it is used.** Claude Code loads a
+  memory file into every later session of its project, whether or not
+  anyone has judged it worth keeping.
 - **An agent's memory can die with its worktree.** An agent that runs
-  under `isolation: worktree` writes its `.claude/agent-memory/` inside
-  a throwaway worktree. Unless something carries the entry out before
+  under `isolation: worktree` has its `.claude/agent-memory/` inside a
+  throwaway worktree. Unless something carries the entry out before
   the worktree is removed, it is gone.
 - **Nothing collects auto memory.** The main session's own memory sits
   under the config directory, per project, where no review ever sees
@@ -18,28 +23,45 @@ Memory is written where it is easy to lose and hard to review:
   entries and moves others into `CLAUDE.md` acts on its own judgment,
   and its edits reach a branch without a review round.
 
-The plugin separates the two halves. A hook records each memory write
-the moment it happens, so no agent has to remember a copy step and no
-entry depends on a session ending cleanly. A skill reads the records
-and reports what each memory is worth; acting on the report is yours.
+The plugin separates the two halves. A hook records each memory the
+moment Claude Code tries to write it, then refuses the write, so the
+record is the only copy and no memory file is created ungraded. A skill
+reads the records and reports what each memory is worth; acting on the
+report is yours.
 
 ## What you need first
 
-- `jq` and `git` on `PATH`. Without `jq` the hook records nothing and
-  says nothing.
+- `jq` on `PATH`. Without it the hook does nothing, so memory writes
+  land unrecorded.
+- `git` on `PATH`, and a session whose working directory is in a
+  repository with an `origin` remote. Records are filed by repository,
+  and a memory `Write` with no `origin` to file it under is refused
+  without a record.
 - Memory turned on in your Claude Code settings. With it off, nothing
   writes a memory file, so the hook has nothing to record.
-- A repository with an `origin` remote. Records are filed by the
-  repository they belong to, and a write with no `origin` to file it
-  under is not recorded.
 - The `cc-tools` plugin, which is installed and enabled with this one.
 
-## What gets captured
+## What gets recorded and refused
 
-The hook, `memory-capture.sh`, runs after every `Write` and `Edit` call
-and records the call when the file it wrote lies in a memory directory.
+The hook, `memory-capture.sh`, runs on `PreToolUse` before every
+`Write` and `Edit` call, and acts only when the call's target lies in a
+memory directory:
+
+- **A `Write` to a memory file is recorded and then refused.** The
+  record holds the text the call carried.
+- **An `Edit` of a memory file is refused and not recorded.** An `Edit`
+  carries a change and not the memory, so there is nothing whole to
+  record; a memory is recorded when it is written whole with `Write`.
+- **The hook never refuses a write outside memory.** A `Write` or
+  `Edit` of any other file goes ahead as if the plugin were not
+  installed.
+
+Every refusal gives Claude a reason. After a recorded `Write` it gives
+the record's path and says the memory file is not to be written by any
+other means.
+
 `<config>` is `CLAUDE_CONFIG_DIR` when that is set and not empty, and
-`~/.claude` otherwise:
+`~/.claude` otherwise. The memory directories are:
 
 | Kind | Directory | Whose memory |
 | --- | --- | --- |
@@ -56,33 +78,35 @@ although it also has the `agent-project` shape.
 `.claude/settings.json` in the session's working directory, then from
 `<config>/settings.json`. The first file that sets it wins, and a
 leading `~` is expanded. A value set only through `--settings` or a
-policy file is not seen, so auto memory redirected that way is not
-captured.
+policy file is not seen, so auto memory redirected that way is neither
+recorded nor refused.
 
-A call is not recorded when:
+A `Write` to a memory file is refused without a record when:
 
-- the tool call failed;
-- the file lies outside every memory directory;
-- no `origin` remote can be read, or its URL does not reduce to a host,
-  an owner and a repository made of letters, digits, `.`, `_` and `-`.
+- the call's working directory is not an absolute path;
+- the call's `tool_use_id` is empty or holds a character other than a
+  letter, a digit, `_` or `-`;
+- the call's `content` is not a string;
+- no `origin` remote of the working directory can be read, or its URL
+  does not reduce to a host, an owner and a repository made of letters,
+  digits, `.`, `_` and `-`;
+- the state directory is not an absolute path or cannot be created, or
+  the record cannot be written in it.
 
-The hook only observes. It prints nothing, never blocks or alters a
-tool call, and exits 0 whatever it is given, so a failure to record
-costs that one record and nothing else.
+The reason then names the fault and says the memory was not recorded.
 
 ## Where records land
 
-Each recorded call is one YAML file:
+Each recorded `Write` is one YAML file:
 
 ```text
-${XDG_STATE_HOME:-$HOME/.local/state}/memory-tools/<host>/<owner>/<repo>/<captured-at>-<tool-use-id>.yml
+${XDG_STATE_HOME:-$HOME/.local/state}/memory-tools/<host>/<owner>/<repo>/<stamp>-<tool-use-id>.yml
 ```
 
-`<host>/<owner>/<repo>` comes from the `origin` URL: of the directory
-holding the memory file for the `agent-project` and `agent-local`
-kinds, and of the session's working directory for the other two.
-Records are therefore filed by repository and not by checkout, and a
-memory written in a worktree outlives it.
+`<host>/<owner>/<repo>` comes from the `origin` URL of the session's
+working directory, for every kind of memory. Records are therefore
+filed by repository and not by checkout: a memory written from a
+worktree is filed with its repository's and outlives the worktree.
 
 An SSH URL's host is folded as `github-ref` folds it: it is the
 hostname `ssh -G` reports, with `ssh.github.com` as `github.com`, and
@@ -90,8 +114,8 @@ the host as written when `ssh` is missing or reports none. A
 repository reached through an SSH alias and the same one reached over
 HTTPS therefore share a directory.
 
-`<captured-at>` is the UTC capture time as `YYYYMMDDTHHMMSSZ`, so a
-directory listing is in capture order.
+`<stamp>` is the UTC capture time as `YYYYMMDDTHHMMSSZ`, so a directory
+listing is in capture order.
 
 A record holds these keys, in this order:
 
@@ -100,23 +124,21 @@ kind: agent-project
 source-path: /abs/path/to/the/memory/file
 tool: Write
 session-id: "0b1c2d3e"
-branch: issue-12-some-branch
 captured-at: "2026-11-26T05:14:25Z"
-content: "the file's whole text after the call"
+content: "the whole text the refused Write carried"
 ```
 
-- `branch` is the branch checked out in the memory file's directory,
-  and is empty when there is none.
-- `content` is the whole file after the call, not the change: what a
-  `Write` was given, and the file read back from disk after an `Edit`.
-  It is always a double-quoted scalar with JSON string escapes, so a
-  YAML parser reads back exactly what was captured, whatever its
-  whitespace, line endings or control characters.
+- `source-path` is the path the `Write` named. The write was refused,
+  so no file there holds the memory.
+- `content` is the text the refused `Write` carried. It is always a
+  double-quoted scalar with JSON string escapes, so a YAML parser reads
+  back exactly what was captured, whatever its whitespace, line endings
+  or control characters.
 
-Every write is a record of its own, so a memory edited five times has
-five records and its history can be read off them. Nothing prunes the
-directory. Records hold your memories verbatim; delete the files
-yourself when you no longer want them.
+Every recorded `Write` is a record of its own, so a memory written five
+times has five records and its history can be read off them. Nothing
+prunes the directory. Records hold your memories verbatim; delete the
+files yourself when you no longer want them.
 
 ## Grading what was captured
 
@@ -134,8 +156,7 @@ before the fold was filed.
 
 A memory is one `source-path`. Only its latest record is graded, and
 the report says how many records it has. The record's `content` is what
-is graded, not the file at `source-path`, which may have changed since
-or gone with its worktree.
+is graded: no file at `source-path` holds a graded memory.
 
 Each memory gets exactly one grade:
 
@@ -164,10 +185,10 @@ directories it looked in.
   commits nothing, in the checkout or among the records. Moving a
   durable memory into `CLAUDE.md` and deleting a stale one are edits
   you make, or hand to a reviewed change.
-- **It does not capture what was written before it was enabled.** A
-  record exists only for a write the hook saw.
-- **It does not capture a memory file changed by other means.** Only
-  `Write` and `Edit` calls are recorded; a file written by a shell
-  command is not.
+- **It does not touch memory files that already exist.** A file written
+  before the plugin was enabled has no record and stays where it is.
+- **It does not see a memory file written by other means.** Only
+  `Write` and `Edit` calls reach the hook; a memory file written by a
+  shell command is neither recorded nor refused.
 - **It does not turn memory on.** Whether agents and the main session
   write memory at all is your Claude Code configuration.
