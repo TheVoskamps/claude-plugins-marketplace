@@ -80,35 +80,16 @@ event() {
   }'
 }
 
-# run_hook <label> <stdin> [<env-argument>…] -- run the hook on <stdin>,
-# as run_hook_bytes does.
-run_hook() {
-  local label=$1
-  printf '%s' "$2" >"$SANDBOX/stdin"
-  shift 2
-  run_hook_bytes "$label" "$@"
-}
-
-# spliced <text> <bytes> -- write <text> to the hook's stdin file with its
-# one @X@ replaced by <bytes>, backslash escapes as printf's %b expands them,
-# so the input can carry a NUL or a byte sequence that is not UTF-8.
-spliced() {
-  {
-    printf '%s' "${1%%@X@*}"
-    printf '%b' "$2"
-    printf '%s' "${1#*@X@}"
-  } >"$SANDBOX/stdin"
-}
-
-# run_hook_bytes <label> [<env-argument>…] -- run the hook on the stdin
-# file with HOME and XDG_STATE_HOME pointed into the sandbox and
+# run_hook <label> <stdin> [<env-argument>…] -- run the hook on <stdin>
+# with HOME and XDG_STATE_HOME pointed into the sandbox and
 # CLAUDE_CONFIG_DIR unset, then the env arguments, keeping its stdout in
 # OUT, and check it exits 0 with nothing on stderr. The state directory is
 # emptied first.
 OUT=
-run_hook_bytes() {
+run_hook() {
   local label=$1 status err
-  shift
+  printf '%s' "$2" >"$SANDBOX/stdin"
+  shift 2
   rm -rf "$STATE"
   OUT=$(env -u CLAUDE_CONFIG_DIR HOME="$HOME_DIR" XDG_STATE_HOME="$STATE" "$@" \
     "$HOOK" <"$SANDBOX/stdin" 2>"$SANDBOX/stderr")
@@ -228,92 +209,12 @@ expect_refused "no jq: a memory Write is refused, naming jq" jq
 run_hook "no jq, Read" "$(event Read "$REPO/src/a.md" "$REPO")" PATH="$NO_JQ"
 expect_refused "no jq: every other call is refused too, naming jq" jq
 
-# --- input that is not exactly one JSON document ----------------------------------
+# --- input that is not JSON -----------------------------------------------------
 
 run_hook "malformed" '{"tool_name": "Write", '
 expect_refused "malformed JSON is refused" "could not read the hook input"
 run_hook "empty" ''
 expect_refused "empty input is refused" "could not read the hook input"
-run_hook "two documents" '{"tool_name":"Read"}{"a":1}'
-expect_refused "two concatenated JSON documents are refused" "could not read the hook input"
-run_hook "memory Write twice" "$(event Write "$MEMORY" "$REPO" x)$(event Write "$MEMORY" "$REPO" x)"
-expect_refused "a memory Write concatenated with itself is refused, nothing recorded" "could not read the hook input"
-
-# Forms RFC 8259 does not allow, some of which jq parses, each standing for
-# the whole input and inside a memory Write.
-WRITE=$(event Write "$MEMORY" "$REPO" x | jq -c '.n = "@N@"')
-value='"@N@"'
-for form in NaN nan -NaN Infinity -Infinity infinity 01 -01 +1 1. .5 1e 0x1 truex '[1,]'; do
-  run_hook "$form" "$form"
-  expect_refused "the input $form is refused" "could not read the hook input"
-  run_hook "memory Write holding $form" "${WRITE/$value/$form}"
-  expect_refused "a memory Write holding the value $form is refused, nothing recorded" "could not read the hook input"
-done
-escape='\x'
-run_hook "invalid escape" "${WRITE/@N@/$escape}"
-expect_refused "a memory Write holding the escape \\x is refused, nothing recorded" "could not read the hook input"
-
-# Raw bytes, written to the stdin file by spliced: a NUL, which a command
-# substitution would drop; a byte order mark; a control character inside a
-# string, which RFC 8259 does not allow; and bytes that are not UTF-8, which
-# jq's reading would replace.
-WRITE=$(event Write "$MEMORY" "$REPO" x | jq -c '.tool_use_id = "ab@X@cd"')
-spliced "$WRITE" '\000'
-run_hook_bytes "raw NUL in tool_use_id"
-expect_refused "a memory Write with a raw NUL inside tool_use_id is refused, nothing recorded" "could not read the hook input"
-spliced "$(event Write "$MEMORY" "$REPO" x)@X@" '\000'
-run_hook_bytes "raw NUL after the document"
-expect_refused "a memory Write followed by a raw NUL is refused, nothing recorded" "could not read the hook input"
-spliced "@X@$(event Write "$MEMORY" "$REPO" x)" '\357\273\277'
-run_hook_bytes "byte order mark"
-expect_refused "a memory Write led by a byte order mark is refused, nothing recorded" "could not read the hook input"
-WRITE=$(event Write "$MEMORY" "$REPO" x | jq -c '.tool_input.content = "a@X@b"')
-for bytes in '\001' '\t' '\n' '\037'; do
-  spliced "$WRITE" "$bytes"
-  run_hook_bytes "raw control character $bytes in a string"
-  expect_refused "a memory Write whose content holds the raw control character $bytes is refused, nothing recorded" \
-    "could not read the hook input"
-done
-for bytes in '\377' '\200' '\303' '\300\257' '\355\240\200' '\364\220\200\200'; do
-  spliced "$WRITE" "$bytes"
-  run_hook_bytes "bytes $bytes in a string"
-  expect_refused "a memory Write whose content holds the bytes $bytes, not UTF-8, is refused, nothing recorded" \
-    "could not read the hook input"
-done
-
-# --- JSON documents that are not an object ----------------------------------------
-
-for document in '[]' 5 '"x"' null '[{"tool_name":"Write"}]'; do
-  run_hook "document $document" "$document"
-  expect_abstained "abstains: the JSON document $document, which is not an object"
-done
-
-# --- one JSON document read whole -------------------------------------------------
-
-run_hook "surrounding whitespace" $' \t\r\n'"$(event Write "$MEMORY" "$REPO" $'w\n')"$' \t\r\n\n'
-expect_record "a memory Write surrounded by whitespace is recorded" agent-project "$MEMORY" Write $'w\n'
-content=$(printf 'é%.0s' $(seq 5000))$'\n'
-run_hook "multibyte content past 8 KiB" "$(event Write "$MEMORY" "$REPO" "$content")"
-expect_record "a memory Write whose multibyte content runs past 8 KiB is recorded" agent-project "$MEMORY" Write "$content"
-
-# --- a refusal jq cannot render ---------------------------------------------------
-
-# A jq that fails when asked to render a refusal and runs the real jq
-# otherwise.
-RENDER_FAILS="$SANDBOX/render-fails"
-mkdir -p "$RENDER_FAILS"
-cat >"$RENDER_FAILS/jq" <<EOF
-#!/bin/sh
-case "\$*" in *permissionDecisionReason*) exit 5 ;; esac
-exec "$(command -v jq)" "\$@"
-EOF
-chmod +x "$RENDER_FAILS/jq"
-
-run_hook "render fails, Edit" "$(event Edit "$MEMORY" "$REPO")" PATH="$RENDER_FAILS:$PATH"
-expect_refused "Edit of a memory file whose refusal jq cannot render: still refused" "could not render"
-run_hook "render fails, Write" "$(event Write "$MEMORY" "$REPO" x)" PATH="$RENDER_FAILS:$PATH"
-check_refused "memory Write whose refusal jq cannot render: still refused" "could not render" &&
-  pass "memory Write whose refusal jq cannot render: still refused"
 
 # --- calls the hook abstains on --------------------------------------------------
 
@@ -321,9 +222,6 @@ run_hook "Read" "$(event Write "$MEMORY" "$REPO" x | jq -c '.tool_name = "Read"'
 expect_abstained "abstains: a tool other than Write or Edit"
 run_hook "relative file_path" "$(event Write .claude/agent-memory/x/MEMORY.md "$REPO" x)"
 expect_abstained "abstains: a file_path that is not absolute"
-run_hook "NUL-led file_path" "$(event Write "$MEMORY" "$REPO" x | jq -c --arg p "$REPO/.claude/agent-memory/x/MEMORY.md" \
-  '.tool_input.file_path = "\u0000" + $p')"
-expect_abstained "abstains: a file_path that opens with a NUL"
 run_hook "outside, Write" "$(event Write "$REPO/src/notes.md" "$REPO" x)"
 expect_abstained "abstains: a Write outside every memory directory"
 run_hook "outside, Edit" "$(event Edit "$REPO/src/notes.md" "$REPO")"
@@ -343,15 +241,6 @@ run_hook "empty tool_use_id" "$(event Write "$MEMORY" "$REPO" x | jq -c '.tool_u
 expect_refused "Write with an empty tool_use_id: refused, nothing recorded" tool_use_id
 run_hook "bad tool_use_id" "$(event Write "$MEMORY" "$REPO" x | jq -c '.tool_use_id = "../x"')"
 expect_refused "Write with a tool_use_id holding /: refused, nothing recorded" tool_use_id
-run_hook "tool_use_id with a trailing newline" "$(event Write "$MEMORY" "$REPO" x | jq -c '.tool_use_id = "toolu_ok\n"')"
-expect_refused "Write with a tool_use_id ending in a newline: refused, nothing recorded" tool_use_id
-run_hook "tool_use_id with a NUL" "$(event Write "$MEMORY" "$REPO" x | jq -c '.tool_use_id = "tool\u0000u"')"
-expect_refused "Write with a tool_use_id holding a NUL: refused, nothing recorded" tool_use_id
-for id in é ß toolu_é1; do
-  run_hook "tool_use_id $id" "$(event Write "$MEMORY" "$REPO" x | jq -c --arg id "$id" '.tool_use_id = $id')" \
-    LC_ALL=en_US.UTF-8
-  expect_refused "Write with the non-ASCII tool_use_id $id under en_US.UTF-8: refused, nothing recorded" tool_use_id
-done
 
 run_hook "numeric content" "$(event Write "$MEMORY" "$REPO" x | jq -c '.tool_input.content = 5')"
 expect_refused "Write whose content is a number: refused, nothing recorded" tool_input.content

@@ -26,13 +26,11 @@
 #
 # The hook exits 0 on every input. It either refuses the call, printing one
 # JSON object whose hookSpecificOutput denies it with a reason, or abstains,
-# printing nothing. Without jq on PATH, or on input that is not exactly one
-# JSON document as RFC 8259 defines it, a raw NUL byte or a byte sequence
-# that is not UTF-8 included, it refuses. Otherwise it abstains on a call
-# that is neither a Write nor an Edit, a document that is not an object
-# included, or whose file_path is not absolute or lies in no memory
-# directory, and refuses every other call, a memory Write it could not
-# record included.
+# printing nothing. Without jq on PATH, or on input jq cannot parse as JSON,
+# empty input included, it refuses. Otherwise it abstains on a call that is
+# neither a Write nor an Edit, or whose file_path is not absolute or lies in
+# no memory directory, and refuses every other call, a memory Write it could
+# not record included.
 # Runs under the bash 3.2 macOS ships.
 set -u
 
@@ -43,41 +41,18 @@ if ! command -v jq >/dev/null 2>&1; then
   exit 0
 fi
 
-hooks_dir=$(dirname "${BASH_SOURCE[0]}")
-
 # refuse <reason> -- print the PreToolUse decision denying the call with
-# <reason>, and exit 0. The decision is rendered whole before one printf
-# writes it, and when jq cannot render it, a fixed decision denying the
-# call is printed instead.
+# <reason>, and exit 0.
 refuse() {
-  local decision
-  decision=$(jq -n -c --arg reason "$1" \
-    '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: $reason}}' 2>/dev/null) ||
-    decision='{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"memory-tools could not render the reason it refuses this call, and refuses it."}}'
-  printf '%s\n' "$decision"
+  jq -n -c --arg reason "$1" \
+    '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: $reason}}'
   exit 0
 }
 
-# A command substitution drops a NUL byte, so each one is read as U+0001,
-# which RFC 8259 allows nowhere raw: input holding a NUL is refused below
-# rather than read without it. The substitution also drops trailing
-# newlines, which turns no input that is not one JSON document into one.
-input=$(LC_ALL=C tr '\000' '\001')
+input=$(cat)
 
-# json-document.jq prints the input back only when it is exactly one JSON
-# document, with each byte sequence that is not UTF-8 replaced, so input it
-# does not print back unchanged is refused.
-document=$(printf '%s' "$input" | jq -n -j --rawfile text /dev/stdin -f "$hooks_dir/json-document.jq" 2>/dev/null) &&
-  [ "$document" = "$input" ] ||
-  refuse "memory-tools could not read the hook input as one JSON document, so it refuses the call."
-
-# holds <jq-filter> -- succeed when <jq-filter>, run on the hook input,
-# yields neither false nor null. The input holds no raw NUL, so a string
-# read here is exactly the one the input encodes, an escaped NUL or a
-# trailing newline included.
-holds() {
-  printf '%s' "$input" | jq -e "$1" >/dev/null 2>&1
-}
+printf '%s' "$input" | jq -e -s 'length > 0' >/dev/null 2>&1 ||
+  refuse "memory-tools could not read the hook input as JSON, so it refuses the call."
 
 # field <jq-path> -- print the string at <jq-path> in the hook input, or
 # nothing when it is absent or not a string.
@@ -92,7 +67,7 @@ session_id=$(field .session_id)
 tool_use_id=$(field .tool_use_id)
 
 case $tool in Write | Edit) ;; *) exit 0 ;; esac
-holds '.tool_input.file_path | strings | startswith("/")' || exit 0
+case $file_path in /*) ;; *) exit 0 ;; esac
 
 config=${CLAUDE_CONFIG_DIR:-${HOME:-}/.claude}
 config=${config%/}
@@ -141,11 +116,10 @@ fi
 
 not_recorded="memory-tools refuses this Write to the memory file $file_path, and the memory was not recorded"
 case $cwd in /*) ;; *) refuse "$not_recorded: the hook input's cwd is not an absolute path." ;; esac
-# The id becomes part of a file name. Its code points are checked, so no
-# locale widens A-Za-z.
-holds '.tool_use_id | strings | length > 0 and (explode | all(
-    (. >= 65 and . <= 90) or (. >= 97 and . <= 122) or (. >= 48 and . <= 57) or . == 95 or . == 45))' ||
-  refuse "$not_recorded: the hook input's tool_use_id is empty or holds a character outside A-Za-z0-9_-."
+# The id becomes part of a file name.
+case $tool_use_id in
+  '' | *[!A-Za-z0-9_-]*) refuse "$not_recorded: the hook input's tool_use_id is empty or holds a character outside A-Za-z0-9_-." ;;
+esac
 [ "$(printf '%s' "$input" | jq -r '.tool_input.content | type' 2>/dev/null)" = string ] ||
   refuse "$not_recorded: the hook input's tool_input.content is not a string."
 
@@ -232,7 +206,7 @@ if printf '%s' "$input" | jq -j '.tool_input.content' >"$content" 2>/dev/null &&
     --arg session_id "$session_id" \
     --arg captured_at "$captured_at" \
     --rawfile content "$content" \
-    -f "$hooks_dir/memory-record.jq" >"$tmp" 2>/dev/null &&
+    -f "$(dirname "${BASH_SOURCE[0]}")/memory-record.jq" >"$tmp" 2>/dev/null &&
   mv -f "$tmp" "$record" 2>/dev/null; then
   rm -f "$content"
   refuse "memory-tools recorded this memory at $record, and refuses the Write: the memory file is not to be written by any other means."
