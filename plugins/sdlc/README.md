@@ -904,6 +904,7 @@ The verbs you run:
 | `/sdlc:orchestrate-cleanup --all [--stale-locks] [--review-state] [--dry-run]` | Remove what every run left in the repository, keeping what a running agent may still use, after one go-ahead. |
 | `/sdlc:orchestrate-analysis <PR>` | Report where one run's wall-clock time went, and how your picks compare with the recommendations per class of decision. |
 | `/sdlc:orchestrate-slug <issue>…` | Print a name for the Claude Code session that works on the issues: a complete plain-English phrase from their titles, in sentence case, then each issue as `#N` in the order given, the whole line at most 80 characters. Writes nothing. |
+| `/sdlc:tenets-test "<numbered list of tenets>"` | Grade each tenet in the list against sdlc's rules for writing a tenet, pass or fail with the evidence, then test the list as a set: whether each tenet settles a decision no other does, and whether each pair that can conflict has the intended winner. Reads no issue and changes nothing. |
 | `/sdlc:sdlc-config-global` | Create or update the global user config. Interactive. |
 | `/sdlc:sdlc-config-repo` | Create or update the shared repo config. Interactive. |
 | `/sdlc:sdlc-config-user` | Create or update your repo user config, and keep it gitignored. Interactive. |
@@ -913,6 +914,25 @@ Each acts only on the repository Claude Code runs in, and refuses every
 longer form, `repo#N`, `owner/repo#N`, `host/owner/repo#N` and a URL
 alike, saying that it takes the item only as `N` or `#N`. Issue and PR
 numbers share one sequence in a repository, so `#N` names one item.
+
+`/sdlc:tenets-test` takes the tenets themselves as its one argument,
+one per numbered item, and refuses anything else. An item's number says
+which level the tenet is written at, and so what it inherits:
+
+- `<level>.<n>` puts the tenet on a level: `1` is the org, `2` the
+  repo, `3` a component, and `4` and up the issues, from the top of the
+  parent chain down to the issue itself. A tenet inherits every item on
+  a lower-numbered level and none on its own, so the rule that a tenet
+  adds to what it inherits is graded against those items alone.
+- Bare numbers, `1.`, `2.`, `3.`, make the whole list one level that
+  inherits nothing.
+
+A list that mixes the two forms is refused. The lines may come in any
+order: the items are sorted by their numbers, and that order is the
+priority the set is tested in. A tenet on level 1, 2 or 3, or in a
+bare-numbered list, needs a short name; one on level 4 or above does
+not. The tenets are graded as written for the repository Claude Code
+runs in and that repository's org.
 
 The skills the plugin's own agents and skills load, which are absent
 from the `/` menu:
