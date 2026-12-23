@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 #
-# memory-capture.sh -- PostToolUse hook (matcher: Write|Edit): record a
-# successful write into a memory directory as one YAML file under
+# memory-capture.sh -- PreToolUse hook (matcher: Write|Edit): record a Write
+# into a memory directory as one YAML file under
 # ${XDG_STATE_HOME:-$HOME/.local/state}/memory-tools/<host>/<owner>/<repo>/,
 # named <stamp>-<tool-use-id>.yml, <stamp> being the UTC capture time as
-# YYYYMMDDTHHMMSSZ, and rendered by memory-record.jq beside this script.
-# The memory directories, with <config> being
-# CLAUDE_CONFIG_DIR when set and non-empty and ~/.claude otherwise:
+# YYYYMMDDTHHMMSSZ, and rendered by memory-record.jq beside this script, then
+# refuse the Write, so the record is the only copy of the memory. An Edit
+# into a memory directory is refused and not recorded. The memory
+# directories, with <config> being CLAUDE_CONFIG_DIR when set and non-empty
+# and ~/.claude otherwise:
 #
 #   agent-user     <config>/agent-memory/<agent>/
 #   auto           <config>/projects/<project>/memory/, or autoMemoryDirectory
@@ -17,30 +19,40 @@
 # is agent-user although it also has the agent-project shape, with <dir>
 # being the home directory.
 #
-# <host>/<owner>/<repo> comes from the origin remote of the directory
-# holding the file for the agent-project and agent-local kinds, and of the
-# hook's cwd for the other two, an ssh origin's host being the one `ssh -G`
-# reports, with ssh.github.com as github.com; with no parseable origin
-# nothing is recorded. A failed call, whose tool_response is a string, is
-# not recorded either.
+# <host>/<owner>/<repo> comes from the origin remote of the hook's cwd for
+# every kind, an ssh origin's host being the one `ssh -G` reports, with
+# ssh.github.com as github.com. git runs in cwd and nowhere else, so a memory
+# whose directory does not exist is recorded like any other.
 #
-# The hook only observes: it prints nothing, emits no hookSpecificOutput,
-# and exits 0 on every input, malformed JSON included, so a failure to
-# record loses the entry and nothing else. Runs under the bash 3.2 macOS
-# ships.
+# The hook exits 0 on every input. It either refuses the call, printing one
+# JSON object whose hookSpecificOutput denies it with a reason, or abstains,
+# printing nothing. It abstains without jq on PATH, on input jq cannot parse
+# as JSON, and on a call that is neither a Write nor an Edit or whose
+# file_path is not absolute or lies in no memory directory, so it never
+# refuses a call outside memory. It refuses every call it has classified as
+# a memory Write or Edit, a memory Write it could not record included.
+# Runs under the bash 3.2 macOS ships.
 set -u
-
-input=$(cat)
 
 command -v jq >/dev/null 2>&1 || exit 0
 
+# refuse <reason> -- print the PreToolUse decision denying the call with
+# <reason>, and exit 0.
+refuse() {
+  jq -n -c --arg reason "$1" \
+    '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: $reason}}'
+  exit 0
+}
+
+input=$(cat)
+
+printf '%s' "$input" | jq -e -s 'length > 0' >/dev/null 2>&1 || exit 0
+
 # field <jq-path> -- print the string at <jq-path> in the hook input, or
-# nothing when it is absent, not a string, or the input is not JSON.
+# nothing when it is absent or not a string.
 field() {
   printf '%s' "$input" | jq -j "$1 | strings" 2>/dev/null
 }
-
-[ "$(printf '%s' "$input" | jq -r '.tool_response | type' 2>/dev/null)" = object ] || exit 0
 
 tool=$(field .tool_name)
 file_path=$(field .tool_input.file_path)
@@ -50,19 +62,19 @@ tool_use_id=$(field .tool_use_id)
 
 case $tool in Write | Edit) ;; *) exit 0 ;; esac
 case $file_path in /*) ;; *) exit 0 ;; esac
-case $cwd in /*) ;; *) exit 0 ;; esac
-# The id becomes part of a file name.
-case $tool_use_id in '' | *[!A-Za-z0-9_-]*) exit 0 ;; esac
 
 config=${CLAUDE_CONFIG_DIR:-${HOME:-}/.claude}
 config=${config%/}
 
 # auto_memory_directory -- print the autoMemoryDirectory the first of the
 # local, project and user settings files sets, a leading ~ expanded and a
-# trailing slash dropped, or nothing when none sets it.
+# trailing slash dropped, or nothing when none sets it. With a cwd that is
+# not absolute, only the user settings file is read.
 auto_memory_directory() {
   local settings value
-  for settings in "$cwd/.claude/settings.local.json" "$cwd/.claude/settings.json" "$config/settings.json"; do
+  local files=("$config/settings.json")
+  case $cwd in /*) files=("$cwd/.claude/settings.local.json" "$cwd/.claude/settings.json" "${files[@]}") ;; esac
+  for settings in "${files[@]}"; do
     [ -f "$settings" ] || continue
     value=$(jq -j '.autoMemoryDirectory | strings' "$settings" 2>/dev/null)
     [ -n "$value" ] || continue
@@ -76,7 +88,6 @@ auto_memory_directory() {
 }
 
 auto_dir=$(auto_memory_directory)
-file_dir=$(dirname "$file_path")
 
 kind=
 case $file_path in
@@ -94,11 +105,21 @@ if [ -z "$kind" ]; then
   esac
 fi
 
-case $kind in
-  agent-local | agent-project) repo_dir=$file_dir ;;
-  *) repo_dir=$cwd ;;
+[ "$tool" = Write ] ||
+  refuse "memory-tools refuses every Edit of a memory file, and recorded nothing: a memory is recorded when it is written whole with Write."
+
+not_recorded="memory-tools refuses this Write to the memory file $file_path, and the memory was not recorded"
+case $cwd in /*) ;; *) refuse "$not_recorded: the hook input's cwd is not an absolute path." ;; esac
+# The id becomes part of a file name.
+case $tool_use_id in
+  '' | *[!A-Za-z0-9_-]*) refuse "$not_recorded: the hook input's tool_use_id is empty or holds a character outside A-Za-z0-9_-." ;;
 esac
-url=$(git -C "$repo_dir" remote get-url origin 2>/dev/null) || exit 0
+[ "$(printf '%s' "$input" | jq -r '.tool_input.content | type' 2>/dev/null)" = string ] ||
+  refuse "$not_recorded: the hook input's tool_input.content is not a string."
+
+url=$(git -C "$cwd" remote get-url origin 2>/dev/null) ||
+  refuse "$not_recorded: the origin remote of $cwd could not be read."
+unreducible="$not_recorded: the origin URL $url of $cwd does not reduce to a host, an owner and a repository."
 
 # ssh_hostname <host> -- the hostname ssh connects to for <host>, as `ssh -G`
 # reports it, with ssh.github.com, in any case, as github.com; <host> itself
@@ -133,60 +154,56 @@ case $url in
     rest=${url#*://}
     host=${rest%%/*}
     path=${rest#*/}
-    [ "$path" != "$rest" ] || exit 0
+    [ "$path" != "$rest" ] || refuse "$unreducible"
     ;;
   *:*)
     host=${url%%:*}
     path=${url#*:}
     ssh=1
     ;;
-  *) exit 0 ;;
+  *) refuse "$unreducible" ;;
 esac
 host=${host##*@}
 host=${host%%:*}
 [ -z "$ssh" ] || host=$(ssh_hostname "$host")
 path=${path%/}
 path=${path%.git}
-case $path in */*) ;; *) exit 0 ;; esac
+case $path in */*) ;; *) refuse "$unreducible" ;; esac
 repo=${path##*/}
 owner=${path%/*}
 owner=${owner##*/}
 # Each part becomes a directory name under the state directory.
 for part in "$host" "$owner" "$repo"; do
-  case $part in '' | . | .. | *[!A-Za-z0-9._-]*) exit 0 ;; esac
+  case $part in '' | . | .. | *[!A-Za-z0-9._-]*) refuse "$unreducible" ;; esac
 done
-
-branch=$(git -C "$file_dir" branch --show-current 2>/dev/null)
 
 stamp=$(date -u +%Y%m%dT%H%M%SZ)
 captured_at="${stamp:0:4}-${stamp:4:2}-${stamp:6:2}T${stamp:9:2}:${stamp:11:2}:${stamp:13:2}Z"
 
 state_dir="${XDG_STATE_HOME:-${HOME:-}/.local/state}/memory-tools/$host/$owner/$repo"
-case $state_dir in /*) ;; *) exit 0 ;; esac
-mkdir -p "$state_dir" 2>/dev/null || exit 0
-tmp=$(mktemp "$state_dir/.record.XXXXXX" 2>/dev/null) || exit 0
+case $state_dir in
+  /*) ;;
+  *) refuse "$not_recorded: the state directory $state_dir is not an absolute path." ;;
+esac
+mkdir -p "$state_dir" 2>/dev/null ||
+  refuse "$not_recorded: the state directory $state_dir could not be created."
+unwritten="$not_recorded: the record could not be written in the state directory $state_dir."
+tmp=$(mktemp "$state_dir/.record.XXXXXX" 2>/dev/null) || refuse "$unwritten"
 content=$tmp.content
+record=$state_dir/$stamp-$tool_use_id.yml
 
-# A Write carries the whole file; an Edit's result is read back from disk.
-if [ "$tool" = Write ]; then
-  printf '%s' "$input" | jq -j '.tool_input.content | strings' >"$content" 2>/dev/null
-  wrote=$?
-else
-  cat "$file_path" >"$content" 2>/dev/null
-  wrote=$?
-fi
-
-[ "$wrote" -eq 0 ] &&
+if printf '%s' "$input" | jq -j '.tool_input.content' >"$content" 2>/dev/null &&
   jq -n -j \
     --arg kind "$kind" \
     --arg source_path "$file_path" \
     --arg tool "$tool" \
     --arg session_id "$session_id" \
-    --arg branch "$branch" \
     --arg captured_at "$captured_at" \
     --rawfile content "$content" \
     -f "$(dirname "${BASH_SOURCE[0]}")/memory-record.jq" >"$tmp" 2>/dev/null &&
-  mv -f "$tmp" "$state_dir/$stamp-$tool_use_id.yml" 2>/dev/null
-# After a successful mv the temporary file is already gone.
+  mv -f "$tmp" "$record" 2>/dev/null; then
+  rm -f "$content"
+  refuse "memory-tools recorded this memory at $record, and refuses the Write: the memory file is not to be written by any other means."
+fi
 rm -f "$tmp" "$content"
-exit 0
+refuse "$unwritten"

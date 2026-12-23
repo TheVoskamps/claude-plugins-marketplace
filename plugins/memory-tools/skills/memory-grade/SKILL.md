@@ -82,14 +82,14 @@ grade.
 ### Pick each memory's record
 
 Read every record. Each is YAML with the keys `kind`, `source-path`,
-`tool`, `session-id`, `branch`, `captured-at` and `content`, and
-`content` is the memory file's whole text after that call.
+`tool`, `session-id`, `captured-at` and `content`, and `content` is the
+whole text the refused `Write` carried.
 
 A memory is one `source-path`. Of its records, grade only the one with
 the latest `captured-at`, and the file name, which opens with the same
 instant, breaks a tie: the later name wins. Count its records for the
-report. Grade the record's `content`, not the file at `source-path`,
-which may since have changed or gone with its worktree.
+report. Grade the record's `content`: the write was refused, so no file
+at `source-path` holds the memory.
 
 ### Grade
 
