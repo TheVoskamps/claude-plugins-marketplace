@@ -1,5 +1,30 @@
 # sdlc changelog
 
+## 0.123.0 — 2026-12-22
+
+sdlc now states its tenets, the rules a tenet is written to, and a
+skill that tests tenets against those rules. Until now nothing written
+said which side sdlc takes when two goods pull apart, and nothing
+stopped a tenet from restating another, prescribing one design, or
+saying nothing.
+
+- **sdlc's tenets** are in `tenets/component-tenets.md`, as one
+  numbered list of a short name and a statement each. The number is the
+  priority: when two tenets pull apart, the lower number wins.
+- **The rules for writing a tenet** are in
+  `skills/lib/tenets-for-tenets.md`. They hold for a tenet at any
+  level, the org, the repo, a component or an issue, and each rule but
+  Durable comes with a test. The file also gives the tests on a set of
+  tenets: leave one out, and no cap on how many a level holds.
+- **`/sdlc:tenets-test "<numbered list of tenets>"`** grades each tenet
+  on every rule that has a test, pass or fail with the evidence, then
+  applies the leave-one-out and Well-ordered tests across the list. An
+  item numbered `<level>.<n>` sits on that level and inherits the items
+  on the levels above it; a list of bare numbers is one level that
+  inherits nothing. The skill reads no issue and changes nothing.
+
+No run or grooming session reads the tenets yet.
+
 ## 0.122.0 — 2026-12-21
 
 Jira support is removed, following its removal from the `issues`
