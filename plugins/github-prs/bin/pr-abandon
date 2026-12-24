@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 #
-# pr-abandon -- close a pull request without merging, re-read it and fail
-# unless it is closed, then delete its head branch on the remote and fail
-# unless the branch is gone. A merged PR is refused before anything is
-# sent. The head branch is kept when it is in a fork, deleted or not,
-# when it is the repository's default branch, or when another open PR
-# uses it. Every change goes through the GitHub API, so no local branch
-# is changed.
+# pr-abandon -- abandon an open pull request of the current repository:
+# detach every worktree that has its head branch checked out, delete the
+# local branch, set each issue the PR closes to Backlog with no assignee,
+# close the PR, and delete the branch on the remote. Any other PR is
+# refused with exit 4 before anything changes. The PR closes after the
+# local work because a closed PR is refused: until it closes, a run that
+# failed can be repeated.
 #
 # The contract is plugins/github-prs/skills/pr-abandon/SKILL.md.
 set -euo pipefail
@@ -20,93 +20,97 @@ usage() {
 [ "$#" -eq 1 ] || gp_err_one_pr
 gp_parse_pr "$1"
 gp_resolve_repo
+other=$(gp_other_repo) || exit $?
+[ -z "$other" ] || gp_err_not_abandoned "it is not a pull request of the current repository"
 
 # A head repository GitHub reports as null is a fork that was deleted,
-# read as an empty line; only its owner's login is still known.
+# read as an empty line.
 path=$(gp_repo_path "pulls/$GP_PR") || exit $?
 info=$(gp_gh api "$path" --jq '.state, .merged, .head.ref,
-  (.head.repo.full_name // ""), (.head.user.login // ""),
+  (.head.repo.full_name // ""),
   .base.repo.full_name, .base.repo.default_branch') || exit $?
 {
   read -r state
   read -r merged
   read -r branch
   read -r head_repo
-  read -r head_owner
   read -r base_repo
   read -r default_branch
 } <<<"$info"
 
-[ "$merged" != true ] || gp_err_merged
-
-if [ "$state" = closed ]; then
-  echo "PR $GP_PR_NAME is already closed"
-else
-  gp_pr close >/dev/null
-  state=$(gp_pr view --json state --jq .state) || exit $?
-  [ "$state" = CLOSED ] || gp_err_close_not_landed "$state"
-  echo "PR $GP_PR_NAME is now closed"
-fi
-
-if [ -z "$head_repo" ]; then
-  echo "Kept branch $branch: its fork by $head_owner was deleted"
-  exit 0
-fi
+[ "$merged" != true ] || gp_err_not_abandoned "it is merged"
+[ "$state" = open ] || gp_err_not_abandoned "it is $state"
 head_lc=$(gp_lc "$head_repo") || exit $?
 base_lc=$(gp_lc "$base_repo") || exit $?
-if [ "$head_lc" != "$base_lc" ]; then
-  echo "Kept branch $branch: it is in the fork $head_repo"
-  exit 0
-fi
-if [ "$branch" = "$default_branch" ]; then
-  echo "Kept branch $branch: it is the default branch"
-  exit 0
+[ "$head_lc" = "$base_lc" ] || gp_err_not_abandoned "its head branch $branch is in a fork"
+[ "$branch" != "$default_branch" ] ||
+  gp_err_not_abandoned "its head branch $branch is the default branch"
+
+# `PR <PR> closes issues 3, 5`, or `PR <PR> closes no issues`.
+report=$("${BASH_SOURCE[0]%/*}/pr-closing-issues" "$1" || exit) ||
+  gp_err_script pr-closing-issues "$?"
+issues=
+case "$report" in
+  *' closes issues '*) issues=${report##* closes issues } ;;
+esac
+
+# Git refuses to delete a branch a worktree has checked out.
+worktrees=$(git worktree list --porcelain || exit) || gp_err_git "git worktree list"
+while IFS= read -r line; do
+  case "$line" in
+    'worktree '*) tree=${line#worktree } ;;
+    "branch refs/heads/$branch")
+      git -C "$tree" checkout -q --detach || gp_err_git "git -C $tree checkout --detach"
+      echo "Detached the worktree $tree from branch $branch"
+      ;;
+  esac
+done <<<"$worktrees"
+
+# The pattern also lists the branches under <branch>/, so only an exact
+# match is the branch.
+ref=$(git for-each-ref --format='%(refname)' "refs/heads/$branch" || exit) ||
+  gp_err_git "git for-each-ref refs/heads/$branch"
+if [ "$ref" = "refs/heads/$branch" ]; then
+  git branch -q -D -- "$branch" || gp_err_git "git branch -D $branch"
+  echo "Deleted local branch $branch"
 fi
 
-# This PR is closed by now, so an open PR with the same head is another.
-path=$(gp_repo_path pulls) || exit $?
-url=$(gp_gh api "$path" -X GET -f state=open \
-  -f "head=${base_repo%%/*}:$branch" -f per_page=1 --jq '.[0].html_url // ""') || exit $?
-if [ -n "$url" ]; then
-  rc=0
-  line=$(gp_github_ref item --type pr --in "$GP_REPO_ARG" -- "$url" || exit) || rc=$?
-  case "$rc" in
-    0) ;;
-    2 | 3) gp_err_github_ref item "$rc" ;;
-    *) exit "$rc" ;;
-  esac
-  IFS='|' read -r host owner repo n _ <<<"$line"
-  echo "Kept branch $branch: open PR $host/$owner/$repo#$n uses it"
-  exit 0
-fi
+for n in ${issues//,/ }; do
+  # The script's own first line, since it exits 0 without setting anything
+  # in a repository with no status slot, and says so there.
+  out=$(issue-set-status "#$n" Backlog || exit) || gp_err_script "issue-set-status #$n Backlog" "$?"
+  printf '%s\n' "${out%%$'\n'*}"
+
+  out=$(issue-view "#$n" || exit) || gp_err_script "issue-view #$n" "$?"
+  # The first match is the row; the body, which may hold another, is last.
+  assignees=$(awk '/^Assignees:/ && !seen++ { sub(/^Assignees:[ ]*/, ""); print }' <<<"$out")
+  [ "$assignees" != "(none)" ] || continue
+  # issue-update names on stdout what did not land, so a failure shows both
+  # of its streams.
+  out=$(issue-update "#$n" --remove-assignees "$assignees" 2>&1 || exit) || {
+    rc=$?
+    printf '%s\n' "$out" >&2
+    gp_err_script "issue-update #$n --remove-assignees" "$rc"
+  }
+  echo "Removed the assignees of issue #$n: $assignees"
+done
+
+gp_pr close >/dev/null
+state=$(gp_pr view --json state --jq .state) || exit $?
+[ "$state" = CLOSED ] || gp_err_close_not_landed "$state"
+echo "PR $GP_PR_NAME is now closed"
 
 # Each segment of the branch is percent-encoded on its own, so its
 # slashes stay path separators.
 enc=$(jq -rn --arg b "$branch" '$b | split("/") | map(@uri) | join("/")')
-match_path=$(gp_repo_path "git/matching-refs/heads/$enc") || exit $?
-ref_path=$(gp_repo_path "git/refs/heads/$enc") || exit $?
+path=$(gp_repo_path "git/refs/heads/$enc") || exit $?
+gp_gh api "$path" -X DELETE >/dev/null
 
-# branch_on_remote -- print `yes` when refs/heads/<branch> exists on the
-# PR's repository, and nothing otherwise. matching-refs lists every ref
-# the name prefixes, so only an exact match counts.
-branch_on_remote() {
-  local refs ref
-  refs=$(gp_gh api "$match_path" --jq '.[].ref') || exit $?
-  while IFS= read -r ref; do
-    if [ "$ref" = "refs/heads/$branch" ]; then
-      echo yes
-      return 0
-    fi
-  done <<<"$refs"
-}
-
-present=$(branch_on_remote) || exit $?
-if [ -z "$present" ]; then
-  echo "Branch $branch on $base_repo is already gone"
-  exit 0
-fi
-
-gp_gh api "$ref_path" -X DELETE >/dev/null
-present=$(branch_on_remote) || exit $?
-[ -z "$present" ] || gp_err_branch_not_deleted "$branch" "$base_repo"
+# matching-refs lists every ref the name prefixes, so only an exact match
+# is the branch.
+path=$(gp_repo_path "git/matching-refs/heads/$enc") || exit $?
+refs=$(gp_gh api "$path" --jq '.[].ref') || exit $?
+while IFS= read -r ref; do
+  [ "$ref" != "refs/heads/$branch" ] || gp_err_branch_not_deleted "$branch" "$base_repo"
+done <<<"$refs"
 echo "Deleted branch $branch on $base_repo"

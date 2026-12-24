@@ -269,20 +269,18 @@ case "$1 $2" in
     ;;
   "api repos/"*"/pulls/7")
     # The REST view of the same PR, in the repository the path names. A
-    # case's `head-repo` of `null` is a head fork GitHub no longer has,
-    # and `head-owner` the login of that head's owner.
+    # case's `head-repo` of `null` is a head fork GitHub no longer has.
     repo=${2#repos/}
     repo=${repo%/pulls/7}
     jq -n --arg state "$(val state OPEN)" --arg head "$(val head feature)" \
-      --arg head_repo "$(val head-repo o/r)" --arg head_owner "$(val head-owner o)" \
+      --arg head_repo "$(val head-repo o/r)" \
       --arg repo "$repo" --arg default "$(val default-branch main)" \
       '{number: 7, state: (if $state == "OPEN" then "open" else "closed" end),
         merged: ($state == "MERGED"),
-        head: {ref: $head, user: {login: $head_owner},
+        head: {ref: $head,
                repo: (if $head_repo == "null" then null else {full_name: $head_repo} end)},
         base: {repo: {full_name: $repo, name: ($repo | sub(".*/"; "")), default_branch: $default}}}' | out
     ;;
-  "api repos/"*"/pulls") val open-prs.json '[]' | out ;;
   "api repos/"*"/git/matching-refs/heads/"*)
     # A case's `branches` holds the branches on the remote, one per line.
     prefix=${2#*/git/matching-refs/heads/}
@@ -291,7 +289,8 @@ case "$1 $2" in
     done | jq -R . | jq -s 'map({ref: .})' | out
     ;;
   "api repos/"*"/git/refs/heads/"*)
-    if landed; then
+    # A case's `delete-noop` makes this mutation alone change nothing.
+    if landed && [ ! -f "$S/delete-noop" ]; then
       val branches '' | grep -vxF "${2#*/git/refs/heads/}" >"$S/branches.new"
       mv "$S/branches.new" "$S/branches"
     fi
@@ -1244,156 +1243,246 @@ check_contains "$ERR" "No review body was supplied. Pass either an inline \`<bod
 check "$(calls)" "" "pr-review-submit: a usage error calls no gh"
 
 # --- pr-abandon ----------------------------------------------------------
+# Stand-ins for the `issues` plugin's scripts, one body under three names.
+# Each records its call; a case's `issue-fail` holds the name and operand of
+# the call that fails, and its `assignees-<N>` issue N's assignees.
+cat >"$SANDBOX/bin/issue-view" <<'STUB'
+#!/usr/bin/env bash
+S=$STUB_DIR
+name=${0##*/}
+printf '%s\n' "$name $*" >>"$S/calls"
+n=${1#\#}
+if [ "$name $1" = "$(cat "$S/issue-fail" 2>/dev/null)" ]; then
+  echo "report of $name $1"
+  echo "stub $name: refused" >&2
+  exit 1
+fi
+case "$name" in
+  issue-view)
+    assignees=$(cat "$S/assignees-$n" 2>/dev/null)
+    printf '#%s A title    (OPEN)\nhttps://github.com/o/r/issues/%s\n\n' "$n" "$n"
+    printf 'Labels:     (none)\nAssignees:  %s\n\nBody:\nAssignees: mallory\n' "${assignees:-(none)}"
+    ;;
+  issue-set-status)
+    printf '%s\n' "$2" >"$S/status-$n"
+    printf 'Set status on issue #%s to %s.\nhttps://github.com/o/r/issues/%s\n' "$n" "$2" "$n"
+    ;;
+  issue-update)
+    rm -f "$S/assignees-$n"
+    printf 'Updated issue #%s:\n' "$n"
+    ;;
+esac
+STUB
+chmod +x "$SANDBOX/bin/issue-view"
+cp "$SANDBOX/bin/issue-view" "$SANDBOX/bin/issue-set-status"
+cp "$SANDBOX/bin/issue-view" "$SANDBOX/bin/issue-update"
+
 # abandon_case <name> -- a fresh case whose remote holds the PR's head
-# branch, `feature`, beside one it prefixes and the default branch.
+# branch, `feature`, beside one it prefixes and the default branch, whose
+# PR closes issues 3 and 5, issue 3 assigned, and whose checkout, on main,
+# has both feature branches. A git ahead of the stubs records the calls
+# that change a worktree or a branch among the others.
 abandon_case() {
   new_case "abandon-$1"
   printf 'feature\nfeature-two\nmain\n' >"$CASE/branches"
-}
-
-abandon_case open
-# A git ahead of the stubs that records its calls, so the verb is shown
-# to hand no local branch to git.
-mkdir -p "$CASE/bin"
-cat >"$CASE/bin/git" <<STUB
+  printf 'Closes #5\nCloses #3\n' >"$CASE/body"
+  echo "alice, bob" >"$CASE/assignees-3"
+  git init -q -b main "$CASE/repo"
+  git -C "$CASE/repo" remote add origin https://github.com/o/r
+  git -C "$CASE/repo" -c user.name=t -c user.email=t@t commit -q --allow-empty -m base
+  git -C "$CASE/repo" branch feature
+  git -C "$CASE/repo" branch feature-two
+  mkdir -p "$CASE/bin"
+  cat >"$CASE/bin/git" <<STUB
 #!/usr/bin/env bash
-printf '%s\n' "\$*" >>"$CASE/git-calls"
+case " \$* " in
+  *' checkout '* | ' branch '*) printf 'git %s\n' "\$*" >>"$CASE/calls" ;;
+esac
 exec "$(command -v git)" "\$@"
 STUB
-chmod +x "$CASE/bin/git"
-run pr-abandon 7
-check "$RC" "0" "pr-abandon: exit 0 when the close and the deletion land"
-check "$(calls)" "$REPO_VIEW
-api --hostname github.com repos/o/r/pulls/7 --jq .state, .merged, .head.ref,
-  (.head.repo.full_name // \"\"), (.head.user.login // \"\"),
-  .base.repo.full_name, .base.repo.default_branch
+  chmod +x "$CASE/bin/git"
+}
+
+# run_abandon <args...> -- run pr-abandon from the case's checkout.
+run_abandon() {
+  local REPO="$CASE/repo"
+  run pr-abandon "$@"
+}
+
+# changes -- the case's recorded calls that change something.
+changes() { calls | grep -E '^git |^issue-(set|update)|^pr close| -X '; }
+local_branches() { git -C "$CASE/repo" for-each-ref --format='%(refname:short)' refs/heads; }
+head_of() { git -C "$1" symbolic-ref -q --short HEAD || echo detached; }
+
+abandon_case open
+git -C "$CASE/repo" checkout -q feature
+git -C "$CASE/repo" worktree add -q --force "$CASE/second tree" feature 2>/dev/null
+git -C "$CASE/repo" worktree add -q "$CASE/other" feature-two
+echo edited >"$CASE/repo/uncommitted"
+main_tree=$(git -C "$CASE/repo" rev-parse --show-toplevel)
+second_tree=$(git -C "$CASE/second tree" rev-parse --show-toplevel)
+run_abandon 7
+check "$RC" "0" "pr-abandon: exit 0 when every step lands"
+check "$ERR" "" "pr-abandon: no stderr when every step lands"
+check "$(changes)" "git -C $main_tree checkout -q --detach
+git -C $second_tree checkout -q --detach
+git branch -q -D -- feature
+issue-set-status #3 Backlog
+issue-update #3 --remove-assignees alice, bob
+issue-set-status #5 Backlog
 pr close 7 --repo github.com/o/r
-pr view 7 --json state --jq .state --repo github.com/o/r
-api --hostname github.com repos/o/r/pulls -X GET -f state=open -f head=o:feature -f per_page=1 --jq .[0].html_url // \"\"
-api --hostname github.com repos/o/r/git/matching-refs/heads/feature --jq .[].ref
-api --hostname github.com repos/o/r/git/refs/heads/feature -X DELETE
-api --hostname github.com repos/o/r/git/matching-refs/heads/feature --jq .[].ref" \
-  "pr-abandon: reads the PR, closes it, re-reads it, looks for another open PR, then deletes the branch and re-reads"
-check "$OUT" "PR #7 is now closed
-Deleted branch feature on o/r" "pr-abandon: reports the close and the deletion"
+api --hostname github.com repos/o/r/git/refs/heads/feature -X DELETE" \
+  "pr-abandon: detaches, deletes the local branch, resets the issues, closes the PR, deletes the remote branch, in that order"
+check "$OUT" "Detached the worktree $main_tree from branch feature
+Detached the worktree $second_tree from branch feature
+Deleted local branch feature
+Set status on issue #3 to Backlog.
+Removed the assignees of issue #3: alice, bob
+Set status on issue #5 to Backlog.
+PR #7 is now closed
+Deleted branch feature on o/r" "pr-abandon: one line for each thing it did"
+check "$(local_branches)" "$(printf 'feature-two\nmain')" "pr-abandon: deletes the local head branch alone"
+check "$(head_of "$CASE/repo") $(head_of "$CASE/second tree") $(head_of "$CASE/other")" \
+  "detached detached feature-two" "pr-abandon: detaches only the worktrees on the head branch"
+check "$(cat "$CASE/repo/uncommitted")" "edited" "pr-abandon: a detached worktree keeps its files"
 check "$(cat "$CASE/branches")" "$(printf 'feature-two\nmain')" \
-  "pr-abandon: deletes the head branch alone, not one its name prefixes"
-check "$(grep -c feature "$CASE/git-calls" 2>/dev/null || true)" "0" "pr-abandon: hands no branch to git"
-check "$(grep -cE '(^| )(branch|push|update-ref|checkout|switch)( |$)' "$CASE/git-calls" 2>/dev/null || true)" "0" \
-  "pr-abandon: runs no git command that changes a branch"
+  "pr-abandon: deletes the remote head branch alone, not one its name prefixes"
+check "$(cat "$CASE/state")" "CLOSED" "pr-abandon: the PR is closed"
 
-abandon_case close-noop
-touch "$CASE/noop"
-run pr-abandon 7
-check "$RC" "3" "pr-abandon: exit 3 when the re-read still shows the PR open"
-check "$ERR" "pr-abandon: PR #7: the close did not land: the re-read still reports state OPEN" \
-  "pr-abandon: the close-not-landed message"
-check "$(calls | grep -c 'git/')" "0" "pr-abandon: a close that did not land deletes no branch"
-check "$OUT" "" "pr-abandon: no stdout when the close does not land"
+abandon_case no-local-branch
+git -C "$CASE/repo" branch -q -D feature
+git -C "$CASE/repo" branch feature/nested
+run_abandon 7
+check "$RC" "0" "pr-abandon: exit 0 with no local branch"
+check "$OUT" "Set status on issue #3 to Backlog.
+Removed the assignees of issue #3: alice, bob
+Set status on issue #5 to Backlog.
+PR #7 is now closed
+Deleted branch feature on o/r" "pr-abandon: with no local branch, the rest is done"
+check "$(local_branches)" "$(printf 'feature-two\nfeature/nested\nmain')" \
+  "pr-abandon: a local branch under the head branch's name stays"
 
-abandon_case already-closed
-echo CLOSED >"$CASE/state"
-run pr-abandon 7
-check "$RC" "0" "pr-abandon: exit 0 for an already closed PR"
-check "$(calls | grep -c '^pr close')" "0" "pr-abandon: sends no close for an already closed PR"
-check "$OUT" "PR #7 is already closed
-Deleted branch feature on o/r" "pr-abandon: an already closed PR still has its branch deleted"
-
-abandon_case already-gone
-printf 'feature-two\n' >"$CASE/branches"
-run pr-abandon 7
-check "$RC" "0" "pr-abandon: exit 0 when the branch is already gone"
-check "$OUT" "PR #7 is now closed
-Branch feature on o/r is already gone" "pr-abandon: reports a branch already gone"
-check "$(calls | grep -c -- '-X DELETE')" "0" "pr-abandon: deletes nothing when the branch is already gone"
-
-abandon_case twice
-run pr-abandon 7
-run pr-abandon 7
-check "$RC" "0" "pr-abandon: a second run exits 0"
-check "$OUT" "PR #7 is already closed
-Branch feature on o/r is already gone" "pr-abandon: a second run finds the PR closed and the branch gone"
-
-abandon_case delete-noop
-echo CLOSED >"$CASE/state"
-touch "$CASE/noop"
-run pr-abandon 7
-check "$RC" "3" "pr-abandon: exit 3 when the branch is still there after the delete"
-check "$(calls | grep -c -- '-X DELETE')" "1" "pr-abandon: sent the delete"
-check "$ERR" "pr-abandon: PR #7: the branch deletion did not land: branch feature is still on o/r" \
-  "pr-abandon: the deletion-not-landed message"
-
-abandon_case merged
-echo MERGED >"$CASE/state"
-run pr-abandon 7
-check "$RC" "4" "pr-abandon: a merged PR exits 4"
-check "$ERR" "pr-abandon: PR #7 is merged; a merged pull request is not abandoned." \
-  "pr-abandon: the merged refusal"
-check "$(calls | grep -cE '^pr close|-X ')" "0" "pr-abandon: sends nothing that changes a merged PR or its branch"
-check "$(cat "$CASE/state")" "MERGED" "pr-abandon: a merged PR stays merged"
-check "$(cat "$CASE/branches")" "$(printf 'feature\nfeature-two\nmain')" "pr-abandon: a merged PR's branch stays"
-
-abandon_case default-branch
-echo main >"$CASE/head"
-run pr-abandon 7
-check "$RC" "0" "pr-abandon: exit 0 when the head is the default branch"
-check "$OUT" "PR #7 is now closed
-Kept branch main: it is the default branch" "pr-abandon: keeps the default branch"
-check "$(calls | grep -c '^pr close')" "1" "pr-abandon: closes a PR whose head is the default branch"
-check "$(calls | grep -c 'git/')" "0" "pr-abandon: touches no branch when the head is the default branch"
-
-abandon_case fork
-echo fork-o/r >"$CASE/head-repo"
-run pr-abandon 7
-check "$RC" "0" "pr-abandon: exit 0 when the head is in a fork"
-check "$OUT" "PR #7 is now closed
-Kept branch feature: it is in the fork fork-o/r" "pr-abandon: keeps a fork's branch"
-check "$(calls | grep -c 'git/')" "0" "pr-abandon: touches no branch in a fork"
-
-abandon_case fork-deleted
-echo null >"$CASE/head-repo"
-echo alice >"$CASE/head-owner"
-run pr-abandon 7
-check "$RC" "0" "pr-abandon: exit 0 when the head fork was deleted"
-check "$OUT" "PR #7 is now closed
-Kept branch feature: its fork by alice was deleted" "pr-abandon: keeps a deleted fork's branch, naming only its owner"
-check "$(calls | grep -c '^pr close')" "1" "pr-abandon: closes a PR whose head fork was deleted"
-check "$(calls | grep -c 'git/')" "0" "pr-abandon: touches no branch when the head fork was deleted"
-
-abandon_case same-repo-other-case
-echo O/R >"$CASE/head-repo"
-run pr-abandon 7
-check "$OUT" "PR #7 is now closed
-Deleted branch feature on o/r" "pr-abandon: a head repository spelled in another case is no fork"
-
-abandon_case other-open-pr
-printf '%s\n' '[{"number": 9, "html_url": "https://github.com/o/r/pull/9"}]' >"$CASE/open-prs.json"
-run pr-abandon 7
-check "$RC" "0" "pr-abandon: exit 0 when another open PR uses the branch"
-check "$OUT" "PR #7 is now closed
-Kept branch feature: open PR github.com/o/r#9 uses it" "pr-abandon: keeps a branch another open PR uses"
-check "$(calls | grep -c 'git/')" "0" "pr-abandon: touches no branch another open PR uses"
+abandon_case no-issues
+echo "No closing line" >"$CASE/body"
+run_abandon 7
+check "$RC" "0" "pr-abandon: exit 0 for a PR that closes no issues"
+check "$(calls | grep -c '^issue-')" "0" "pr-abandon: touches no issue when the PR closes none"
 
 abandon_case slash
 echo issue-9/x-y >"$CASE/head"
 printf 'issue-9/x-y\nissue-9/x-y-z\n' >"$CASE/branches"
-run pr-abandon 7
+git -C "$CASE/repo" branch issue-9/x-y
+run_abandon 7
 check "$RC" "0" "pr-abandon: exit 0 for a branch name holding a slash"
+check "$(local_branches)" "$(printf 'feature\nfeature-two\nmain')" "pr-abandon: deletes the slashed local branch"
 check "$(calls | grep -c '^api --hostname github.com repos/o/r/git/refs/heads/issue-9/x-y -X DELETE$')" "1" \
   "pr-abandon: deletes a slashed branch by its path"
-check "$(cat "$CASE/branches")" "issue-9/x-y-z" "pr-abandon: deletes the slashed branch alone"
+check "$(cat "$CASE/branches")" "issue-9/x-y-z" "pr-abandon: deletes the slashed remote branch alone"
+
+abandon_case same-repo-other-case
+echo O/R >"$CASE/head-repo"
+run_abandon 'O/R#7'
+check "$RC" "0" "pr-abandon: the current repository spelled in another case is neither another one nor a fork"
+
+# abandon_refused <reason> <what> -- check the run just made was refused.
+abandon_refused() {
+  check "$RC" "4" "pr-abandon: $2 exits 4"
+  check_contains "$ERR" "cannot be abandoned: $1. Nothing was changed." "pr-abandon: $2 is refused with the reason"
+  check "$OUT$(changes)" "" "pr-abandon: $2 has nothing changed"
+}
+
+abandon_case closed
+echo CLOSED >"$CASE/state"
+run_abandon 7
+abandon_refused "it is closed" "a closed PR"
+
+abandon_case merged
+echo MERGED >"$CASE/state"
+run_abandon 7
+abandon_refused "it is merged" "a merged PR"
+
+abandon_case fork
+echo fork-o/r >"$CASE/head-repo"
+run_abandon 7
+abandon_refused "its head branch feature is in a fork" "a PR from a fork"
+
+abandon_case fork-deleted
+echo null >"$CASE/head-repo"
+run_abandon 7
+abandon_refused "its head branch feature is in a fork" "a PR from a deleted fork"
+
+abandon_case default-branch
+echo main >"$CASE/head"
+run_abandon 7
+abandon_refused "its head branch main is the default branch" "a PR whose head is the default branch"
 
 abandon_case other-repo
-echo ghe.example.com >"$CASE/api-host"
-echo o2/r2 >"$CASE/head-repo"
-run pr-abandon 'ghe.example.com/o2/r2#7'
-check "$RC" "0" "pr-abandon: exit 0 for a PR in another repository"
-check "$(calls | grep -c '^pr close 7 --repo ghe.example.com/o2/r2$')" "1" \
-  "pr-abandon: closes the PR in the repository the reference names"
-check "$(calls | grep -c '^api --hostname ghe.example.com repos/o2/r2/git/refs/heads/feature -X DELETE$')" "1" \
-  "pr-abandon: deletes the branch on the reference's host and repository"
-check "$OUT" "PR ghe.example.com/o2/r2#7 is now closed
-Deleted branch feature on o2/r2" "pr-abandon: names the PR by its reference and the branch by its repository"
+run_abandon 'github.com/o2/r2#7'
+abandon_refused "it is not a pull request of the current repository" "a PR of another repository"
+
+# Each step before the close failing: the run ends there with that
+# command's error, and a second run, once the cause is gone, finishes.
+for fail in 'issue-set-status #3' 'issue-view #3' 'issue-update #3' 'issue-set-status #5'; do
+  abandon_case "fails-$(printf '%s' "$fail" | tr -c 'a-z0-9' '_')"
+  echo "$fail" >"$CASE/issue-fail"
+  run_abandon 7
+  check "$RC" "1" "pr-abandon: exit 1 when $fail fails"
+  check_contains "$ERR" "stub ${fail% *}: refused" "pr-abandon: $fail's own error is shown"
+  check "$(calls | tail -n 1 | cut -d ' ' -f 1,2)" "$fail" "pr-abandon: nothing runs after $fail fails"
+  rm "$CASE/issue-fail"
+  run_abandon 7
+  check "$RC:$(cat "$CASE/state"):$(cat "$CASE/status-3" "$CASE/status-5" | tr '\n' ' ')" "0:CLOSED:Backlog Backlog " \
+    "pr-abandon: a second run after $fail failed finishes"
+  check "$([ -e "$CASE/assignees-3" ] && echo assigned)" "" "pr-abandon: a second run after $fail failed leaves no assignee"
+done
+
+abandon_case update-report
+echo 'issue-update #3' >"$CASE/issue-fail"
+run_abandon 7
+check "$ERR" "report of issue-update #3
+stub issue-update: refused
+pr-abandon: issue-update #3 --remove-assignees failed (exit 1)" \
+  "pr-abandon: a failed issue-update shows its report, its error, then the catalogue line"
+
+abandon_case local-delete-fails
+git -C "$CASE/repo" worktree add -q "$CASE/gone" feature
+rm -rf "$CASE/gone"
+run_abandon 7
+check "$RC" "1" "pr-abandon: exit 1 when a worktree cannot be detached"
+check_contains "$ERR" "fatal: cannot change to" "pr-abandon: git's own error is shown"
+check "$(calls | grep -cE '^issue-|^pr close')" "0" "pr-abandon: nothing runs after a failed detach"
+
+abandon_case body-read-fails
+echo "pr view" >"$CASE/fail"
+run_abandon 7
+check "$RC" "1" "pr-abandon: exit 1 when the closing issues cannot be read"
+check_contains "$ERR" "stub gh: pr view refused" "pr-abandon: gh's own error is shown"
+check "$(changes)" "" "pr-abandon: a failed read of the closing issues changes nothing"
+
+abandon_case close-fails
+echo "pr close" >"$CASE/fail"
+run_abandon 7
+check "$RC" "1" "pr-abandon: exit 1 when the close fails"
+check "$(calls | grep -c 'git/')" "0" "pr-abandon: a failed close deletes no remote branch"
+rm "$CASE/fail"
+run_abandon 7
+check "$RC" "0" "pr-abandon: a second run after a failed close finishes"
+
+abandon_case close-noop
+touch "$CASE/noop"
+run_abandon 7
+check "$RC" "3" "pr-abandon: exit 3 when the re-read still shows the PR open"
+check "$ERR" "pr-abandon: PR #7: the close did not land: the re-read still reports state OPEN" \
+  "pr-abandon: the close-not-landed message"
+check "$(calls | grep -c 'git/')" "0" "pr-abandon: a close that did not land deletes no remote branch"
+
+abandon_case delete-noop
+touch "$CASE/delete-noop"
+run_abandon 7
+check "$RC" "3" "pr-abandon: exit 3 when the branch is still there after the delete"
+check "$(calls | grep -c -- '-X DELETE')" "1" "pr-abandon: sent the delete"
+check "$ERR" "pr-abandon: PR #7: the branch deletion did not land: branch feature is still on o/r" \
+  "pr-abandon: the deletion-not-landed message"
 
 new_case abandon-two-prs
 run pr-abandon 7 8
