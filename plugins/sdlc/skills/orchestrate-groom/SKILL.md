@@ -1,9 +1,9 @@
 ---
-name: orchestrate-ready
+name: orchestrate-groom
 description: Assess whether an issue is specified well enough for /sdlc:orchestrate to run without mid-run escalation, resolve gaps interactively, rewrite the body in place and re-check it, write the readiness stamp once the check passes, and set its status to the repo's orchestrate-ready status where one is configured.
 ---
 
-# Orchestrate-Ready Grooming
+# Orchestrate Groom
 
 You are grooming exactly one issue up to the bar `/sdlc:orchestrate`
 needs, then flipping its status. That bar is
@@ -38,7 +38,7 @@ each key's name means its resolved value.
 ## Invocation
 
 ```text
-/sdlc:orchestrate-ready <issue>
+/sdlc:orchestrate-groom <issue>
 ```
 
 Exactly one issue per invocation, as `N` or `#N`. This skill acts only
@@ -93,7 +93,7 @@ a side-effect issue — is an approval, not a decision.
 
 2. **Run the check, then report the verdict first and the gaps
    after.** Invoke `/sdlc:orchestrate-readiness <N>` with the
-   `--allow-status` names `orchestrate-ready-statuses` sets.
+   `--allow-status` names `orchestrate-groom-statuses` sets.
 
    **A `refused` verdict ends the session.** Print each refusal line as
    it stands, a remedy a line names included, and stop: no gap is
@@ -220,7 +220,7 @@ a side-effect issue — is an approval, not a decision.
    commitment the design does not make is a design decision to settle
    first, not a criterion to invent. Write the criteria you added or
    reworked to a file under
-   `<repo-root>/.claude/tmp/orchestrate-ready-<N>/` for the closing
+   `<repo-root>/.claude/tmp/orchestrate-groom-<N>/` for the closing
    approval below, where `<repo-root>` is what
    `git rev-parse --show-toplevel` prints.
    The bullets of a `## Acceptance` section are criteria the body
@@ -287,11 +287,11 @@ a side-effect issue — is an approval, not a decision.
    step 7 once the steps the conversation authorized are done.
 
 4. **Rewrite the body in full.** Write the whole new body to a file
-   under `<repo-root>/.claude/tmp/orchestrate-ready-<N>/` and
+   under `<repo-root>/.claude/tmp/orchestrate-groom-<N>/` and
    full-replace with it:
 
    ```text
-   /issue-update <N> --body-file <repo-root>/.claude/tmp/orchestrate-ready-<N>/body.md
+   /issue-update <N> --body-file <repo-root>/.claude/tmp/orchestrate-groom-<N>/body.md
    ```
 
    Integrate every decision **in place** — the body reads as one
@@ -349,7 +349,7 @@ a side-effect issue — is an approval, not a decision.
    the issue unassigned, passing `--no-assignee`.
 
    Write each side-effect issue's body to a file `<path>` under
-   `<repo-root>/.claude/tmp/orchestrate-ready-<N>/` and file it:
+   `<repo-root>/.claude/tmp/orchestrate-groom-<N>/` and file it:
 
    - **In this repo** → `/issue-create --title "…" --body-file <path>`.
    - **In another repo** →

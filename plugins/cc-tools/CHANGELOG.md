@@ -1,5 +1,19 @@
 # cc-tools changelog
 
+## 0.20.0 — 2026-12-23
+
+`cr --orchestrate-ready` is now `cr --orchestrate-groom`, following the
+rename of the `sdlc` skill it starts. `cr --orchestrate-groom <issue>…`
+names the session as before and starts it with
+`/sdlc:orchestrate-groom <issue>…` as its first prompt.
+
+The old flag has no alias. `cr` no longer knows `--orchestrate-ready`,
+so it passes it to `claude` like any other flag it does not know, and
+does not name the session after the issues.
+
+The new flag needs an `sdlc` plugin that has `/sdlc:orchestrate-groom`,
+which is 0.124.0 or later.
+
 ## 0.19.0 — 2026-12-20
 
 `cr` takes `--remote-work rc|slack|none`, which chooses how a session

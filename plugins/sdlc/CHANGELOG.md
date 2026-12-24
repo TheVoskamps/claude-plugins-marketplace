@@ -1,5 +1,27 @@
 # sdlc changelog
 
+## 0.124.0 — 2026-12-23
+
+`/sdlc:orchestrate-ready` is renamed `/sdlc:orchestrate-groom`. The old
+name was easy to mistake for `/sdlc:orchestrate-readiness`: one grooms
+an issue with you, the other only checks it. The skill grooms an issue
+exactly as before.
+
+- **The skill has no alias.** `/sdlc:orchestrate-ready` no longer
+  exists, so invoke `/sdlc:orchestrate-groom <issue>` instead.
+- **The config key `orchestrate-ready-statuses` is renamed
+  `orchestrate-groom-statuses`**, with the same values and the same
+  default, and no alias either. If you set `orchestrate-ready-statuses`
+  in an sdlc config file, rename it there: the old key is now ignored,
+  as any key sdlc does not list is, so grooming allows the default
+  statuses until you do.
+- The skill's scratch directory is now
+  `.claude/tmp/orchestrate-groom-<N>/`.
+
+`/sdlc:orchestrate-readiness` keeps its name, and "orchestrate-ready"
+is still the word for an issue that has passed the check and for the
+status it is then given.
+
 ## 0.123.1 — 2026-12-23
 
 Tenets 10 and 11 now cover an agent's brief as well as an issue. Until
