@@ -53,7 +53,9 @@ branch is left to delete by hand.
 - **Exit 0** — the PR is abandoned. Stdout is these lines, in this
   order; report them back:
   - for each checkout released, `Switched <path> to <default branch>` or
-    `Detached <path> from <branch>`
+    `Detached <path> from <branch>`, whose `<path>` reads
+    `the main worktree of the repository whose git directory is <dir>`
+    when the repository does not record that worktree's path
   - `Deleted local branch <branch>`, or
     `Local branch <branch> is already gone`
   - for each issue, `Reset issue #<N>: status <status>, assignees removed`,
@@ -77,6 +79,9 @@ branch is left to delete by hand.
     no `status` slot, or the slot has no `Backlog` option; from a
     checkout of the head branch, the file is the one the switch to the
     default branch leaves
+  - the script runs in a checkout of the head branch whose
+    `.issues/repo-config.md` differs from the default branch's, and that
+    file has an uncommitted change or is left out by a sparse checkout
   - the script runs in a checkout of the head branch while another
     worktree has the default branch checked out; stderr names that
     worktree, and running the script from there works

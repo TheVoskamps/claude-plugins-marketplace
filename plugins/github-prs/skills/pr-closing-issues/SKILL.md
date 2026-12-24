@@ -23,7 +23,7 @@ Each consumer keeps its own action on the result; none re-derives the
 result itself.
 
 This skill is **GitHub-only by design**. Its script reads the body
-through `gh` and recognizes GitHub's closing-keyword syntax; there is
+from GitHub and recognizes GitHub's closing-keyword syntax; there is
 no CodeCommit (or other source-control) branch, and none is planned
 here.
 
@@ -55,7 +55,7 @@ configures.
 
    On exit 0 its stdout is the one-line report "Output" shows. Exit 2
    is a usage error. Exit 1 means a command the script ran failed, such
-   as the `gh` call for a PR that does not exist, with its own error on
+   as the body read for a PR that does not exist, with its own error on
    stderr above the script's line: surface it verbatim rather than
    inventing a replacement message, and stop.
 

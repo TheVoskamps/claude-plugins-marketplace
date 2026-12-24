@@ -627,13 +627,23 @@ gp_err_other_repo() {
 gp_err_default_branch() {
   gp_fail 4 "PR $GP_PR_NAME has the default branch $1 as its head; abandoning it would delete that branch."
 }
-# gp_err_default_held <head branch> <default branch> <worktree>
-gp_err_default_held() {
-  gp_fail 4 "This checkout is on $1 and cannot switch to $2, which the worktree at $3 has checked out. Run $GP_PROGRAM from $3."
+# gp_err_config_changed <checkout> <default branch>
+gp_err_config_changed() {
+  gp_fail 4 "\`.issues/repo-config.md\` has an uncommitted change in the checkout at $1, so switching to $2 may not leave the one $2 has. Commit the change or undo it first."
 }
-# gp_err_unfinished <rebase|bisect> <branch> <worktree>
+# gp_err_config_excluded <checkout> <default branch>
+gp_err_config_excluded() {
+  gp_fail 4 "The sparse checkout at $1 leaves out \`.issues/repo-config.md\`, so switching to $2 does not leave the one $2 has. Add \`.issues\` to the sparse checkout first."
+}
+# gp_err_default_held <head branch> <default branch> <worktree, as
+# pr-abandon's worktree_name names it>
+gp_err_default_held() {
+  gp_fail 4 "This checkout is on $1 and cannot switch to $2, which $3 has checked out. Run $GP_PROGRAM from there."
+}
+# gp_err_unfinished <rebase|bisect> <branch> <worktree, as
+# pr-abandon's worktree_name names it>
 gp_err_unfinished() {
-  gp_fail 4 "A $1 of $2 is unfinished in the worktree at $3. Finish or abort it first."
+  gp_fail 4 "A $1 of $2 is unfinished in $3. Finish or abort it first."
 }
 # gp_err_not_an_issue <N> <gp_number_kind's answer>
 gp_err_not_an_issue() {

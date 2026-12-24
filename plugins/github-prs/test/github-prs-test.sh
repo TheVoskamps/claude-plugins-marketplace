@@ -1561,12 +1561,17 @@ check_contains "$OUT" "Switched $RUN_DIR to main
 # old_git -- put a git ahead of the case's that refuses what older gits
 # lack: the options `show-ref --exists` and `rev-parse --path-format`, with
 # the status 129 of an unknown option, and the command `switch`, with the
-# status 1 of an unknown command.
+# status 1 of an unknown command. As such a git does, it runs a configured
+# alias of `switch`.
 old_git() {
   mkdir "$CASE/bin"
   cat >"$CASE/bin/git" <<STUB
 #!/usr/bin/env bash
 if [ "\$1" = switch ]; then
+  if name=\$("$(command -v git)" config alias.switch); then
+    shift
+    exec "$(command -v git)" "\$name" "\$@"
+  fi
   echo "git: 'switch' is not a git command. See 'git --help'." >&2
   exit 1
 fi
@@ -1618,10 +1623,45 @@ PR #7 is now closed
 Deleted branch feature on o/r" "pr-abandon: an older git completes every step from a checkout of the head branch"
 check "$(git -C "$RUN_DIR" symbolic-ref HEAD)" "refs/heads/main" "pr-abandon: an older git's checkout is on the default branch"
 
+# With `switch` an alias of checkout, a tag of the default branch's name and
+# no local default branch, an older git's own switch detaches at the tag.
+abandon_case old-git-alias-tag
+git -C "$RUN_DIR" switch -q feature
+git -C "$RUN_DIR" update-ref refs/remotes/origin/main main
+git -C "$RUN_DIR" config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
+git -C "$RUN_DIR" branch -q -D main
+git -C "$RUN_DIR" tag main feature
+git -C "$RUN_DIR" config alias.switch checkout
+old_git
+run pr-abandon 7
+check "$RC:$ERR" "0:" "pr-abandon: exit 0 with an older git that aliases switch"
+check "$(git -C "$RUN_DIR" symbolic-ref HEAD)" "refs/heads/main" \
+  "pr-abandon: an alias of switch does not take a tag for the default branch"
+
+# A run from a directory only the head branch has.
+for git_age in current older; do
+  abandon_case "subdirectory-$git_age"
+  git -C "$RUN_DIR" switch -q feature
+  mkdir "$RUN_DIR/only"
+  echo x >"$RUN_DIR/only/file"
+  git -C "$RUN_DIR" add only
+  git -C "$RUN_DIR" -c user.name=t -c user.email=t@t commit -q -m only
+  [ "$git_age" = current ] || old_git
+  top=$RUN_DIR
+  RUN_DIR="$top/only"
+  run pr-abandon 7
+  RUN_DIR=$top
+  check "$RC:$ERR" "0:" "pr-abandon: exit 0 from a directory the switch deletes, $git_age git"
+  # git keeps the directory it runs in, so its absence shows the switch ran
+  # from the top.
+  check "$([ -d "$RUN_DIR/only" ] && echo kept)" "" "pr-abandon: the switch runs from the top, $git_age git"
+done
+
 # operation_case <git> <state> <operation> -- run a case whose checkout, on
 # the head branch, has <operation> in progress, recorded in <state> under
-# .git, with the case's git when <git> is `current` and old_git's when it
-# is `older`, and check that the switch is refused and changes nothing.
+# .git, with the case's git when <git> is `current`, old_git's when it is
+# `older`, and old_git's with `switch` an alias of checkout when it is
+# `aliased`, and check that the switch is refused and changes nothing.
 # The index matches HEAD, so nothing but the operation stops the switch.
 operation_case() {
   local what="$3 recorded in $2, $1 git" state message="pr-abandon: git switch main failed"
@@ -1633,7 +1673,10 @@ operation_case() {
     sequencer/todo) echo "pick $(git -C "$RUN_DIR" rev-parse main) config" >"$state" ;;
     *) git -C "$RUN_DIR" rev-parse main >"$state" ;;
   esac
-  if [ "$1" = older ]; then
+  if [ "$1" = aliased ]; then
+    git -C "$RUN_DIR" config alias.switch checkout
+  fi
+  if [ "$1" != current ]; then
     old_git
     message="pr-abandon: The worktree at $RUN_DIR cannot switch to main while a $3 is in progress there. Finish or abort it first."
   fi
@@ -1645,7 +1688,7 @@ operation_case() {
   check "$(git -C "$RUN_DIR" symbolic-ref HEAD)" "refs/heads/feature" "pr-abandon: $what: the checkout stays on its branch"
   check "$(local_branches)" "feature feature-two main " "pr-abandon: $what: the local branch stays"
 }
-for git_age in current older; do
+for git_age in current older aliased; do
   operation_case "$git_age" MERGE_HEAD merge
   operation_case "$git_age" CHERRY_PICK_HEAD cherry-pick
   operation_case "$git_age" REVERT_HEAD revert
@@ -1760,6 +1803,27 @@ git -C "$RUN_DIR" switch -q feature
 commit_config none
 run pr-abandon 7
 check "$RC" "0" "pr-abandon: exit 0 from a head branch without the repo-config the default branch has"
+
+# With the head branch gone but still named by HEAD there is no switch, so
+# the repo-config that counts is the checkout's.
+abandon_case head-unborn
+git -C "$RUN_DIR" switch -q feature
+commit_config '[Backlog, Done]'
+git -C "$RUN_DIR" update-ref -d refs/heads/feature
+run pr-abandon 7
+check "$RC:$ERR" "0:" "pr-abandon: exit 0 from a checkout whose HEAD names a missing head branch"
+check_contains "$OUT" "Local branch feature is already gone
+" "pr-abandon: reports the missing branch HEAD names"
+
+# A sparse checkout that keeps the repo-config, in either pattern mode.
+for mode in --cone --no-cone; do
+  abandon_case "sparse-keeps$mode"
+  git -C "$RUN_DIR" switch -q feature
+  commit_config '[Backlog, Done]'
+  git -C "$RUN_DIR" sparse-checkout set "$mode" .issues
+  run pr-abandon 7
+  check "$RC:$ERR" "0:" "pr-abandon: exit 0 when a $mode sparse checkout keeps the repo-config"
+done
 
 abandon_case no-issues
 echo 'Part of #12' >"$CASE/body"
@@ -1921,7 +1985,7 @@ git -C "$RUN_DIR" worktree add -q "$CASE/linked" feature
 main_tree=$RUN_DIR
 RUN_DIR="$CASE/linked"
 refused "a checkout of the head branch beside one of the default branch" \
-  "This checkout is on feature and cannot switch to main, which the worktree at $main_tree has checked out. Run pr-abandon from $main_tree."
+  "This checkout is on feature and cannot switch to main, which the worktree at $main_tree has checked out. Run pr-abandon from there."
 check "$(git -C "$RUN_DIR" symbolic-ref HEAD)" "refs/heads/feature" "pr-abandon: a refused linked worktree stays on the head branch"
 RUN_DIR=$main_tree
 run pr-abandon 7
@@ -1969,6 +2033,79 @@ git -C "$RUN_DIR" switch -q feature
 git -C "$RUN_DIR" bisect start >/dev/null 2>&1
 refused "an unfinished bisect in its own checkout" \
   "A bisect of feature is unfinished in the worktree at $RUN_DIR. Finish or abort it first."
+
+# The main worktree of a repository whose git directory is not its .git: a
+# submodule records its path, a --separate-git-dir clone does not.
+# main_elsewhere <submodule|separate> <name> -- abandon_case, with RUN_DIR
+# moved to that main worktree, on main, and GIT_DIR_PATH its git directory.
+main_elsewhere() {
+  local source
+  abandon_case "$2-$1"
+  source=$RUN_DIR
+  if [ "$1" = submodule ]; then
+    git init -q "$CASE/super"
+    git -C "$CASE/super" -c protocol.file.allow=always submodule --quiet add "$source" sub 2>/dev/null
+    RUN_DIR=$(cd "$CASE/super/sub" && pwd -P)
+  else
+    git clone -q --separate-git-dir "$CASE/separate.git" "$source" "$CASE/separate"
+    RUN_DIR=$(cd "$CASE/separate" && pwd -P)
+  fi
+  git -C "$RUN_DIR" remote set-url origin https://github.com/o/r
+  git -C "$RUN_DIR" branch -q --no-track feature origin/feature
+  git -C "$RUN_DIR" branch -q --no-track feature-two origin/feature-two
+  GIT_DIR_PATH=$(git -C "$RUN_DIR" rev-parse --absolute-git-dir)
+}
+for layout in submodule separate; do
+  main_elsewhere "$layout" unfinished-main
+  git -C "$RUN_DIR" switch -q feature
+  git -C "$RUN_DIR" bisect start >/dev/null 2>&1
+  refused "an unfinished bisect in a $layout main worktree" \
+    "A bisect of feature is unfinished in the worktree at $RUN_DIR. Finish or abort it first."
+  main_name="the worktree at $RUN_DIR"
+  [ "$layout" = submodule ] || main_name="the main worktree of the repository whose git directory is $GIT_DIR_PATH"
+  git -C "$RUN_DIR" worktree add -q "$CASE/linked" feature-two
+  RUN_DIR="$CASE/linked"
+  refused "the same bisect, seen from a linked worktree of the $layout repository" \
+    "A bisect of feature is unfinished in $main_name. Finish or abort it first."
+
+  main_elsewhere "$layout" default-held-main
+  main_name="the worktree at $RUN_DIR"
+  [ "$layout" = submodule ] || main_name="the main worktree of the repository whose git directory is $GIT_DIR_PATH"
+  git -C "$RUN_DIR" worktree add -q "$CASE/linked" feature
+  RUN_DIR="$CASE/linked"
+  refused "a default branch the $layout main worktree holds" \
+    "This checkout is on feature and cannot switch to main, which $main_name has checked out. Run pr-abandon from there."
+
+  main_elsewhere "$layout" detached-main
+  main_name=$RUN_DIR
+  [ "$layout" = submodule ] || main_name="the main worktree of the repository whose git directory is $GIT_DIR_PATH"
+  git -C "$RUN_DIR" switch -q feature
+  git -C "$RUN_DIR" worktree add -q "$CASE/linked" feature-two
+  RUN_DIR="$CASE/linked"
+  run pr-abandon 7
+  check "$RC" "0" "pr-abandon: exit 0 when a $layout main worktree holds the branch"
+  check_contains "$OUT" "Detached $main_name from feature
+" "pr-abandon: names the $layout main worktree it detaches"
+done
+
+# A repo-config the switch would not leave as the default branch has it.
+for mode in --cone --no-cone; do
+  abandon_case "sparse-excludes$mode"
+  git -C "$RUN_DIR" switch -q feature
+  commit_config '[Backlog, Done]'
+  mkdir "$RUN_DIR/kept"
+  git -C "$RUN_DIR" sparse-checkout set "$mode" kept
+  refused "a repo-config a $mode sparse checkout leaves out" \
+    "The sparse checkout at $RUN_DIR leaves out \`.issues/repo-config.md\`, so switching to main does not leave the one main has. Add \`.issues\` to the sparse checkout first."
+done
+
+abandon_case config-changed
+git -C "$RUN_DIR" switch -q feature
+commit_config '[Backlog, Done]'
+git -C "$RUN_DIR" checkout -q main -- .issues/repo-config.md
+repo_config '[Todo, Done]' >"$RUN_DIR/.issues/repo-config.md"
+refused "a repo-config with an uncommitted change" \
+  "\`.issues/repo-config.md\` has an uncommitted change in the checkout at $RUN_DIR, so switching to main may not leave the one main has. Commit the change or undo it first."
 
 abandon_case number-missing
 echo missing >"$CASE/kind-34"

@@ -68,19 +68,77 @@ dir_present() {
   echo yes
 }
 
+# git_config <git config args...> -- print the value `git config` answers,
+# and nothing when the key is not set, which it answers with status 1. Any
+# other failure is the verb's: call it as `value=$(git_config ...) || exit $?`.
+git_config() {
+  local rc=0
+  git config "$@" || rc=$?
+  [ "$rc" -le 1 ] || gp_err_git "git config $*"
+}
+
+# absolute_path <directory> <path> -- print <path>, taken from <directory>
+# when it is relative.
+absolute_path() {
+  local path=$2
+  case "$path" in
+    /*) ;;
+    *)
+      path="$1/$path"
+      if [ -d "$path" ]; then
+        path=$(cd "$path" && pwd -P)
+      fi
+      ;;
+  esac
+  printf '%s\n' "$path"
+}
+
+# main_worktree -- print the main worktree's path, and nothing when it
+# cannot be told. git worktree list gives the git directory for it when
+# that is not a .git inside it. A submodule records the path in
+# core.worktree; a --separate-git-dir repository records it nowhere, so only
+# a run in its main worktree knows it. Call it as
+# `main=$(main_worktree) || exit $?`.
+main_worktree() {
+  local path
+  if [ "$here" = "$common" ]; then
+    printf '%s\n' "$top"
+    return 0
+  fi
+  path=$(git_config --file "$common/config.worktree" core.worktree) || exit $?
+  if [ -z "$path" ]; then
+    path=$(git_config --file "$common/config" core.worktree) || exit $?
+  fi
+  if [ -n "$path" ]; then
+    absolute_path "$common" "$path"
+  elif [ "${common##*/}" = .git ]; then
+    printf '%s\n' "${common%/.git}"
+  fi
+}
+
+# worktree_name <path> -- the worktree as an error names it, <path> being
+# its entry in TREES.
+worktree_name() {
+  if [ -n "$1" ]; then
+    echo "the worktree at $1"
+  else
+    echo "the main worktree of the repository whose git directory is $common"
+  fi
+}
+
 # load_worktrees -- set ADMINS and TREES, index for index, to each
-# worktree's administrative directory and path. Everything read or
+# worktree's administrative directory and path, the main worktree's path
+# being empty when main_worktree cannot tell it. Everything read or
 # written about a worktree goes through the administrative directory: a
 # worktree whose directory is gone still holds its branch, and git run in
 # a path that lost its .git answers for whatever repository encloses it.
 # A bare repository's own HEAD holds no branch, so it is left out.
 load_worktrees() {
-  local list line main='' bare='' admin tree present
+  local list line bare='' main admin tree present
   list=$(git worktree list --porcelain)
   # The main worktree is the first entry, and a blank line ends it.
   while IFS= read -r line; do
     case "$line" in
-      'worktree '*) main=${line#worktree } ;;
       bare) bare=yes ;;
       '') break ;;
     esac
@@ -88,6 +146,7 @@ load_worktrees() {
   ADMINS=()
   TREES=()
   if [ -z "$bare" ]; then
+    main=$(main_worktree) || exit $?
     ADMINS=("$common")
     TREES=("$main")
   fi
@@ -98,17 +157,8 @@ load_worktrees() {
     [ -n "$present" ] || continue
     [ -f "$admin/gitdir" ] || continue
     tree=$(cat "$admin/gitdir")
-    tree=${tree%/.git}
     # Under worktree.useRelativePaths the path is relative to $admin.
-    case "$tree" in
-      /*) ;;
-      *)
-        tree="$admin/$tree"
-        if [ -d "$tree" ]; then
-          tree=$(cd "$tree" && pwd -P)
-        fi
-        ;;
-    esac
+    tree=$(absolute_path "$admin" "${tree%/.git}")
     ADMINS[${#ADMINS[@]}]=$admin
     TREES[${#TREES[@]}]=$tree
   done
@@ -194,14 +244,18 @@ load_worktrees
 current_head=$(head_of "$here") || exit $?
 # The local branch's commit, empty when there is no local branch.
 tip=$(commit_of "refs/heads/$branch") || exit $?
-default_tree=
+# The worktree on the default branch, as an error names it.
+default_holder=
 i=0
 while [ "$i" -lt "${#ADMINS[@]}" ]; do
   unfinished=$(unfinished_in "${ADMINS[$i]}") || exit $?
-  [ -z "$unfinished" ] || gp_err_unfinished "$unfinished" "$branch" "${TREES[$i]}"
+  if [ -n "$unfinished" ]; then
+    holder=$(worktree_name "${TREES[$i]}")
+    gp_err_unfinished "$unfinished" "$branch" "$holder"
+  fi
   head=$(head_of "${ADMINS[$i]}") || exit $?
   if [ "$head" = "refs/heads/$default_branch" ]; then
-    default_tree=${TREES[$i]}
+    default_holder=$(worktree_name "${TREES[$i]}")
   fi
   i=$((i + 1))
 done
@@ -209,36 +263,68 @@ done
 switching=
 if [ "$current_head" = "refs/heads/$branch" ]; then
   switching=yes
-  [ -z "$default_tree" ] || gp_err_default_held "$branch" "$default_branch" "$default_tree"
+  [ -z "$default_holder" ] || gp_err_default_held "$branch" "$default_branch" "$default_holder"
 fi
 
 # --- The status slot ------------------------------------------------------
 
 # The issues are reset after the switch, so the repo-config that counts
 # is the one the switch leaves: the default branch's where it differs
-# from HEAD's, and the file in the checkout otherwise. The former is
-# staged in a scratch repository, since issue-field-options reads the
-# file at the top of the repository it runs in.
+# from HEAD's, and the file in the checkout otherwise, as when there is no
+# local branch and so no switch. The former is staged in a scratch
+# repository, since issue-field-options reads the file at the top of the
+# repository it runs in. The switch does not leave the default branch's
+# file over an uncommitted change to it or outside a sparse checkout, so
+# either is refused.
 CONFIG=.issues/repo-config.md
 config_dir=$top
-if [ -n "$switching" ]; then
+
+# sparse_excludes_config -- print `yes` when this checkout's sparse-checkout
+# patterns leave $CONFIG out, and nothing otherwise. git read-tree applies
+# them to an empty $CONFIG in the scratch repository at $config_dir, since
+# git sparse-checkout check-rules is missing from older gits. Call it as
+# `excluded=$(sparse_excludes_config) || exit $?`.
+sparse_excludes_config() {
+  local sparse cone tree
+  sparse=$(git_config --bool core.sparseCheckout) || exit $?
+  # Without its pattern file git leaves nothing out.
+  if [ "$sparse" != true ] || [ ! -f "$here/info/sparse-checkout" ]; then
+    return 0
+  fi
+  cone=$(git_config --bool core.sparseCheckoutCone) || exit $?
+  : >"$config_dir/$CONFIG"
+  git -C "$config_dir" add -f "$CONFIG"
+  mkdir -p "$config_dir/.git/info"
+  cp "$here/info/sparse-checkout" "$config_dir/.git/info/sparse-checkout"
+  git -C "$config_dir" config core.sparseCheckout true
+  [ -z "$cone" ] || git -C "$config_dir" config core.sparseCheckoutCone "$cone"
+  tree=$(git -C "$config_dir" write-tree)
+  git -C "$config_dir" read-tree -m -u "$tree"
+  if [ ! -f "$config_dir/$CONFIG" ]; then
+    echo yes
+  fi
+}
+
+if [ -n "$switching" ] && [ -n "$tip" ]; then
   target=$(commit_of "refs/heads/$default_branch") || exit $?
   if [ -z "$target" ]; then
     target=$(commit_of "refs/remotes/origin/$default_branch") || exit $?
   fi
   if [ -n "$target" ]; then
-    # HEAD is on $branch, which has no commit when it is unborn.
-    old_blob=
-    if [ -n "$tip" ]; then
-      old_blob=$(blob_at "$tip" "$CONFIG") || exit $?
-    fi
+    old_blob=$(blob_at "$tip" "$CONFIG") || exit $?
     new_blob=$(blob_at "$target" "$CONFIG") || exit $?
     if [ "$old_blob" != "$new_blob" ]; then
+      # An untracked file is left out: git switch refuses to overwrite one
+      # that differs from the default branch's.
+      changed=$(git -C "$top" status --porcelain --untracked-files=no -- "$CONFIG")
+      [ -z "$changed" ] || gp_err_config_changed "$top" "$default_branch"
       [ -n "$new_blob" ] || gp_err_no_config
       config_dir=$(mktemp -d "${TMPDIR:-/tmp}/pr-abandon.XXXXXX")
       trap 'rm -rf "$config_dir"' EXIT
       git init -q "$config_dir"
       mkdir "$config_dir/.issues"
+      excluded=$(sparse_excludes_config) || exit $?
+      [ -z "$excluded" ] || gp_err_config_excluded "$top" "$default_branch"
       git cat-file blob "$new_blob" >"$config_dir/$CONFIG"
     fi
   fi
@@ -281,27 +367,35 @@ ref_path=$(gp_repo_path "git/refs/heads/$enc") || exit $?
 # checked out, leaving its files and index alone, and print a line for
 # each.
 detach_worktrees() {
-  local head i=0
+  local head tree i=0
   while [ "$i" -lt "${#ADMINS[@]}" ]; do
     head=$(head_of "${ADMINS[$i]}") || exit $?
     if [ "$head" = "refs/heads/$branch" ]; then
       git --git-dir="${ADMINS[$i]}" update-ref --no-deref HEAD "$tip"
-      echo "Detached ${TREES[$i]} from $branch"
+      tree=${TREES[$i]}
+      if [ -z "$tree" ]; then
+        tree=$(worktree_name "")
+      fi
+      echo "Detached $tree from $branch"
     fi
     i=$((i + 1))
   done
 }
 
-# has_git_switch -- print `yes` when git has the switch command, and
-# nothing when it lacks it. -h exits 129 from the command, 1 when there is
-# none, and 0 when an alias has the name instead. Call it as
+# has_git_switch -- print `yes` when git is known to have the switch
+# command, and nothing otherwise. -h exits 129 from the command and 1 when
+# there is none. A git without the command runs an alias of the name, whose
+# -h exits 129 too when it stands for another command, so a configured
+# alias.switch leaves it unknown. Call it as
 # `has_switch=$(has_git_switch) || exit $?`.
 has_git_switch() {
-  local rc=0
+  local rc=0 alias
+  alias=$(git_config alias.switch) || exit $?
+  [ -z "$alias" ] || return 0
   git switch -h >/dev/null 2>&1 || rc=$?
   case "$rc" in
     129) echo yes ;;
-    0 | 1) ;;
+    1) ;;
     *) gp_err_git "git switch -h" ;;
   esac
 }
@@ -347,11 +441,11 @@ operation_here() {
 }
 
 # switch_to_default -- switch this checkout to the default branch. git
-# checkout stands in for a missing git switch. It drops the state of an
-# unfinished merge, cherry-pick or revert where git switch refuses, so
-# that refusal is made here first. With no local default branch it is
-# created from origin's by name, since checkout would take a tag of the
-# same name instead.
+# checkout stands in where has_git_switch prints nothing. It drops the
+# state of an unfinished merge, cherry-pick or revert where git switch
+# refuses, so that refusal is made here first. With no local default
+# branch it is created from origin's by name, since checkout would take a
+# tag of the same name instead.
 switch_to_default() {
   local has_switch operation local_default
   has_switch=$(has_git_switch) || exit $?
@@ -372,6 +466,9 @@ switch_to_default() {
 
 if [ -n "$tip" ]; then
   if [ -n "$switching" ]; then
+    # The switch may delete the directory the script runs in, where no
+    # later git call would work.
+    cd "$top"
     switch_to_default
     echo "Switched $top to $default_branch"
   fi
