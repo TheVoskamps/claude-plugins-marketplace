@@ -2,13 +2,12 @@
 #
 # pr-abandon -- abandon an open pull request of the current repository
 # whose head branch is in that repository and is not the default branch:
-# detach every worktree that has the head branch checked out, or remove
-# its registration when its directory is gone, delete the local branch,
-# set each issue the PR closes to Backlog with no assignee, close the PR,
-# and delete the branch on the remote. Any other PR is refused with exit 4
-# before anything changes. The PR closes after the local branch and the
-# issues are dealt with because a closed PR is refused: until it closes, a
-# run that failed can be repeated.
+# detach every worktree that has the head branch checked out, delete the
+# local branch, set each issue the PR closes to Backlog with no assignee,
+# close the PR, and delete the branch on the remote. Any other PR is
+# refused with exit 4 before anything changes. The PR closes after the
+# local branch and the issues are dealt with because a closed PR is
+# refused: until it closes, a run that failed can be repeated.
 #
 # The contract is plugins/github-prs/skills/pr-abandon/SKILL.md.
 set -euo pipefail
@@ -56,33 +55,53 @@ case "$report" in
   *' closes issues '*) issues=${report##* closes issues } ;;
 esac
 
-# Git refuses to delete a branch a worktree has checked out, one whose
-# directory is gone included. Such a worktree cannot be detached, so its
-# registration is removed: that one alone, since a repo-wide `prune` could
-# drop one another agent is still creating. The second --force removes a
-# locked one, which `prune` would keep.
-worktrees=$(git worktree list --porcelain || exit) || gp_err_git "git worktree list"
-while IFS= read -r line; do
-  case "$line" in
-    'worktree '*) tree=${line#worktree } ;;
-    "branch refs/heads/$branch")
-      if [ ! -e "$tree" ]; then
-        git worktree remove --force --force "$tree" || gp_err_git "git worktree remove $tree"
-        echo "Removed the registration of the worktree $tree, whose directory is gone"
-        continue
-      fi
-      git -C "$tree" checkout -q --detach || gp_err_git "git -C $tree checkout --detach"
-      echo "Detached the worktree $tree from branch $branch"
-      ;;
-  esac
-done <<<"$worktrees"
-
 # The pattern also lists the branches under <branch>/, so only an exact
 # match is the branch.
 ref=$(git for-each-ref --format='%(refname)' "refs/heads/$branch" || exit) ||
   gp_err_git "git for-each-ref refs/heads/$branch"
 if [ "$ref" = "refs/heads/$branch" ]; then
-  git branch -q -D -- "$branch" || gp_err_git "git branch -D $branch"
+  # Each worktree is detached by setting HEAD in the git directory the
+  # repository keeps for it, never by running git in the worktree's own
+  # directory: that one may be gone, and in one that lost its .git file git
+  # acts on whatever checkout encloses it. The files and the index stay as
+  # they are, so an unfinished merge does not stop it either.
+  common=$(git rev-parse --path-format=absolute --git-common-dir || exit) ||
+    gp_err_git "git rev-parse --git-common-dir"
+  worktrees=$(git worktree list --porcelain || exit) || gp_err_git "git worktree list"
+  for dir in "$common" "$common"/worktrees/*; do
+    # Nothing is printed for a detached HEAD, or for a directory git cannot
+    # read as a worktree's, which has no branch checked out.
+    head=$(git --git-dir="$dir" symbolic-ref -q HEAD 2>/dev/null || true)
+    [ "$head" = "$ref" ] || continue
+    if [ "$dir" = "$common" ]; then
+      # The main worktree is listed first.
+      tree=${worktrees%%$'\n'*}
+      tree=${tree#worktree }
+    else
+      # The path of the worktree's .git file, which git writes relative to
+      # $dir under worktree.useRelativePaths.
+      tree=$(cat "$dir/gitdir")
+      tree=${tree%/.git}
+      case "$tree" in
+        /*) ;;
+        *) tree=$dir/$tree ;;
+      esac
+    fi
+    git --git-dir="$dir" update-ref --no-deref HEAD "$ref" ||
+      gp_err_git "git --git-dir=$dir update-ref HEAD"
+    echo "Detached the worktree $tree from branch $branch"
+  done
+
+  # `git branch -D` refuses a branch a worktree is rebasing or bisecting,
+  # so the ref is deleted directly, and then the branch's configuration,
+  # which `git branch -D` would have removed with it.
+  git update-ref --no-deref -d "$ref" || gp_err_git "git update-ref -d $ref"
+  section=$(git config --local --name-only --list |
+    awk -v s="branch.$branch" '{ sub(/\.[^.]*$/, "") } $0 == s && !seen++')
+  if [ -n "$section" ]; then
+    git config --local --remove-section "$section" ||
+      gp_err_git "git config --remove-section $section"
+  fi
   echo "Deleted local branch $branch"
 fi
 
