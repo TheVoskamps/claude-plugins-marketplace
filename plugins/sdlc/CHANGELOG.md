@@ -3,8 +3,9 @@
 ## 0.123.1 — 2026-12-23
 
 Tenets 10 and 11 now cover an agent's brief as well as an issue. Until
-now nothing governed what a brief holds, so one could restate what its
-agent can read from the source, and the copy could differ from it.
+now no tenet covered what a brief holds, so none weighed against one
+restating what its agent can read from the source, where the copy could
+differ from it.
 
 - **Tenet 10, "Derived, not authored"**, adds that a brief states
   nothing its agent can read. An issue may still restate what another
