@@ -16,7 +16,7 @@ usage() {
 gp_parse_pr "$1"
 gp_resolve_repo
 
-body=$(gp_pr view --json body --jq .body) || exit $?
+body=$(gp_read_body "pulls/$GP_PR") || exit $?
 closed=$(gp_closing_issues "$body") || exit $?
 
 if [ -n "$closed" ]; then

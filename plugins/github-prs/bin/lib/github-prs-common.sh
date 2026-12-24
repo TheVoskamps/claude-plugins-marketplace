@@ -16,8 +16,8 @@
 #   2    a usage error; nothing was done
 #   3    the verb's own negative outcome: a change that did not land on
 #        the re-read, a PR that is not open, a merge state still UNKNOWN
-#   4    .issues/repo-config.md is missing or lacks a key the verb reads;
-#        for pr-abandon, a merged PR it refuses
+#   4    .issues/repo-config.md is missing or lacks what the verb reads
+#        from it; for pr-abandon, also a PR or a checkout it refuses
 #   126  bash: a command the verb ran was not executable
 #   127  bash: a command the verb ran was not found
 #   128+N  killed by signal N
@@ -78,26 +78,33 @@ gp_not_landed() {
   gp_fail 3 "PR $GP_PR_NAME: $1 did not land: $2"
 }
 
-# gp_gh <gh args...> -- run gh, passing its stdout through. On failure
-# gh's stderr has already reached ours; add the catalogue line naming
-# the call and exit 1. Call it as `out=$(gp_gh ...) || exit $?`, since
-# an exit inside a command substitution leaves only its subshell.
+# gp_try_gh <gh args...> -- run gh, passing its stdout through and
+# returning its status, for a caller that reads an answer out of a failed
+# call. Call it as a condition, `gp_try_gh ... || rc=$?`.
 #
 # A `gh api` call goes to gh's default host whatever host the checkout's
 # remote is on, so an `api` call here carries --hostname "$GP_HOST",
 # which a verb sets with gp_resolve_repo before its first one. Every
 # `gh pr` call carries --repo naming the repository gp_resolve_repo
 # resolved, so that gh never picks one by its own choice of remote.
-gp_gh() {
-  local rc=0 call="$1 $2"
+gp_try_gh() {
   if [ "$1" = api ]; then
     shift
-    gh api --hostname "$GP_HOST" "$@" || rc=$?
+    gh api --hostname "$GP_HOST" "$@"
   else
-    gh "$@" || rc=$?
+    gh "$@"
   fi
+}
+
+# gp_gh <gh args...> -- gp_try_gh, for a call whose failure is the
+# verb's. gh's stderr has already reached ours; add the catalogue line
+# naming the call and exit 1. Call it as `out=$(gp_gh ...) || exit $?`,
+# since an exit inside a command substitution leaves only its subshell.
+gp_gh() {
+  local rc=0
+  gp_try_gh "$@" || rc=$?
   if [ "$rc" -ne 0 ]; then
-    gp_err_gh "$call" "$rc"
+    gp_err_gh "$1 $2" "$rc"
   fi
 }
 
@@ -114,6 +121,20 @@ gp_github_ref() {
     0 | 2 | 3) return "$rc" ;;
   esac
   gp_err_github_ref "$1" "$rc"
+}
+
+# gp_issues <script> <args...> -- run a script the issues plugin puts on
+# PATH, passing its stdout through. On failure its stderr has already
+# reached ours, and may point at its stdout, so that goes to stderr too;
+# then add the catalogue line naming the script and exit 1.
+gp_issues() {
+  local out rc=0
+  out=$("$@" || exit) || rc=$?
+  if [ "$rc" -ne 0 ]; then
+    [ -z "$out" ] || printf '%s\n' "$out" >&2
+    gp_err_issues "$1" "$rc"
+  fi
+  printf '%s\n' "$out"
 }
 
 # gp_current_repo -- set GP_CUR_HOST, GP_CUR_OWNER and GP_CUR_REPO to
@@ -349,6 +370,31 @@ gp_closing_issues() {
   done | sort -nu || exit 1
 }
 
+# gp_number_kind <N> -- print what number N names in the PR's repository:
+# `Issue`, `PullRequest`, or nothing when it names neither. gh exits
+# non-zero for a number that names nothing, with GitHub's NOT_FOUND on
+# stdout; any other failure is the verb's. A number past GraphQL's 32-bit
+# Int names nothing, and is not sent. Call it after gp_resolve_repo.
+gp_number_kind() {
+  local out rc=0 missing
+  if [ "${#1}" -gt 10 ] || [ "$1" -gt 2147483647 ]; then
+    return 0
+  fi
+  out=$(gp_try_gh api graphql -f owner="$GP_OWNER" -f repo="$GP_REPO" -F number="$1" \
+    -f query="query(\$owner: String!, \$repo: String!, \$number: Int!) {
+      repository(owner: \$owner, name: \$repo) {
+        issueOrPullRequest(number: \$number) { __typename }
+      }
+    }" || exit) || rc=$?
+  if [ "$rc" -ne 0 ]; then
+    missing=$(printf '%s\n' "$out" | jq -r 'any(.errors[]?;
+      .type == "NOT_FOUND" and .path == ["repository", "issueOrPullRequest"])' 2>/dev/null || true)
+    [ "$missing" = true ] || gp_err_gh "api graphql" "$rc"
+    return 0
+  fi
+  printf '%s\n' "$out" | jq -r '.data.repository.issueOrPullRequest.__typename // ""'
+}
+
 # gp_repo_path <suffix> -- a REST path under the PR's repository, which
 # gp_resolve_repo resolves. The host is gp_gh's --hostname.
 gp_repo_path() {
@@ -507,6 +553,19 @@ gp_err_gh() { gp_fail 1 "gh $1 failed (exit $2)"; }
 # name, such as bash's 127 when it is not on PATH, or a 3 from a call whose
 # --in leaves no checkout lookup to fail.
 gp_err_github_ref() { gp_fail 1 "github-ref $1 failed (exit $2); github-prs needs the github-tools plugin enabled"; }
+# gp_err_issues <issues script> <its exit status>
+gp_err_issues() {
+  if [ "$2" -eq 127 ]; then
+    gp_fail 1 "$1 is not on PATH; github-prs needs the issues plugin enabled"
+  fi
+  gp_fail 1 "$1 failed (exit $2)"
+}
+# gp_err_branch_left <branch> <owner/repo> <status> -- pr-abandon's last
+# step, the remote deletion, failed with <status> after printing its own
+# catalogue line; exit with that status, 1 or 3.
+gp_err_branch_left() {
+  gp_fail "$3" "PR $GP_PR_NAME is closed; the remote branch $1 on $2 is all that is left to delete"
+}
 # gp_err_no_current_repo <github-ref origin's exit status>
 gp_err_no_current_repo() {
   gp_fail 1 "could not resolve the current repository from the checkout's \`origin\` remote (github-ref origin exit $1)"
@@ -533,7 +592,44 @@ gp_err_config_key() {
   gp_fail 4 "\`.issues/repo-config.md\` has no \`$1\` in its front matter."
 }
 
-# Exit 4: pr-abandon's refusal.
+gp_err_no_status_slot() {
+  gp_fail 4 "\`.issues/repo-config.md\` configures no \`status\` slot. Run \`/repo-config\` to add one."
+}
+gp_err_no_backlog() {
+  gp_fail 4 "The \`status\` slot in \`.issues/repo-config.md\` has no \`Backlog\` option. Run \`/repo-config\` to reconfigure it."
+}
+
+# Exit 4: pr-abandon's refusals.
 gp_err_merged() {
   gp_fail 4 "PR $GP_PR_NAME is merged; a merged pull request is not abandoned."
+}
+gp_err_closed() {
+  gp_fail 4 "PR $GP_PR_NAME is already closed; only an open pull request is abandoned."
+}
+# gp_err_fork <the fork's owner/repo, empty when it was deleted>
+gp_err_fork() {
+  local fork="a fork that was deleted"
+  [ -z "$1" ] || fork="the fork $1"
+  gp_fail 4 "PR $GP_PR_NAME is from $fork; a pull request from a fork is not abandoned."
+}
+gp_err_other_repo() {
+  gp_fail 4 "PR $GP_PR_NAME is not in the current repository; only a pull request of the repository $GP_PROGRAM runs in is abandoned."
+}
+# gp_err_default_branch <branch>
+gp_err_default_branch() {
+  gp_fail 4 "PR $GP_PR_NAME has the default branch $1 as its head; abandoning it would delete that branch."
+}
+# gp_err_default_held <head branch> <default branch> <worktree>
+gp_err_default_held() {
+  gp_fail 4 "This checkout is on $1 and cannot switch to $2, which the worktree at $3 has checked out. Run $GP_PROGRAM from $3."
+}
+# gp_err_unfinished <rebase|bisect> <branch> <worktree>
+gp_err_unfinished() {
+  gp_fail 4 "A $1 of $2 is unfinished in the worktree at $3. Finish or abort it first."
+}
+# gp_err_not_an_issue <N> <gp_number_kind's answer>
+gp_err_not_an_issue() {
+  local what="names nothing in the PR's repository"
+  [ "$2" != PullRequest ] || what="is a pull request"
+  gp_fail 4 "PR $GP_PR_NAME has a closing line for #$1, which $what, not an issue. Take the line out of the PR's body first."
 }

@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 #
-# pr-abandon -- close a pull request without merging, re-read it and fail
-# unless it is closed, then delete its head branch on the remote and fail
-# unless the branch is gone. A merged PR is refused before anything is
-# sent. The head branch is kept when it is in a fork, deleted or not,
-# when it is the repository's default branch, or when another open PR
-# uses it. Every change goes through the GitHub API, so no local branch
-# is changed.
+# pr-abandon -- abandon an open pull request of the current repository:
+# delete the local branch named like its head branch, released first from
+# every worktree that has it checked out; set each issue the PR's body
+# closes to Backlog and unassign it; close the PR and re-read it; then
+# delete the head branch on the remote and re-read that. The close comes
+# after everything a second run can repeat, because a closed PR is
+# refused. Every refusal is decided before the first change.
 #
 # The contract is plugins/github-prs/skills/pr-abandon/SKILL.md.
 set -euo pipefail
@@ -19,72 +19,242 @@ usage() {
 
 [ "$#" -eq 1 ] || gp_err_one_pr
 gp_parse_pr "$1"
+foreign=$(gp_other_repo) || exit $?
+[ -z "$foreign" ] || gp_err_other_repo
 gp_resolve_repo
 
+# --- The PR, and whether it can be abandoned ------------------------------
+
 # A head repository GitHub reports as null is a fork that was deleted,
-# read as an empty line; only its owner's login is still known.
+# read as an empty line.
 path=$(gp_repo_path "pulls/$GP_PR") || exit $?
 info=$(gp_gh api "$path" --jq '.state, .merged, .head.ref,
-  (.head.repo.full_name // ""), (.head.user.login // ""),
-  .base.repo.full_name, .base.repo.default_branch') || exit $?
+  (.head.repo.full_name // ""), .base.repo.full_name, .base.repo.default_branch') || exit $?
 {
   read -r state
   read -r merged
   read -r branch
   read -r head_repo
-  read -r head_owner
   read -r base_repo
   read -r default_branch
 } <<<"$info"
 
 [ "$merged" != true ] || gp_err_merged
-
-if [ "$state" = closed ]; then
-  echo "PR $GP_PR_NAME is already closed"
-else
-  gp_pr close >/dev/null
-  state=$(gp_pr view --json state --jq .state) || exit $?
-  [ "$state" = CLOSED ] || gp_err_close_not_landed "$state"
-  echo "PR $GP_PR_NAME is now closed"
-fi
-
-if [ -z "$head_repo" ]; then
-  echo "Kept branch $branch: its fork by $head_owner was deleted"
-  exit 0
-fi
+[ "$state" = open ] || gp_err_closed
 head_lc=$(gp_lc "$head_repo") || exit $?
 base_lc=$(gp_lc "$base_repo") || exit $?
-if [ "$head_lc" != "$base_lc" ]; then
-  echo "Kept branch $branch: it is in the fork $head_repo"
-  exit 0
-fi
-if [ "$branch" = "$default_branch" ]; then
-  echo "Kept branch $branch: it is the default branch"
-  exit 0
+[ "$head_lc" = "$base_lc" ] || gp_err_fork "$head_repo"
+[ "$branch" != "$default_branch" ] || gp_err_default_branch "$branch"
+
+# --- The worktrees --------------------------------------------------------
+
+top=$(git rev-parse --show-toplevel || exit) || gp_err_not_a_repo
+here=$(git rev-parse --absolute-git-dir)
+common=$(git rev-parse --path-format=absolute --git-common-dir)
+
+# load_worktrees -- set ADMINS and TREES, index for index, to each
+# worktree's administrative directory and path. Everything read or
+# written about a worktree goes through the administrative directory: a
+# worktree whose directory is gone still holds its branch, and git run in
+# a path that lost its .git answers for whatever repository encloses it.
+# A bare repository's own HEAD holds no branch, so it is left out.
+load_worktrees() {
+  local list line main='' bare='' admin tree
+  list=$(git worktree list --porcelain)
+  # The main worktree is the first entry, and a blank line ends it.
+  while IFS= read -r line; do
+    case "$line" in
+      'worktree '*) main=${line#worktree } ;;
+      bare) bare=yes ;;
+      '') break ;;
+    esac
+  done <<<"$list"
+  ADMINS=()
+  TREES=()
+  if [ -z "$bare" ]; then
+    ADMINS=("$common")
+    TREES=("$main")
+  fi
+  for admin in "$common"/worktrees/*; do
+    [ -f "$admin/gitdir" ] || continue
+    tree=$(cat "$admin/gitdir")
+    tree=${tree%/.git}
+    # Under worktree.useRelativePaths the path is relative to $admin.
+    case "$tree" in
+      /*) ;;
+      *)
+        tree="$admin/$tree"
+        if [ -d "$tree" ]; then
+          tree=$(cd "$tree" && pwd -P)
+        fi
+        ;;
+    esac
+    ADMINS[${#ADMINS[@]}]=$admin
+    TREES[${#TREES[@]}]=$tree
+  done
+}
+
+# head_of <admin dir> -- print the ref that worktree's HEAD names, and
+# nothing when it is detached.
+head_of() { git --git-dir="$1" symbolic-ref -q HEAD || true; }
+
+# unfinished_in <admin dir> -- print `rebase` or `bisect` when that
+# worktree has one of $branch unfinished, and nothing otherwise. A rebase
+# is of $branch when it was started on it, or when --update-refs has it
+# rewriting it. BISECT_START holds the branch without its refs/heads/.
+unfinished_in() {
+  local file start
+  for file in rebase-merge/head-name rebase-apply/head-name rebase-merge/update-refs; do
+    if [ -f "$1/$file" ] && grep -qxF -- "refs/heads/$branch" "$1/$file"; then
+      echo rebase
+      return 0
+    fi
+  done
+  if [ -f "$1/BISECT_LOG" ] && [ -f "$1/BISECT_START" ]; then
+    start=$(cat "$1/BISECT_START")
+    if [ "$start" = "$branch" ]; then
+      echo bisect
+    fi
+  fi
+}
+
+load_worktrees
+current_head=$(head_of "$here") || exit $?
+default_tree=
+i=0
+while [ "$i" -lt "${#ADMINS[@]}" ]; do
+  unfinished=$(unfinished_in "${ADMINS[$i]}") || exit $?
+  [ -z "$unfinished" ] || gp_err_unfinished "$unfinished" "$branch" "${TREES[$i]}"
+  head=$(head_of "${ADMINS[$i]}") || exit $?
+  if [ "$head" = "refs/heads/$default_branch" ]; then
+    default_tree=${TREES[$i]}
+  fi
+  i=$((i + 1))
+done
+
+switching=
+if [ "$current_head" = "refs/heads/$branch" ]; then
+  switching=yes
+  [ -z "$default_tree" ] || gp_err_default_held "$branch" "$default_branch" "$default_tree"
 fi
 
-# This PR is closed by now, so an open PR with the same head is another.
-path=$(gp_repo_path pulls) || exit $?
-url=$(gp_gh api "$path" -X GET -f state=open \
-  -f "head=${base_repo%%/*}:$branch" -f per_page=1 --jq '.[0].html_url // ""') || exit $?
-if [ -n "$url" ]; then
-  rc=0
-  line=$(gp_github_ref item --type pr --in "$GP_REPO_ARG" -- "$url" || exit) || rc=$?
-  case "$rc" in
-    0) ;;
-    2 | 3) gp_err_github_ref item "$rc" ;;
-    *) exit "$rc" ;;
-  esac
-  IFS='|' read -r host owner repo n _ <<<"$line"
-  echo "Kept branch $branch: open PR $host/$owner/$repo#$n uses it"
-  exit 0
+# --- The status slot ------------------------------------------------------
+
+# The issues are reset after the switch, so the repo-config that counts
+# is the one the switch leaves: the default branch's where it differs
+# from HEAD's, and the file in the checkout otherwise. The former is
+# staged in a scratch repository, since issue-field-options reads the
+# file at the top of the repository it runs in.
+CONFIG=.issues/repo-config.md
+config_dir=$top
+if [ -n "$switching" ]; then
+  target=$(git rev-parse -q --verify "refs/heads/$default_branch^{commit}" ||
+    git rev-parse -q --verify "refs/remotes/origin/$default_branch^{commit}" || true)
+  if [ -n "$target" ]; then
+    old_blob=$(git rev-parse -q --verify "HEAD:$CONFIG" || true)
+    new_blob=$(git rev-parse -q --verify "$target:$CONFIG" || true)
+    if [ "$old_blob" != "$new_blob" ]; then
+      [ -n "$new_blob" ] || gp_err_no_config
+      config_dir=$(mktemp -d "${TMPDIR:-/tmp}/pr-abandon.XXXXXX")
+      trap 'rm -rf "$config_dir"' EXIT
+      git init -q "$config_dir"
+      mkdir "$config_dir/.issues"
+      git cat-file blob "$new_blob" >"$config_dir/$CONFIG"
+    fi
+  fi
 fi
+[ -f "$config_dir/$CONFIG" ] || gp_err_no_config
+
+slot=$(cd "$config_dir" && gp_issues issue-field-options status) || exit $?
+case "$slot" in
+  'status: unconfigured') gp_err_no_status_slot ;;
+  'status: '*) ;;
+  *) gp_err_no_status_slot ;;
+esac
+# The options are the lines after the first, each indented by two spaces;
+# the issues scripts match a name without regard to case.
+backlog=$(awk 'NR > 1 && tolower($0) == "  backlog" { print substr($0, 3) }' <<<"$slot")
+[ -n "$backlog" ] || gp_err_no_backlog
+
+# --- The issues the PR closes ---------------------------------------------
+
+body=$(gp_read_body "pulls/$GP_PR") || exit $?
+issues=$(gp_closing_issues "$body") || exit $?
+for n in $issues; do
+  kind=$(gp_number_kind "$n") || exit $?
+  [ "$kind" = Issue ] || gp_err_not_an_issue "$n" "$kind"
+done
 
 # Each segment of the branch is percent-encoded on its own, so its
 # slashes stay path separators.
 enc=$(jq -rn --arg b "$branch" '$b | split("/") | map(@uri) | join("/")')
 match_path=$(gp_repo_path "git/matching-refs/heads/$enc") || exit $?
 ref_path=$(gp_repo_path "git/refs/heads/$enc") || exit $?
+
+# --- Step 1: delete the local branch --------------------------------------
+
+# detach_worktrees -- detach the HEAD of every worktree that has $branch
+# checked out, leaving its files and index alone, and print a line for
+# each.
+detach_worktrees() {
+  local tip head i=0
+  tip=$(git rev-parse --verify "refs/heads/$branch^{commit}")
+  while [ "$i" -lt "${#ADMINS[@]}" ]; do
+    head=$(head_of "${ADMINS[$i]}") || exit $?
+    if [ "$head" = "refs/heads/$branch" ]; then
+      git --git-dir="${ADMINS[$i]}" update-ref --no-deref HEAD "$tip"
+      echo "Detached ${TREES[$i]} from $branch"
+    fi
+    i=$((i + 1))
+  done
+}
+
+# for-each-ref also lists the refs under $branch/, so only an exact match
+# counts.
+ref=$(git for-each-ref --format='%(refname)' "refs/heads/$branch")
+if [ "$ref" = "refs/heads/$branch" ]; then
+  if [ -n "$switching" ]; then
+    git switch -q "$default_branch" >/dev/null || gp_err_git "git switch $default_branch"
+    echo "Switched $top to $default_branch"
+  fi
+  detach_worktrees
+  git branch -q -D "$branch" || gp_err_git "git branch -D $branch"
+  echo "Deleted local branch $branch"
+else
+  echo "Local branch $branch is already gone"
+fi
+
+# --- Step 2: reset the issues ---------------------------------------------
+
+# reset_issue <N> -- set the issue's status to Backlog and remove its
+# assignees, read from issue-view's `Assignees:` row. Its first line is
+# the title, and its rows end at `Body:`.
+reset_issue() {
+  local ref="#$1" view assignees
+  gp_issues issue-set-status "$ref" "$backlog" >/dev/null
+  view=$(gp_issues issue-view "$ref") || exit $?
+  assignees=$(awk '
+    $0 == "Body:" { body = 1 }
+    !body && NR > 1 && $1 == "Assignees:" { sub(/^[^:]*:[ ]*/, ""); print }
+  ' <<<"$view")
+  if [ "$assignees" != "(none)" ]; then
+    gp_issues issue-update "$ref" --remove-assignees "$assignees" >/dev/null
+  fi
+  echo "Reset issue $ref: status $backlog, assignees removed"
+}
+
+for n in $issues; do
+  reset_issue "$n"
+done
+
+# --- Step 3: close the PR -------------------------------------------------
+
+gp_pr close >/dev/null
+state=$(gp_pr view --json state --jq .state) || exit $?
+[ "$state" = CLOSED ] || gp_err_close_not_landed "$state"
+echo "PR $GP_PR_NAME is now closed"
+
+# --- Step 4: delete the head branch on the remote -------------------------
 
 # branch_on_remote -- print `yes` when refs/heads/<branch> exists on the
 # PR's repository, and nothing otherwise. matching-refs lists every ref
@@ -100,13 +270,20 @@ branch_on_remote() {
   done <<<"$refs"
 }
 
-present=$(branch_on_remote) || exit $?
-if [ -z "$present" ]; then
-  echo "Branch $branch on $base_repo is already gone"
-  exit 0
-fi
+# delete_remote_branch -- delete the head branch on the remote, re-read
+# that, and print what became of it.
+delete_remote_branch() {
+  local present
+  present=$(branch_on_remote) || exit $?
+  if [ -z "$present" ]; then
+    echo "Branch $branch on $base_repo is already gone"
+    return 0
+  fi
+  gp_gh api "$ref_path" -X DELETE >/dev/null
+  present=$(branch_on_remote) || exit $?
+  [ -z "$present" ] || gp_err_branch_not_deleted "$branch" "$base_repo"
+  echo "Deleted branch $branch on $base_repo"
+}
 
-gp_gh api "$ref_path" -X DELETE >/dev/null
-present=$(branch_on_remote) || exit $?
-[ -z "$present" ] || gp_err_branch_not_deleted "$branch" "$base_repo"
-echo "Deleted branch $branch on $base_repo"
+line=$(delete_remote_branch) || gp_err_branch_left "$branch" "$base_repo" "$?"
+echo "$line"
