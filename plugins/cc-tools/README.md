@@ -95,9 +95,9 @@ Each of these gets worse the longer you leave it:
   to start without it on `PATH`, whether or not the launch names an
   account.
 - **The `sdlc` plugin, enabled**, if you want `cr --issues`,
-  `cr --orchestrate` or `cr --orchestrate-ready`. They name the session
+  `cr --orchestrate` or `cr --orchestrate-groom`. They name the session
   with its `/sdlc:orchestrate-slug`, and the last two start its
-  `/sdlc:orchestrate` and `/sdlc:orchestrate-ready`. cc-tools does not
+  `/sdlc:orchestrate` and `/sdlc:orchestrate-groom`. cc-tools does not
   install it for you, because an install would reach every cc-tools
   user for flags most never pass, and `cr` does not check for it. Under
   `--as <name>` it has to be enabled for that account.
@@ -176,7 +176,7 @@ repo you are in, named after that repo. Its shape:
 cr [--cr-strict] [--as <name>] [--design] [--name-prefix <text>]
    [--plugin-overrides | --no-plugin-overrides]
    [--remote-work rc|slack|none]
-   [--issues | --orchestrate | --orchestrate-ready]
+   [--issues | --orchestrate | --orchestrate-groom]
    [<issue>… | <name-word>…] [<claude-argument>…]
 ```
 
@@ -184,7 +184,7 @@ cr [--cr-strict] [--as <name>] [--design] [--name-prefix <text>]
 `--plugin-overrides`, `--no-plugin-overrides` and
 `--remote-work <value>`
 are `cr`'s own flags, and come first, in any order. At most one of
-`--issues`, `--orchestrate` and `--orchestrate-ready` follows them, and
+`--issues`, `--orchestrate` and `--orchestrate-groom` follows them, and
 names the session after the issues given, per "Naming a session after
 issues" below. Without one, the arguments before the first
 `-`-prefixed one become the session
@@ -492,7 +492,7 @@ and exit 1:
 - `--remote-work=<value>` in place of `--remote-work <value>`.
 
 **Naming a session after issues.** `--issues`, `--orchestrate` and
-`--orchestrate-ready` each take the arguments after them, up to the
+`--orchestrate-groom` each take the arguments after them, up to the
 next `-`-prefixed one, as issues of the repo, each `N` or `#N`, at
 least one. The session is then named for what the issues are about
 rather than by name words:
@@ -514,8 +514,8 @@ The issue flags differ in how the session starts:
 - `--issues` starts it with no prompt.
 - `--orchestrate` starts it with `/sdlc:orchestrate <issue>…` as its
   first prompt.
-- `--orchestrate-ready` starts it with
-  `/sdlc:orchestrate-ready <issue>…` as its first prompt.
+- `--orchestrate-groom` starts it with
+  `/sdlc:orchestrate-groom <issue>…` as its first prompt.
 
 The issues reach the prompt as you typed them, in the order given.
 `--design` combines with each: the session gets the design arguments

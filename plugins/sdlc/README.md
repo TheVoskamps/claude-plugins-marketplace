@@ -62,12 +62,12 @@ has.
 Groom each issue, then run the orchestrator on the groomed issues:
 
 ```text
-/sdlc:orchestrate-ready 101
-/sdlc:orchestrate-ready 104
+/sdlc:orchestrate-groom 101
+/sdlc:orchestrate-groom 104
 /sdlc:orchestrate 101 104
 ```
 
-`/sdlc:orchestrate-ready` is a conversation about one issue. It ends
+`/sdlc:orchestrate-groom` is a conversation about one issue. It ends
 with the issue's body rewritten to the bar the orchestrator holds and
 the issue's status set to Ready, or to Todo on a board with no Ready.
 
@@ -122,7 +122,7 @@ restores it.
 
 ### Grooming
 
-`/sdlc:orchestrate-ready` checks the issue against the readiness bar
+`/sdlc:orchestrate-groom` checks the issue against the readiness bar
 and lists every gap it found before its first question. A gap the
 rewrite repairs is listed with its repair. A commitment the design
 makes with no criterion covering it is listed with no answer, because
@@ -217,7 +217,7 @@ stamp decides the rest:
 A file the diff renames counts as changed under its old and its new
 path.
 
-`/sdlc:orchestrate-ready` writes the stamp after its final `ready`
+`/sdlc:orchestrate-groom` writes the stamp after its final `ready`
 verdict, once no design question waits on your answer.
 `/sdlc:orchestrate` writes it after a `ready` verdict from a narrowed
 or full check. After a skipped check neither writes.
@@ -235,7 +235,7 @@ that check was itself skipped on a stamp that already matches.
 Any other write that fails, that second write included, leaves the
 issue not ready, because an issue reported ready with no stamp would be
 graded from scratch by the run that picks it up.
-`/sdlc:orchestrate-ready` then sets no status and reports the issue as
+`/sdlc:orchestrate-groom` then sets no status and reports the issue as
 not ready, and `/sdlc:orchestrate` stops before any branch, spawn or
 status change. Each prints the script's output verbatim.
 
@@ -788,7 +788,7 @@ column of its own, never as a pick.
 - **It merges nothing.** A PR merges by your hand or by the
   repository's own auto-merge; the run watches for it.
 - **`/sdlc:orchestrate` does not groom.** It stops on an issue that
-  falls short of the readiness bar and names `/sdlc:orchestrate-ready`.
+  falls short of the readiness bar and names `/sdlc:orchestrate-groom`.
 - **It does not make an unavailable issue available.** A closed issue,
   one an open PR already closes, one a local branch names, or one at a
   status the config does not allow is refused. Reopening it, closing
@@ -852,7 +852,7 @@ A key set at no tier takes its default.
 | `merge-poll-error-max-retries` | positive integer | `15` | How many consecutive polls failing on a transient error are retried before the next one ends the watch. |
 | `ready-rewrite-approval` | `ask`, `auto` | `ask` | Whether grooming asks you to approve the acceptance criteria and the files-affected list before it rewrites the issue's body. |
 | `orchestrate-statuses` | list of status names | `[Todo, Ready]` | The statuses an issue may be at for `/sdlc:orchestrate` to run on it. |
-| `orchestrate-ready-statuses` | list of status names | `[Backlog, Todo, Ready]` | The statuses an issue may be at for `/sdlc:orchestrate-ready` to run on it. |
+| `orchestrate-groom-statuses` | list of status names | `[Backlog, Todo, Ready]` | The statuses an issue may be at for `/sdlc:orchestrate-groom` to run on it. |
 | `follow-up-issue-type` | `repo-default`, `ask`, a type name | `repo-default` | The type a follow-up issue you order is filed with. |
 | `follow-up-issue-priority` | `repo-default`, `ask`, an option name | `repo-default` | Its priority. |
 | `follow-up-issue-status` | `repo-default`, `ask`, an option name | `repo-default` | Its status. |
@@ -896,7 +896,7 @@ The verbs you run:
 
 | Skill | Purpose |
 | --- | --- |
-| `/sdlc:orchestrate-ready <issue>` | Groom one issue until the readiness check passes, then stamp the verdict on the issue and set its status. Interactive. |
+| `/sdlc:orchestrate-groom <issue>` | Groom one issue until the readiness check passes, then stamp the verdict on the issue and set its status. Interactive. |
 | `/sdlc:orchestrate <issue>…` | Plan, implement, review and bring to merge one or more issues, refusing any that fails the readiness check. |
 | `/sdlc:git-review-pr <PR> [--generator-effort <low\|medium\|high\|xhigh>] [--full] [--mode <mode>]` | Review one PR outside an orchestrate run. `--mode` is `code-and-instruction-markdown`, the default, or `documentation`. |
 | `/sdlc:git-review-pr <PR> --skill <name> [--level <low\|medium\|high\|xhigh\|max>]` | Run one review skill over one PR as a one-reviewer independent pass, outside an orchestrate run. `--level` is required with `--skill code-review` and refused with any other skill. |
