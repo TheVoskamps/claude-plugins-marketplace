@@ -13,7 +13,7 @@
 # Usage: cr [--cr-strict] [--as <name>] [--design] [--name-prefix <text>]
 #           [--plugin-overrides | --no-plugin-overrides]
 #           [--remote-work rc|slack|none]
-#           [--issues | --orchestrate | --orchestrate-ready]
+#           [--issues | --orchestrate | --orchestrate-groom]
 #           [<issue>… | <name-word>…] [<claude-argument>…]
 #
 # It accepts and refuses --as, --plugin-overrides and --no-plugin-overrides

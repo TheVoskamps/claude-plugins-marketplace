@@ -1076,7 +1076,7 @@ check_contains "$ERR" "  beta  from 7  at c7" "--as: the account's overrides are
 rm -r "$SETS/work_1-a"
 
 # The naming run gets the set too, after the wait.
-for flag in --issues --orchestrate --orchestrate-ready; do
+for flag in --issues --orchestrate --orchestrate-groom; do
   run_cr "$REPO" "$flag" 7
   check "$RC:$(grep cpd= "$SANDBOX/naming.env"):$(grep cpd= "$SANDBOX/claude.env")" "0:cpd=$SETS/default:cpd=$SETS/default" \
     "$flag: the naming run and the session load the same set"
@@ -1201,10 +1201,13 @@ run_cr "$REPO" --orchestrate 7 '#8' --allowedTools Bash
 check "$RC:$ARGS" "0:$(lines --name "Fix the thing #7 #8 my-repo" --remote-control \
   --debug-file "$HOME/.claude/logs/Fix the thing #7 #8 my-repo" "/sdlc:orchestrate 7 #8" --allowedTools Grep Glob \
   --allowedTools Bash)" "--orchestrate: the prompt follows --debug-file's value, ahead of every option taking several values"
-run_cr "$REPO" --orchestrate-ready '#7'
-check "$RC:$(sed -n 6p "$SANDBOX/claude.args"):$(grep -c orchestrate "$SANDBOX/claude.args")" "0:/sdlc:orchestrate-ready #7:1" \
-  "--orchestrate-ready: the prompt is /sdlc:orchestrate-ready with the issues as given"
-check "$(sed -n 2p "$SANDBOX/naming.args")" "/sdlc:orchestrate-slug #7" "--orchestrate-ready: the naming run gets the issues as given"
+run_cr "$REPO" --orchestrate-groom '#7'
+check "$RC:$(sed -n 6p "$SANDBOX/claude.args"):$(grep -c orchestrate "$SANDBOX/claude.args")" "0:/sdlc:orchestrate-groom #7:1" \
+  "--orchestrate-groom: the prompt is /sdlc:orchestrate-groom with the issues as given"
+check "$(sed -n 2p "$SANDBOX/naming.args")" "/sdlc:orchestrate-slug #7" "--orchestrate-groom: the naming run gets the issues as given"
+run_cr "$REPO" --orchestrate-ready 7
+check "$RC:$(no_naming):$(tail -n 2 "$SANDBOX/claude.args")" "0::$(lines --orchestrate-ready 7)" \
+  "--orchestrate-ready: no issue flag of cr's, so it passes to claude and no naming run starts"
 
 run_cr "$REPO" --name-prefix "WIP x" --issues 7
 check "$RC:$(sed -n 2p "$SANDBOX/claude.args")" "0:WIP x: Fix the thing #7 my-repo" "--name-prefix: the session is <text>: <slug-line> <repo>"
@@ -1217,7 +1220,7 @@ check "$RC:$(sed -n 2p "$SANDBOX/claude.args")" "0:anything at all #8. my-repo" 
 rm "$SANDBOX/naming.out"
 
 # --design with every issue flag, and every leading option in any order.
-for flag in --issues --orchestrate --orchestrate-ready; do
+for flag in --issues --orchestrate --orchestrate-groom; do
   run_cr "$REPO" --name-prefix p --design --cr-strict "$flag" 7 --model opus
   check "$RC:$(sed -n 2p "$SANDBOX/claude.args")" "0:p: Fix the thing #7 my-repo" "--design $flag: the slug-derived name"
   check "$(sed -n '/^--effort$/,$p' "$SANDBOX/claude.args")" "$(lines --effort medium --model opus)" \
@@ -1290,14 +1293,14 @@ bad_flags() {
 }
 bad_flags "--design twice" "--design is given twice" --design --cr-strict --design x
 bad_flags "--name-prefix twice" "--name-prefix is given twice" --name-prefix a --name-prefix b --issues 7
-bad_flags "two issue flags" "give at most one of --issues, --orchestrate and --orchestrate-ready" --issues 7 --orchestrate 8
+bad_flags "two issue flags" "give at most one of --issues, --orchestrate and --orchestrate-groom" --issues 7 --orchestrate 8
 bad_flags "two issue flags, no issue between" "--issues needs at least one issue, as N or #N" --issues --orchestrate 8
 bad_flags "--name-prefix=<text>" "spell the prefix as '--name-prefix <text>', not '--name-prefix=x'" --name-prefix=x --issues 7
 bad_flags "--name-prefix empty" "--name-prefix needs non-empty text" --name-prefix "" --issues 7
 bad_flags "--name-prefix with no text" "--name-prefix needs non-empty text" --name-prefix
 bad_flags "--name-prefix without an issue flag" \
-  "--name-prefix needs one of --issues, --orchestrate and --orchestrate-ready" --name-prefix x foo
-for flag in --issues --orchestrate --orchestrate-ready; do
+  "--name-prefix needs one of --issues, --orchestrate and --orchestrate-groom" --name-prefix x foo
+for flag in --issues --orchestrate --orchestrate-groom; do
   bad_flags "$flag with no issue" "$flag needs at least one issue, as N or #N" "$flag"
   bad_flags "$flag then a flag" "$flag needs at least one issue, as N or #N" "$flag" --model opus
   for bad in 7x '#' '' '##7' owner/repo#7; do
@@ -1336,7 +1339,7 @@ swapped() {
 # in the remote ones alone. The date stamp could differ between two
 # launches, so every case names the session.
 design_config 'cr-design-args: "Bash --effort high"'
-for flags in "x --model opus" "--orchestrate 7 --model opus" "--orchestrate-ready 7 --verbose" "--issues 7" \
+for flags in "x --model opus" "--orchestrate 7 --model opus" "--orchestrate-groom 7 --verbose" "--issues 7" \
   "--design x --model opus" "--design --orchestrate 7 --model opus" "--cr-strict --as work_1-a x"; do
   read -ra words <<<"$flags"
   run_cr "$REPO" "${words[@]}"
@@ -1361,7 +1364,7 @@ for flags in "x --model opus" "--orchestrate 7 --model opus" "--orchestrate-read
 done
 rm "$CC_CONFIG"
 
-for flag in --issues --orchestrate --orchestrate-ready; do
+for flag in --issues --orchestrate --orchestrate-groom; do
   run_cr "$REPO" --remote-work slack "$flag" 7
   check "$RC:$(cat "$SANDBOX/naming.args"):$(src naming.allenv)" \
     "0:$(naming_args "/sdlc:orchestrate-slug 7" "cr naming #7 my-repo"):" \

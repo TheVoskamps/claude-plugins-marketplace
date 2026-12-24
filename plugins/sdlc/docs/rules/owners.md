@@ -38,8 +38,8 @@ no row names is owned by the file its name points at.
 | How a body is split into sections and bullets, each gap line, each refusal, and the exit statuses | `bin/sdlc-readiness-check` |
 | The readiness stamp's format and hash, each `check` verdict, each `write` refusal, and the exit statuses | `bin/sdlc-readiness-stamp` |
 | The trace, the grading each stamp verdict calls for, and how a caller writes the stamp | `skills/orchestrate-readiness/SKILL.md` |
-| When a stamp is written | `skills/orchestrate-ready/SKILL.md` and `skills/orchestrate/SKILL.md`, each for its own runs |
-| Which gaps grooming repairs with no question, and the closing approval | `skills/orchestrate-ready/SKILL.md` |
+| When a stamp is written | `skills/orchestrate-groom/SKILL.md` and `skills/orchestrate/SKILL.md`, each for its own runs |
+| Which gaps grooming repairs with no question, and the closing approval | `skills/orchestrate-groom/SKILL.md` |
 
 ## Decisions and config
 

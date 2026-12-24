@@ -6,7 +6,7 @@ value per key, and **how** a writer updates one. It is reference prose,
 not an executable script.
 
 No agent reads these files. `/sdlc:orchestrate` and
-`/sdlc:orchestrate-ready` each resolve them once per run, and a value a
+`/sdlc:orchestrate-groom` each resolve them once per run, and a value a
 teammate needs travels in that teammate's brief.
 The one exception is the `reload-after-compact` hook, which resolves
 `reload-after-compact-token-budget` itself on every compaction, per
@@ -70,7 +70,7 @@ merge-poll-interval-seconds: 300
 | `independent-review-reviewers` | a list of one or more reviewer entries | `['code-review:high']` |
 | `ready-rewrite-approval` | `ask` \| `auto` | `ask` |
 | `orchestrate-statuses` | a list of one or more status names | `[Todo, Ready]` |
-| `orchestrate-ready-statuses` | a list of one or more status names | `[Backlog, Todo, Ready]` |
+| `orchestrate-groom-statuses` | a list of one or more status names | `[Backlog, Todo, Ready]` |
 | `follow-up-issue-type` | `repo-default` \| `ask` \| a type name | `repo-default` |
 | `follow-up-issue-priority` | `repo-default` \| `ask` \| an option name | `repo-default` |
 | `follow-up-issue-status` | `repo-default` \| `ask` \| an option name | `repo-default` |
@@ -173,15 +173,15 @@ merge-poll-interval-seconds: 300
   level or with `ultra` included, is outside the key's allowed values.
   A file writes an entry holding a colon single-quoted, as in
   `independent-review-reviewers: ['code-review:high', security-review]`.
-- **`ready-rewrite-approval`** — whether `/sdlc:orchestrate-ready` asks
+- **`ready-rewrite-approval`** — whether `/sdlc:orchestrate-groom` asks
   the human to approve the acceptance criteria and the files-affected
   list before it rewrites an issue's body. `ask` asks that closing
   question. `auto` rewrites the body without it once every design gap
   has the human's stored answer, and prints the criteria and the file
   list it wrote.
-- **`orchestrate-statuses`**, **`orchestrate-ready-statuses`** — the
+- **`orchestrate-statuses`**, **`orchestrate-groom-statuses`** — the
   statuses an issue may be at for `/sdlc:orchestrate` and for
-  `/sdlc:orchestrate-ready` respectively to run on it. Each skill passes
+  `/sdlc:orchestrate-groom` respectively to run on it. Each skill passes
   every name its key resolves to, its default included, as an
   `--allow-status` of every readiness check it runs. A name is matched
   against the issue's status case-insensitively and literally, so a

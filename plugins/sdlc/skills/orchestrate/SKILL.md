@@ -203,7 +203,7 @@ print what each such issue returned:
 - **No verdict** — the check's stderr, relayed as it stands. Treat it
   as a refusal.
 - **A gap list** — print it, and say to run
-  `/sdlc:orchestrate-ready <N>` on the issue. Do not run that skill
+  `/sdlc:orchestrate-groom <N>` on the issue. Do not run that skill
   yourself: grooming is a conversation with the human, and this flow
   is not it.
 

@@ -18,7 +18,7 @@
 # Usage: cr [--cr-strict] [--as <name>] [--design] [--name-prefix <text>]
 #           [--plugin-overrides | --no-plugin-overrides]
 #           [--remote-work rc|slack|none]
-#           [--issues | --orchestrate | --orchestrate-ready]
+#           [--issues | --orchestrate | --orchestrate-groom]
 #           [<issue>… | <name-word>…] [<claude-argument>…]
 #
 #   --cr-strict  refuse to run outside a git repo, or in one with no
@@ -60,13 +60,13 @@
 #   --name-prefix <text>
 #                with an issue flag only: name the session
 #                `<text>: <slug-line> <repo>`
-#   --issues, --orchestrate, --orchestrate-ready
+#   --issues, --orchestrate, --orchestrate-groom
 #                the arguments after it up to the next `-`-prefixed one
 #                are issues, each N or #N, at least one; the session is
 #                named `<slug-line> <repo>`, see "Issue-named sessions"
 #                below. --orchestrate starts the session with the prompt
-#                `/sdlc:orchestrate <issue>…`, --orchestrate-ready with
-#                `/sdlc:orchestrate-ready <issue>…`, --issues with none.
+#                `/sdlc:orchestrate <issue>…`, --orchestrate-groom with
+#                `/sdlc:orchestrate-groom <issue>…`, --issues with none.
 #   <name-word>  without an issue flag, the arguments up to the next
 #                `-`-prefixed one, joined with spaces into the session
 #                name's prefix; with none, the prefix is a `%b%d-%H:%M`
@@ -278,7 +278,7 @@ while [ "$#" -gt 0 ]; do
       esac
       shift
       ;;
-    --issues | --orchestrate | --orchestrate-ready)
+    --issues | --orchestrate | --orchestrate-groom)
       issue_flag=$1
       shift
       while [ "$#" -gt 0 ]; do
@@ -298,8 +298,8 @@ while [ "$#" -gt 0 ]; do
         exit 1
       fi
       case "${1-}" in
-        --issues | --orchestrate | --orchestrate-ready)
-          echo "cr: give at most one of --issues, --orchestrate and --orchestrate-ready" >&2
+        --issues | --orchestrate | --orchestrate-groom)
+          echo "cr: give at most one of --issues, --orchestrate and --orchestrate-groom" >&2
           exit 1
           ;;
       esac
@@ -335,7 +335,7 @@ while [ "$#" -gt 0 ]; do
   shift
 done
 if [ "$prefix_set" -eq 1 ] && [ -z "$issue_flag" ]; then
-  echo "cr: --name-prefix needs one of --issues, --orchestrate and --orchestrate-ready" >&2
+  echo "cr: --name-prefix needs one of --issues, --orchestrate and --orchestrate-groom" >&2
   exit 1
 fi
 
@@ -883,7 +883,7 @@ if [ -n "$issue_flag" ]; then
   fi
   case "$issue_flag" in
     --orchestrate) prompt=("/sdlc:orchestrate ${issues[*]}") ;;
-    --orchestrate-ready) prompt=("/sdlc:orchestrate-ready ${issues[*]}") ;;
+    --orchestrate-groom) prompt=("/sdlc:orchestrate-groom ${issues[*]}") ;;
   esac
 else
   suffix="${name_words[*]-}"
