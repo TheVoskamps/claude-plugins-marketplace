@@ -396,7 +396,7 @@ gp_number_kind() {
 }
 
 # gp_repo_path <suffix> -- a REST path under the PR's repository, which
-# gp_resolve_repo resolves. The host is gp_gh's --hostname.
+# gp_resolve_repo resolves. The host is gp_try_gh's --hostname.
 gp_repo_path() {
   gp_resolve_repo
   printf 'repos/%s/%s/%s\n' "$GP_OWNER" "$GP_REPO" "$1"

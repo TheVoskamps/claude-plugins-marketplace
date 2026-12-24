@@ -1494,6 +1494,7 @@ check "$(local_branches)" "feature feature-two main " "pr-abandon: an unreadable
 
 # unreadable <what> <read> -- run the case, whose repository cannot be read
 # in full, and check that it exits 1 saying <read> failed, changing nothing.
+# The caller sets HEAD_BEFORE to the ref the checkout's HEAD names.
 unreadable() {
   run pr-abandon 7
   check "$RC" "1" "pr-abandon: exit 1 on $1"
