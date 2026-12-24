@@ -95,8 +95,14 @@ load_worktrees() {
 }
 
 # head_of <admin dir> -- print the ref that worktree's HEAD names, and
-# nothing when it is detached.
-head_of() { git --git-dir="$1" symbolic-ref -q HEAD || true; }
+# nothing when it is detached, which symbolic-ref -q answers with status
+# 1. Any other failure is the verb's: call it as
+# `head=$(head_of ...) || exit $?`.
+head_of() {
+  local rc=0
+  git --git-dir="$1" symbolic-ref -q HEAD || rc=$?
+  [ "$rc" -le 1 ] || gp_err_git "git symbolic-ref HEAD in $1"
+}
 
 # unfinished_in <admin dir> -- print `rebase` or `bisect` when that
 # worktree has one of $branch unfinished, and nothing otherwise. A rebase

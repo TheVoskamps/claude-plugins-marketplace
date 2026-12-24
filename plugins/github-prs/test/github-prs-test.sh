@@ -1480,6 +1480,18 @@ check "$RC" "0" "pr-abandon: exit 0 when a holder is registered by a relative pa
 check_contains "$OUT" "Detached $RUN_DIR/held from feature
 " "pr-abandon: names a relatively registered worktree by its absolute path"
 
+# A worktree whose administrative directory lost its HEAD file, which git
+# cannot read.
+abandon_case head-unreadable
+git -C "$RUN_DIR" worktree add -q "$RUN_DIR/held" feature
+rm "$RUN_DIR/.git/worktrees/held/HEAD"
+run pr-abandon 7
+check "$RC" "1" "pr-abandon: exit 1 when a worktree's HEAD cannot be read"
+check_contains "$ERR" "pr-abandon: git symbolic-ref HEAD in $RUN_DIR/.git/worktrees/held failed" \
+  "pr-abandon: an unreadable HEAD is not taken for a detached one"
+check "$OUT:$(calls | grep -cE '^(pr close|issue-set|issue-update)|DELETE')" ":0" "pr-abandon: an unreadable HEAD changes nothing"
+check "$(local_branches)" "feature feature-two main " "pr-abandon: an unreadable HEAD keeps the local branch"
+
 # A switch git refuses, over a file it would overwrite.
 abandon_case switch-refused
 git -C "$RUN_DIR" switch -q feature
