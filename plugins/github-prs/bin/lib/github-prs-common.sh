@@ -17,7 +17,7 @@
 #   3    the verb's own negative outcome: a change that did not land on
 #        the re-read, a PR that is not open, a merge state still UNKNOWN
 #   4    .issues/repo-config.md is missing or lacks a key the verb reads;
-#        for pr-abandon, a merged PR it refuses
+#        for pr-abandon, a PR it refuses
 #   126  bash: a command the verb ran was not executable
 #   127  bash: a command the verb ran was not found
 #   128+N  killed by signal N
@@ -114,6 +114,17 @@ gp_github_ref() {
     0 | 2 | 3) return "$rc" ;;
   esac
   gp_err_github_ref "$1" "$rc"
+}
+
+# gp_issues <script> <args...> -- run a script the issues plugin puts on
+# PATH, passing its stdout through. On failure its stderr has already
+# reached ours; add the catalogue line naming it and exit 1.
+gp_issues() {
+  local rc=0
+  "$@" || rc=$?
+  if [ "$rc" -ne 0 ]; then
+    gp_err_issues "$1" "$rc"
+  fi
 }
 
 # gp_current_repo -- set GP_CUR_HOST, GP_CUR_OWNER and GP_CUR_REPO to
@@ -507,6 +518,19 @@ gp_err_gh() { gp_fail 1 "gh $1 failed (exit $2)"; }
 # name, such as bash's 127 when it is not on PATH, or a 3 from a call whose
 # --in leaves no checkout lookup to fail.
 gp_err_github_ref() { gp_fail 1 "github-ref $1 failed (exit $2); github-prs needs the github-tools plugin enabled"; }
+# gp_err_issues <issues script> <its exit status>
+gp_err_issues() {
+  if [ "$2" -eq 127 ]; then
+    gp_fail 1 "$1 is not on PATH; github-prs needs the issues plugin enabled"
+  fi
+  gp_fail 1 "$1 failed (exit $2)"
+}
+# gp_err_branch_left <branch> <owner/repo> <status> -- pr-abandon's last
+# step, the remote deletion, failed with <status>, 1 or 3, after printing
+# its own catalogue line; exit with that status.
+gp_err_branch_left() {
+  gp_fail "$3" "PR $GP_PR_NAME is closed; the remote branch $1 on $2 is all that is left to delete"
+}
 # gp_err_no_current_repo <github-ref origin's exit status>
 gp_err_no_current_repo() {
   gp_fail 1 "could not resolve the current repository from the checkout's \`origin\` remote (github-ref origin exit $1)"
@@ -533,7 +557,23 @@ gp_err_config_key() {
   gp_fail 4 "\`.issues/repo-config.md\` has no \`$1\` in its front matter."
 }
 
-# Exit 4: pr-abandon's refusal.
+# Exit 4: pr-abandon's refusals.
 gp_err_merged() {
   gp_fail 4 "PR $GP_PR_NAME is merged; a merged pull request is not abandoned."
+}
+gp_err_closed() {
+  gp_fail 4 "PR $GP_PR_NAME is already closed; only an open pull request is abandoned."
+}
+# gp_err_fork <the fork's owner/repo, empty when it was deleted>
+gp_err_fork() {
+  local fork="a fork that was deleted"
+  [ -z "$1" ] || fork="the fork $1"
+  gp_fail 4 "PR $GP_PR_NAME is from $fork; a pull request from a fork is not abandoned."
+}
+gp_err_other_repo() {
+  gp_fail 4 "PR $GP_PR_NAME is not in the current repository; only a pull request of the repository $GP_PROGRAM runs in is abandoned."
+}
+# gp_err_default_branch <branch>
+gp_err_default_branch() {
+  gp_fail 4 "PR $GP_PR_NAME has the default branch $1 as its head; abandoning it would delete that branch."
 }
