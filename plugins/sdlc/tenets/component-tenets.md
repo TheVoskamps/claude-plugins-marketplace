@@ -20,6 +20,7 @@ wins.
 9. **Shown, not assumed.** A design rests on what has been shown, never
    on what is assumed.
 10. **Derived, not authored.** An issue states nothing that can be
-    derived.
-11. **Just enough spec.** Only the spec holds what a run needs to land
-    its PR, and it holds nothing else.
+    derived, and a brief states nothing its agent can read.
+11. **Just enough.** Only the spec holds what a run needs to land its PR,
+    and a brief holds what its agent needs: each holds that and nothing
+    else.

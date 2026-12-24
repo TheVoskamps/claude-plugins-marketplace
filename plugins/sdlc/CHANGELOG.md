@@ -1,5 +1,22 @@
 # sdlc changelog
 
+## 0.123.1 — 2026-12-23
+
+Tenets 10 and 11 now cover an agent's brief as well as an issue. Until
+now no tenet covered what a brief holds, so none weighed against one
+restating what its agent can read from the source, where the copy could
+differ from it.
+
+- **Tenet 10, "Derived, not authored"**, adds that a brief states
+  nothing its agent can read. An issue may still restate what another
+  document holds, so that it stands alone; a brief has no such need,
+  because its agent reads the source.
+- **Tenet 11 is renamed from "Just enough spec" to "Just enough"**, and
+  adds that a brief holds what its agent needs and nothing else.
+
+Both tenets keep their numbers, and so their priorities. The briefs a
+run writes are unchanged.
+
 ## 0.123.0 — 2026-12-22
 
 sdlc now states its tenets, the rules a tenet is written to, and a
