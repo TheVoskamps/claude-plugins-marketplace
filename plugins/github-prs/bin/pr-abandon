@@ -5,8 +5,8 @@
 # local branch, set each issue the PR closes to Backlog with no assignee,
 # close the PR, and delete the branch on the remote. Any other PR is
 # refused with exit 4 before anything changes. The PR closes after the
-# local work because a closed PR is refused: until it closes, a run that
-# failed can be repeated.
+# local branch and the issues are dealt with because a closed PR is
+# refused: until it closes, a run that failed can be repeated.
 #
 # The contract is plugins/github-prs/skills/pr-abandon/SKILL.md.
 set -euo pipefail

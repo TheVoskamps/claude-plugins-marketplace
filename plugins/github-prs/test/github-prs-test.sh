@@ -1420,7 +1420,7 @@ abandon_case other-repo
 run_abandon 'github.com/o2/r2#7'
 abandon_refused "it is not a pull request of the current repository" "a PR of another repository"
 
-# Each step before the close failing: the run ends there with that
+# A call to an `issues` script failing: the run ends there with that
 # command's error, and a second run, once the cause is gone, finishes.
 for fail in 'issue-set-status #3' 'issue-view #3' 'issue-update #3' 'issue-set-status #5'; do
   abandon_case "fails-$(printf '%s' "$fail" | tr -c 'a-z0-9' '_')"
