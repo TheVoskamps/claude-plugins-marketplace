@@ -578,6 +578,9 @@ gp_err_not_object() { gp_fail 1 "curl $1 returned no JSON object"; }
 # gp_err_git <the git call, as the message names it>
 gp_err_git() { gp_fail 1 "$1 failed"; }
 gp_err_not_a_repo() { gp_fail 1 "not inside a git repository"; }
+# gp_err_cannot_read <file or directory> -- one the verb found, rather
+# than was given, and cannot read.
+gp_err_cannot_read() { gp_fail 1 "reading $1 failed"; }
 # gp_err_merge_no_conflict <the base, as the report names it>
 gp_err_merge_no_conflict() {
   gp_fail 1 "the trial merge of $1 failed without leaving a conflicted file"

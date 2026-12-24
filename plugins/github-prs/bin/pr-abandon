@@ -50,7 +50,23 @@ base_lc=$(gp_lc "$base_repo") || exit $?
 
 top=$(git rev-parse --show-toplevel || exit) || gp_err_not_a_repo
 here=$(git rev-parse --absolute-git-dir)
-common=$(git rev-parse --path-format=absolute --git-common-dir)
+# Printed relative to the working directory, or absolute.
+common=$(git rev-parse --git-common-dir)
+[ "${common#/}" != "$common" ] || common=$PWD/$common
+common=$(cd "$common" && pwd -P)
+
+# dir_present <dir> -- print `yes` when <dir> is a directory, and nothing
+# when there is none. One that cannot be listed and searched is the verb's
+# failure, since a test of any file in it answers as for an absent file.
+# The directory holding <dir> must be searchable. Call it as
+# `present=$(dir_present ...) || exit $?`.
+dir_present() {
+  [ -d "$1" ] || return 0
+  if [ ! -r "$1" ] || [ ! -x "$1" ]; then
+    gp_err_cannot_read "$1"
+  fi
+  echo yes
+}
 
 # load_worktrees -- set ADMINS and TREES, index for index, to each
 # worktree's administrative directory and path. Everything read or
@@ -59,7 +75,7 @@ common=$(git rev-parse --path-format=absolute --git-common-dir)
 # a path that lost its .git answers for whatever repository encloses it.
 # A bare repository's own HEAD holds no branch, so it is left out.
 load_worktrees() {
-  local list line main='' bare='' admin tree
+  local list line main='' bare='' admin tree present
   list=$(git worktree list --porcelain)
   # The main worktree is the first entry, and a blank line ends it.
   while IFS= read -r line; do
@@ -75,7 +91,11 @@ load_worktrees() {
     ADMINS=("$common")
     TREES=("$main")
   fi
+  present=$(dir_present "$common/worktrees") || exit $?
+  [ -n "$present" ] || return 0
   for admin in "$common"/worktrees/*; do
+    present=$(dir_present "$admin") || exit $?
+    [ -n "$present" ] || continue
     [ -f "$admin/gitdir" ] || continue
     tree=$(cat "$admin/gitdir")
     tree=${tree%/.git}
@@ -105,22 +125,23 @@ head_of() {
 }
 
 # commit_of <ref> -- print the commit the full ref name <ref> holds, and
-# nothing when there is no such ref, which show-ref --exists answers with
-# status 2 and a line on stderr. Any other failure, a ref or a commit git
-# cannot read included, is the verb's; rev-parse -q --verify answers those
-# with the status 1 of an absent ref. Call it as
+# nothing when there is no such ref. Any other failure, a ref or a commit
+# git cannot read included, is the verb's. show-ref --verify -q answers a
+# ref git cannot read with the status 1 of an absent one, so symbolic-ref
+# -q is asked first: its status is 1 for an absent ref and for one that is
+# not symbolic, and above 1 for one it cannot read. show-ref --exists
+# tells them apart by itself, but older gits lack it. Call it as
 # `commit=$(commit_of ...) || exit $?`.
 commit_of() {
-  local err rc=0
-  err=$(git show-ref --exists "$1" 2>&1 || exit) || rc=$?
-  case "$rc" in
-    0) ;;
-    2) return 0 ;;
-    *)
-      printf '%s\n' "$err" >&2
-      gp_err_git "git show-ref --exists $1"
-      ;;
-  esac
+  local symbolic=0 rc=0
+  git symbolic-ref -q "$1" >/dev/null || symbolic=$?
+  [ "$symbolic" -le 1 ] || gp_err_git "git symbolic-ref $1"
+  git show-ref --verify -q "$1" || rc=$?
+  # A symbolic ref whose target is absent is no absent ref: it goes on to
+  # rev-parse, which fails on it.
+  if [ "$rc" -eq 1 ] && [ "$symbolic" -eq 1 ]; then
+    return 0
+  fi
   git rev-parse --verify "$1^{commit}" || gp_err_git "git rev-parse $1"
 }
 
@@ -139,17 +160,30 @@ blob_at() {
 # unfinished_in <admin dir> -- print `rebase` or `bisect` when that
 # worktree has one of $branch unfinished, and nothing otherwise. A rebase
 # is of $branch when it was started on it, or when --update-refs has it
-# rewriting it. BISECT_START holds the branch without its refs/heads/.
+# rewriting it. BISECT_START holds the branch without its refs/heads/. A
+# state file that cannot be read is the verb's failure. Call it as
+# `unfinished=$(unfinished_in ...) || exit $?`.
 unfinished_in() {
-  local file start
-  for file in rebase-merge/head-name rebase-apply/head-name rebase-merge/update-refs; do
-    if [ -f "$1/$file" ] && grep -qxF -- "refs/heads/$branch" "$1/$file"; then
-      echo rebase
-      return 0
-    fi
+  local dir file present rc start
+  for dir in rebase-merge rebase-apply; do
+    present=$(dir_present "$1/$dir") || exit $?
+    [ -n "$present" ] || continue
+    for file in "$1/$dir/head-name" "$1/$dir/update-refs"; do
+      [ -f "$file" ] || continue
+      rc=0
+      grep -qxF -- "refs/heads/$branch" "$file" || rc=$?
+      case "$rc" in
+        0)
+          echo rebase
+          return 0
+          ;;
+        1) ;;
+        *) gp_err_cannot_read "$file" ;;
+      esac
+    done
   done
   if [ -f "$1/BISECT_LOG" ] && [ -f "$1/BISECT_START" ]; then
-    start=$(cat "$1/BISECT_START")
+    start=$(cat "$1/BISECT_START" || exit) || gp_err_cannot_read "$1/BISECT_START"
     if [ "$start" = "$branch" ]; then
       echo bisect
     fi
@@ -209,7 +243,11 @@ if [ -n "$switching" ]; then
     fi
   fi
 fi
-[ -f "$config_dir/$CONFIG" ] || gp_err_no_config
+present=$(dir_present "$config_dir/${CONFIG%/*}") || exit $?
+if [ -z "$present" ] || [ ! -f "$config_dir/$CONFIG" ]; then
+  gp_err_no_config
+fi
+[ -r "$config_dir/$CONFIG" ] || gp_err_cannot_read "$config_dir/$CONFIG"
 
 slot=$(cd "$config_dir" && gp_issues issue-field-options status) || exit $?
 case "$slot" in

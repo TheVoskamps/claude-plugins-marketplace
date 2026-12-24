@@ -1492,8 +1492,8 @@ check_contains "$ERR" "pr-abandon: git symbolic-ref HEAD in $RUN_DIR/.git/worktr
 check "$OUT:$(calls | grep -cE '^(pr close|issue-set|issue-update)|DELETE')" ":0" "pr-abandon: an unreadable HEAD changes nothing"
 check "$(local_branches)" "feature feature-two main " "pr-abandon: an unreadable HEAD keeps the local branch"
 
-# unreadable <what> <message> -- run the case, whose repository git cannot
-# read in full, and check that it exits 1 with <message>, changing nothing.
+# unreadable <what> <read> -- run the case, whose repository cannot be read
+# in full, and check that it exits 1 saying <read> failed, changing nothing.
 unreadable() {
   run pr-abandon 7
   check "$RC" "1" "pr-abandon: exit 1 on $1"
@@ -1511,13 +1511,13 @@ drop_object() {
 HEAD_BEFORE=refs/heads/main
 abandon_case head-branch-broken
 echo garbage >"$RUN_DIR/.git/refs/heads/feature"
-unreadable "a broken head branch ref" "git show-ref --exists refs/heads/feature"
+unreadable "a broken head branch ref" "git symbolic-ref refs/heads/feature"
 
 HEAD_BEFORE=refs/heads/feature
 abandon_case default-ref-broken
 git -C "$RUN_DIR" switch -q feature
 echo garbage >"$RUN_DIR/.git/refs/heads/main"
-unreadable "a broken default branch ref" "git show-ref --exists refs/heads/main"
+unreadable "a broken default branch ref" "git symbolic-ref refs/heads/main"
 
 abandon_case default-commit-missing
 git -C "$RUN_DIR" switch -q feature
@@ -1530,7 +1530,7 @@ git -C "$RUN_DIR" switch -q feature
 git -C "$RUN_DIR" branch -q -D main
 mkdir -p "$RUN_DIR/.git/refs/remotes/origin"
 echo garbage >"$RUN_DIR/.git/refs/remotes/origin/main"
-unreadable "a broken remote-tracking ref of the default branch" "git show-ref --exists refs/remotes/origin/main"
+unreadable "a broken remote-tracking ref of the default branch" "git symbolic-ref refs/remotes/origin/main"
 
 abandon_case head-tree-missing
 git -C "$RUN_DIR" switch -q feature
@@ -1556,6 +1556,114 @@ run pr-abandon 7
 check "$RC:$ERR" "0:" "pr-abandon: an absent local default branch is no failure"
 check_contains "$OUT" "Switched $RUN_DIR to main
 " "pr-abandon: switches to the default branch origin holds"
+
+# old_git -- put a git ahead of the case's that refuses the options older
+# gits lack, `show-ref --exists` and `rev-parse --path-format`, with the
+# status 129 of an unknown option.
+old_git() {
+  mkdir "$CASE/bin"
+  cat >"$CASE/bin/git" <<STUB
+#!/usr/bin/env bash
+for a in "\$@"; do
+  case "\$a" in
+    --exists | --path-format=*)
+      echo "error: unknown option \\\`\${a#--}'" >&2
+      exit 129
+      ;;
+  esac
+done
+exec "$(command -v git)" "\$@"
+STUB
+  chmod +x "$CASE/bin/git"
+}
+
+# A present head branch, an absent local default branch and a present
+# remote-tracking one, read from a directory below the top.
+abandon_case old-git
+git -C "$RUN_DIR" switch -q feature
+git -C "$RUN_DIR" update-ref refs/remotes/origin/main main
+git -C "$RUN_DIR" config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
+git -C "$RUN_DIR" branch -q -D main
+git -C "$RUN_DIR" worktree add -q --force "$RUN_DIR/held" feature
+old_git
+top=$RUN_DIR
+RUN_DIR="$top/.issues"
+run pr-abandon 7
+RUN_DIR=$top
+check "$RC:$ERR" "0:" "pr-abandon: exit 0 with an older git"
+check_contains "$OUT" "Switched $RUN_DIR to main
+Detached $RUN_DIR/held from feature
+Deleted local branch feature
+" "pr-abandon: an older git releases and deletes the local branch"
+
+abandon_case old-git-gone
+git -C "$RUN_DIR" branch -q -D feature
+old_git
+run pr-abandon 7
+check "$RC:$ERR" "0:" "pr-abandon: an absent branch reads as absent with an older git"
+check_contains "$OUT" "Local branch feature is already gone
+" "pr-abandon: an older git's absent branch is reported gone"
+
+HEAD_BEFORE=refs/heads/main
+abandon_case old-git-broken
+echo garbage >"$RUN_DIR/.git/refs/heads/feature"
+old_git
+unreadable "a broken head branch ref with an older git" "git symbolic-ref refs/heads/feature"
+
+abandon_case head-branch-dangling
+git -C "$RUN_DIR" symbolic-ref refs/heads/feature refs/heads/nothing
+unreadable "a head branch that points at an absent branch" "git rev-parse refs/heads/feature"
+
+# A file mode keeps nothing from root.
+if [ "$(id -u)" -eq 0 ]; then
+  echo "skip: pr-abandon's unreadable files, since root reads every file"
+else
+  # locked <what> <path> <locked path> -- make <locked path>, under $RUN_DIR,
+  # unreadable, and check with `unreadable` that reading <path> fails.
+  locked() {
+    chmod 000 "$RUN_DIR/$3"
+    unreadable "$1" "reading $RUN_DIR/$2"
+    chmod 700 "$RUN_DIR/$3"
+  }
+
+  for file in rebase-merge/head-name rebase-apply/head-name rebase-merge/update-refs; do
+    abandon_case "locked-${file//\//-}"
+    git -C "$RUN_DIR" worktree add -q "$RUN_DIR/held" feature
+    mkdir "$RUN_DIR/.git/worktrees/held/${file%/*}"
+    echo refs/heads/feature >"$RUN_DIR/.git/worktrees/held/$file"
+    locked "an unreadable $file" ".git/worktrees/held/$file" ".git/worktrees/held/$file"
+  done
+
+  for dir in rebase-merge rebase-apply; do
+    abandon_case "locked-$dir"
+    mkdir "$RUN_DIR/.git/$dir"
+    echo refs/heads/feature >"$RUN_DIR/.git/$dir/head-name"
+    locked "an unreadable $dir directory" ".git/$dir" ".git/$dir"
+  done
+
+  abandon_case locked-bisect
+  git -C "$RUN_DIR" worktree add -q "$RUN_DIR/held" feature
+  git -C "$RUN_DIR/held" bisect start >/dev/null 2>&1
+  locked "an unreadable BISECT_START" ".git/worktrees/held/BISECT_START" ".git/worktrees/held/BISECT_START"
+
+  abandon_case locked-worktrees
+  git -C "$RUN_DIR" worktree add -q "$RUN_DIR/held" feature
+  locked "an unreadable worktrees directory" ".git/worktrees" ".git/worktrees"
+
+  abandon_case locked-worktree
+  git -C "$RUN_DIR" worktree add -q "$RUN_DIR/held" feature
+  locked "an unreadable worktree entry" ".git/worktrees/held" ".git/worktrees/held"
+
+  abandon_case locked-config-dir
+  locked "an unreadable .issues directory" ".issues" ".issues"
+
+  abandon_case locked-config
+  locked "an unreadable repo-config" ".issues/repo-config.md" ".issues/repo-config.md"
+
+  abandon_case locked-refs
+  chmod 000 "$RUN_DIR/.git/refs/heads/feature"
+  unreadable "a head branch ref whose file is locked" "git symbolic-ref refs/heads/feature"
+fi
 
 # A switch git refuses, over a file it would overwrite.
 abandon_case switch-refused
