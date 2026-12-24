@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 #
-# pr-abandon -- abandon an open pull request of the current repository:
-# detach every worktree that has its head branch checked out, delete the
-# local branch, set each issue the PR closes to Backlog with no assignee,
-# close the PR, and delete the branch on the remote. Any other PR is
-# refused with exit 4 before anything changes. The PR closes after the
-# local branch and the issues are dealt with because a closed PR is
-# refused: until it closes, a run that failed can be repeated.
+# pr-abandon -- abandon an open pull request of the current repository
+# whose head branch is in that repository and is not the default branch:
+# detach every worktree that has the head branch checked out, or remove
+# its registration when its directory is gone, delete the local branch,
+# set each issue the PR closes to Backlog with no assignee, close the PR,
+# and delete the branch on the remote. Any other PR is refused with exit 4
+# before anything changes. The PR closes after the local branch and the
+# issues are dealt with because a closed PR is refused: until it closes, a
+# run that failed can be repeated.
 #
 # The contract is plugins/github-prs/skills/pr-abandon/SKILL.md.
 set -euo pipefail
@@ -54,12 +56,21 @@ case "$report" in
   *' closes issues '*) issues=${report##* closes issues } ;;
 esac
 
-# Git refuses to delete a branch a worktree has checked out.
+# Git refuses to delete a branch a worktree has checked out, one whose
+# directory is gone included. Such a worktree cannot be detached, so its
+# registration is removed: that one alone, since a repo-wide `prune` could
+# drop one another agent is still creating. The second --force removes a
+# locked one, which `prune` would keep.
 worktrees=$(git worktree list --porcelain || exit) || gp_err_git "git worktree list"
 while IFS= read -r line; do
   case "$line" in
     'worktree '*) tree=${line#worktree } ;;
     "branch refs/heads/$branch")
+      if [ ! -e "$tree" ]; then
+        git worktree remove --force --force "$tree" || gp_err_git "git worktree remove $tree"
+        echo "Removed the registration of the worktree $tree, whose directory is gone"
+        continue
+      fi
       git -C "$tree" checkout -q --detach || gp_err_git "git -C $tree checkout --detach"
       echo "Detached the worktree $tree from branch $branch"
       ;;

@@ -1444,13 +1444,40 @@ stub issue-update: refused
 pr-abandon: issue-update #3 --remove-assignees failed (exit 1)" \
   "pr-abandon: a failed issue-update shows its report, its error, then the catalogue line"
 
-abandon_case local-delete-fails
+# Worktrees on the head branch whose directories were deleted, one of them
+# locked, beside one on another branch.
+abandon_case worktree-directory-gone
 git -C "$CASE/repo" worktree add -q "$CASE/gone" feature
-rm -rf "$CASE/gone"
+git -C "$CASE/repo" worktree add -q --force "$CASE/gone locked" feature 2>/dev/null
+git -C "$CASE/repo" worktree lock "$CASE/gone locked"
+git -C "$CASE/repo" worktree add -q "$CASE/gone-other" feature-two
+gone_tree=$(git -C "$CASE/gone" rev-parse --show-toplevel)
+locked_tree=$(git -C "$CASE/gone locked" rev-parse --show-toplevel)
+rm -rf "$CASE/gone" "$CASE/gone locked" "$CASE/gone-other"
+run_abandon 7
+check "$RC:$ERR" "0:" "pr-abandon: exit 0 when a worktree's directory is gone"
+check "$(printf '%s\n' "$OUT" | grep '^Removed the registration' | sort)" \
+  "Removed the registration of the worktree $locked_tree, whose directory is gone
+Removed the registration of the worktree $gone_tree, whose directory is gone" \
+  "pr-abandon: says which registrations it removed"
+check "$(local_branches)" "$(printf 'feature-two\nmain')" "pr-abandon: with a worktree's directory gone, the local branch is deleted"
+check "$(cat "$CASE/state"):$(cat "$CASE/status-3" "$CASE/status-5" | tr '\n' ' '):$(tr '\n' ' ' <"$CASE/branches")" \
+  "CLOSED:Backlog Backlog :feature-two main " "pr-abandon: with a worktree's directory gone, the rest is done"
+check "$(git -C "$CASE/repo" worktree list --porcelain | grep '^branch')" "$(printf 'branch refs/heads/main\nbranch refs/heads/feature-two')" \
+  "pr-abandon: another branch's worktree whose directory is gone stays registered"
+
+# An index lock makes git refuse the detach.
+abandon_case detach-fails
+git -C "$CASE/repo" worktree add -q "$CASE/tree" feature
+index_lock=$(git -C "$CASE/tree" rev-parse --absolute-git-dir)/index.lock
+touch "$index_lock"
 run_abandon 7
 check "$RC" "1" "pr-abandon: exit 1 when a worktree cannot be detached"
-check_contains "$ERR" "fatal: cannot change to" "pr-abandon: git's own error is shown"
-check "$(calls | grep -cE '^issue-|^pr close')" "0" "pr-abandon: nothing runs after a failed detach"
+check_contains "$ERR" "index.lock': File exists" "pr-abandon: git's own error is shown"
+check "$(calls | grep -cE '^git branch|^issue-|^pr close')" "0" "pr-abandon: nothing runs after a failed detach"
+rm "$index_lock"
+run_abandon 7
+check "$RC" "0" "pr-abandon: a second run after a failed detach finishes"
 
 abandon_case body-read-fails
 echo "pr view" >"$CASE/fail"

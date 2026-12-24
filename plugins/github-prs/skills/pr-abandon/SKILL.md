@@ -32,8 +32,9 @@ Otherwise, in this order, it:
 
 1. reads the issues the PR closes, as `/pr-closing-issues` reports them;
 2. detaches every worktree that has the head branch checked out, the
-   one it runs in included, and deletes the local branch if there is
-   one, commits that were never pushed included;
+   one it runs in included, or removes its registration, a locked one
+   included, when its directory is gone; and deletes the local branch if
+   there is one, commits that were never pushed included;
 3. sets each issue to `Backlog` and removes its assignees;
 4. closes the PR and re-reads it;
 5. deletes the branch on the remote and re-reads the remote.
@@ -46,6 +47,7 @@ script can be run again and finishes what is left.
 - **Exit 0** — the PR is abandoned. Stdout is one line for each thing
   the script did; report them back:
   - `Detached the worktree <path> from branch <branch>`
+  - `Removed the registration of the worktree <path>, whose directory is gone`
   - `Deleted local branch <branch>`
   - `Set status on issue #<N> to Backlog.`, or, in a repository whose
     repo-config has no status slot, a line saying there was nothing to
@@ -63,5 +65,6 @@ script can be run again and finishes what is left.
 - **Exit 4** — the PR is refused, and nothing was changed. Stderr says
   why; report it.
 
-When stdout says the PR is closed and the exit is not 0, only the
-branch on the remote is left, and another run refuses the PR.
+When stdout says the PR is closed and the exit is not 0, the branch on
+the remote may still be there; nothing else is left, and another run
+refuses the PR.
