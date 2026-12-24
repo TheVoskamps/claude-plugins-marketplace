@@ -292,9 +292,87 @@ detach_worktrees() {
   done
 }
 
+# has_git_switch -- print `yes` when git has the switch command, and
+# nothing when it lacks it. -h exits 129 from the command, 1 when there is
+# none, and 0 when an alias has the name instead. Call it as
+# `has_switch=$(has_git_switch) || exit $?`.
+has_git_switch() {
+  local rc=0
+  git switch -h >/dev/null 2>&1 || rc=$?
+  case "$rc" in
+    129) echo yes ;;
+    0 | 1) ;;
+    *) gp_err_git "git switch -h" ;;
+  esac
+}
+
+# operation_here -- print the operation in progress in this checkout that
+# git switch refuses to leave, and nothing when there is none. It reads
+# files, which is where every git without the switch command keeps that
+# state. A directory that cannot be read is the verb's failure. Call it as
+# `operation=$(operation_here) || exit $?`.
+operation_here() {
+  local present
+  if [ -f "$here/MERGE_HEAD" ]; then
+    echo merge
+    return 0
+  fi
+  present=$(dir_present "$here/rebase-apply") || exit $?
+  if [ -n "$present" ]; then
+    if [ -f "$here/rebase-apply/applying" ]; then
+      echo am
+    else
+      echo rebase
+    fi
+    return 0
+  fi
+  present=$(dir_present "$here/rebase-merge") || exit $?
+  if [ -n "$present" ]; then
+    echo rebase
+    return 0
+  fi
+  if [ -f "$here/CHERRY_PICK_HEAD" ]; then
+    echo cherry-pick
+    return 0
+  fi
+  if [ -f "$here/REVERT_HEAD" ]; then
+    echo revert
+    return 0
+  fi
+  # Between two commits of a sequence, neither of those files exists.
+  present=$(dir_present "$here/sequencer") || exit $?
+  if [ -n "$present" ]; then
+    echo "cherry-pick or revert"
+  fi
+}
+
+# switch_to_default -- switch this checkout to the default branch. git
+# checkout stands in for a missing git switch. It drops the state of an
+# unfinished merge, cherry-pick or revert where git switch refuses, so
+# that refusal is made here first. With no local default branch it is
+# created from origin's by name, since checkout would take a tag of the
+# same name instead.
+switch_to_default() {
+  local has_switch operation local_default
+  has_switch=$(has_git_switch) || exit $?
+  if [ -n "$has_switch" ]; then
+    git switch -q "$default_branch" >/dev/null || gp_err_git "git switch $default_branch"
+    return 0
+  fi
+  operation=$(operation_here) || exit $?
+  [ -z "$operation" ] || gp_err_operation "$operation" "$default_branch" "$top"
+  local_default=$(commit_of "refs/heads/$default_branch") || exit $?
+  if [ -n "$local_default" ]; then
+    git checkout -q "$default_branch" -- >/dev/null || gp_err_git "git checkout $default_branch"
+  else
+    git checkout -q -b "$default_branch" --track "refs/remotes/origin/$default_branch" >/dev/null ||
+      gp_err_git "git checkout -b $default_branch"
+  fi
+}
+
 if [ -n "$tip" ]; then
   if [ -n "$switching" ]; then
-    git switch -q "$default_branch" >/dev/null || gp_err_git "git switch $default_branch"
+    switch_to_default
     echo "Switched $top to $default_branch"
   fi
   detach_worktrees

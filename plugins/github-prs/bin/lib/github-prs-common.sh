@@ -577,6 +577,11 @@ gp_err_curl() { gp_fail 1 "curl $1 failed (exit $2)"; }
 gp_err_not_object() { gp_fail 1 "curl $1 returned no JSON object"; }
 # gp_err_git <the git call, as the message names it>
 gp_err_git() { gp_fail 1 "$1 failed"; }
+# gp_err_operation <operation> <default branch> <worktree> -- pr-abandon's
+# stand-in for git switch's own refusal, so it exits as that one does.
+gp_err_operation() {
+  gp_fail 1 "The worktree at $3 cannot switch to $2 while a $1 is in progress there. Finish or abort it first."
+}
 gp_err_not_a_repo() { gp_fail 1 "not inside a git repository"; }
 # gp_err_cannot_read <file or directory> -- one the verb found, rather
 # than was given, and cannot read.

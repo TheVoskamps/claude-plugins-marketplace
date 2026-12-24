@@ -1557,13 +1557,18 @@ check "$RC:$ERR" "0:" "pr-abandon: an absent local default branch is no failure"
 check_contains "$OUT" "Switched $RUN_DIR to main
 " "pr-abandon: switches to the default branch origin holds"
 
-# old_git -- put a git ahead of the case's that refuses the options older
-# gits lack, `show-ref --exists` and `rev-parse --path-format`, with the
-# status 129 of an unknown option.
+# old_git -- put a git ahead of the case's that refuses what older gits
+# lack: the options `show-ref --exists` and `rev-parse --path-format`, with
+# the status 129 of an unknown option, and the command `switch`, with the
+# status 1 of an unknown command.
 old_git() {
   mkdir "$CASE/bin"
   cat >"$CASE/bin/git" <<STUB
 #!/usr/bin/env bash
+if [ "\$1" = switch ]; then
+  echo "git: 'switch' is not a git command. See 'git --help'." >&2
+  exit 1
+fi
 for a in "\$@"; do
   case "\$a" in
     --exists | --path-format=*)
@@ -1585,6 +1590,8 @@ git -C "$RUN_DIR" update-ref refs/remotes/origin/main main
 git -C "$RUN_DIR" config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
 git -C "$RUN_DIR" branch -q -D main
 git -C "$RUN_DIR" worktree add -q --force "$RUN_DIR/held" feature
+# A tag of the default branch's name, which is not switched to.
+git -C "$RUN_DIR" tag main feature
 old_git
 top=$RUN_DIR
 RUN_DIR="$top/.issues"
@@ -1595,6 +1602,57 @@ check_contains "$OUT" "Switched $RUN_DIR to main
 Detached $RUN_DIR/held from feature
 Deleted local branch feature
 " "pr-abandon: an older git releases and deletes the local branch"
+check "$(git -C "$RUN_DIR" symbolic-ref HEAD)" "refs/heads/main" \
+  "pr-abandon: an older git creates the default branch from origin's"
+
+abandon_case old-git-checked-out
+git -C "$RUN_DIR" switch -q feature
+old_git
+run pr-abandon 7
+check "$RC:$ERR" "0:" "pr-abandon: exit 0 from a checkout of the head branch with an older git"
+check "$OUT" "Switched $RUN_DIR to main
+Deleted local branch feature
+$ISSUE_LINES
+PR #7 is now closed
+Deleted branch feature on o/r" "pr-abandon: an older git completes every step from a checkout of the head branch"
+check "$(git -C "$RUN_DIR" symbolic-ref HEAD)" "refs/heads/main" "pr-abandon: an older git's checkout is on the default branch"
+
+# operation_case <git> <state> <operation> -- run a case whose checkout, on
+# the head branch, has <operation> in progress, recorded in <state> under
+# .git, with the case's git when <git> is `current` and old_git's when it
+# is `older`, and check that the switch is refused and changes nothing.
+# The index matches HEAD, so nothing but the operation stops the switch.
+operation_case() {
+  local what="$3 recorded in $2, $1 git" state message="pr-abandon: git switch main failed"
+  abandon_case "operation-$1-${2//\//-}"
+  git -C "$RUN_DIR" switch -q feature
+  state="$RUN_DIR/.git/$2"
+  mkdir -p "${state%/*}"
+  case "$2" in
+    sequencer/todo) echo "pick $(git -C "$RUN_DIR" rev-parse main) config" >"$state" ;;
+    *) git -C "$RUN_DIR" rev-parse main >"$state" ;;
+  esac
+  if [ "$1" = older ]; then
+    old_git
+    message="pr-abandon: The worktree at $RUN_DIR cannot switch to main while a $3 is in progress there. Finish or abort it first."
+  fi
+  run pr-abandon 7
+  check "$RC" "1" "pr-abandon: exit 1 on $what"
+  check_contains "$ERR" "$message" "pr-abandon: $what: the refusal's message"
+  check "$OUT:$(calls | grep -cE '^(pr close|issue-set|issue-update)|DELETE')" ":0" "pr-abandon: $what: changes nothing"
+  check "$([ -f "$state" ] && echo kept)" "kept" "pr-abandon: $what: its state is kept"
+  check "$(git -C "$RUN_DIR" symbolic-ref HEAD)" "refs/heads/feature" "pr-abandon: $what: the checkout stays on its branch"
+  check "$(local_branches)" "feature feature-two main " "pr-abandon: $what: the local branch stays"
+}
+for git_age in current older; do
+  operation_case "$git_age" MERGE_HEAD merge
+  operation_case "$git_age" CHERRY_PICK_HEAD cherry-pick
+  operation_case "$git_age" REVERT_HEAD revert
+  operation_case "$git_age" sequencer/todo "cherry-pick or revert"
+  operation_case "$git_age" rebase-apply/applying am
+  operation_case "$git_age" rebase-apply/onto rebase
+  operation_case "$git_age" rebase-merge/onto rebase
+done
 
 abandon_case old-git-gone
 git -C "$RUN_DIR" branch -q -D feature
