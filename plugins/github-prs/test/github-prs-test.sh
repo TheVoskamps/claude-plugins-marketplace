@@ -1492,6 +1492,71 @@ check_contains "$ERR" "pr-abandon: git symbolic-ref HEAD in $RUN_DIR/.git/worktr
 check "$OUT:$(calls | grep -cE '^(pr close|issue-set|issue-update)|DELETE')" ":0" "pr-abandon: an unreadable HEAD changes nothing"
 check "$(local_branches)" "feature feature-two main " "pr-abandon: an unreadable HEAD keeps the local branch"
 
+# unreadable <what> <message> -- run the case, whose repository git cannot
+# read in full, and check that it exits 1 with <message>, changing nothing.
+unreadable() {
+  run pr-abandon 7
+  check "$RC" "1" "pr-abandon: exit 1 on $1"
+  check_contains "$ERR" "pr-abandon: $2 failed" "pr-abandon: $1 is not taken for an absent one"
+  check "$OUT:$(calls | grep -cE '^(pr close|issue-set|issue-update)|DELETE')" ":0" "pr-abandon: $1 changes nothing"
+  check "$(git -C "$RUN_DIR" symbolic-ref HEAD)" "$HEAD_BEFORE" "pr-abandon: $1 leaves the checkout on its branch"
+}
+# drop_object <revision> -- delete the loose object <revision> names.
+drop_object() {
+  local id
+  id=$(git -C "$RUN_DIR" rev-parse "$1")
+  rm -f "$RUN_DIR/.git/objects/${id:0:2}/${id:2}"
+}
+
+HEAD_BEFORE=refs/heads/main
+abandon_case head-branch-broken
+echo garbage >"$RUN_DIR/.git/refs/heads/feature"
+unreadable "a broken head branch ref" "git show-ref --exists refs/heads/feature"
+
+HEAD_BEFORE=refs/heads/feature
+abandon_case default-ref-broken
+git -C "$RUN_DIR" switch -q feature
+echo garbage >"$RUN_DIR/.git/refs/heads/main"
+unreadable "a broken default branch ref" "git show-ref --exists refs/heads/main"
+
+abandon_case default-commit-missing
+git -C "$RUN_DIR" switch -q feature
+commit_config '[Backlog, Done]'
+drop_object main
+unreadable "a default branch whose commit is missing" "git rev-parse refs/heads/main"
+
+abandon_case default-remote-ref-broken
+git -C "$RUN_DIR" switch -q feature
+git -C "$RUN_DIR" branch -q -D main
+mkdir -p "$RUN_DIR/.git/refs/remotes/origin"
+echo garbage >"$RUN_DIR/.git/refs/remotes/origin/main"
+unreadable "a broken remote-tracking ref of the default branch" "git show-ref --exists refs/remotes/origin/main"
+
+abandon_case head-tree-missing
+git -C "$RUN_DIR" switch -q feature
+commit_config '[Backlog, Done]'
+tip=$(git -C "$RUN_DIR" rev-parse feature)
+drop_object feature:.issues
+unreadable "a head branch whose repo-config tree is missing" "git ls-tree $tip .issues/repo-config.md"
+
+abandon_case default-tree-missing
+git -C "$RUN_DIR" switch -q feature
+commit_config '[Backlog, Done]'
+tip=$(git -C "$RUN_DIR" rev-parse main)
+drop_object main:.issues
+unreadable "a default branch whose repo-config tree is missing" "git ls-tree $tip .issues/repo-config.md"
+
+# With no local default branch the switch creates it from origin's.
+abandon_case default-remote-only
+git -C "$RUN_DIR" switch -q feature
+git -C "$RUN_DIR" update-ref refs/remotes/origin/main main
+git -C "$RUN_DIR" config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
+git -C "$RUN_DIR" branch -q -D main
+run pr-abandon 7
+check "$RC:$ERR" "0:" "pr-abandon: an absent local default branch is no failure"
+check_contains "$OUT" "Switched $RUN_DIR to main
+" "pr-abandon: switches to the default branch origin holds"
+
 # A switch git refuses, over a file it would overwrite.
 abandon_case switch-refused
 git -C "$RUN_DIR" switch -q feature
