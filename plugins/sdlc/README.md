@@ -904,7 +904,7 @@ The verbs you run:
 | `/sdlc:orchestrate-cleanup --all [--stale-locks] [--review-state] [--dry-run]` | Remove what every run left in the repository, keeping what a running agent may still use, after one go-ahead. |
 | `/sdlc:orchestrate-analysis <PR>` | Report where one run's wall-clock time went, and how your picks compare with the recommendations per class of decision. |
 | `/sdlc:orchestrate-slug <issue>…` | Print a name for the Claude Code session that works on the issues: a complete plain-English phrase from their titles, in sentence case, then each issue as `#N` in the order given, the whole line at most 80 characters. Writes nothing. |
-| `/sdlc:tenets-test "<numbered list of tenets>"` | Grade each tenet in the list against sdlc's rules for writing a tenet, pass or fail with the evidence, then test the list as a set: whether each tenet settles a decision no other does, and whether each pair that can conflict has the intended winner. Reads no issue and changes nothing. |
+| `/sdlc:tenets-test "<numbered list of tenets>"` | Grade each tenet in the list against sdlc's rules for writing a tenet, pass or fail with the evidence, then test the list as a set: whether each tenet settles a decision no other does, and whether each pair that can conflict has the intended winner. A tenet that another in the list overrides is left out of those tests across the list. Reads no issue and changes nothing. |
 | `/sdlc:sdlc-config-global` | Create or update the global user config. Interactive. |
 | `/sdlc:sdlc-config-repo` | Create or update the shared repo config. Interactive. |
 | `/sdlc:sdlc-config-user` | Create or update your repo user config, and keep it gitignored. Interactive. |
@@ -933,6 +933,16 @@ priority the set is tested in. A tenet on level 1, 2 or 3, or in a
 bare-numbered list, needs a short name; one on level 4 or above does
 not. The tenets are graded as written for the repository Claude Code
 runs in and that repository's org.
+
+A tenet can override one it inherits, in a sub-item that names the
+inherited tenet, quotes it and says why. The overridden tenet then
+applies only in the overriding tenet's words and at its rank, so its own
+number no longer says where it ranks. It is still graded against the
+rules for one tenet, but it is left out of the tests across the list:
+its `Leave one out:` line reads `overridden by <number>`, the number of
+the item that overrides it, and no pair under `Well-ordered:` includes
+it. Without that, the list would be tested in the order the override
+undoes.
 
 The skills the plugin's own agents and skills load, which are absent
 from the `/` menu:
