@@ -32,7 +32,8 @@ them:
 
 On each level the items run 1, 2, 3 and on with no gap. The order of
 the lines does not matter: sort the items by level, then by `<n>`. The
-sorted order is the priority.
+sorted order is the priority. An item that another item in the list
+overrides, as the rules file defines it, is left out of steps 4 and 5.
 
 Refuse any other argument, an empty one and one that mixes bare and
 level numbers included: say that the skill takes the tenets as one
@@ -54,8 +55,8 @@ numbered list of bare or level numbers, report no grade, and stop.
    as the rules file states it, and grade it pass or fail with the
    evidence the test produced.
 4. Across the list, apply the rules file's leave-one-out test, naming
-   for each tenet the decision it alone settles, or reporting that you
-   found none.
+   for each tenet not left out the decision it alone settles, or
+   reporting that you found none.
 5. Across the list, apply the Well-ordered test, reading the sorted
    order as the priority.
 
@@ -69,12 +70,14 @@ Program: <org>/<repo>
 <number>. <short name, or the tenet's first words>
    <rule>: <pass | fail> — <evidence>
    …
-   Leave one out: <the decision it alone settles | none found>
+   Leave one out: <the decision it alone settles | none found | overridden by <number>>
 …
 
 Well-ordered:
   - <number> over <number>: <pass | fail> — <evidence>
 ```
 
-Tenets print in sorted order. Under `Well-ordered:`, a list with no pair
-that can conflict reads `(no conflicting pair)`.
+Tenets print in sorted order. Under an overridden tenet, the
+`Leave one out:` line reads `overridden by <number>`, the number of the
+item that overrides it. Under `Well-ordered:`, a list with no pair that can
+conflict reads `(no conflicting pair)`.

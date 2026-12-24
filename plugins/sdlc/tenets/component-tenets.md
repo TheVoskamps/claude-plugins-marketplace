@@ -13,14 +13,19 @@ wins.
    tenets, and from nothing else.
 6. **Spec and main.** Quality is a PR that implements its spec and does
    not break main.
-7. **Loss needs a yes.** A run never discards unmerged work without the
-   human's yes.
-8. **Humans groom.** We ask the human about the spec at grooming time,
+7. **Humans groom.** We ask the human about the spec at grooming time,
    not during the run.
-9. **Shown, not assumed.** A design rests on what has been shown, never
+8. **Shown, not assumed.** A design rests on what has been shown, never
    on what is assumed.
-10. **Derived, not authored.** An issue states nothing that can be
-    derived, and a brief states nothing its agent can read.
-11. **Just enough.** Only the spec holds what a run needs to land its PR,
+   - Overrides `tenet:1.Shown, not assumed`:
+     `We build on what has been shown, never on what is assumed.`
+     Above Humans groom, it would let a run ask the human about an
+     untested assumption.
+9. **Derived, not authored.** An issue states nothing that can be
+   derived, and a brief states nothing its agent can read.
+   - Overrides `tenet:1.Derived, not authored`:
+     `What can be derived is derived.`
+     Above Intent wins, it would put derived criteria over the problem.
+10. **Just enough.** Only the spec holds what a run needs to land its PR,
     and a brief holds what its agent needs: each holds that and nothing
     else.

@@ -4,6 +4,12 @@ A tenet at any level is written to these rules. A level is the org, the
 repo, a component or an issue, in that order from the top. A tenet
 inherits the tenets of every level above its own.
 
+A sub-item of a tenet can override an inherited tenet. It names that
+tenet by its level and its name or number, as
+`tenet:1.Shown, not assumed` names the org's, quotes it, and says why it
+overrides it. The overridden tenet then applies only in the overriding
+tenet's words and at its rank.
+
 A tenet states what matters. It need not put one thing over another:
 the order of the tenets does that.
 

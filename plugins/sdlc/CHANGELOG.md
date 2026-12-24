@@ -1,5 +1,34 @@
 # sdlc changelog
 
+## 0.125.0 — 2026-12-23
+
+sdlc's tenets no longer repeat the org's, and a tenet can now override
+one it inherits. Three of sdlc's tenets said something the org's tenets
+also say, and an org tenet outranks every sdlc tenet, so the org's form
+applied whatever sdlc's said.
+
+- **"Loss needs a yes" now comes from the org's tenets.** sdlc's tenet
+  said the same thing, so it is removed from
+  `tenets/component-tenets.md`, and the tenets below it each move up
+  one.
+- **"Shown, not assumed" and "Derived, not authored" override the
+  org's tenets of the same names.** Each carries a sub-item that names
+  the org's tenet, quotes it and says why. sdlc's narrower wording now
+  applies at the rank sdlc gives it: at the org's rank, the first would
+  sit above "Humans groom" and let a run ask the human about an untested
+  assumption, and the second would sit above "Intent wins" and put
+  derived criteria over the problem.
+- **The rules for writing a tenet allow an override**, in
+  `skills/lib/tenets-for-tenets.md`. A sub-item of a tenet names an
+  inherited tenet by its level and its name or number, quotes it, and
+  says why it overrides it. The overridden tenet then applies only in
+  the overriding tenet's words and at its rank.
+- **`/sdlc:tenets-test` honors an override.** A tenet that another in
+  the list overrides is left out of the leave-one-out and Well-ordered
+  tests, and its `Leave one out:` line reads `overridden by <number>`.
+  The skill ranks by number alone, so it would otherwise test the order
+  the override undoes.
+
 ## 0.124.0 — 2026-12-23
 
 `/sdlc:orchestrate-ready` is renamed `/sdlc:orchestrate-groom`. The old
