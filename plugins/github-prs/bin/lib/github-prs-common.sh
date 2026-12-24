@@ -640,6 +640,10 @@ gp_err_config_excluded() {
 gp_err_default_held() {
   gp_fail 4 "This checkout is on $1 and cannot switch to $2, which $3 has checked out. Run $GP_PROGRAM from there."
 }
+# gp_err_no_default_branch <head branch> <default branch>
+gp_err_no_default_branch() {
+  gp_fail 4 "This checkout is on $1 and cannot switch to $2, which is neither a local branch nor on origin as last fetched. Run \`git fetch origin $2:$2\` first."
+}
 # gp_err_unfinished <rebase|bisect> <branch> <worktree, as
 # pr-abandon's worktree_name names it>
 gp_err_unfinished() {

@@ -49,11 +49,6 @@ base_lc=$(gp_lc "$base_repo") || exit $?
 # --- The worktrees --------------------------------------------------------
 
 top=$(git rev-parse --show-toplevel || exit) || gp_err_not_a_repo
-here=$(git rev-parse --absolute-git-dir)
-# Printed relative to the working directory, or absolute.
-common=$(git rev-parse --git-common-dir)
-[ "${common#/}" != "$common" ] || common=$PWD/$common
-common=$(cd "$common" && pwd -P)
 
 # dir_present <dir> -- print `yes` when <dir> is a directory, and nothing
 # when there is none. One that cannot be listed and searched is the verb's
@@ -77,6 +72,15 @@ git_config() {
   [ "$rc" -le 1 ] || gp_err_git "git config $*"
 }
 
+# file_config <file> <git config args...> -- git_config over <file> alone,
+# an absent one setting no key. One that cannot be read is the verb's
+# failure, since git config answers it as one that does not set the key.
+# Call it as git_config is called.
+file_config() {
+  [ ! -e "$1" ] || [ -r "$1" ] || gp_err_cannot_read "$1"
+  git_config --file "$@"
+}
+
 # absolute_path <directory> <path> -- print <path>, taken from <directory>
 # when it is relative.
 absolute_path() {
@@ -93,26 +97,61 @@ absolute_path() {
   printf '%s\n' "$path"
 }
 
+# This worktree's git directory, and the one its repository's worktrees
+# share. Each is printed relative to the directory git runs in, or absolute,
+# and older gits get the shared one wrong below the top.
+here=$(git -C "$top" rev-parse --git-dir)
+here=$(absolute_path "$top" "$here")
+here=$(cd "$here" && pwd -P)
+common=$(git -C "$top" rev-parse --git-common-dir)
+common=$(absolute_path "$top" "$common")
+common=$(cd "$common" && pwd -P)
+
+# holds_main_files <dir> -- print `yes` when a file in <dir> is one the main
+# worktree's index was written from, and nothing otherwise. The index
+# records each file's size, times and inode, and diff-files lists every
+# tracked file that is missing from <dir> or does not match them, so a file
+# that only has a tracked one's name does not count. diff-files passes over
+# an entry marked skip-worktree or assume-unchanged, which ls-files -v tags
+# with another letter than H. Call it as
+# `held=$(holds_main_files ...) || exit $?`.
+holds_main_files() {
+  local tracked differing
+  tracked=$(git -C "$1" --git-dir="$common" --work-tree="$1" ls-files -v)
+  differing=$(git -C "$1" --git-dir="$common" --work-tree="$1" -c core.fsmonitor=false diff-files --name-only)
+  # An empty line ends the names diff-files listed.
+  awk '
+    !listed && $0 == "" { listed = 1; next }
+    !listed { differs[$0] = 1; next }
+    /^H / && !(substr($0, 3) in differs) { print "yes"; exit }
+  ' <<<"$differing"$'\n\n'"$tracked"
+}
+
 # main_worktree -- print the main worktree's path, and nothing when it
-# cannot be told. git worktree list gives the git directory for it when
-# that is not a .git inside it. A submodule records the path in
-# core.worktree; a --separate-git-dir repository records it nowhere, so only
-# a run in its main worktree knows it. Call it as
-# `main=$(main_worktree) || exit $?`.
+# cannot be told. git worktree list gives the git directory for it, less a
+# last component .git, which is wrong for a git directory kept elsewhere. A
+# submodule records the path in core.worktree; a --separate-git-dir
+# repository records it nowhere, so only a run in its main worktree knows
+# it. Call it as `main=$(main_worktree) || exit $?`.
 main_worktree() {
-  local path
+  local path='' per_worktree held
   if [ "$here" = "$common" ]; then
     printf '%s\n' "$top"
     return 0
   fi
-  path=$(git_config --file "$common/config.worktree" core.worktree) || exit $?
+  # git reads config.worktree only under this extension.
+  per_worktree=$(file_config "$common/config" --bool extensions.worktreeConfig) || exit $?
+  if [ "$per_worktree" = true ]; then
+    path=$(file_config "$common/config.worktree" core.worktree) || exit $?
+  fi
   if [ -z "$path" ]; then
-    path=$(git_config --file "$common/config" core.worktree) || exit $?
+    path=$(file_config "$common/config" core.worktree) || exit $?
   fi
   if [ -n "$path" ]; then
     absolute_path "$common" "$path"
   elif [ "${common##*/}" = .git ]; then
-    printf '%s\n' "${common%/.git}"
+    held=$(holds_main_files "${common%/.git}") || exit $?
+    [ -z "$held" ] || printf '%s\n' "${common%/.git}"
   fi
 }
 
@@ -266,6 +305,19 @@ if [ "$current_head" = "refs/heads/$branch" ]; then
   [ -z "$default_holder" ] || gp_err_default_held "$branch" "$default_branch" "$default_holder"
 fi
 
+# The commit the switch goes to: the local default branch's, or, with none,
+# that of origin's, which the switch then creates it at.
+target=
+local_default=
+if [ -n "$switching" ] && [ -n "$tip" ]; then
+  local_default=$(commit_of "refs/heads/$default_branch") || exit $?
+  target=$local_default
+  if [ -z "$target" ]; then
+    target=$(commit_of "refs/remotes/origin/$default_branch") || exit $?
+  fi
+  [ -n "$target" ] || gp_err_no_default_branch "$branch" "$default_branch"
+fi
+
 # --- The status slot ------------------------------------------------------
 
 # The issues are reset after the switch, so the repo-config that counts
@@ -275,13 +327,15 @@ fi
 # repository, since issue-field-options reads the file at the top of the
 # repository it runs in. The switch does not leave the default branch's
 # file over an uncommitted change to it or outside a sparse checkout, so
-# either is refused.
+# either is refused. An untracked copy outside a sparse checkout stays, so
+# one that is the default branch's file is the one that counts.
 CONFIG=.issues/repo-config.md
 config_dir=$top
+scratch=
 
 # sparse_excludes_config -- print `yes` when this checkout's sparse-checkout
 # patterns leave $CONFIG out, and nothing otherwise. git read-tree applies
-# them to an empty $CONFIG in the scratch repository at $config_dir, since
+# them to an empty $CONFIG in the scratch repository at $scratch, since
 # git sparse-checkout check-rules is missing from older gits. Call it as
 # `excluded=$(sparse_excludes_config) || exit $?`.
 sparse_excludes_config() {
@@ -292,40 +346,52 @@ sparse_excludes_config() {
     return 0
   fi
   cone=$(git_config --bool core.sparseCheckoutCone) || exit $?
-  : >"$config_dir/$CONFIG"
-  git -C "$config_dir" add -f "$CONFIG"
-  mkdir -p "$config_dir/.git/info"
-  cp "$here/info/sparse-checkout" "$config_dir/.git/info/sparse-checkout"
-  git -C "$config_dir" config core.sparseCheckout true
-  [ -z "$cone" ] || git -C "$config_dir" config core.sparseCheckoutCone "$cone"
-  tree=$(git -C "$config_dir" write-tree)
-  git -C "$config_dir" read-tree -m -u "$tree"
-  if [ ! -f "$config_dir/$CONFIG" ]; then
+  : >"$scratch/$CONFIG"
+  git -C "$scratch" add -f "$CONFIG"
+  mkdir -p "$scratch/.git/info"
+  cp "$here/info/sparse-checkout" "$scratch/.git/info/sparse-checkout"
+  git -C "$scratch" config core.sparseCheckout true
+  [ -z "$cone" ] || git -C "$scratch" config core.sparseCheckoutCone "$cone"
+  tree=$(git -C "$scratch" write-tree)
+  git -C "$scratch" read-tree -m -u "$tree"
+  if [ ! -f "$scratch/$CONFIG" ]; then
     echo yes
   fi
 }
 
-if [ -n "$switching" ] && [ -n "$tip" ]; then
-  target=$(commit_of "refs/heads/$default_branch") || exit $?
-  if [ -z "$target" ]; then
-    target=$(commit_of "refs/remotes/origin/$default_branch") || exit $?
-  fi
-  if [ -n "$target" ]; then
-    old_blob=$(blob_at "$tip" "$CONFIG") || exit $?
-    new_blob=$(blob_at "$target" "$CONFIG") || exit $?
-    if [ "$old_blob" != "$new_blob" ]; then
-      # An untracked file is left out: git switch refuses to overwrite one
-      # that differs from the default branch's.
-      changed=$(git -C "$top" status --porcelain --untracked-files=no -- "$CONFIG")
-      [ -z "$changed" ] || gp_err_config_changed "$top" "$default_branch"
-      [ -n "$new_blob" ] || gp_err_no_config
-      config_dir=$(mktemp -d "${TMPDIR:-/tmp}/pr-abandon.XXXXXX")
-      trap 'rm -rf "$config_dir"' EXIT
-      git init -q "$config_dir"
-      mkdir "$config_dir/.issues"
-      excluded=$(sparse_excludes_config) || exit $?
-      [ -z "$excluded" ] || gp_err_config_excluded "$top" "$default_branch"
-      git cat-file blob "$new_blob" >"$config_dir/$CONFIG"
+# stage_config -- write $CONFIG to the scratch repository at $scratch as a
+# checkout of $target writes it, with the conversions $target's attributes
+# and this repository's configuration ask for. git reads the attributes
+# from the index, since $scratch holds no attributes file.
+stage_config() {
+  local index=$scratch/.git/target-index
+  GIT_INDEX_FILE=$index git --git-dir="$here" read-tree "$target"
+  GIT_INDEX_FILE=$index git -C "$scratch" --git-dir="$here" --work-tree="$scratch" checkout-index -f -- "$CONFIG"
+}
+
+if [ -n "$target" ]; then
+  old_blob=$(blob_at "$tip" "$CONFIG") || exit $?
+  new_blob=$(blob_at "$target" "$CONFIG") || exit $?
+  if [ "$old_blob" != "$new_blob" ]; then
+    # An untracked file is left out: git switch refuses to overwrite one it
+    # does not ignore or leave as it is.
+    changed=$(git -C "$top" status --porcelain --untracked-files=no -- "$CONFIG")
+    [ -z "$changed" ] || gp_err_config_changed "$top" "$default_branch"
+    [ -n "$new_blob" ] || gp_err_no_config
+    scratch=$(mktemp -d "${TMPDIR:-/tmp}/pr-abandon.XXXXXX")
+    trap 'rm -rf "$scratch"' EXIT
+    git init -q "$scratch"
+    mkdir "$scratch/.issues"
+    excluded=$(sparse_excludes_config) || exit $?
+    if [ -z "$excluded" ]; then
+      stage_config
+      config_dir=$scratch
+    else
+      copy=
+      if [ -z "$old_blob" ] && [ -f "$top/$CONFIG" ]; then
+        copy=$(git -C "$top" hash-object -- "$CONFIG")
+      fi
+      [ "$copy" = "$new_blob" ] || gp_err_config_excluded "$top" "$default_branch"
     fi
   fi
 fi
@@ -382,21 +448,15 @@ detach_worktrees() {
   done
 }
 
-# has_git_switch -- print `yes` when git is known to have the switch
-# command, and nothing otherwise. -h exits 129 from the command and 1 when
-# there is none. A git without the command runs an alias of the name, whose
-# -h exits 129 too when it stands for another command, so a configured
-# alias.switch leaves it unknown. Call it as
-# `has_switch=$(has_git_switch) || exit $?`.
+# has_git_switch -- print `yes` when git has the switch command, and
+# nothing otherwise. The list of git's own commands leaves out an alias of
+# the name, and a git too old to print it is older than the command. Call it
+# as `has_switch=$(has_git_switch) || exit $?`.
 has_git_switch() {
-  local rc=0 alias
-  alias=$(git_config alias.switch) || exit $?
-  [ -z "$alias" ] || return 0
-  git switch -h >/dev/null 2>&1 || rc=$?
-  case "$rc" in
-    129) echo yes ;;
-    1) ;;
-    *) gp_err_git "git switch -h" ;;
+  local commands
+  commands=$(git --list-cmds=builtins 2>/dev/null || exit) || return 0
+  case $'\n'$commands$'\n' in
+    *$'\n'switch$'\n'*) echo yes ;;
   esac
 }
 
@@ -440,27 +500,36 @@ operation_here() {
   fi
 }
 
-# switch_to_default -- switch this checkout to the default branch. git
-# checkout stands in where has_git_switch prints nothing. It drops the
-# state of an unfinished merge, cherry-pick or revert where git switch
-# refuses, so that refusal is made here first. With no local default
-# branch it is created from origin's by name, since checkout would take a
-# tag of the same name instead.
+# create_default -- create the local default branch at $target, with
+# origin's as its upstream. It is made apart from the switch, which would
+# change the files before it found that the branch cannot be made. The
+# upstream is written as configuration, since git derives it from the
+# remotes' fetch refspecs, which need not name one.
+create_default() {
+  git branch "$default_branch" "$target" || gp_err_git "git branch $default_branch"
+  git config --replace-all "branch.$default_branch.remote" origin
+  git config --replace-all "branch.$default_branch.merge" "refs/heads/$default_branch"
+}
+
+# switch_to_default -- switch this checkout to the default branch, creating
+# that first when there is no local one. git checkout stands in on a git
+# without the switch command. It drops the state of an unfinished merge,
+# cherry-pick or revert where git switch refuses, so that refusal is made
+# here first. Both take the branch over a tag of its name, which git would
+# warn of.
 switch_to_default() {
-  local has_switch operation local_default
+  local has_switch operation
   has_switch=$(has_git_switch) || exit $?
-  if [ -n "$has_switch" ]; then
-    git switch -q "$default_branch" >/dev/null || gp_err_git "git switch $default_branch"
-    return 0
+  if [ -z "$has_switch" ]; then
+    operation=$(operation_here) || exit $?
+    [ -z "$operation" ] || gp_err_operation "$operation" "$default_branch" "$top"
   fi
-  operation=$(operation_here) || exit $?
-  [ -z "$operation" ] || gp_err_operation "$operation" "$default_branch" "$top"
-  local_default=$(commit_of "refs/heads/$default_branch") || exit $?
-  if [ -n "$local_default" ]; then
-    git checkout -q "$default_branch" -- >/dev/null || gp_err_git "git checkout $default_branch"
+  [ -n "$local_default" ] || create_default
+  if [ -n "$has_switch" ]; then
+    git -c core.warnAmbiguousRefs=false switch -q "$default_branch" >/dev/null || gp_err_git "git switch $default_branch"
   else
-    git checkout -q -b "$default_branch" --track "refs/remotes/origin/$default_branch" >/dev/null ||
-      gp_err_git "git checkout -b $default_branch"
+    git -c core.warnAmbiguousRefs=false checkout -q "$default_branch" -- >/dev/null ||
+      gp_err_git "git checkout $default_branch"
   fi
 }
 

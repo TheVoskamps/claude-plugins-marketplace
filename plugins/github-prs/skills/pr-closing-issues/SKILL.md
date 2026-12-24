@@ -1,6 +1,6 @@
 ---
 name: pr-closing-issues
-description: Report the set of issues a GitHub pull request's body closes, by relaying the line the bundled script prints. The parse is gp_closing_issues, shared by the pr-closing-issues and pr-link-issue scripts; every skill and agent outside github-prs reads a body's closing set by invoking this skill.
+description: Report the set of issues a GitHub pull request's body closes, by relaying the line the bundled script prints. Every skill and agent outside github-prs reads a body's closing set by invoking this skill.
 ---
 
 # PR Closing Issues
@@ -10,8 +10,7 @@ script fetches the pull request's body, recognizes every issue a
 closing keyword in it is aimed at, and prints the set.
 
 The parse is `gp_closing_issues`, in this plugin's
-`bin/lib/github-prs-common.sh`, which the `pr-closing-issues` and
-`pr-link-issue` scripts share. Every skill and agent outside
+`bin/lib/github-prs-common.sh`. Every skill and agent outside
 `github-prs` that acts on which issues a body closes — for a
 standalone review's claim, a status flip, or a before-and-after
 comparison around a body edit — reads that set by invoking

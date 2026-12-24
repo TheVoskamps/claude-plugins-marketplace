@@ -35,7 +35,8 @@ changes. Otherwise the script reads the set of issues the PR closes, as
    that were never pushed included. It is released first: the checkout
    the script runs in is switched to the default branch when it has the
    branch checked out, and every other worktree that has it checked out
-   gets its `HEAD` detached, its files left as they are.
+   gets its `HEAD` detached, its files left as they are. A default branch
+   that is not a local branch is first created from `origin`'s.
 2. **Reset the issues**: set each one's status to `Backlog`, and remove
    every assignee.
 3. **Close the PR**, and re-read it.
@@ -55,7 +56,7 @@ branch is left to delete by hand.
   - for each checkout released, `Switched <path> to <default branch>` or
     `Detached <path> from <branch>`, whose `<path>` reads
     `the main worktree of the repository whose git directory is <dir>`
-    when the repository does not record that worktree's path
+    when the script cannot tell that worktree's path
   - `Deleted local branch <branch>`, or
     `Local branch <branch> is already gone`
   - for each issue, `Reset issue #<N>: status <status>, assignees removed`,
@@ -81,10 +82,14 @@ branch is left to delete by hand.
     default branch leaves
   - the script runs in a checkout of the head branch whose
     `.issues/repo-config.md` differs from the default branch's, and that
-    file has an uncommitted change or is left out by a sparse checkout
+    file has an uncommitted change, or is left out by a sparse checkout
+    that holds no untracked copy of the default branch's
   - the script runs in a checkout of the head branch while another
     worktree has the default branch checked out; stderr names that
     worktree, and running the script from there works
+  - the script runs in a checkout of the head branch, and the default
+    branch is neither a local branch nor a remote-tracking branch of
+    `origin`; stderr gives the command that fetches it
   - a rebase or a bisect of the head branch is unfinished in a worktree,
     which stderr names
   - the PR's body has a closing line whose number, which stderr names,

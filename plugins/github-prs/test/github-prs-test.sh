@@ -1462,6 +1462,7 @@ Deleted local branch feature
 # The bare repository's own HEAD names the default branch, which holds
 # nothing: the linked worktree can still switch to it.
 abandon_case bare-hub
+commit_config '[Backlog, Done]'
 git clone -q --bare "$RUN_DIR" "$CASE/hub.git"
 git -C "$CASE/hub.git" remote set-url origin https://github.com/o/r
 git -C "$CASE/hub.git" worktree add -q "$CASE/linked" feature
@@ -1557,12 +1558,68 @@ run pr-abandon 7
 check "$RC:$ERR" "0:" "pr-abandon: an absent local default branch is no failure"
 check_contains "$OUT" "Switched $RUN_DIR to main
 " "pr-abandon: switches to the default branch origin holds"
+check "$(git -C "$RUN_DIR" rev-parse --symbolic-full-name 'main@{upstream}')" "refs/remotes/origin/main" \
+  "pr-abandon: a default branch it creates tracks origin's"
+
+# The default branch comes from origin's, whatever another remote's holds,
+# and whether or not a fetch refspec names it.
+abandon_case default-second-remote
+git -C "$RUN_DIR" switch -q feature
+commit_config '[Todo, Done]'
+git -C "$RUN_DIR" remote add fork https://github.com/o/fork
+git -C "$RUN_DIR" update-ref refs/remotes/fork/main feature
+git -C "$RUN_DIR" update-ref refs/remotes/origin/main main
+default_commit=$(git -C "$RUN_DIR" rev-parse main)
+git -C "$RUN_DIR" config --unset-all remote.origin.fetch
+git -C "$RUN_DIR" branch -q -D main
+run pr-abandon 7
+check "$RC:$ERR" "0:" "pr-abandon: exit 0 with a second remote that has the default branch"
+check "$(git -C "$RUN_DIR" rev-parse main)" "$default_commit" \
+  "pr-abandon: creates the default branch from origin's, not the second remote's"
+
+# A default branch git cannot create, since a branch below its name exists.
+abandon_case default-uncreatable
+git -C "$RUN_DIR" switch -q feature
+echo x >"$RUN_DIR/file"
+git -C "$RUN_DIR" add file
+git -C "$RUN_DIR" -c user.name=t -c user.email=t@t commit -q -m file
+git -C "$RUN_DIR" update-ref refs/remotes/origin/main main
+git -C "$RUN_DIR" branch -q -D main
+git -C "$RUN_DIR" branch main/sub
+run pr-abandon 7
+check "$RC" "1" "pr-abandon: exit 1 when the default branch cannot be created"
+check_contains "$ERR" "pr-abandon: git branch main failed" "pr-abandon: the failed-creation message"
+check "$OUT:$(git -C "$RUN_DIR" symbolic-ref HEAD):$(git -C "$RUN_DIR" status --porcelain)" ":refs/heads/feature:" \
+  "pr-abandon: a default branch that cannot be created leaves the checkout as it was"
+git -C "$RUN_DIR" branch -q -D main/sub
+run pr-abandon 7
+check "$RC:$ERR" "0:" "pr-abandon: a second run once the default branch can be created exits 0"
+
+# A hook that fails after the switch.
+abandon_case switch-hook-fails
+git -C "$RUN_DIR" switch -q feature
+mkdir -p "$RUN_DIR/.git/hooks"
+printf '#!/bin/sh\nexit 1\n' >"$RUN_DIR/.git/hooks/post-checkout"
+chmod +x "$RUN_DIR/.git/hooks/post-checkout"
+run pr-abandon 7
+check "$RC" "1" "pr-abandon: exit 1 when the switch's hook fails"
+run pr-abandon 7
+check "$RC:$ERR" "0:" "pr-abandon: a second run after a failed hook exits 0"
+
+# An alias of switch, which a git that has the command never runs.
+abandon_case switch-alias
+git -C "$RUN_DIR" switch -q feature
+git -C "$RUN_DIR" config alias.switch '!false'
+run pr-abandon 7
+check "$RC:$ERR" "0:" "pr-abandon: exit 0 when switch is also an alias"
 
 # old_git -- put a git ahead of the case's that refuses what older gits
-# lack: the options `show-ref --exists` and `rev-parse --path-format`, with
-# the status 129 of an unknown option, and the command `switch`, with the
-# status 1 of an unknown command. As such a git does, it runs a configured
-# alias of `switch`.
+# lack: the options `show-ref --exists`, `rev-parse --path-format` and
+# `--list-cmds`, with the status 129 of an unknown option, and the command
+# `switch`, with the status 1 of an unknown command. As such a git does, it
+# runs a configured alias of `switch`, prints the option `rev-parse
+# --absolute-git-dir` back, and answers `rev-parse --git-common-dir` below
+# the top as it does at the top.
 old_git() {
   mkdir "$CASE/bin"
   cat >"$CASE/bin/git" <<STUB
@@ -1577,9 +1634,21 @@ if [ "\$1" = switch ]; then
 fi
 for a in "\$@"; do
   case "\$a" in
-    --exists | --path-format=*)
+    --exists | --path-format=* | --list-cmds=*)
       echo "error: unknown option \\\`\${a#--}'" >&2
       exit 129
+      ;;
+    --absolute-git-dir)
+      echo "\$a"
+      exit 0
+      ;;
+    --git-common-dir)
+      answer=\$("$(command -v git)" "\$@") || exit
+      case "\$answer" in
+        ../*) answer=.git ;;
+      esac
+      echo "\$answer"
+      exit 0
       ;;
   esac
 done
@@ -1762,6 +1831,17 @@ else
   abandon_case locked-config
   locked "an unreadable repo-config" ".issues/repo-config.md" ".issues/repo-config.md"
 
+  abandon_case locked-worktree-config
+  git -C "$RUN_DIR" config extensions.worktreeConfig true
+  git -C "$RUN_DIR" worktree add -q "$CASE/linked" feature-two
+  echo '[core]' >"$RUN_DIR/.git/config.worktree"
+  chmod 000 "$RUN_DIR/.git/config.worktree"
+  main_tree=$RUN_DIR
+  RUN_DIR="$CASE/linked"
+  HEAD_BEFORE=refs/heads/feature-two
+  unreadable "an unreadable config.worktree" "reading $main_tree/.git/config.worktree"
+  HEAD_BEFORE=refs/heads/main
+
   abandon_case locked-refs
   chmod 000 "$RUN_DIR/.git/refs/heads/feature"
   unreadable "a head branch ref whose file is locked" "git symbolic-ref refs/heads/feature"
@@ -1804,6 +1884,26 @@ commit_config none
 run pr-abandon 7
 check "$RC" "0" "pr-abandon: exit 0 from a head branch without the repo-config the default branch has"
 
+# The attributes and configuration that apply to the default branch's file
+# are its own: what counts is what the switch writes. A repo-config with
+# CRLF line ends is one the issues scripts cannot read.
+abandon_case config-converted
+git -C "$RUN_DIR" config core.safecrlf false
+echo '.issues/* text eol=crlf' >"$RUN_DIR/.gitattributes"
+commit_config '[Backlog, Finished]'
+git -C "$RUN_DIR" switch -q feature
+run pr-abandon 7
+check "$(git -C "$RUN_DIR" symbolic-ref HEAD):$OUT" "refs/heads/feature:" \
+  "pr-abandon: a repo-config the switch would leave unreadable changes nothing"
+
+abandon_case config-unconverted
+git -C "$RUN_DIR" config core.safecrlf false
+git -C "$RUN_DIR" switch -q feature
+echo '.issues/* text eol=crlf' >"$RUN_DIR/.gitattributes"
+commit_config '[Backlog, Finished]'
+run pr-abandon 7
+check "$RC:$ERR" "0:" "pr-abandon: the head branch's attributes do not count"
+
 # With the head branch gone but still named by HEAD there is no switch, so
 # the repo-config that counts is the checkout's.
 abandon_case head-unborn
@@ -1824,6 +1924,20 @@ for mode in --cone --no-cone; do
   run pr-abandon 7
   check "$RC:$ERR" "0:" "pr-abandon: exit 0 when a $mode sparse checkout keeps the repo-config"
 done
+
+# A sparse checkout that leaves out a repo-config the head branch does not
+# track, beside an untracked copy of the default branch's.
+abandon_case sparse-untracked-copy
+git -C "$RUN_DIR" switch -q feature
+commit_config none
+mkdir "$RUN_DIR/kept"
+git -C "$RUN_DIR" sparse-checkout set --cone kept
+mkdir -p "$RUN_DIR/.issues"
+repo_config '[Backlog, In progress, Done]' >"$RUN_DIR/.issues/repo-config.md"
+run pr-abandon 7
+check "$RC:$ERR" "0:" "pr-abandon: exit 0 when a sparse checkout holds an untracked copy of the default branch's repo-config"
+check "$(cat "$RUN_DIR/.issues/repo-config.md")" "$(repo_config '[Backlog, In progress, Done]')" \
+  "pr-abandon: the switch keeps the untracked copy"
 
 abandon_case no-issues
 echo 'Part of #12' >"$CASE/body"
@@ -2035,19 +2149,28 @@ refused "an unfinished bisect in its own checkout" \
   "A bisect of feature is unfinished in the worktree at $RUN_DIR. Finish or abort it first."
 
 # The main worktree of a repository whose git directory is not its .git: a
-# submodule records its path, a --separate-git-dir clone does not.
-# main_elsewhere <submodule|separate> <name> -- abandon_case, with RUN_DIR
-# moved to that main worktree, on main, and GIT_DIR_PATH its git directory.
+# submodule records its path, a --separate-git-dir clone does not. A `store`
+# layout is such a clone whose git directory is itself named .git, beside a
+# copy of a tracked file.
+# main_elsewhere <submodule|separate|store> <name> -- abandon_case, with
+# RUN_DIR moved to that main worktree, on main, and GIT_DIR_PATH its git
+# directory.
 main_elsewhere() {
-  local source
+  local source git_dir
   abandon_case "$2-$1"
+  git_dir="$CASE/separate.git"
   source=$RUN_DIR
   if [ "$1" = submodule ]; then
     git init -q "$CASE/super"
     git -C "$CASE/super" -c protocol.file.allow=always submodule --quiet add "$source" sub 2>/dev/null
     RUN_DIR=$(cd "$CASE/super/sub" && pwd -P)
   else
-    git clone -q --separate-git-dir "$CASE/separate.git" "$source" "$CASE/separate"
+    if [ "$1" = store ]; then
+      mkdir "$CASE/store"
+      cp -R "$source/.issues" "$CASE/store/.issues"
+      git_dir="$CASE/store/.git"
+    fi
+    git clone -q --separate-git-dir "$git_dir" "$source" "$CASE/separate"
     RUN_DIR=$(cd "$CASE/separate" && pwd -P)
   fi
   git -C "$RUN_DIR" remote set-url origin https://github.com/o/r
@@ -2055,7 +2178,7 @@ main_elsewhere() {
   git -C "$RUN_DIR" branch -q --no-track feature-two origin/feature-two
   GIT_DIR_PATH=$(git -C "$RUN_DIR" rev-parse --absolute-git-dir)
 }
-for layout in submodule separate; do
+for layout in submodule separate store; do
   main_elsewhere "$layout" unfinished-main
   git -C "$RUN_DIR" switch -q feature
   git -C "$RUN_DIR" bisect start >/dev/null 2>&1
@@ -2087,6 +2210,29 @@ for layout in submodule separate; do
   check_contains "$OUT" "Detached $main_name from feature
 " "pr-abandon: names the $layout main worktree it detaches"
 done
+
+# A core.worktree in config.worktree, which git reads only under
+# extensions.worktreeConfig.
+abandon_case worktree-config-off
+git -C "$RUN_DIR" config --file "$RUN_DIR/.git/config.worktree" core.worktree /elsewhere
+git -C "$RUN_DIR" worktree add -q "$CASE/linked" feature
+main_tree=$RUN_DIR
+RUN_DIR="$CASE/linked"
+refused "a default branch held beside a config.worktree git does not read" \
+  "This checkout is on feature and cannot switch to main, which the worktree at $main_tree has checked out. Run pr-abandon from there."
+
+# A second remote's default branch is not one to switch to.
+abandon_case no-default-branch
+git -C "$RUN_DIR" switch -q feature
+git -C "$RUN_DIR" remote add fork https://github.com/o/fork
+git -C "$RUN_DIR" update-ref refs/remotes/fork/main main
+git -C "$RUN_DIR" branch -q -D main
+run pr-abandon 7
+check "$RC:$ERR" "4:pr-abandon: This checkout is on feature and cannot switch to main, which is neither a local branch nor on origin as last fetched. Run \`git fetch origin main:main\` first." \
+  "pr-abandon: a default branch only a second remote has is refused"
+check "$OUT:$(calls | grep -cE '^(pr close|issue-set|issue-update)|-X '):$(local_branches)" ":0:feature feature-two " \
+  "pr-abandon: a missing default branch changes nothing"
+check "$(git -C "$RUN_DIR" symbolic-ref HEAD)" "refs/heads/feature" "pr-abandon: a missing default branch leaves the checkout on its branch"
 
 # A repo-config the switch would not leave as the default branch has it.
 for mode in --cone --no-cone; do
