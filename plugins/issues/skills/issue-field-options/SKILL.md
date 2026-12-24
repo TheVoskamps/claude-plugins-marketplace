@@ -3,6 +3,8 @@ name: issue-field-options
 description: Report a slot's configured kind, default, and options, or range bounds for a number slot (status, priority, size, or any configured slot), or every slot's when none is named — in this repo or, named positionally, in another. Read-only.
 ---
 
+# Issue Field Options
+
 Report what repo-config says a field slot accepts: its `kind:`, its
 `default:`, and its option names, in configured order. This is the
 verb a caller uses when it has to **choose** an option rather than set
@@ -20,8 +22,9 @@ brings, and says nothing about which names exist.
 
 - `<slot>`: a key under the tracker block's `fields:` map — `status`,
   `priority`, `size`, or any other slot the repo declares. Matched
-  case-insensitively against the configured keys. Every slot is
-  reported in the order the keys appear in the file.
+  case-insensitively against the configured keys, an exactly spelled
+  key first. Every slot is reported in the order the keys appear in the
+  file.
 - `<repo>`: report this repository's slots instead of the current
   one's, written in any form `skills/lib/issue.md` → "Repositories and
   issue references" lists. The script reads that repo's

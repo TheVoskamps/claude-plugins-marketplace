@@ -19,6 +19,17 @@ default_suffix() {
   printf ' (default: %s)' "$value"
 }
 
+# The configured key a slot name stands for: the one spelled exactly like it,
+# otherwise the first that matches without regard to case; nothing when none
+# does.
+slot_key() {
+  if iss_cfg_children fields | grep -xF -e "$1" >/dev/null; then
+    printf '%s' "$1"
+  else
+    iss_resolve_name all "$1" fields
+  fi
+}
+
 # report <slot-as-named> [<configured-key>]
 report() {
   local name=$1 key=${2:-} kind bound
@@ -109,7 +120,7 @@ fi
 
 if [ "$slot_set" = yes ]; then
   key=
-  [ "$ISS_HAS_GP" = 1 ] && key=$(iss_resolve_name all "$slot" fields)
+  [ "$ISS_HAS_GP" = 1 ] && key=$(slot_key "$slot")
   report "$slot" "$key"
   exit 0
 fi

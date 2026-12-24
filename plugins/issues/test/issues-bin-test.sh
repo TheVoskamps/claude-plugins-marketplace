@@ -576,6 +576,14 @@ expect "issue-field-options: a default in the options' own capitalization" 0 \
   "status: single-select (default: In progress)${ISS_NL}  Backlog" "priority: issue-field${ISS_NL}  High"
 expect_absent "issue-field-options: no default reported for a slot without one" "priority: issue-field ("
 
+# Two keys that differ only in case, the inexact one first.
+new_case "$(printf '%s\n' "$CONFIG_MAIN" | sed 's/^\( *\)size:$/\1Status:/')"
+run issue-field-options status
+expect "issue-field-options: an exactly spelled key wins over one in another case" 0 \
+  "status: single-select (default: Backlog)"
+run issue-field-options Status
+expect "issue-field-options: the other of two such keys, spelled exactly" 0 "Status: label (default: M)"
+
 new_case "$CONFIG_NUMBER"
 run issue-field-options
 expect "issue-field-options: number bounds and skip" 0 "priority: number (default: 3)${ISS_NL}  min: 1${ISS_NL}  max: 9" "size: unconfigured"
