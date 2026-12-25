@@ -118,7 +118,8 @@ $CLOSE_MARKER"
 section_re='(?<![^\n])'"$OPEN_MARKER"'\r?\n## Abandoned\r?\n\r?\nPR: #[0-9]+\r?\n[\s\S]*?'"$CLOSE_MARKER"
 # A fenced code block, which runs to the end of the body when no line closes
 # it. Matching the blocks along with the sections steps over a section that
-# a block quotes. \x60 is a backtick.
+# a block quotes. Backticks with another backtick later on their line are
+# inline code and open no block. \x60 is a backtick.
 fence_re='(?<![^\n]) {0,3}(?<run>(?<char>[\x60~])\k<char>{2,})(?!(?<=\x60)[^\n]*\x60)[^\n]*(?:\n[\s\S]*?(?<![^\n]) {0,3}\k<run>\k<char>*[ \t]*\r?(?![^\n])|[\s\S]*)'
 
 # update_issue <N> <issue-update flag> <its value> -- issue-update names on
