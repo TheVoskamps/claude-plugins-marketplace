@@ -372,9 +372,10 @@ PR <PR> is now closed
 Deleted branch <branch> on <owner>/<repo>
 ```
 
-The status line is the `issues` plugin's own. In a repository whose
-repo-config has no status slot it says instead that there was nothing
-to set.
+The status line is the `issues` plugin's own. When the repo-config has
+a `github-project:` block but no status slot, it says instead that
+there was nothing to set. Without that block, setting the status fails
+and ends the run, with the PR still open.
 
 - **Exit 1** — a command failed. The stdout lines above it say what was
   already done.
