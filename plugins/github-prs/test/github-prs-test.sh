@@ -16,10 +16,10 @@
 # rewrites is read through. The stub curl answers only on the case's
 # host and only with the token the stub gh prints for that host, so a
 # body read that went through gh or reached another host fails its case.
-# A case that touches `noop` makes every mutation report success without
-# landing as asked -- a create opens a PR that is not a draft, a comment
-# carries other text, and every other mutation changes nothing -- which
-# is how a change that did not land is staged.
+# A case that touches `noop` makes every mutation through the stub gh
+# report success without landing as asked -- a create opens a PR that is
+# not a draft, a comment carries other text, and every other mutation
+# changes nothing -- which is how a change that did not land is staged.
 # The ERR-trap fixture sources the common helper and fails a command at
 # top level, inside a function, inside a command substitution, and inside
 # a function called from one; each must exit 1 with the catalogue line
