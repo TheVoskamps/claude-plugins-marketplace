@@ -304,7 +304,8 @@ esac
 STUB
 chmod +x "$SANDBOX/bin/gh"
 
-# The stub curl serves the REST reads of the state the stub gh keeps, as
+# The stub curl serves the REST reads of the state the stub gh keeps, and
+# of the issue bodies the case or the stub issue-update writes, as
 # stored: no caret rewrite. It records `curl <URL>` in the same call log,
 # answers only on the API of the case's `api-host`, or of its `host` when
 # it has none, and only with the token the stub gh prints for that host
