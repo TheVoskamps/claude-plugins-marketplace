@@ -116,6 +116,10 @@ $CLOSE_MARKER"
 # it from text that only quotes the marker, and a body edited in a browser
 # can end its lines in CRLF.
 section_re='(?<![^\n])'"$OPEN_MARKER"'\r?\n## Abandoned\r?\n\r?\nPR: #[0-9]+\r?\n[\s\S]*?'"$CLOSE_MARKER"
+# A fenced code block, which runs to the end of the body when no line closes
+# it. Matching the blocks along with the sections steps over a section that
+# a block quotes. \x60 is a backtick.
+fence_re='(?<![^\n]) {0,3}(?<run>(?<char>[\x60~])\k<char>{2,})(?!(?<=\x60)[^\n]*\x60)[^\n]*(?:\n[\s\S]*?(?<![^\n]) {0,3}\k<run>\k<char>*[ \t]*\r?(?![^\n])|[\s\S]*)'
 
 # update_issue <N> <issue-update flag> <its value> -- issue-update names on
 # stdout what did not land, so a failure shows both of its streams.
@@ -153,8 +157,9 @@ for n in ${issues//,/ }; do
   # The section goes to the top, and the text around an earlier one stays
   # as it is. gp_read_body adds one newline the stored body lacks.
   gp_read_body "issues/$n" >"$scratch/old"
-  jq -Rsj --arg section "$section" --arg re "$section_re" '
-    rtrimstr("\n") as $body | ([$body | match($re)][0]) as $m
+  jq -Rsj --arg section "$section" --arg open "$OPEN_MARKER" --arg re "$fence_re|$section_re" '
+    rtrimstr("\n") as $body
+    | ([$body | match($re; "g") | select(.string | startswith($open))][0]) as $m
     | (if $m then $body[:$m.offset] else "" end) as $above
     | (if $m then $body[$m.offset + $m.length:] else $body end) as $below
     | $section

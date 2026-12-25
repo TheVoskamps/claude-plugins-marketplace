@@ -965,6 +965,25 @@ check "$ERR" "pr-comment: PR #7: the comment did not land: gh reported \`https:/
   "pr-comment: the no-comment-id message"
 check "$(calls | grep -c '^api')" "0" "pr-comment: a URL with no comment id is not re-read"
 
+# A body file that passes the argument check and cannot be read after it.
+new_case comment-unreadable
+mkdir -p "$CASE/bin"
+cat >"$CASE/bin/cat" <<STUB
+#!/usr/bin/env bash
+if [ "\${1:-}" = "$SANDBOX/new-body.md" ]; then
+  echo "stub cat: refused" >&2
+  exit 1
+fi
+exec /bin/cat "\$@"
+STUB
+chmod +x "$CASE/bin/cat"
+run pr-comment 7 --body-file "$SANDBOX/new-body.md"
+check "$RC" "1" "pr-comment: exit 1 when the body file cannot be read"
+check "$ERR" "stub cat: refused
+pr-comment: \`cat $SANDBOX/new-body.md\` failed (exit 1)" \
+  "pr-comment: an unreadable body file leaves cat's own error, then one catalogue line"
+check "$(calls | grep -c '^pr comment')" "0" "pr-comment: an unreadable body file posts nothing"
+
 # --- pr-link-issue -------------------------------------------------------
 new_case link
 printf 'Summary\n\nCloses #3\n' >"$CASE/body"
@@ -1590,6 +1609,46 @@ abandon_case body-section-moved
 run_abandon 7
 check "$(cat "$CASE/issue-body-3" && echo x)" "$(section "The design is wrong" && printf '\n\né above\n\n\r\nbelow' && echo x)" \
   "pr-abandon: a CRLF section below other text is replaced by one at the top"
+
+# quote_alone <what> <text> -- check that <text>, in a body with no section,
+# stays when the section is added.
+quote_alone() {
+  abandon_case "body-alone-$(printf '%s' "$1" | tr -c 'a-z0-9' '_')"
+  printf 'above\n\n%s' "$2" >"$CASE/issue-body-3"
+  run_abandon 7
+  check "$(cat "$CASE/issue-body-3" && echo x)" "$(section "The design is wrong" && printf '\n\nabove\n\n%s' "$2" && echo x)" \
+    "pr-abandon: $1 stays in a body with no section"
+}
+
+# quote_above <what> <text> -- check that <text> stays when the section
+# below it is replaced.
+quote_above() {
+  abandon_case "body-above-$(printf '%s' "$1" | tr -c 'a-z0-9' '_')"
+  printf '%s\n\n%s\n\nbelow' "$2" "$(section "Old reason")" >"$CASE/issue-body-3"
+  run_abandon 7
+  check "$(cat "$CASE/issue-body-3" && echo x)" \
+    "$(section "The design is wrong" && printf '\n\n%s\n\n\n\nbelow' "$2" && echo x)" \
+    "pr-abandon: $1 stays when the section below it is replaced"
+}
+
+# A fenced quote of the section that names a real PR is not the section.
+quoted_pr=$(printf '%s\n' "$quoted" | sed 's/#<N>/#12/')
+in_tildes=$(printf '%s\n' "$quoted_pr" | sed 's/^```/~~~~/')
+cut_short=$(printf '%s\n' "$quoted_pr" | sed 's/^<!-- \/.*/cut short/')
+in_crlf=$(printf '%s\n' "$quoted_pr" | sed "s/\$/$(printf '\r')/")
+unclosed=$(printf '%s\n' "$quoted_pr" | sed '$d')
+for check_quote in quote_alone quote_above; do
+  "$check_quote" "a fenced quote" "$quoted_pr"
+  "$check_quote" "a quote fenced in tildes" "$in_tildes"
+  "$check_quote" "a quote with a fence inside its fence" "\`\`\`\`
+$quoted_pr
+\`\`\`\`"
+  "$check_quote" "a fenced quote with no closing marker" "$cut_short"
+  "$check_quote" "a fenced quote in CRLF" "$in_crlf"
+done
+quote_alone "a quote whose fence nothing closes" "$unclosed"
+# Backticks that open a line without opening a block hide no section.
+quote_above "inline code at the start of a line" "\`\`\`x\`\`\` is code"
 
 # abandon_usage <message> <what> <args...> -- check these arguments are a
 # usage error that calls nothing.

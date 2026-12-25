@@ -394,12 +394,14 @@ gp_read_body() {
 
 # gp_post_comment <body file> <the body, as a message names it> -- post
 # the file as a comment on the PR, re-read that comment by the id gh
-# reported, and print its URL. Exits 3 when gh names no comment id or the
-# re-read body is not the file, trailing newlines aside. Call it as
+# reported, and print its URL. Exits 1, with nothing posted, when the file
+# cannot be read, and 3 when gh names no comment id or the re-read body is
+# not the file, trailing newlines aside. Call it as
 # `x=$(gp_post_comment ...) || exit $?`, after gp_resolve_repo in the
 # verb's own shell, as for gp_read_body.
 gp_post_comment() {
   local url id wanted landed
+  wanted=$(cat "$1" || exit) || gp_err_command "cat $1" "$?"
   url=$(gp_pr comment --body-file "$1") || exit $?
   # gh prints the new comment's URL, which ends #issuecomment-<id>.
   case "$url" in
@@ -409,7 +411,6 @@ gp_post_comment() {
   case "$id" in
     '' | *[!0-9]*) gp_err_comment_no_id "$url" ;;
   esac
-  wanted=$(cat "$1")
   landed=$(gp_read_body "issues/comments/$id") || exit $?
   [ "$landed" = "$wanted" ] || gp_err_comment_not_landed "$id" "$2"
   printf '%s\n' "$url"
@@ -532,8 +533,8 @@ gp_err_branch_not_deleted() {
 }
 
 # Exit 1: a command the verb ran failed.
-# gp_err_command <command> <its exit status> -- the ERR trap's entry,
-# for a failure the verb did not handle.
+# gp_err_command <command> <its exit status> -- a command no entry below
+# names. The ERR trap calls it for a failure the verb did not handle.
 gp_err_command() { gp_fail 1 "\`$1\` failed (exit $2)"; }
 # gp_err_gh <gh subcommand> <gh's exit status>
 gp_err_gh() { gp_fail 1 "gh $1 failed (exit $2)"; }
