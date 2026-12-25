@@ -265,7 +265,8 @@ case "$1 $2" in
     val reviews.json '[]' | jq ".[] | select(.id == $id)" | out
     ;;
   "pr close")
-    if landed; then echo CLOSED >"$S/state"; fi
+    # A case's `close-noop` makes this mutation alone change nothing.
+    if landed && [ ! -f "$S/close-noop" ]; then echo CLOSED >"$S/state"; fi
     ;;
   "api repos/"*"/pulls/7")
     # The REST view of the same PR, in the repository the path names. A
@@ -338,6 +339,15 @@ case "${url#"$api"/}" in
   repos/*/pulls/7/reviews/*)
     id=${url##*/}
     val reviews.json '[]' | jq ".[] | select(.id == $id)"
+    ;;
+  repos/*/issues/*)
+    # A case's `issue-body-<N>` is issue N's body, null without one.
+    n=${url##*/}
+    if [ -f "$S/issue-body-$n" ]; then
+      jq -Rs '{body: .}' "$S/issue-body-$n"
+    else
+      echo '{"body": null}'
+    fi
     ;;
   *)
     echo "curl: (22) The requested URL returned error: 404" >&2
@@ -1244,15 +1254,16 @@ check "$(calls)" "" "pr-review-submit: a usage error calls no gh"
 
 # --- pr-abandon ----------------------------------------------------------
 # Stand-ins for the `issues` plugin's scripts, one body under three names.
-# Each records its call; a case's `issue-fail` holds the name and operand of
-# the call that fails, and its `assignees-<N>` issue N's assignees.
+# Each records its call; a case's `issue-fail` holds the name, operand and
+# next argument, if any, of the call that fails, and its `assignees-<N>`
+# issue N's assignees. issue-update writes the body the stub curl serves.
 cat >"$SANDBOX/bin/issue-view" <<'STUB'
 #!/usr/bin/env bash
 S=$STUB_DIR
 name=${0##*/}
 printf '%s\n' "$name $*" >>"$S/calls"
 n=${1#\#}
-if [ "$name $1" = "$(cat "$S/issue-fail" 2>/dev/null)" ]; then
+if [ "$name $1${2:+ $2}" = "$(cat "$S/issue-fail" 2>/dev/null)" ]; then
   echo "report of $name $1"
   echo "stub $name: refused" >&2
   exit 1
@@ -1268,7 +1279,10 @@ case "$name" in
     printf 'Set status on issue #%s to %s.\nhttps://github.com/o/r/issues/%s\n' "$n" "$2" "$n"
     ;;
   issue-update)
-    rm -f "$S/assignees-$n"
+    case "$2" in
+      --body-file) cp "$3" "$S/issue-body-$n" ;;
+      --remove-assignees) rm -f "$S/assignees-$n" ;;
+    esac
     printf 'Updated issue #%s:\n' "$n"
     ;;
 esac
@@ -1308,14 +1322,23 @@ STUB
   chmod +x "$CASE/bin/git"
 }
 
-# run_abandon <args...> -- run pr-abandon from the case's checkout.
+# run_abandon <PR> [<reason>] -- run pr-abandon from the case's checkout.
 run_abandon() {
   local REPO="$CASE/repo"
-  run pr-abandon "$@"
+  run pr-abandon "$1" --reason "${2:-The design is wrong}"
 }
 
-# changes -- the case's recorded calls that change something.
-changes() { calls | grep -E '^git |^issue-(set|update)|^pr close| -X '; }
+# section <reason> -- the section pr-abandon puts in an issue's body.
+section() {
+  printf '%s\n' '<!-- github-prs:pr-abandon-reason -->' '## Abandoned' '' 'PR: #7' '' "$1"
+  printf '%s' '<!-- /github-prs:pr-abandon-reason -->'
+}
+
+# changes -- the case's recorded calls that change something, without the
+# path of a body file, which is a temporary one.
+changes() {
+  calls | grep -E '^git |^issue-(set|update)|^pr (close|comment)| -X ' | sed 's/--body-file .*/--body-file/'
+}
 local_branches() { git -C "$CASE/repo" for-each-ref --format='%(refname:short)' refs/heads; }
 head_of() { git -C "$1" symbolic-ref -q --short HEAD || echo detached; }
 
@@ -1329,19 +1352,28 @@ check "$RC" "0" "pr-abandon: exit 0 when every step lands"
 check "$ERR" "" "pr-abandon: no stderr when every step lands"
 check "$(changes)" "git -C $main_tree checkout -q --detach
 git branch -q -D -- feature
+issue-update #3 --body-file
 issue-set-status #3 Backlog
 issue-update #3 --remove-assignees alice, bob
+issue-update #5 --body-file
 issue-set-status #5 Backlog
+pr comment 7 --body-file
 pr close 7 --repo github.com/o/r
 api --hostname github.com repos/o/r/git/refs/heads/feature -X DELETE" \
-  "pr-abandon: detaches, deletes the local branch, resets the issues, closes the PR, deletes the remote branch, in that order"
+  "pr-abandon: detaches, deletes the local branch, resets the issues, posts the reason, closes the PR, deletes the remote branch, in that order"
 check "$OUT" "Detached the worktree $main_tree from branch feature
 Deleted local branch feature
+Put the reason in the body of issue #3
 Set status on issue #3 to Backlog.
 Removed the assignees of issue #3: alice, bob
+Put the reason in the body of issue #5
 Set status on issue #5 to Backlog.
+Posted the reason on PR #7: https://github.com/o/r/pull/7#issuecomment-555
 PR #7 is now closed
 Deleted branch feature on o/r" "pr-abandon: one line for each thing it did"
+check "$(cat "$CASE/issue-body-3")" "$(section "The design is wrong")" \
+  "pr-abandon: an issue with no body gets the section alone"
+check "$(cat "$CASE/comment-555")" "The design is wrong" "pr-abandon: the PR comment is the reason"
 check "$(local_branches)" "$(printf 'feature-two\nmain')" "pr-abandon: deletes the local head branch alone"
 check "$(head_of "$CASE/repo") $(head_of "$CASE/other")" \
   "detached feature-two" "pr-abandon: detaches only the worktree on the head branch"
@@ -1355,9 +1387,12 @@ git -C "$CASE/repo" branch -q -D feature
 git -C "$CASE/repo" branch feature/nested
 run_abandon 7
 check "$RC" "0" "pr-abandon: exit 0 with no local branch"
-check "$OUT" "Set status on issue #3 to Backlog.
+check "$OUT" "Put the reason in the body of issue #3
+Set status on issue #3 to Backlog.
 Removed the assignees of issue #3: alice, bob
+Put the reason in the body of issue #5
 Set status on issue #5 to Backlog.
+Posted the reason on PR #7: https://github.com/o/r/pull/7#issuecomment-555
 PR #7 is now closed
 Deleted branch feature on o/r" "pr-abandon: with no local branch, the rest is done"
 check "$(local_branches)" "$(printf 'feature-two\nfeature/nested\nmain')" \
@@ -1423,13 +1458,14 @@ abandon_refused "it is not a pull request of the current repository" "a PR of an
 
 # A call to an `issues` script failing: the run ends there with that
 # command's error, and a second run, once the cause is gone, finishes.
-for fail in 'issue-set-status #3' 'issue-view #3' 'issue-update #3' 'issue-set-status #5'; do
+for fail in 'issue-update #3 --body-file' 'issue-set-status #3 Backlog' 'issue-view #3' \
+  'issue-update #3 --remove-assignees' 'issue-set-status #5 Backlog'; do
   abandon_case "fails-$(printf '%s' "$fail" | tr -c 'a-z0-9' '_')"
   echo "$fail" >"$CASE/issue-fail"
   run_abandon 7
   check "$RC" "1" "pr-abandon: exit 1 when $fail fails"
-  check_contains "$ERR" "stub ${fail% *}: refused" "pr-abandon: $fail's own error is shown"
-  check "$(calls | tail -n 1 | cut -d ' ' -f 1,2)" "$fail" "pr-abandon: nothing runs after $fail fails"
+  check_contains "$ERR" "stub ${fail%% *}: refused" "pr-abandon: $fail's own error is shown"
+  check "$(calls | tail -n 1 | cut -d ' ' -f 1-3)" "$fail" "pr-abandon: nothing runs after $fail fails"
   rm "$CASE/issue-fail"
   run_abandon 7
   check "$RC:$(cat "$CASE/state"):$(cat "$CASE/status-3" "$CASE/status-5" | tr '\n' ' ')" "0:CLOSED:Backlog Backlog " \
@@ -1438,7 +1474,7 @@ for fail in 'issue-set-status #3' 'issue-view #3' 'issue-update #3' 'issue-set-s
 done
 
 abandon_case update-report
-echo 'issue-update #3' >"$CASE/issue-fail"
+echo 'issue-update #3 --remove-assignees' >"$CASE/issue-fail"
 run_abandon 7
 check "$ERR" "report of issue-update #3
 stub issue-update: refused
@@ -1472,8 +1508,28 @@ rm "$CASE/fail"
 run_abandon 7
 check "$RC" "0" "pr-abandon: a second run after a failed close finishes"
 
-abandon_case close-noop
+abandon_case comment-fails
+echo "pr comment" >"$CASE/fail"
+run_abandon 7
+check "$RC" "1" "pr-abandon: exit 1 when the comment fails"
+check "$(calls | grep -c '^pr close')" "0" "pr-abandon: a failed comment leaves the PR open"
+
+abandon_case comment-noop
 touch "$CASE/noop"
+run_abandon 7
+check "$RC" "3" "pr-abandon: exit 3 when the comment on the PR is not the reason"
+check "$ERR" "pr-abandon: PR #7: the comment did not land: comment 555's body differs from the reason" \
+  "pr-abandon: the comment-not-landed message"
+check "$(calls | grep -c '^pr close')" "0" "pr-abandon: a comment that did not land leaves the PR open"
+
+abandon_case issue-read-fails
+echo "auth token" >"$CASE/fail"
+run_abandon 7
+check "$RC" "1" "pr-abandon: exit 1 when an issue's body cannot be read"
+check "$(calls | grep -c '^issue-')" "0" "pr-abandon: an issue whose body cannot be read is not written"
+
+abandon_case close-noop
+touch "$CASE/close-noop"
 run_abandon 7
 check "$RC" "3" "pr-abandon: exit 3 when the re-read still shows the PR open"
 check "$ERR" "pr-abandon: PR #7: the close did not land: the re-read still reports state OPEN" \
@@ -1488,9 +1544,74 @@ check "$(calls | grep -c -- '-X DELETE')" "1" "pr-abandon: sent the delete"
 check "$ERR" "pr-abandon: PR #7: the branch deletion did not land: branch feature is still on o/r" \
   "pr-abandon: the deletion-not-landed message"
 
-new_case abandon-two-prs
-run pr-abandon 7 8
-check "$RC:$(calls)" "2:" "pr-abandon: more than one PR is a usage error that calls no gh"
+# The bodies are compared with an `x` after them, so that a trailing
+# newline counts.
+quoted='```markdown
+<!-- github-prs:pr-abandon-reason -->
+## Abandoned
+
+PR: #<N>
+
+<reason>
+<!-- /github-prs:pr-abandon-reason -->
+```'
+abandon_case body-section
+printf '\n## Problem\n\ncafé 🎉 \\u0001\n\n%s\n\n' "$quoted" >"$CASE/issue-body-3"
+printf '## Problem\r\n\r\ntext\r\n' >"$CASE/issue-body-5"
+cp "$CASE/issue-body-3" "$CASE/before-3"
+cp "$CASE/issue-body-5" "$CASE/before-5"
+echo "pr close" >"$CASE/fail"
+reason="## Why
+
+It uses \`x\` and \$HOME, 100% 'wrong' 🎉
+
+<!-- github-prs:pr-abandon-reason -->"
+printf '%s\n' "$reason" >"$CASE/reason.md"
+run pr-abandon --reason-file "$CASE/reason.md" 7
+for n in 3 5; do
+  check "$(cat "$CASE/issue-body-$n" && echo x)" "$(section "$reason" && printf '\n\n' && cat "$CASE/before-$n" && echo x)" \
+    "pr-abandon: issue $n's body opens with the section, the rest as it was"
+done
+check "$(cat "$CASE/comment-555")" "$reason" "pr-abandon: --reason-file's text is the PR comment"
+rm "$CASE/fail"
+run_abandon 7 "Second reason"
+for n in 3 5; do
+  check "$(cat "$CASE/issue-body-$n" && echo x)" "$(section "Second reason" && printf '\n\n' && cat "$CASE/before-$n" && echo x)" \
+    "pr-abandon: a second run replaces the section of issue $n and nothing else"
+done
+
+abandon_case body-section-moved
+{
+  printf 'é above\n\n'
+  section "Old reason" | sed "s/\$/$(printf '\r')/"
+  printf '\nbelow'
+} >"$CASE/issue-body-3"
+run_abandon 7
+check "$(cat "$CASE/issue-body-3" && echo x)" "$(section "The design is wrong" && printf '\n\né above\n\n\r\nbelow' && echo x)" \
+  "pr-abandon: a CRLF section below other text is replaced by one at the top"
+
+# abandon_usage <message> <what> <args...> -- check these arguments are a
+# usage error that calls nothing.
+abandon_usage() {
+  local message=$1 what=$2
+  shift 2
+  new_case "abandon-usage-$(printf '%s' "$what" | tr -c 'a-z0-9' '_')"
+  run pr-abandon "$@"
+  check "$RC:$OUT:$(calls)" "2::" "pr-abandon: $what is a usage error that calls nothing"
+  check_contains "$ERR" "$message" "pr-abandon: $what is named on stderr"
+}
+printf ' \n\n' >"$SANDBOX/blank.md"
+abandon_usage "Pass exactly one PR." "more than one PR" 7 8 --reason why
+abandon_usage "Pass exactly one PR." "no PR" --reason why
+abandon_usage "No reason was supplied." "no reason" 7
+abandon_usage "More than one reason was supplied." "both reason flags" 7 --reason why --reason-file "$SANDBOX/blank.md"
+abandon_usage "The reason is empty." "an empty reason" 7 --reason ''
+abandon_usage "The reason is empty." "a blank reason file" 7 --reason-file "$SANDBOX/blank.md"
+abandon_usage "\`--reason\` needs a text." "a reason flag with no text" 7 --reason
+abandon_usage "\`$SANDBOX/none.md\` is not a readable file." "a missing reason file" 7 --reason-file "$SANDBOX/none.md"
+abandon_usage "\`--why\` is not an argument pr-abandon takes." "an unknown flag" 7 --why
+abandon_usage "The reason holds \`<!-- /github-prs:pr-abandon-reason -->\`" "a reason with the closing marker" \
+  7 --reason "a <!-- /github-prs:pr-abandon-reason --> b"
 
 # --- pr-ready-to-merge ---------------------------------------------------
 new_case merge-clean

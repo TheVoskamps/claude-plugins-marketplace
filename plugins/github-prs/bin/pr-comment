@@ -21,22 +21,5 @@ body_file=$3
   gp_err_unreadable "$body_file"
 gp_resolve_repo
 
-url=$(gp_pr comment --body-file "$body_file") || exit $?
-
-# gh prints the new comment's URL, which ends #issuecomment-<id>.
-case "$url" in
-  *'#issuecomment-'*) comment_id=${url##*#issuecomment-} ;;
-  *) comment_id= ;;
-esac
-case "$comment_id" in
-  '' | *[!0-9]*)
-    gp_err_comment_no_id "$url"
-    ;;
-esac
-
-wanted=$(cat "$body_file")
-landed=$(gp_read_body "issues/comments/$comment_id") || exit $?
-[ "$landed" = "$wanted" ] ||
-  gp_err_comment_not_landed "$comment_id" "$body_file"
-
+url=$(gp_post_comment "$body_file" "$body_file") || exit $?
 echo "$url"

@@ -3,11 +3,12 @@
 # pr-abandon -- abandon an open pull request of the current repository
 # whose head branch is in that repository and is not the default branch:
 # detach the worktree that has the head branch checked out, delete the
-# local branch, set each issue the PR closes to Backlog with no assignee,
-# close the PR, and delete the branch on the remote. Any other PR is
-# refused with exit 4 before anything changes. The PR closes after the
-# local branch and the issues are dealt with because a closed PR is
-# refused: until it closes, a run that failed can be repeated.
+# local branch, put the reason at the top of the body of each issue the PR
+# closes and set the issue to Backlog with no assignee, post the reason as
+# a comment on the PR, close the PR, and delete the branch on the remote.
+# Any other PR is refused with exit 4 before anything changes. The PR
+# closes after the local branch and the issues are dealt with because a
+# closed PR is refused: until it closes, a run that failed can be repeated.
 #
 # The contract is plugins/github-prs/skills/pr-abandon/SKILL.md.
 set -euo pipefail
@@ -15,11 +16,57 @@ set -euo pipefail
 . "${BASH_SOURCE[0]%/*}/lib/github-prs-common.sh"
 
 usage() {
-  echo "usage: $GP_PROGRAM <PR>"
+  echo "usage: $GP_PROGRAM <PR> --reason \"<text>\""
+  echo "       $GP_PROGRAM <PR> --reason-file <path>"
 }
 
-[ "$#" -eq 1 ] || gp_err_one_pr
-gp_parse_pr "$1"
+# The lines the reason's section in an issue's body opens and ends with.
+OPEN_MARKER='<!-- github-prs:pr-abandon-reason -->'
+CLOSE_MARKER='<!-- /github-prs:pr-abandon-reason -->'
+
+pr=
+prs_seen=0
+reason=
+reason_file=
+reasons_seen=0
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --reason)
+      [ "$#" -ge 2 ] || gp_err_needs_value --reason "a text"
+      reasons_seen=$((reasons_seen + 1))
+      reason=$2
+      shift 2
+      ;;
+    --reason-file)
+      [ "$#" -ge 2 ] && [ -n "$2" ] || gp_err_needs_value --reason-file "a path"
+      reasons_seen=$((reasons_seen + 1))
+      reason_file=$2
+      shift 2
+      ;;
+    -*) gp_err_unknown_arg "$1" ;;
+    *)
+      prs_seen=$((prs_seen + 1))
+      pr=$1
+      shift
+      ;;
+  esac
+done
+[ "$prs_seen" -eq 1 ] || gp_err_one_pr
+[ "$reasons_seen" -ge 1 ] || gp_err_no_reason
+[ "$reasons_seen" -eq 1 ] || gp_err_many_reasons
+if [ -n "$reason_file" ]; then
+  [ -f "$reason_file" ] && [ -r "$reason_file" ] ||
+    gp_err_unreadable "$reason_file"
+  reason=$(cat "$reason_file")
+fi
+case "$reason" in
+  # The section a later run replaces ends at the first closing marker.
+  *"$CLOSE_MARKER"*) gp_err_reason_marker "$CLOSE_MARKER" ;;
+  *[![:space:]]*) ;;
+  *) gp_err_empty_reason ;;
+esac
+
+gp_parse_pr "$pr"
 gp_resolve_repo
 other=$(gp_other_repo) || exit $?
 [ -z "$other" ] || gp_err_not_abandoned "it is not a pull request of the current repository"
@@ -48,12 +95,38 @@ base_lc=$(gp_lc "$base_repo") || exit $?
   gp_err_not_abandoned "its head branch $branch is the default branch"
 
 # `PR <PR> closes issues 3, 5`, or `PR <PR> closes no issues`.
-report=$("${BASH_SOURCE[0]%/*}/pr-closing-issues" "$1" || exit) ||
+report=$("${BASH_SOURCE[0]%/*}/pr-closing-issues" "$pr" || exit) ||
   gp_err_script pr-closing-issues "$?"
 issues=
 case "$report" in
   *' closes issues '*) issues=${report##* closes issues } ;;
 esac
+
+scratch=$(mktemp -d "${TMPDIR:-/tmp}/pr-abandon.XXXXXX")
+trap 'rm -rf "$scratch"' EXIT
+
+section="$OPEN_MARKER
+## Abandoned
+
+PR: #$GP_PR
+
+$reason
+$CLOSE_MARKER"
+# A section an earlier run wrote. The lines after the opening marker tell
+# it from text that only quotes the marker, and a body edited in a browser
+# can end its lines in CRLF.
+section_re='(?<![^\n])'"$OPEN_MARKER"'\r?\n## Abandoned\r?\n\r?\nPR: #[0-9]+\r?\n[\s\S]*?'"$CLOSE_MARKER"
+
+# update_issue <N> <issue-update flag> <its value> -- issue-update names on
+# stdout what did not land, so a failure shows both of its streams.
+update_issue() {
+  local out rc=0
+  out=$(issue-update "#$1" "$2" "$3" 2>&1 || exit) || rc=$?
+  if [ "$rc" -ne 0 ]; then
+    printf '%s\n' "$out" >&2
+    gp_err_script "issue-update #$1 $2" "$rc"
+  fi
+}
 
 # Git refuses to delete a branch a worktree has checked out.
 worktrees=$(git worktree list --porcelain || exit) || gp_err_git "git worktree list"
@@ -77,6 +150,19 @@ if [ "$ref" = "refs/heads/$branch" ]; then
 fi
 
 for n in ${issues//,/ }; do
+  # The section goes to the top, and the text around an earlier one stays
+  # as it is. gp_read_body adds one newline the stored body lacks.
+  gp_read_body "issues/$n" >"$scratch/old"
+  jq -Rsj --arg section "$section" --arg re "$section_re" '
+    rtrimstr("\n") as $body | ([$body | match($re)][0]) as $m
+    | (if $m then $body[:$m.offset] else "" end) as $above
+    | (if $m then $body[$m.offset + $m.length:] else $body end) as $below
+    | $section
+      + (if $above + $below == "" or ($m and $above == "") then "" else "\n\n" end)
+      + $above + $below' "$scratch/old" >"$scratch/new"
+  update_issue "$n" --body-file "$scratch/new"
+  echo "Put the reason in the body of issue #$n"
+
   # The script's own first line, since it exits 0 without setting anything
   # in a repository with no status slot, and says so there.
   out=$(issue-set-status "#$n" Backlog || exit) || gp_err_script "issue-set-status #$n Backlog" "$?"
@@ -86,15 +172,13 @@ for n in ${issues//,/ }; do
   # The first match is the row; the body, which may hold another, is last.
   assignees=$(awk '/^Assignees:/ && !seen++ { sub(/^Assignees:[ ]*/, ""); print }' <<<"$out")
   [ "$assignees" != "(none)" ] || continue
-  # issue-update names on stdout what did not land, so a failure shows both
-  # of its streams.
-  out=$(issue-update "#$n" --remove-assignees "$assignees" 2>&1 || exit) || {
-    rc=$?
-    printf '%s\n' "$out" >&2
-    gp_err_script "issue-update #$n --remove-assignees" "$rc"
-  }
+  update_issue "$n" --remove-assignees "$assignees"
   echo "Removed the assignees of issue #$n: $assignees"
 done
+
+printf '%s\n' "$reason" >"$scratch/reason"
+url=$(gp_post_comment "$scratch/reason" "the reason") || exit $?
+echo "Posted the reason on PR $GP_PR_NAME: $url"
 
 gp_pr close >/dev/null
 state=$(gp_pr view --json state --jq .state) || exit $?

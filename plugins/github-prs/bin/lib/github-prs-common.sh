@@ -392,6 +392,29 @@ gp_read_body() {
   printf '%s\n' "$json" | jq -r '.body // ""'
 }
 
+# gp_post_comment <body file> <the body, as a message names it> -- post
+# the file as a comment on the PR, re-read that comment by the id gh
+# reported, and print its URL. Exits 3 when gh names no comment id or the
+# re-read body is not the file, trailing newlines aside. Call it as
+# `x=$(gp_post_comment ...) || exit $?`, after gp_resolve_repo in the
+# verb's own shell, as for gp_read_body.
+gp_post_comment() {
+  local url id wanted landed
+  url=$(gp_pr comment --body-file "$1") || exit $?
+  # gh prints the new comment's URL, which ends #issuecomment-<id>.
+  case "$url" in
+    *'#issuecomment-'*) id=${url##*#issuecomment-} ;;
+    *) id= ;;
+  esac
+  case "$id" in
+    '' | *[!0-9]*) gp_err_comment_no_id "$url" ;;
+  esac
+  wanted=$(cat "$1")
+  landed=$(gp_read_body "issues/comments/$id") || exit $?
+  [ "$landed" = "$wanted" ] || gp_err_comment_not_landed "$id" "$2"
+  printf '%s\n' "$url"
+}
+
 # --- The catalogue --------------------------------------------------------
 # One entry per message, grouped by exit status. Each prints its line
 # and exits.
@@ -435,6 +458,17 @@ gp_err_no_body() {
   gp_usage_error "No review body was supplied. Pass either an inline \`<body>\` or \`--body-file <path>\`."
 }
 gp_err_many_bodies() { gp_usage_error "More than one review body was supplied. Pass exactly one."; }
+gp_err_no_reason() {
+  gp_usage_error "No reason was supplied. Pass exactly one of \`--reason \"<text>\"\` or \`--reason-file <path>\`."
+}
+gp_err_many_reasons() {
+  gp_usage_error "More than one reason was supplied. Pass exactly one of \`--reason \"<text>\"\` or \`--reason-file <path>\`."
+}
+gp_err_empty_reason() { gp_usage_error "The reason is empty. Say why the PR is abandoned."; }
+# gp_err_reason_marker <marker>
+gp_err_reason_marker() {
+  gp_usage_error "The reason holds \`$1\`, the line that ends it in an issue's body. Pass a reason without it."
+}
 
 # Exit 3: the verb's own negative outcomes.
 # gp_err_not_open <state>
@@ -472,7 +506,8 @@ gp_err_body_file_not_landed() {
 gp_err_comment_no_id() {
   gp_not_landed "the comment" "gh reported \`$1\`, which names no comment id"
 }
-# gp_err_comment_not_landed <comment id> <body file>
+# gp_err_comment_not_landed <comment id> <the body posted, as the message
+# names it>
 gp_err_comment_not_landed() {
   gp_not_landed "the comment" "comment $1's body differs from $2"
 }
