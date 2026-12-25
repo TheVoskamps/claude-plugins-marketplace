@@ -26,8 +26,9 @@ hosts alike. It has no support for any other source-control service.
   installed and enabled with this plugin; a verb that reaches its
   `github-ref` call without it exits 1 saying that `github-prs` needs
   it, and a usage error caught before that call still exits 2.
-- The `issues` plugin, whose scripts `/pr-abandon` runs to set the
-  status of each issue the PR closes and to remove its assignees.
+- The `issues` plugin, whose scripts `/pr-abandon` runs to write the
+  body of each issue the PR closes, set its status and remove its
+  assignees.
 - For `/pr-create` only, a `.issues/repo-config.md` carrying
   `default-pr-target-branch` and `issue-link-prefix`.
 
@@ -159,7 +160,7 @@ recognizer misses therefore costs one extra `Closes` line from
 | `/pr-update <PR> --body-file <path>` | Replace a PR's whole body with a file |
 | `/pr-ready <PR>` | Mark a draft PR ready for review |
 | `/pr-draft <PR>` | Convert a ready PR back to a draft |
-| `/pr-abandon <PR>` | Abandon an open PR: delete its local and remote branch, return its issues to Backlog unassigned, and close it |
+| `/pr-abandon <PR> (--reason "<text>" \| --reason-file <path>)` | Abandon an open PR for a stated reason: delete its local and remote branch, return its issues to Backlog unassigned with the reason in their bodies, comment the reason on the PR, and close it |
 | `/pr-ready-to-merge <PR>` | Report an open PR's merge readiness |
 | `/pr-merge-conflicts <PR>` | Enumerate a PR's merge conflicts with its base |
 | `/pr-link-issue <PR> <issue>…` | Make the PR body close every issue given |
@@ -328,12 +329,18 @@ and message alone, as it would with no retry.
 - **Exit 1** — a command failed on every attempt.
 - **Exit 3** — the third read-back still shows the PR ready.
 
-### `/pr-abandon <PR>`
+### `/pr-abandon <PR> (--reason "<text>" | --reason-file <path>)`
 
 Abandons an open PR of the current repository and leaves nothing
 behind that stops its issues from being worked again: no branch, local
 or remote, and no issue still in progress or assigned. Run it from
 inside a checkout of the repository.
+
+The reason says why the PR is abandoned, as Markdown, and exactly one
+of the flags is required: `--reason` takes the text itself, and
+`--reason-file` a file holding it. The verb puts it at the top of each
+issue's body, so that whoever opens or grooms the issue next sees what
+has to change, and posts it as a comment on the PR.
 
 The verb acts only on a PR that is open, belongs to the current
 repository, and has its head branch in that repository on a branch
@@ -344,20 +351,41 @@ changes. For a PR it accepts, in this order, it:
 - detaches the worktree that has the head branch checked out, the one
   the verb runs in included, and deletes the local branch if there is
   one, commits that were never pushed included;
-- sets each of those issues to `Backlog` and removes its assignees,
-  through the `issues` plugin's scripts;
+- for each of those issues, puts the `## Abandoned` section at the top
+  of its body, sets it to `Backlog` and removes its assignees, through
+  the `issues` plugin's scripts;
+- posts the reason as a comment on the PR, and reads the comment back;
 - closes the PR without merging, and reads it back;
 - deletes the head branch on the remote, and checks that it is gone.
 
 The remote branch is deleted even when another open PR uses it as its
 head.
 
+The section in an issue's body sits between two marker lines and holds
+the PR's number and the reason as given:
+
+```markdown
+<!-- github-prs:pr-abandon-reason -->
+## Abandoned
+
+PR: #<N>
+
+<reason>
+<!-- /github-prs:pr-abandon-reason -->
+```
+
+The marker lines are what bound the section, since a reason can hold
+headings of its own. A section an earlier run left is replaced, from
+its opening marker to its closing one, so a body holds one section with
+the newest reason, and the rest of the body stays as it was.
+
 The first command that fails ends the run, with that command's own
 error. The PR closes only after the local branch and the issues are
 dealt with, because a closed PR is refused: until the close, a run that
-failed can be repeated and finishes what is left. Once stdout says the
-PR is closed, a failed run can have left only the branch on the remote,
-and another run refuses the PR.
+failed can be repeated and finishes what is left. A run repeated after
+the comment landed posts the comment again. Once stdout says the PR is
+closed, a failed run can have left only the branch on the remote, and
+another run refuses the PR.
 
 Stdout is one line for each thing the verb did, so a line is absent
 when its step had nothing to do, such as no local branch or an issue
@@ -366,8 +394,10 @@ with no assignee:
 ```text
 Detached the worktree <path> from branch <branch>
 Deleted local branch <branch>
+Put the reason in the body of issue #<N>
 Set status on issue #<N> to Backlog.
 Removed the assignees of issue #<N>: <login>, <login>
+Posted the reason on PR <PR>: <comment URL>
 PR <PR> is now closed
 Deleted branch <branch> on <owner>/<repo>
 ```
@@ -379,10 +409,15 @@ and ends the run, with the PR still open.
 
 - **Exit 1** — a command failed. The stdout lines above it say what was
   already done.
-- **Exit 3** — a change did not land, and stderr says which. Either the
-  read-back still shows the PR open, in which case the remote branch
-  was not deleted, or the PR is closed and its head branch is still on
-  the remote after the delete.
+- **Exit 2** — the usage errors include no reason, both flags, a reason
+  that is empty or blank, a reason file that is not readable, and a
+  reason holding the closing marker line. Stderr says what the verb
+  needs, and nothing is changed.
+- **Exit 3** — a change did not land, and stderr says which. The
+  comment on the PR is not the reason, in which case the PR is still
+  open; or the read-back still shows the PR open, in which case the
+  remote branch was not deleted; or the PR is closed and its head
+  branch is still on the remote after the delete.
 - **Exit 4** — the PR is refused, and nothing was changed. Stderr reads
   `PR <PR> cannot be abandoned: <reason>. Nothing was changed.`, where
   the reason is that it is closed, is merged, is not a pull request of
