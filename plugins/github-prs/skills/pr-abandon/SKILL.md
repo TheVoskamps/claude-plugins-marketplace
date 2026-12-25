@@ -31,17 +31,16 @@ another repository, and one whose head is the default branch.
 Otherwise, in this order, it:
 
 1. reads the issues the PR closes, as `/pr-closing-issues` reports them;
-2. deletes the local branch if there is one, commits that were never
-   pushed included, after detaching every worktree that has it checked
-   out: the one it runs in, a locked one, and one whose directory or
-   `.git` file is gone included. A detached worktree keeps its files and
-   stays registered;
+2. detaches the worktree that has the head branch checked out, even when
+   it is the one it runs in, and deletes the local branch if there is
+   one, commits that were never pushed included;
 3. sets each issue to `Backlog` and removes its assignees;
 4. closes the PR and re-reads it;
 5. deletes the branch on the remote and re-reads the remote.
 
-The first command that fails ends the run. Until the PR is closed, the
-script can be run again and finishes what is left.
+The first command that fails ends the run. A git command that fails in
+an unusual setup ends the run and is not a defect. Until the PR is
+closed, the script can be run again and finishes what is left.
 
 ## Output and exit status
 

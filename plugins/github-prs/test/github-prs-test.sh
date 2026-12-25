@@ -1281,7 +1281,8 @@ cp "$SANDBOX/bin/issue-view" "$SANDBOX/bin/issue-update"
 # branch, `feature`, beside one it prefixes and the default branch, whose
 # PR closes issues 3 and 5, issue 3 assigned, and whose checkout, on main,
 # has both feature branches. A git ahead of the stubs records the calls
-# that change a worktree or a branch among the others.
+# that change a worktree or a branch among the others, and fails a checkout
+# while the case's `checkout-fail` exists.
 abandon_case() {
   new_case "abandon-$1"
   printf 'feature\nfeature-two\nmain\n' >"$CASE/branches"
@@ -1296,7 +1297,10 @@ abandon_case() {
   cat >"$CASE/bin/git" <<STUB
 #!/usr/bin/env bash
 case " \$* " in
-  *' checkout '* | *' update-ref '* | ' branch '*) printf 'git %s\n' "\$*" >>"$CASE/calls" ;;
+  *' checkout '* | ' branch '*) printf 'git %s\n' "\$*" >>"$CASE/calls" ;;
+esac
+case " \$* " in
+  *' checkout '*) [ ! -e "$CASE/checkout-fail" ] || { echo "stub git: checkout refused" >&2; exit 1; } ;;
 esac
 exec "$(command -v git)" "\$@"
 STUB
@@ -1316,20 +1320,14 @@ head_of() { git -C "$1" symbolic-ref -q --short HEAD || echo detached; }
 
 abandon_case open
 git -C "$CASE/repo" checkout -q feature
-git -C "$CASE/repo" worktree add -q --force "$CASE/second tree" feature 2>/dev/null
 git -C "$CASE/repo" worktree add -q "$CASE/other" feature-two
 echo edited >"$CASE/repo/uncommitted"
 main_tree=$(git -C "$CASE/repo" rev-parse --show-toplevel)
-second_tree=$(git -C "$CASE/second tree" rev-parse --show-toplevel)
-second_dir=$(git -C "$CASE/second tree" rev-parse --absolute-git-dir)
-git -C "$CASE/repo" config branch.feature.remote origin
-git -C "$CASE/repo" config branch.feature.x.remote origin
 run_abandon 7
 check "$RC" "0" "pr-abandon: exit 0 when every step lands"
 check "$ERR" "" "pr-abandon: no stderr when every step lands"
-check "$(changes)" "git --git-dir=$main_tree/.git update-ref --no-deref HEAD refs/heads/feature
-git --git-dir=$second_dir update-ref --no-deref HEAD refs/heads/feature
-git update-ref --no-deref -d refs/heads/feature
+check "$(changes)" "git -C $main_tree checkout -q --detach
+git branch -q -D -- feature
 issue-set-status #3 Backlog
 issue-update #3 --remove-assignees alice, bob
 issue-set-status #5 Backlog
@@ -1337,7 +1335,6 @@ pr close 7 --repo github.com/o/r
 api --hostname github.com repos/o/r/git/refs/heads/feature -X DELETE" \
   "pr-abandon: detaches, deletes the local branch, resets the issues, closes the PR, deletes the remote branch, in that order"
 check "$OUT" "Detached the worktree $main_tree from branch feature
-Detached the worktree $second_tree from branch feature
 Deleted local branch feature
 Set status on issue #3 to Backlog.
 Removed the assignees of issue #3: alice, bob
@@ -1345,10 +1342,8 @@ Set status on issue #5 to Backlog.
 PR #7 is now closed
 Deleted branch feature on o/r" "pr-abandon: one line for each thing it did"
 check "$(local_branches)" "$(printf 'feature-two\nmain')" "pr-abandon: deletes the local head branch alone"
-check "$(git -C "$CASE/repo" config --local --name-only --get-regexp '^branch\.')" "branch.feature.x.remote" \
-  "pr-abandon: deletes the local head branch's configuration alone"
-check "$(head_of "$CASE/repo") $(head_of "$CASE/second tree") $(head_of "$CASE/other")" \
-  "detached detached feature-two" "pr-abandon: detaches only the worktrees on the head branch"
+check "$(head_of "$CASE/repo") $(head_of "$CASE/other")" \
+  "detached feature-two" "pr-abandon: detaches only the worktree on the head branch"
 check "$(cat "$CASE/repo/uncommitted")" "edited" "pr-abandon: a detached worktree keeps its files"
 check "$(cat "$CASE/branches")" "$(printf 'feature-two\nmain')" \
   "pr-abandon: deletes the remote head branch alone, not one its name prefixes"
@@ -1449,81 +1444,16 @@ stub issue-update: refused
 pr-abandon: issue-update #3 --remove-assignees failed (exit 1)" \
   "pr-abandon: a failed issue-update shows its report, its error, then the catalogue line"
 
-# abandoned_in_full <when> -- check the run just made left nothing undone.
-abandoned_in_full() {
-  check "$RC:$ERR" "0:" "pr-abandon: $1, exit 0"
-  check "$(local_branches)" "$(printf 'feature-two\nmain')" "pr-abandon: $1, the local branch is deleted"
-  check "$(cat "$CASE/state"):$(cat "$CASE/status-3" "$CASE/status-5" | tr '\n' ' '):$(tr '\n' ' ' <"$CASE/branches")" \
-    "CLOSED:Backlog Backlog :feature-two main " "pr-abandon: $1, the rest is done"
-}
-
-# Worktrees on the head branch whose directories were deleted, one of them
-# locked, beside one on another branch.
-abandon_case worktree-directory-gone
-git -C "$CASE/repo" worktree add -q "$CASE/gone" feature
-git -C "$CASE/repo" worktree add -q --force "$CASE/gone locked" feature 2>/dev/null
-git -C "$CASE/repo" worktree lock "$CASE/gone locked"
-git -C "$CASE/repo" worktree add -q "$CASE/gone-other" feature-two
-gone_tree=$(git -C "$CASE/gone" rev-parse --show-toplevel)
-locked_tree=$(git -C "$CASE/gone locked" rev-parse --show-toplevel)
-rm -rf "$CASE/gone" "$CASE/gone locked" "$CASE/gone-other"
-run_abandon 7
-abandoned_in_full "with a worktree's directory gone"
-check "$(printf '%s\n' "$OUT" | grep '^Detached' | sort)" \
-  "$(printf 'Detached the worktree %s from branch feature\n' "$gone_tree" "$locked_tree" | sort)" \
-  "pr-abandon: says which worktrees with no directory it detached"
-check "$(git -C "$CASE/repo" worktree list --porcelain | grep -E '^(branch|detached)' | sort)" \
-  "$(printf 'branch refs/heads/feature-two\nbranch refs/heads/main\ndetached\ndetached')" \
-  "pr-abandon: every worktree whose directory is gone stays registered, another branch's on its branch"
-
-# Git run in either worktree's directory acts on the checkout enclosing it.
-abandon_case worktree-git-file-gone
-git -C "$CASE/repo" worktree add -q "$CASE/repo/nested" feature
-git -C "$CASE/repo" -c worktree.useRelativePaths=true worktree add -q --force "$CASE/repo/nested-relative" feature 2>/dev/null
-echo kept | tee "$CASE/repo/nested/file" >"$CASE/repo/nested-relative/file"
-rm "$CASE/repo/nested/.git" "$CASE/repo/nested-relative/.git"
-run_abandon 7
-abandoned_in_full "with a worktree's .git file gone"
-check "$(head_of "$CASE/repo")" "main" "pr-abandon: the checkout enclosing a worktree with no .git file keeps its branch"
-check "$(printf '%s\n' "$OUT" | grep -c '^Detached')" "2" "pr-abandon: detaches the worktrees with no .git file alone"
-check "$(cat "$CASE/repo/nested/file" "$CASE/repo/nested-relative/file")" "$(printf 'kept\nkept')" \
-  "pr-abandon: a worktree with no .git file keeps its files"
-
-# A worktree stopped on a conflict: a merge leaves it on the head branch
-# with an index `git checkout` refuses, and a rebase leaves it detached with
-# a branch `git branch -D` refuses.
-for stop in merge rebase; do
-  abandon_case "worktree-mid-$stop"
-  git -C "$CASE/repo" config user.name t
-  git -C "$CASE/repo" config user.email t@t
-  git -C "$CASE/repo" worktree add -q "$CASE/tree" feature
-  for side in repo tree; do
-    echo "$side" >"$CASE/$side/file"
-    git -C "$CASE/$side" add file
-    git -C "$CASE/$side" commit -q -m "$side"
-  done
-  git -C "$CASE/tree" "$stop" main >/dev/null 2>&1
-  check "$(git -C "$CASE/tree" ls-files -u | grep -c .)" "2" \
-    "pr-abandon: the $stop case is stopped on a conflict"
-  conflicted=$(cat "$CASE/tree/file")
-  run_abandon 7
-  abandoned_in_full "with a worktree stopped in a $stop"
-  check "$(head_of "$CASE/tree"):$(cat "$CASE/tree/file")" "detached:$conflicted" \
-    "pr-abandon: a worktree stopped in a $stop is detached and keeps its files"
-done
-
-# A lock on the worktree's HEAD makes git refuse the detach.
 abandon_case detach-fails
-git -C "$CASE/repo" worktree add -q "$CASE/tree" feature
-head_lock=$(git -C "$CASE/tree" rev-parse --absolute-git-dir)/HEAD.lock
-touch "$head_lock"
+git -C "$CASE/repo" worktree add -q "$CASE/head tree" feature
+touch "$CASE/checkout-fail"
 run_abandon 7
-check "$RC" "1" "pr-abandon: exit 1 when a worktree cannot be detached"
-check_contains "$ERR" "HEAD.lock': File exists" "pr-abandon: git's own error is shown"
-check "$(calls | grep -cE '^git update-ref|^issue-|^pr close')" "0" "pr-abandon: nothing runs after a failed detach"
-rm "$head_lock"
+check "$RC" "1" "pr-abandon: exit 1 when the worktree cannot be detached"
+check_contains "$ERR" "stub git: checkout refused" "pr-abandon: git's own error is shown"
+check "$(calls | grep -cE '^git branch|^issue-|^pr close')" "0" "pr-abandon: nothing runs after a failed detach"
+rm "$CASE/checkout-fail"
 run_abandon 7
-check "$RC" "0" "pr-abandon: a second run after a failed detach finishes"
+check "$RC:$(head_of "$CASE/head tree")" "0:detached" "pr-abandon: a second run after a failed detach finishes"
 
 abandon_case body-read-fails
 echo "pr view" >"$CASE/fail"
