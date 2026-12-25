@@ -77,12 +77,14 @@ jq_expr=
 prev=
 body_file=
 query=
+text_file=
 paginate=
 for a in "$@"; do
   [ "$prev" = --jq ] && jq_expr=$a
   [ "$prev" = --body-file ] && body_file=$a
   case "$prev $a" in
     "-f query="*) query=${a#query=} ;;
+    "-F text=@"*) text_file=${a#text=@} ;;
   esac
   [ "$a" = --paginate ] && paginate=yes
   prev=$a
@@ -230,6 +232,18 @@ case "$1 $2" in
         '. + [{id: (length + 100), user: {login: $me}, state: $state, body: $body}]' \
         >"$S/reviews.json"
     fi
+    ;;
+  "api markdown")
+    # GitHub's rendering, as far as pr-abandon reads it: a comment line is
+    # dropped, and shown when it is in a code block. A case's `in-code` is
+    # how many of the one-word comment lines, from the top, are in one, and
+    # its `render-fail` makes the call fail.
+    if [ -f "$S/render-fail" ]; then
+      echo "stub gh: markdown refused" >&2
+      exit 1
+    fi
+    grep -E '^<!-- [a-z0-9]+ -->' "$text_file" | head -n "$(val in-code 0)" |
+      sed 's/</\&lt;/; s/>/\&gt;/'
     ;;
   "api --paginate") val reviews.json '[]' | out ;;
   "api graphql")
@@ -915,7 +929,8 @@ new_case comment
 run pr-comment 7 --body-file "$SANDBOX/new-body.md"
 check "$RC" "0" "pr-comment: exit 0 when the comment lands"
 check "$(call_line 1)" "$REPO_VIEW" "pr-comment: resolves the repository's host first"
-check "$(call_line 2)" "pr comment 7 --body-file $SANDBOX/new-body.md --repo github.com/o/r" "pr-comment: posts by path"
+check "$(call_line 2 | sed 's/--body-file [^ ]*/--body-file/')" "pr comment 7 --body-file --repo github.com/o/r" \
+  "pr-comment: posts by path"
 check "$(call_line 3)" "auth token --hostname github.com" "pr-comment: takes the token for the repository's host"
 check "$(call_line 4)" "curl https://api.github.com/repos/o/r/issues/comments/555" \
   "pr-comment: re-reads the comment by the id gh reported, through curl, on the repository's host"
@@ -934,7 +949,7 @@ new_case comment-other-host
 echo ghe.example.com >"$CASE/api-host"
 run pr-comment 'ghe.example.com/o2/r2#7' --body-file "$SANDBOX/new-body.md"
 check "$RC" "0" "pr-comment: exit 0 for a PR on another host"
-check "$(call_line 1)" "pr comment 7 --body-file $SANDBOX/new-body.md --repo ghe.example.com/o2/r2" \
+check "$(call_line 1 | sed 's/--body-file [^ ]*/--body-file/')" "pr comment 7 --body-file --repo ghe.example.com/o2/r2" \
   "pr-comment: posts to the repository the reference names"
 check "$(call_line 2)" "auth token --hostname ghe.example.com" "pr-comment: takes the token for the reference's host"
 check "$(call_line 3)" "curl https://ghe.example.com/api/v3/repos/o2/r2/issues/comments/555" \
@@ -970,7 +985,7 @@ new_case comment-unreadable
 mkdir -p "$CASE/bin"
 cat >"$CASE/bin/cat" <<STUB
 #!/usr/bin/env bash
-if [ "\${1:-}" = "$SANDBOX/new-body.md" ]; then
+if [ "\$*" = "-- $SANDBOX/new-body.md" ]; then
   echo "stub cat: refused" >&2
   exit 1
 fi
@@ -983,6 +998,21 @@ check "$ERR" "stub cat: refused
 pr-comment: \`cat $SANDBOX/new-body.md\` failed (exit 1)" \
   "pr-comment: an unreadable body file leaves cat's own error, then one catalogue line"
 check "$(calls | grep -c '^pr comment')" "0" "pr-comment: an unreadable body file posts nothing"
+
+# A redirected file can be read from /dev/stdin only once on macOS.
+new_case comment-stdin
+run pr-comment 7 --body-file /dev/stdin <"$SANDBOX/new-body.md"
+check "$RC:$(cat "$CASE/comment-555")" "0:$(cat "$SANDBOX/new-body.md")" "pr-comment: a body on /dev/stdin is posted"
+
+# The comment is compared with the file by cmp, since a variable holds
+# neither a NUL nor a trailing newline.
+new_case comment-bytes
+mkdir "$CASE/tmp"
+printf 'a\0b\n\n\n' >"$REPO/-body.md"
+TMPDIR="$CASE/tmp" run pr-comment 7 --body-file -body.md
+check "$(cmp "$REPO/-body.md" "$CASE/comment-555" 2>&1)" "" "pr-comment: posts the file byte for byte, whatever its name"
+check "$(ls "$CASE/tmp")" "" "pr-comment: leaves no temporary file"
+rm "$REPO/-body.md"
 
 # --- pr-link-issue -------------------------------------------------------
 new_case link
@@ -1610,20 +1640,23 @@ run_abandon 7
 check "$(cat "$CASE/issue-body-3" && echo x)" "$(section "The design is wrong" && printf '\n\né above\n\n\r\nbelow' && echo x)" \
   "pr-abandon: a CRLF section below other text is replaced by one at the top"
 
-# quote_alone <what> <text> -- check that <text>, in a body with no section,
-# stays when the section is added.
+# quote_alone <what> <text> -- check that <text>, whose every quote of the
+# section is in a code block, stays in a body with no section when the
+# section is added.
 quote_alone() {
   abandon_case "body-alone-$(printf '%s' "$1" | tr -c 'a-z0-9' '_')"
+  grep -c '^## Abandoned' <<<"$2" >"$CASE/in-code"
   printf 'above\n\n%s' "$2" >"$CASE/issue-body-3"
   run_abandon 7
   check "$(cat "$CASE/issue-body-3" && echo x)" "$(section "The design is wrong" && printf '\n\nabove\n\n%s' "$2" && echo x)" \
     "pr-abandon: $1 stays in a body with no section"
 }
 
-# quote_above <what> <text> -- check that <text> stays when the section
-# below it is replaced.
+# quote_above <what> <text> -- check that <text>, whose every quote of the
+# section is in a code block, stays when the section below it is replaced.
 quote_above() {
   abandon_case "body-above-$(printf '%s' "$1" | tr -c 'a-z0-9' '_')"
+  grep -c '^## Abandoned' <<<"$2" >"$CASE/in-code"
   printf '%s\n\n%s\n\nbelow' "$2" "$(section "Old reason")" >"$CASE/issue-body-3"
   run_abandon 7
   check "$(cat "$CASE/issue-body-3" && echo x)" \
@@ -1637,6 +1670,14 @@ in_tildes=$(printf '%s\n' "$quoted_pr" | sed 's/^```/~~~~/')
 cut_short=$(printf '%s\n' "$quoted_pr" | sed 's/^<!-- \/.*/cut short/')
 in_crlf=$(printf '%s\n' "$quoted_pr" | sed "s/\$/$(printf '\r')/")
 unclosed=$(printf '%s\n' "$quoted_pr" | sed '$d')
+in_item=$(printf '%s\n' "$quoted_pr" | sed 's/^/  /; 1s/^ /-/')
+dash_list='- ```sh
+  make
+  ```'
+ordered_list='1. one
+   1) ~~~
+      make
+      ~~~'
 for check_quote in quote_alone quote_above; do
   "$check_quote" "a fenced quote" "$quoted_pr"
   "$check_quote" "a quote fenced in tildes" "$in_tildes"
@@ -1645,10 +1686,40 @@ $quoted_pr
 \`\`\`\`"
   "$check_quote" "a fenced quote with no closing marker" "$cut_short"
   "$check_quote" "a fenced quote in CRLF" "$in_crlf"
+  "$check_quote" "a fenced quote in a list item" "$in_item"
+  "$check_quote" "a fenced quote below a dash-list block" "$dash_list
+
+$quoted_pr"
+  "$check_quote" "a fenced quote below an ordered-list block" "$ordered_list
+
+$quoted_pr"
+  "$check_quote" "two fenced quotes" "$quoted_pr
+
+$in_tildes"
 done
 quote_alone "a quote whose fence nothing closes" "$unclosed"
-# Backticks that open a line without opening a block hide no section.
+# None of these leaves a code block open over the section below it.
 quote_above "inline code at the start of a line" "\`\`\`x\`\`\` is code"
+quote_above "a dash-list block" "$dash_list"
+quote_above "an ordered-list block" "$ordered_list"
+quote_above "a list block nothing closes" '- ```
+  make'
+quote_above "a block in a block quote" '> ```
+> make'
+quote_above "a fence in an HTML block" '<details>
+```
+</details>'
+quote_above "an indented fence" 'text
+
+    ```'
+quote_above "text that holds a probe" 'prabandonprobe0end'
+
+abandon_case render-fails
+section "Old reason" >"$CASE/issue-body-3"
+touch "$CASE/render-fail"
+run_abandon 7
+check "$RC" "1" "pr-abandon: exit 1 when an issue's body cannot be rendered"
+check "$(calls | grep -c '^issue-')" "0" "pr-abandon: an issue whose body cannot be rendered is not written"
 
 # abandon_usage <message> <what> <args...> -- check these arguments are a
 # usage error that calls nothing.

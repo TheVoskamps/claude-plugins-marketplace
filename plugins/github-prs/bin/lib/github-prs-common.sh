@@ -399,11 +399,18 @@ gp_read_body() {
 # leaves the comment on the PR. Exits 3 when gh names no comment id or the
 # re-read body is not the file, trailing newlines aside. Call it as
 # `x=$(gp_post_comment ...) || exit $?`, after gp_resolve_repo in the
-# verb's own shell, as for gp_read_body.
+# verb's own shell, as for gp_read_body; the EXIT trap it sets is then the
+# substitution's, not the verb's.
 gp_post_comment() {
   local url id wanted landed
-  wanted=$(cat "$1" || exit) || gp_err_command "cat $1" "$?"
-  url=$(gp_pr comment --body-file "$1") || exit $?
+  # The file is read once, since /dev/stdin can give its text only once,
+  # and gh posts the copy, which keeps every byte a variable would lose.
+  # The copy's name is no local: the trap runs after the function returns.
+  GP_COMMENT_COPY=$(mktemp "${TMPDIR:-/tmp}/$GP_PROGRAM.XXXXXX")
+  trap 'rm -f "$GP_COMMENT_COPY"' EXIT
+  cat -- "$1" >"$GP_COMMENT_COPY" || gp_err_command "cat $1" "$?"
+  wanted=$(cat "$GP_COMMENT_COPY")
+  url=$(gp_pr comment --body-file "$GP_COMMENT_COPY") || exit $?
   # gh prints the new comment's URL, which ends #issuecomment-<id>.
   case "$url" in
     *'#issuecomment-'*) id=${url##*#issuecomment-} ;;
