@@ -1355,7 +1355,48 @@ for case in "--design x|[Design] |x my-repo" "--design --issues 7|[Design] |Fix 
   check "$(passed)" "$(lines -n "${mode}a" -- --name b --name=c -n d -ne)" "cr $flags: nothing after a bare -- is prefixed"
   run_cr "$REPO" "${words[@]}" --name -- -n a
   check "$(passed)" "$(lines --name "${mode}--" -n "${mode}a")" "cr $flags: a -- that is --name's value does not end the options"
+  typed=()
+  prefixed=()
+  for value in "-n foo" -nfoo --name=foo --name -n --; do
+    typed+=(--append-system-prompt "$value" --name a --name=b -n c -nd)
+    prefixed+=(--append-system-prompt "$value" --name "${mode}a" "--name=${mode}b" -n "${mode}c" "-n${mode}d")
+  done
+  run_cr "$REPO" "${words[@]}" "${typed[@]}"
+  check "$(passed)" "$(lines "${prefixed[@]}")" \
+    "cr $flags: a name's spelling or a -- as another option's value reaches claude as typed, and each name after it gets '$mode'"
 done
+
+# Every option that requires a value, by claude's own account, and options
+# that take none, or none that starts with a `-`; each kind in one launch,
+# with a session name after every option.
+typed=()
+prefixed=()
+for opt in --add-dir --advisor --agent --agent-color --agent-id --agent-name --agent-type --agents --allowedTools \
+  --allowed-tools --append-subagent-system-prompt --append-subagent-system-prompt-file --append-system-prompt \
+  --append-system-prompt-file --autocompact --betas --channels --correlation-id \
+  --dangerously-load-development-channels --debug-file --deep-link-last-fetch --deep-link-repo --disallowedTools \
+  --disallowed-tools --effort --environment --fallback-model --file --input-format --json-schema --managed-settings \
+  --max-budget-usd --max-thinking-tokens --max-turns --mcp-config --messaging-socket-path --metadata --model \
+  --output-format --parent-session-id --permission-mode --permission-prompt-tool --permission-prompts \
+  --plan-mode-instructions --plugin-dir --plugin-url --prefill --ref --remote-control-session-name-prefix \
+  --resume-session-at --rewind-files --sdk-url --session-id --setting-sources --settings --system-prompt \
+  --system-prompt-file --system-prompt-snapshot --task-budget --team-name --teammate-mode --thinking \
+  --thinking-display --tools --workload; do
+  typed+=("$opt" "-n foo" -n a)
+  prefixed+=("$opt" "-n foo" -n "[Design] a")
+done
+run_cr "$REPO" --design x "${typed[@]}"
+check "$(passed)" "$(lines "${prefixed[@]}")" "--design, each option that requires a value: its value reaches claude as typed"
+typed=()
+prefixed=()
+for opt in --verbose --resume -r --continue -c --debug -d --worktree -w --model=opus; do
+  typed+=("$opt" -n a)
+  prefixed+=("$opt" -n "[Design] a")
+done
+run_cr "$REPO" --design x "${typed[@]}"
+check "$(passed)" "$(lines "${prefixed[@]}")" "--design, each option that takes no dashed value: a -n after it is a session name"
+run_cr "$REPO" --design x --add-dir a b -n c
+check "$(passed)" "$(lines --add-dir a b -n "[Design] c")" "--design, an option given several values: a -n after them is a session name"
 
 # The same spellings in cr-design-args, which come ahead of --debug-file.
 design_config "cr-design-args: \"--effort high --name 'foo bar' --name=a -n b -nc\""
@@ -1367,6 +1408,11 @@ for case in "--design x|[Design] " "--design --orchestrate 7|[Run] " "--design -
     "0:$(lines --effort high --name "${mode}foo bar" "--name=${mode}a" -n "${mode}b" "-n${mode}c" --name "${mode}d")" \
     "cr ${case%|*}: a name in cr-design-args gets the prefix in each spelling"
 done
+design_config "cr-design-args: \"--effort high --append-system-prompt '-n foo' --name a --append-system-prompt\""
+run_cr "$REPO" --design x "-n bar" -n b
+check "$(sed -n '/^--effort$/,$p' "$SANDBOX/claude.args")" \
+  "$(lines --effort high --append-system-prompt "-n foo" --name "[Design] a" --append-system-prompt "-n bar" -n "[Design] b")" \
+  "--design, another option's value in cr-design-args, or passed through for one ending it: as typed"
 design_config 'cr-design-args: "--effort high -- --name a"'
 run_cr "$REPO" --design x --name b
 check "$(sed -n '/^--effort$/,$p' "$SANDBOX/claude.args")" "$(lines --effort high -- --name a --name b)" \

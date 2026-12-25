@@ -82,9 +82,10 @@
 # front of the whole name cr composes, the --name-prefix text included, and
 # the debug log takes that name. In a modality it also goes in front of the
 # value of each --name <text>, --name=<text>, -n <text> and -n<text> among the
-# design arguments and the ones passed through, up to a bare `--`; the debug
-# log keeps the name cr composes. The run that names an issue-named session
-# gets no modality prefix.
+# design arguments and the ones passed through, up to a bare `--`; an argument
+# that is the value of another claude option is none of these, whatever it
+# looks like. The debug log keeps the name cr composes. The run that names an
+# issue-named session gets no modality prefix.
 #
 # --cr-strict, --as, --design, --name-prefix, --remote-work and the two
 # plugin override flags come first, in any order, then at most one issue
@@ -916,21 +917,42 @@ name="${modality}${name}"
 
 # The design arguments and the passed-through ones, read as the one list
 # claude gets, so a --name ending the first takes its value from the second.
-# As in claude, the argument after --name or -n is its value whatever it is.
+# As in claude, the argument after an option that requires a value is that
+# value whatever it is, a `--` or another option's spelling included.
 passed_args=()
-name_value=0
+value_of=
 options_ended=0
 for arg in ${design_args[@]+"${design_args[@]}"} ${claude_args[@]+"${claude_args[@]}"}; do
   if [ -n "$modality" ] && [ "$options_ended" -eq 0 ]; then
-    if [ "$name_value" -eq 1 ]; then
-      arg="${modality}${arg}"
-      name_value=0
+    if [ -n "$value_of" ]; then
+      if [ "$value_of" = name ]; then arg="${modality}${arg}"; fi
+      value_of=
     else
       case "$arg" in
         --) options_ended=1 ;;
-        --name | -n) name_value=1 ;;
+        --name | -n) value_of=name ;;
         --name=*) arg="--name=${modality}${arg#--name=}" ;;
         -n*) arg="-n${modality}${arg#-n}" ;;
+        # claude's other options that require a value, the ones its --help
+        # omits included. One whose value is optional, such as --resume, never
+        # takes a `-`-prefixed argument as that value, and one taking several
+        # takes only the first whatever it is, so neither needs more than this.
+        # `claude --no-such-option <option>` starts no session, and reports
+        # `argument missing` for an option that belongs here.
+        --add-dir | --advisor | --agent | --agent-color | --agent-id | --agent-name | --agent-type | --agents | \
+          --allowedTools | --allowed-tools | --append-subagent-system-prompt | --append-subagent-system-prompt-file | \
+          --append-system-prompt | --append-system-prompt-file | --autocompact | --betas | --channels | \
+          --correlation-id | --dangerously-load-development-channels | --debug-file | --deep-link-last-fetch | \
+          --deep-link-repo | --disallowedTools | --disallowed-tools | --effort | --environment | --fallback-model | \
+          --file | --input-format | --json-schema | --managed-settings | --max-budget-usd | --max-thinking-tokens | \
+          --max-turns | --mcp-config | --messaging-socket-path | --metadata | --model | --output-format | \
+          --parent-session-id | --permission-mode | --permission-prompt-tool | --permission-prompts | \
+          --plan-mode-instructions | --plugin-dir | --plugin-url | --prefill | --ref | \
+          --remote-control-session-name-prefix | --resume-session-at | --rewind-files | --sdk-url | --session-id | \
+          --setting-sources | --settings | --system-prompt | --system-prompt-file | --system-prompt-snapshot | \
+          --task-budget | --team-name | --teammate-mode | --thinking | --thinking-display | --tools | --workload)
+          value_of=other
+          ;;
       esac
     fi
   fi
