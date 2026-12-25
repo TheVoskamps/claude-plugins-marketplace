@@ -26,6 +26,8 @@ hosts alike. It has no support for any other source-control service.
   installed and enabled with this plugin; a verb that reaches its
   `github-ref` call without it exits 1 saying that `github-prs` needs
   it, and a usage error caught before that call still exits 2.
+- The `issues` plugin, whose scripts `/pr-abandon` runs to set the
+  status of each issue the PR closes and to remove its assignees.
 - For `/pr-create` only, a `.issues/repo-config.md` carrying
   `default-pr-target-branch` and `issue-link-prefix`.
 
@@ -78,7 +80,7 @@ gives it a meaning of its own:
 | 1 | a command the verb ran failed; that command's own error is on stderr, above a line naming the command and its status |
 | 2 | a usage error; nothing was sent to GitHub |
 | 3 | the verb's own negative outcome: a change that did not land, a PR that is not open, a merge state GitHub never finished computing |
-| 4 | `.issues/repo-config.md` is missing or lacks a key the verb reads; from `/pr-abandon`, a merged PR it refuses |
+| 4 | `.issues/repo-config.md` is missing or lacks a key the verb reads; from `/pr-abandon`, a PR it refuses |
 | 126 | bash: a command the verb ran was not executable |
 | 127 | bash: a command the verb ran was not found |
 | 128+N | killed by signal N |
@@ -157,7 +159,7 @@ recognizer misses therefore costs one extra `Closes` line from
 | `/pr-update <PR> --body-file <path>` | Replace a PR's whole body with a file |
 | `/pr-ready <PR>` | Mark a draft PR ready for review |
 | `/pr-draft <PR>` | Convert a ready PR back to a draft |
-| `/pr-abandon <PR>` | Close a PR without merging and delete its branch on the remote |
+| `/pr-abandon <PR>` | Abandon an open PR: delete its local and remote branch, return its issues to Backlog unassigned, and close it |
 | `/pr-ready-to-merge <PR>` | Report an open PR's merge readiness |
 | `/pr-merge-conflicts <PR>` | Enumerate a PR's merge conflicts with its base |
 | `/pr-link-issue <PR> <issue>…` | Make the PR body close every issue given |
@@ -328,48 +330,63 @@ and message alone, as it would with no retry.
 
 ### `/pr-abandon <PR>`
 
-Abandons a PR: closes it without merging and reads it back, then
-deletes its head branch on the remote and checks that the branch is
-gone. Every change goes through the GitHub API, so no local branch is
-deleted or changed, a checkout of the head branch included.
+Abandons an open PR of the current repository and leaves nothing
+behind that stops its issues from being worked again: no branch, local
+or remote, and no issue still in progress or assigned. Run it from
+inside a checkout of the repository.
 
-A PR that is already closed is not closed again, and a branch that is
-already gone is no failure, so the verb is safe to run more than once.
-A merged PR is refused before anything is sent.
+The verb acts only on a PR that is open, belongs to the current
+repository, and has its head branch in that repository on a branch
+other than the default one. Any other PR is refused before anything
+changes. For a PR it accepts, in this order, it:
 
-The PR is still closed, and its head branch is kept, when the branch:
+- reads the issues the PR closes, as `/pr-closing-issues` reports them;
+- detaches the worktree that has the head branch checked out, the one
+  the verb runs in included, and deletes the local branch if there is
+  one, commits that were never pushed included;
+- sets each of those issues to `Backlog` and removes its assignees,
+  through the `issues` plugin's scripts;
+- closes the PR without merging, and reads it back;
+- deletes the head branch on the remote, and checks that it is gone.
 
-- is in a fork, since the verb deletes only in the PR's own repository;
-- was in a fork that has since been deleted, so GitHub reports no head
-  repository and there is nothing to delete;
-- is the repository's default branch; or
-- is the head of another open PR in the repository, which would lose
-  its head.
+The remote branch is deleted even when another open PR uses it as its
+head.
 
-Stdout is two lines. The first is `PR <PR> is now closed` or
-`PR <PR> is already closed`. The second says what became of the
-branch:
+The first command that fails ends the run, with that command's own
+error. The PR closes only after the local branch and the issues are
+dealt with, because a closed PR is refused: until the close, a run that
+failed can be repeated and finishes what is left. Once stdout says the
+PR is closed, a failed run can have left only the branch on the remote,
+and another run refuses the PR.
+
+Stdout is one line for each thing the verb did, so a line is absent
+when its step had nothing to do, such as no local branch or an issue
+with no assignee:
 
 ```text
+Detached the worktree <path> from branch <branch>
+Deleted local branch <branch>
+Set status on issue #<N> to Backlog.
+Removed the assignees of issue #<N>: <login>, <login>
+PR <PR> is now closed
 Deleted branch <branch> on <owner>/<repo>
-Branch <branch> on <owner>/<repo> is already gone
-Kept branch <branch>: it is in the fork <owner>/<repo>
-Kept branch <branch>: its fork by <owner> was deleted
-Kept branch <branch>: it is the default branch
-Kept branch <branch>: open PR <ref> uses it
 ```
 
-A deleted fork is named by its owner's login alone, because GitHub no
-longer reports the repository's name. `<ref>` is the canonical
-reference of the first open PR found on the branch.
+The status line is the `issues` plugin's own. In a repository whose
+repo-config has no status slot it says instead that there was nothing
+to set.
 
+- **Exit 1** — a command failed. The stdout lines above it say what was
+  already done.
 - **Exit 3** — a change did not land, and stderr says which. Either the
-  read-back still shows the PR open, in which case no branch was
-  deleted, or the PR is closed and its head branch is still on the
-  remote after the delete.
-- **Exit 4** — the PR is merged. Stderr reads
-  `PR <PR> is merged; a merged pull request is not abandoned.`, and
-  neither the PR nor its branch was changed.
+  read-back still shows the PR open, in which case the remote branch
+  was not deleted, or the PR is closed and its head branch is still on
+  the remote after the delete.
+- **Exit 4** — the PR is refused, and nothing was changed. Stderr reads
+  `PR <PR> cannot be abandoned: <reason>. Nothing was changed.`, where
+  the reason is that it is closed, is merged, is not a pull request of
+  the current repository, has its head branch in a fork, or has the
+  default branch as its head.
 
 ### `/pr-ready-to-merge <PR>`
 
