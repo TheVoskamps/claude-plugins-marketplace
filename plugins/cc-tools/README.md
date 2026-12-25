@@ -618,8 +618,9 @@ The debug log keeps the name `cr` composes, prefix included, whatever
 name you pass to `claude`.
 
 `cr` reads the `cr-design-args` arguments and the ones you pass
-through as the one list `claude` receives, and takes them as `claude`
-does:
+through as the one list `claude` receives. A session name in a
+combined short flag, such as `-cn foo`, gets no prefix. Otherwise `cr`
+takes the list as `claude` does:
 
 - A bare `--` ends the options, so nothing after it is prefixed. One
   in `cr-design-args` ends them for the arguments you pass through as
