@@ -1367,9 +1367,9 @@ for case in "--design x|[Design] |x my-repo" "--design --issues 7|[Design] |Fix 
     "cr $flags: a name's spelling or a -- as another option's value reaches claude as typed, and each name after it gets '$mode'"
 done
 
-# Every option that requires a value, by claude's own account, and options
-# that take none, or none that starts with a `-`; each kind in one launch,
-# with a session name after every option.
+# Every option cr lists as requiring a value, and options that take none, or
+# none that starts with a `-`; each kind in one launch, with a session name
+# after every option.
 typed=()
 prefixed=()
 for opt in --add-dir --advisor --agent --agent-color --agent-id --agent-name --agent-type --agents --allowedTools \

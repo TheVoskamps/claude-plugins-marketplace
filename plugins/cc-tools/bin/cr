@@ -933,13 +933,15 @@ for arg in ${design_args[@]+"${design_args[@]}"} ${claude_args[@]+"${claude_args
         --name | -n) value_of=name ;;
         --name=*) arg="--name=${modality}${arg#--name=}" ;;
         -n*) arg="-n${modality}${arg#-n}" ;;
-        # claude's other options that require a value, the ones its --help
-        # omits included. One whose value is optional, such as --resume, never
-        # takes a `-`-prefixed argument as that value, and one taking several
-        # takes only the first whatever it is, so neither needs more than this.
-        # `claude --no-such-option <option>` reports `argument missing` for an
-        # option that belongs here, and starts no session unless <option> is
-        # --bg or --background, which start one in the background.
+        # Other claude options that require a value: every one its --help lists,
+        # and some it omits. claude may have more that it omits. An option
+        # belongs here when `claude --no-such-option <option>` reports
+        # `argument missing` for it. Never run that with --bg or --background,
+        # which start a session in the background; another option --help omits
+        # may start one too. claude's parser never gives an option whose value
+        # is optional, such as --resume, a session name's spelling or a `--` as
+        # that value, and gives one taking several only the first whatever it
+        # is, so neither kind needs more than this.
         --add-dir | --advisor | --agent | --agent-color | --agent-id | --agent-name | --agent-type | --agents | \
           --allowedTools | --allowed-tools | --append-subagent-system-prompt | --append-subagent-system-prompt-file | \
           --append-system-prompt | --append-system-prompt-file | --autocompact | --betas | --channels | \
