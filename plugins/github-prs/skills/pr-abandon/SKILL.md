@@ -48,14 +48,16 @@ script can be run again and finishes what is left.
   - `Detached the worktree <path> from branch <branch>`
   - `Deleted local branch <branch>`
   - `Set status on issue #<N> to Backlog.`, or, in a repository whose
-    repo-config has no status slot, a line saying there was nothing to
-    set
+    repo-config has a `github-project:` block with no status slot, a
+    line saying there was nothing to do
   - `Removed the assignees of issue #<N>: <login>, <login>`
   - `PR <PR> is now closed`
   - `Deleted branch <branch> on <owner>/<repo>`
 - **Exit 1** — a command the script ran failed, and its own error is on
   stderr above the script's line. Surface it verbatim, with the stdout
-  lines, which say what was already done.
+  lines, which say what was already done. Setting an issue's status
+  fails this way, with the PR still open, in a repository whose
+  repo-config has no `github-project:` block.
 - **Exit 2** — a usage error; nothing was changed.
 - **Exit 3** — a change did not land: the re-read still shows the PR
   open, or the branch is still on the remote after the delete. Stderr
