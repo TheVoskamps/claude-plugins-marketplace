@@ -1,5 +1,24 @@
 # github-prs changelog
 
+## 0.16.0 — 2026-12-25
+
+`/pr-abandon` now requires a reason, as `--reason "<text>"` or
+`--reason-file <path>`, exactly one of them. Before, an abandoned issue
+went back to Backlog with nothing to say why its PR was abandoned, so
+whoever groomed it next could not tell what had to change. A call with
+no reason, both flags or an empty reason exits 2 and changes nothing,
+so every existing `/pr-abandon <PR>` call needs a reason added.
+
+- The reason goes to the top of the body of each issue the PR closes,
+  as an `## Abandoned` section between two marker lines that also names
+  the PR. A section an earlier run left is replaced, and the rest of
+  the body stays as it was.
+- The reason is posted as a comment on the PR before the PR is closed,
+  and the comment is read back. A comment that is not the reason exits
+  3 with the PR still open.
+- Stdout gains a line for each issue body written and one for the
+  comment, with its URL.
+
 ## 0.15.0 — 2026-12-24
 
 `/pr-abandon <PR>` now leaves nothing behind that stops the PR's issues
