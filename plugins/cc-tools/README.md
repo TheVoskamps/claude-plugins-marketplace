@@ -152,8 +152,9 @@ plugin also writes:
   directory is outside any repo and `--cr-strict` is not given. `cr`
   removes it when it exits.
 - **The config directory's `logs/`**, which `cr` creates when absent,
-  and in it the debug log `cr` has each session write, named after the
-  session, which nothing here removes. The context status entry adds a
+  and in it the debug log `cr` has each session write, under the name
+  `cr` composes for the session, which nothing here removes. The
+  context status entry adds a
   line to a session's debug log when its own work fails.
 - **The saved session** the naming run of each issue-flag launch leaves
   among the config directory's sessions, which nothing here removes.
@@ -187,14 +188,18 @@ are `cr`'s own flags, and come first, in any order. At most one of
 `--issues`, `--orchestrate` and `--orchestrate-groom` follows them, and
 names the session after the issues given, per "Naming a session after
 issues" below. Without one, the arguments before the first
-`-`-prefixed one become the session
-name's prefix, joined with spaces — `cr fix the bug` in a clone of
+`-`-prefixed one are name words, which joined with spaces come ahead
+of the repo's name — `cr fix the bug` in a clone of
 `my-repo` names the session `fix the bug my-repo`; with no name words
-the prefix is a `%b%d-%H:%M` date stamp. That first `-`-prefixed
-argument and everything after it go to `claude` unchanged, after the
+a `%b%d-%H:%M` date stamp takes their place. `--design`,
+`--orchestrate` and `--orchestrate-groom` each put a prefix of their
+own in front of the name, per "Marking the session's modality" below.
+That first `-`-prefixed
+argument and everything after it go to `claude`, after the
 arguments `cr` adds itself, so a flag of `cr`'s own after the first
 name word, or after an issue flag's issues, is `claude`'s and not
-`cr`'s. The repo name is the last
+`cr`'s. They arrive as typed, except a session name among them when
+the session has a modality. The repo name is the last
 path component
 of the `origin` URL without `.git`, or `(local)` when there is no
 `origin`. Outside any repo, `cr` runs `git init` in the current
@@ -211,7 +216,8 @@ survives it, `cr` cleans up once `claude` returns and exits with
 gets Claude Code's remote control unless `--remote-work` says
 otherwise, per "Working a session remotely" below, a debug log under
 the config directory's
-`logs/` named after the session, and `Grep` and `Glob` allowed without
+`logs/` with the name `cr` composes for the session, and `Grep` and
+`Glob` allowed without
 a prompt; `cr` creates that `logs/` when it is absent, and refuses to
 launch when it cannot. When
 `GIT_CONFIG_GLOBAL` is unset and `~/.gitconfig-claude` is readable,
@@ -406,7 +412,9 @@ nothing, and a message naming what is at fault:
   a boolean.
 
 **Design mode.** `cr --design` adds a set of `claude` arguments you
-keep for design sessions. They are the `cr-design-args` key of the
+keep for design sessions, and names the session with the prefix
+`[Design]`, per "Marking the session's modality" below. The arguments
+are the `cr-design-args` key of the
 config file: one
 string, written as you would type the arguments in a shell.
 
@@ -425,7 +433,8 @@ With no config file, or none with that key, the string is:
 quotes and backslash escapes — and by nothing else: no variable, glob,
 tilde or command substitution is expanded, and nothing is run. An
 empty string adds no argument. The arguments reach `claude` after
-`cr`'s own and before the ones you pass through.
+`cr`'s own and before the ones you pass through, as written except a
+session name among them, which gets the session's modality prefix.
 
 A `--settings <value>` or `--settings=<value>` in the string is not
 passed on, because `claude` honours one `--settings` and `cr` already
@@ -503,8 +512,9 @@ cr --name-prefix wip --issues 887 '#12'  wip: Tidy the cr launcher #887 #12 my-r
 ```
 
 The name is `<slug-line> <repo>`, or `<text>: <slug-line> <repo>` with
-`--name-prefix <text>`, under every one of the issue flags, and the
-debug log takes the same name. `<slug-line>` is what the `sdlc`
+`--name-prefix <text>`, under every one of the issue flags, after the
+prefix of the session's modality when it has one, per "Marking the
+session's modality" below. `<slug-line>` is what the `sdlc`
 plugin's `/sdlc:orchestrate-slug <issue>…` prints for the issues in
 the order given: a short phrase drawn from their titles, then each
 issue as `#N`.
@@ -519,7 +529,7 @@ The issue flags differ in how the session starts:
 
 The issues reach the prompt as you typed them, in the order given.
 `--design` combines with each: the session gets the design arguments
-too.
+and settings too.
 
 *The naming run.* To get `<slug-line>`, `cr` runs `claude -p` on that
 skill before it launches the session, so an issue flag costs one short
@@ -531,7 +541,8 @@ only after `cr` has pruned them, printed them and been given Enter.
 It is a saved
 session named `cr naming <issues> <repo>`, with `<issues>` each issue
 as `#N` in the order given — `cr naming #887 #12 my-repo` — so it
-appears in `/resume` under that name. The run is allowed
+appears in `/resume` under that name. That name has no modality
+prefix, whatever the session's modality. The run is allowed
 exactly the tool calls the skill makes, so it finishes without a
 permission prompt, and it gets nothing else of the session's: no
 settings layers, no design arguments and none of the arguments you
@@ -568,6 +579,65 @@ and exit 1:
   `--name-prefix <text>`, and `--name-prefix` with no text or empty
   text;
 - `--name-prefix` without an issue flag.
+
+**Marking the session's modality.** A design session, a grooming run
+and an orchestrated run otherwise look alike in the prompt box, the
+`/resume` picker and the terminal title. `cr` therefore puts the
+modality's prefix, with one space after it, at the front of the
+session name:
+
+| Flags | Prefix |
+| --- | --- |
+| `--orchestrate`, with or without `--design` | `[Run]` |
+| `--orchestrate-groom`, with or without `--design` | `[Groom]` |
+| `--design` with neither of those | `[Design]` |
+| none of these | none |
+
+An orchestrate flag's prefix wins over `--design`'s, so no name
+carries two. The prefix comes ahead of the whole name, the
+`--name-prefix` text included:
+
+```text
+cr --design fix the bug                     [Design] fix the bug my-repo
+cr --design                                 [Design] Dec24-10:15 my-repo
+cr --design --issues 887                    [Design] Add cr design mode #887 my-repo
+cr --design --orchestrate 887               [Run] Add cr design mode #887 my-repo
+cr --name-prefix wip --orchestrate-groom 887
+                                            [Groom] wip: Add cr design mode #887 my-repo
+```
+
+A session name you pass to `claude` yourself replaces the one `cr`
+composes. In a modality `cr` puts the prefix in front of that name
+too, and adds nothing else to it: `cr --orchestrate 887 --name foo`
+names the session `[Run] foo`. It does so for each `--name <text>`,
+`--name=<text>`, `-n <text>` and `-n<text>` among the arguments
+you pass through and among the `cr-design-args` ones. With no
+modality, such a name reaches `claude` as typed.
+
+The debug log keeps the name `cr` composes, prefix included, whatever
+name you pass to `claude`.
+
+`cr` reads the `cr-design-args` arguments and the ones you pass
+through as the one list `claude` receives, and takes them as `claude`
+does:
+
+- A bare `--` ends the options, so nothing after it is prefixed. One
+  in `cr-design-args` ends them for the arguments you pass through as
+  well.
+- The argument after `--name` or `-n` is its value whatever it is, a
+  `--` included, so in `--name -- -n a` both `--` and `a` are names
+  and the options have not ended. A `--name` that
+  ends `cr-design-args` takes the first argument you pass through.
+- A `--name` or `-n` with no argument after it reaches `claude` as
+  typed.
+- An argument that is the value of another option is no session name,
+  however it is spelled: the text of
+  `--append-system-prompt "-n foo"` reaches `claude` as typed.
+
+To tell such a value from a session name, `cr` carries the `claude`
+options that require a value. `claude --help` omits some options, so
+the value of one `cr` does not know, when it is spelled like a session
+name, gets the prefix.
 
 **How `cr` reaches the shell.** The launcher lives in the plugin as
 `bin/cr`, which puts it on `PATH` inside sessions — but the plugin
