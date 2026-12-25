@@ -1376,13 +1376,13 @@ for opt in --add-dir --advisor --agent --agent-color --agent-id --agent-name --a
   --allowed-tools --append-subagent-system-prompt --append-subagent-system-prompt-file --append-system-prompt \
   --append-system-prompt-file --autocompact --betas --channels --correlation-id \
   --dangerously-load-development-channels --debug-file --deep-link-last-fetch --deep-link-repo --disallowedTools \
-  --disallowed-tools --effort --environment --fallback-model --file --input-format --json-schema --managed-settings \
-  --max-budget-usd --max-thinking-tokens --max-turns --mcp-config --messaging-socket-path --metadata --model \
-  --output-format --parent-session-id --permission-mode --permission-prompt-tool --permission-prompts \
-  --plan-mode-instructions --plugin-dir --plugin-url --prefill --ref --remote-control-session-name-prefix \
-  --resume-session-at --rewind-files --sdk-url --session-id --setting-sources --settings --system-prompt \
-  --system-prompt-file --system-prompt-snapshot --task-budget --team-name --teammate-mode --thinking \
-  --thinking-display --tools --workload; do
+  --disallowed-tools --effort --environment --fallback-model --fast-mode --file --input-format --json-schema \
+  --managed-settings --max-budget-usd --max-thinking-tokens --max-turns --mcp-config --messaging-socket-path \
+  --metadata --model --output-format --parent-session-id --permission-mode --permission-prompt-tool \
+  --permission-prompts --plan-mode-instructions --plugin-dir --plugin-url --prefill --ref \
+  --remote-control-session-name-prefix --resume-drops-turn --resume-session-at --rewind-files --sdk-url \
+  --session-id --setting-sources --settings --system-prompt --system-prompt-file --system-prompt-snapshot \
+  --task-budget --team-name --teammate-mode --thinking --thinking-display --tools --workload; do
   typed+=("$opt" "-n foo" -n a)
   prefixed+=("$opt" "-n foo" -n "[Design] a")
 done

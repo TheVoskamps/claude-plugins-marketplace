@@ -133,10 +133,10 @@
 # unbalanced quote. The values of its `--settings <value>` and
 # `--settings=<value>` arguments become the last settings layers, in
 # order, each a JSON object given inline or else the path of a file
-# holding one; every other argument passes to claude, a session name among
-# them with the modality prefix. Under --design cr refuses a
-# cr-design-args that is not a string, and a design --settings with no
-# value or one that is neither form.
+# holding one; every other argument passes to claude, a session name in a
+# spelling "Modality prefix" above lists with that prefix. Under --design cr
+# refuses a cr-design-args that is not a string, and a design --settings
+# with no value or one that is neither form.
 #
 # Issue-named sessions: at the repo root, under the account --as names,
 # cr runs `claude -p '/sdlc:orchestrate-slug <issue>…'` as a saved session
@@ -944,13 +944,14 @@ for arg in ${design_args[@]+"${design_args[@]}"} ${claude_args[@]+"${claude_args
           --append-system-prompt | --append-system-prompt-file | --autocompact | --betas | --channels | \
           --correlation-id | --dangerously-load-development-channels | --debug-file | --deep-link-last-fetch | \
           --deep-link-repo | --disallowedTools | --disallowed-tools | --effort | --environment | --fallback-model | \
-          --file | --input-format | --json-schema | --managed-settings | --max-budget-usd | --max-thinking-tokens | \
-          --max-turns | --mcp-config | --messaging-socket-path | --metadata | --model | --output-format | \
-          --parent-session-id | --permission-mode | --permission-prompt-tool | --permission-prompts | \
-          --plan-mode-instructions | --plugin-dir | --plugin-url | --prefill | --ref | \
-          --remote-control-session-name-prefix | --resume-session-at | --rewind-files | --sdk-url | --session-id | \
-          --setting-sources | --settings | --system-prompt | --system-prompt-file | --system-prompt-snapshot | \
-          --task-budget | --team-name | --teammate-mode | --thinking | --thinking-display | --tools | --workload)
+          --fast-mode | --file | --input-format | --json-schema | --managed-settings | --max-budget-usd | \
+          --max-thinking-tokens | --max-turns | --mcp-config | --messaging-socket-path | --metadata | --model | \
+          --output-format | --parent-session-id | --permission-mode | --permission-prompt-tool | \
+          --permission-prompts | --plan-mode-instructions | --plugin-dir | --plugin-url | --prefill | --ref | \
+          --remote-control-session-name-prefix | --resume-drops-turn | --resume-session-at | --rewind-files | \
+          --sdk-url | --session-id | --setting-sources | --settings | --system-prompt | --system-prompt-file | \
+          --system-prompt-snapshot | --task-budget | --team-name | --teammate-mode | --thinking | \
+          --thinking-display | --tools | --workload)
           value_of=other
           ;;
       esac
