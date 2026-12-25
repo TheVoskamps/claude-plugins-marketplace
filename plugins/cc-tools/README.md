@@ -631,8 +631,8 @@ takes the list as `claude` does:
   ends `cr-design-args` takes the first argument you pass through.
 - A `--name` or `-n` with no argument after it reaches `claude` as
   typed.
-- An argument that is the value of another option is no session name,
-  however it is spelled: the text of
+- The value of another option that `cr` knows to require one is no
+  session name, however it is spelled: the text of
   `--append-system-prompt "-n foo"` reaches `claude` as typed.
 
 To tell such a value from a session name, `cr` carries the `claude`
