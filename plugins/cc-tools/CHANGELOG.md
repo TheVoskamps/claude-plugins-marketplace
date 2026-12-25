@@ -1,5 +1,33 @@
 # cc-tools changelog
 
+## 0.21.0 — 2026-12-25
+
+`cr` puts the session's modality at the front of its name, so design,
+groom and run sessions can be told apart in the prompt box, the
+`/resume` picker and the terminal title:
+
+- `--orchestrate` names the session `[Run] <name>`.
+- `--orchestrate-groom` names it `[Groom] <name>`.
+- `--design` with neither of those names it `[Design] <name>`. With an
+  orchestrate flag, that flag's prefix wins, and the session still gets
+  the design arguments and settings.
+- A launch with none of these is named as before.
+
+The prefix comes ahead of the whole name, the `--name-prefix` text
+included: `cr --name-prefix wip --orchestrate-groom 7` names the
+session `[Groom] wip: <slug-line> <repo>`. The debug log takes that
+name, so the logs of such sessions have new file names.
+
+In a modality, `cr` also puts the prefix in front of a session name you
+pass to `claude` or keep in `cr-design-args`, spelled `--name <text>`,
+`--name=<text>`, `-n <text>` or `-n<text>`, and adds nothing else to
+it: `cr --orchestrate 7 --name foo` names the session `[Run] foo`. The
+debug log keeps the name `cr` composes. A `--name` or `-n` with nothing
+after it, and everything after a bare `--`, reaches `claude` as typed.
+
+The `claude -p` run that names a session for an issue flag keeps the
+name `cr naming <issues> <repo>`, with no prefix.
+
 ## 0.20.0 — 2026-12-23
 
 `cr --orchestrate-ready` is now `cr --orchestrate-groom`, following the

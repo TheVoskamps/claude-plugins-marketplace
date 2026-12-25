@@ -12,7 +12,7 @@
 # missing or disabled github-tools among them, GIT_CONFIG_GLOBAL, --as and
 # the config directory, --as and the account's gh token, the config file,
 # --design, the plugin overrides, the issue flags, their naming run and
-# their prompts, --remote-work, and exit status; the resolver's exec of the
+# their prompts, the modality prefix, --remote-work, and exit status; the resolver's exec of the
 # enabled cc-tools or the override, its --as, behind --design, --name-prefix
 # and --remote-work too, its config file, its refusals and its failed execs;
 # and the deploy hook's missing, differing, current and unwritable targets
@@ -845,8 +845,8 @@ design_config() {
 
 run_cr "$REPO" --design x --model opus
 DMERGED=$(settings_arg)
-check "$RC:$ARGS" "0:$(lines --name "x my-repo" --remote-control --allowedTools Grep Glob \
-  --debug-file "$HOME/.claude/logs/x my-repo" --settings "$DMERGED" --effort medium --model opus)" \
+check "$RC:$ARGS" "0:$(lines --name "[Design] x my-repo" --remote-control --allowedTools Grep Glob \
+  --debug-file "$HOME/.claude/logs/[Design] x my-repo" --settings "$DMERGED" --effort medium --model opus)" \
   "--design, no config: --effort medium after cr's own arguments and before the passed-through ones"
 check "$(merged .)" "$DESIGN_DEFAULT" "--design, no config: the default settings are merged"
 check "$([ -e "$CC_CONFIG" ] && echo created)" "" "--design, no config: cr does not create the config"
@@ -873,8 +873,8 @@ EOF
 cp "$CC_CONFIG" "$SANDBOX/config.before"
 run_cr "$REPO" --design x --model opus
 DMERGED=$(settings_arg)
-check "$RC:$ARGS" "0:$(lines --name "x my-repo" --remote-control --allowedTools Grep Glob \
-  --debug-file "$HOME/.claude/logs/x my-repo" --settings "$DMERGED" --effort high --add-dir "a b" --verbose --model opus)" \
+check "$RC:$ARGS" "0:$(lines --name "[Design] x my-repo" --remote-control --allowedTools Grep Glob \
+  --debug-file "$HOME/.claude/logs/[Design] x my-repo" --settings "$DMERGED" --effort high --add-dir "a b" --verbose --model opus)" \
   "--design, cr-design-args set: every argument but --settings passes to claude, before the passed-through ones"
 check "$(merged .)" '{"x":[1]}' "--design, cr-design-args set: its inline --settings object is the merged file"
 check "$(cmp -s "$CC_CONFIG" "$SANDBOX/config.before" && echo same)" "same" "--design: cr does not write the config"
@@ -883,8 +883,8 @@ check "$(cmp -s "$CC_CONFIG" "$SANDBOX/config.before" && echo same)" "same" "--d
 design_config "cr-design-args: \"--settings '{}' Bash\""
 run_cr "$REPO" --design x --model opus
 DMERGED=$(settings_arg)
-check "$RC:$ARGS" "0:$(lines --name "x my-repo" --remote-control --allowedTools Grep Glob \
-  --debug-file "$HOME/.claude/logs/x my-repo" --settings "$DMERGED" Bash --model opus)" \
+check "$RC:$ARGS" "0:$(lines --name "[Design] x my-repo" --remote-control --allowedTools Grep Glob \
+  --debug-file "$HOME/.claude/logs/[Design] x my-repo" --settings "$DMERGED" Bash --model opus)" \
   "--design, a bare first design argument: it reaches claude as written, after an option rather than --allowedTools's list"
 
 echo '{"fromFile": true}' >"$SANDBOX/design-settings.json"
@@ -898,7 +898,7 @@ check "$RC:$(merged .)" '0:{"fromFile":true}' "--design, --settings=<path>: the 
 
 design_config 'cr-design-args: ""'
 run_cr "$REPO" --design x --model opus
-check "$RC:$ARGS" "0:$(lines --name "x my-repo" --remote-control --debug-file "$HOME/.claude/logs/x my-repo" \
+check "$RC:$ARGS" "0:$(lines --name "[Design] x my-repo" --remote-control --debug-file "$HOME/.claude/logs/[Design] x my-repo" \
   --allowedTools Grep Glob --model opus)" "--design, an empty cr-design-args: no argument added, no --settings"
 
 # Nothing in the string is expanded or run: a variable, a tilde, a glob, a
@@ -1198,8 +1198,8 @@ check "$ARGS" "$(lines --name "Fix the thing #7 #8 my-repo" --remote-control \
   "--issues: the session and its debug log take the slug line, trailing whitespace removed, then the repo; no prompt"
 
 run_cr "$REPO" --orchestrate 7 '#8' --allowedTools Bash
-check "$RC:$ARGS" "0:$(lines --name "Fix the thing #7 #8 my-repo" --remote-control \
-  --debug-file "$HOME/.claude/logs/Fix the thing #7 #8 my-repo" "/sdlc:orchestrate 7 #8" --allowedTools Grep Glob \
+check "$RC:$ARGS" "0:$(lines --name "[Run] Fix the thing #7 #8 my-repo" --remote-control \
+  --debug-file "$HOME/.claude/logs/[Run] Fix the thing #7 #8 my-repo" "/sdlc:orchestrate 7 #8" --allowedTools Grep Glob \
   --allowedTools Bash)" "--orchestrate: the prompt follows --debug-file's value, ahead of every option taking several values"
 run_cr "$REPO" --orchestrate-groom '#7'
 check "$RC:$(sed -n 6p "$SANDBOX/claude.args"):$(grep -c orchestrate "$SANDBOX/claude.args")" "0:/sdlc:orchestrate-groom #7:1" \
@@ -1220,9 +1220,11 @@ check "$RC:$(sed -n 2p "$SANDBOX/claude.args")" "0:anything at all #8. my-repo" 
 rm "$SANDBOX/naming.out"
 
 # --design with every issue flag, and every leading option in any order.
-for flag in --issues --orchestrate --orchestrate-groom; do
+for case in "--issues|[Design] " "--orchestrate|[Run] " "--orchestrate-groom|[Groom] "; do
+  flag=${case%|*}
   run_cr "$REPO" --name-prefix p --design --cr-strict "$flag" 7 --model opus
-  check "$RC:$(sed -n 2p "$SANDBOX/claude.args")" "0:p: Fix the thing #7 my-repo" "--design $flag: the slug-derived name"
+  check "$RC:$(sed -n 2p "$SANDBOX/claude.args")" "0:${case#*|}p: Fix the thing #7 my-repo" \
+    "--design $flag: the modality prefix, then --name-prefix's text and the slug-derived name"
   check "$(sed -n '/^--effort$/,$p' "$SANDBOX/claude.args")" "$(lines --effort medium --model opus)" \
     "--design $flag: the design arguments reach the session"
   check "$(cat "$SANDBOX/naming.args")" "$(naming_args "/sdlc:orchestrate-slug 7" "cr naming #7 my-repo")" \
@@ -1243,7 +1245,7 @@ echo stored-token >"$SANDBOX/security.token"
 run_cr "$REPO" --design --as work_1-a --name-prefix p --orchestrate 7
 check "$RC:$(cat "$SANDBOX/naming.env")" "0:$(lines "pwd=$REPO" "ccd=$ACCOUNT" ght=stored-token cpd=unset)" \
   "--as before the issue flag: the naming run has the account's CLAUDE_CONFIG_DIR and GH_TOKEN"
-check "$(sed -n '/^--debug-file$/{n;p;}' "$SANDBOX/claude.args")" "$ACCOUNT/logs/p: Fix the thing #7 my-repo" \
+check "$(sed -n '/^--debug-file$/{n;p;}' "$SANDBOX/claude.args")" "$ACCOUNT/logs/[Run] p: Fix the thing #7 my-repo" \
   "--as with an issue flag: the debug log is the account's"
 rm -r "$ACCOUNT/gh" "$SANDBOX/security.token"
 
@@ -1307,6 +1309,123 @@ for flag in --issues --orchestrate --orchestrate-groom; do
     bad_flags "$flag '$bad'" "$flag: '$bad' is not an issue; give each as N or #N" "$flag" 7 "$bad"
   done
 done
+
+# --- bin/cr: the modality prefix --------------------------------------------
+# composed -- the name cr gave the last launch, and the debug log's.
+composed() {
+  sed -n 2p "$SANDBOX/claude.args"
+  sed -n '/^--debug-file$/{n;p;}' "$SANDBOX/claude.args"
+}
+
+# composed_as <name> -- what composed prints for a session cr named <name>.
+composed_as() {
+  lines "$1" "$HOME/.claude/logs/$1"
+}
+
+# With no design argument, the arguments cr adds itself end at Glob, so what
+# follows it is what passed through.
+design_config 'cr-design-args: ""'
+
+# passed -- the last launch's arguments after cr's own, given that
+# cr-design-args is empty.
+passed() {
+  sed '1,/^Glob$/d' "$SANDBOX/claude.args"
+}
+
+run_cr "$REPO" --design
+check "$(sed -n 2p "$SANDBOX/claude.args" | sed 's/[A-Z][a-z][a-z][0-3][0-9]-[0-2][0-9]:[0-5][0-9]/STAMP/')" "[Design] STAMP my-repo" \
+  "--design, no name words: the prefix, then the date stamp"
+
+# Each modality's launch with the prefix it gives, and a composed name.
+for case in "--design x|[Design] |x my-repo" "--design --issues 7|[Design] |Fix the thing #7 my-repo" \
+  "--orchestrate 7|[Run] |Fix the thing #7 my-repo" "--design --orchestrate 7|[Run] |Fix the thing #7 my-repo" \
+  "--orchestrate-groom 7|[Groom] |Fix the thing #7 my-repo" "--design --orchestrate-groom 7|[Groom] |Fix the thing #7 my-repo" \
+  "--name-prefix wip --orchestrate-groom 7|[Groom] |wip: Fix the thing #7 my-repo" \
+  "x||x my-repo" "--issues 7||Fix the thing #7 my-repo"; do
+  IFS='|' read -r flags mode name <<<"$case"
+  read -ra words <<<"$flags"
+  run_cr "$REPO" "${words[@]}" --name "foo bar" --name=a=b -n c -nd --model opus
+  check "$RC:$(composed)" "0:$(composed_as "$mode$name")" "cr $flags: the composed name and the debug log, a name passed through or not"
+  check "$(passed)" "$(lines --name "${mode}foo bar" "--name=${mode}a=b" -n "${mode}c" "-n${mode}d" --model opus)" \
+    "cr $flags: a passed-through name in each spelling gets '$mode' and nothing else"
+  run_cr "$REPO" "${words[@]}" --verbose --name
+  check "$(passed)" "$(lines --verbose --name)" "cr $flags: a last --name reaches claude as typed"
+  run_cr "$REPO" "${words[@]}" -n
+  check "$(passed)" "-n" "cr $flags: a last -n reaches claude as typed"
+  run_cr "$REPO" "${words[@]}" -n a -- --name b --name=c -n d -ne
+  check "$(passed)" "$(lines -n "${mode}a" -- --name b --name=c -n d -ne)" "cr $flags: nothing after a bare -- is prefixed"
+  run_cr "$REPO" "${words[@]}" --name -- -n a
+  check "$(passed)" "$(lines --name "${mode}--" -n "${mode}a")" "cr $flags: a -- that is --name's value does not end the options"
+  typed=()
+  prefixed=()
+  for value in "-n foo" -nfoo --name=foo --name -n --; do
+    typed+=(--append-system-prompt "$value" --name a --name=b -n c -nd)
+    prefixed+=(--append-system-prompt "$value" --name "${mode}a" "--name=${mode}b" -n "${mode}c" "-n${mode}d")
+  done
+  run_cr "$REPO" "${words[@]}" "${typed[@]}"
+  check "$(passed)" "$(lines "${prefixed[@]}")" \
+    "cr $flags: a name's spelling or a -- as another option's value reaches claude as typed, and each name after it gets '$mode'"
+done
+
+# Every option cr lists as requiring a value, and options that take none, or
+# none that starts with a `-`; each kind in one launch, with a session name
+# after every option.
+typed=()
+prefixed=()
+for opt in --add-dir --advisor --agent --agent-color --agent-id --agent-name --agent-type --agents --allowedTools \
+  --allowed-tools --append-subagent-system-prompt --append-subagent-system-prompt-file --append-system-prompt \
+  --append-system-prompt-file --autocompact --betas --channels --correlation-id \
+  --dangerously-load-development-channels --debug-file --deep-link-last-fetch --deep-link-repo --disallowedTools \
+  --disallowed-tools --effort --environment --fallback-model --fast-mode --file --input-format --json-schema \
+  --managed-settings --max-budget-usd --max-thinking-tokens --max-turns --mcp-config --messaging-socket-path \
+  --metadata --model --output-format --parent-session-id --permission-mode --permission-prompt-tool \
+  --permission-prompts --plan-mode-instructions --plugin-dir --plugin-dir-no-mcp --plugin-url --pool --prefill \
+  --project-config-root --ref \
+  --remote-control-session-name-prefix --resume-drops-turn --resume-session-at --rewind-files --sdk-url \
+  --session-id --setting-sources --settings --system-prompt --system-prompt-file --system-prompt-snapshot \
+  --task-budget --team-name --teammate-mode --thinking --thinking-display --tools --workload; do
+  typed+=("$opt" "-n foo" -n a)
+  prefixed+=("$opt" "-n foo" -n "[Design] a")
+done
+run_cr "$REPO" --design x "${typed[@]}"
+check "$(passed)" "$(lines "${prefixed[@]}")" "--design, each option that requires a value: its value reaches claude as typed"
+typed=()
+prefixed=()
+for opt in --verbose --resume -r --continue -c --debug -d --worktree -w --model=opus; do
+  typed+=("$opt" -n a)
+  prefixed+=("$opt" -n "[Design] a")
+done
+run_cr "$REPO" --design x "${typed[@]}"
+check "$(passed)" "$(lines "${prefixed[@]}")" "--design, each option that takes no dashed value: a -n after it is a session name"
+run_cr "$REPO" --design x --add-dir a b -n c
+check "$(passed)" "$(lines --add-dir a b -n "[Design] c")" "--design, an option given several values: a -n after them is a session name"
+
+# The same spellings in cr-design-args. With design arguments, cr's own
+# --allowedTools comes ahead of --debug-file, so passed does not isolate what
+# follows cr's arguments; these cases read from the leading --effort instead.
+design_config "cr-design-args: \"--effort high --name 'foo bar' --name=a -n b -nc\""
+for case in "--design x|[Design] " "--design --orchestrate 7|[Run] " "--design --orchestrate-groom 7|[Groom] "; do
+  mode=${case#*|}
+  read -ra words <<<"${case%|*}"
+  run_cr "$REPO" "${words[@]}" --name d
+  check "$RC:$(sed -n '/^--effort$/,$p' "$SANDBOX/claude.args")" \
+    "0:$(lines --effort high --name "${mode}foo bar" "--name=${mode}a" -n "${mode}b" "-n${mode}c" --name "${mode}d")" \
+    "cr ${case%|*}: a name in cr-design-args gets the prefix in each spelling"
+done
+design_config "cr-design-args: \"--effort high --append-system-prompt '-n foo' --name a --append-system-prompt\""
+run_cr "$REPO" --design x "-n bar" -n b
+check "$(sed -n '/^--effort$/,$p' "$SANDBOX/claude.args")" \
+  "$(lines --effort high --append-system-prompt "-n foo" --name "[Design] a" --append-system-prompt "-n bar" -n "[Design] b")" \
+  "--design, another option's value in cr-design-args, or passed through for one ending it: as typed"
+design_config 'cr-design-args: "--effort high -- --name a"'
+run_cr "$REPO" --design x --name b
+check "$(sed -n '/^--effort$/,$p' "$SANDBOX/claude.args")" "$(lines --effort high -- --name a --name b)" \
+  "--design, a bare -- in cr-design-args: nothing after it is prefixed, the passed-through arguments included"
+design_config 'cr-design-args: "--effort high --name"'
+run_cr "$REPO" --design x
+check "$(sed -n '/^--effort$/,$p' "$SANDBOX/claude.args")" "$(lines --effort high --name)" \
+  "--design, --name last in cr-design-args with nothing passed through: as typed"
+rm "$CC_CONFIG"
 
 # --- bin/cr: --remote-work --------------------------------------------------
 CHANNELS=(--dangerously-load-development-channels plugin:slack-remote-control@thevoskamps-remote-work)
