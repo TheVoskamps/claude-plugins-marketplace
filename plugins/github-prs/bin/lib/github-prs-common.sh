@@ -395,9 +395,8 @@ gp_read_body() {
 # gp_post_comment <body file> <the body, as a message names it> -- post
 # the file as a comment on the PR, re-read that comment by the id gh
 # reported, and print its URL. Exits 1, with nothing posted, when the file
-# cannot be read. Exits 1 when gh fails, and when the re-read fails, which
-# leaves the comment on the PR. Exits 3 when gh names no comment id or the
-# re-read body is not the file, trailing newlines aside. Call it as
+# cannot be read, and 3 when gh names no comment id or the re-read body is
+# not the file, trailing newlines aside. Call it as
 # `x=$(gp_post_comment ...) || exit $?`, after gp_resolve_repo in the
 # verb's own shell, as for gp_read_body.
 gp_post_comment() {
