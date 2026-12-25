@@ -1326,7 +1326,8 @@ composed_as() {
 # follows it is what passed through.
 design_config 'cr-design-args: ""'
 
-# passed -- the last launch's arguments after cr's own.
+# passed -- the last launch's arguments after cr's own, given that
+# cr-design-args is empty.
 passed() {
   sed '1,/^Glob$/d' "$SANDBOX/claude.args"
 }
@@ -1398,7 +1399,9 @@ check "$(passed)" "$(lines "${prefixed[@]}")" "--design, each option that takes 
 run_cr "$REPO" --design x --add-dir a b -n c
 check "$(passed)" "$(lines --add-dir a b -n "[Design] c")" "--design, an option given several values: a -n after them is a session name"
 
-# The same spellings in cr-design-args, which come ahead of --debug-file.
+# The same spellings in cr-design-args. With design arguments, cr's own
+# --allowedTools comes ahead of --debug-file, so passed does not isolate what
+# follows cr's arguments; these cases read from the leading --effort instead.
 design_config "cr-design-args: \"--effort high --name 'foo bar' --name=a -n b -nc\""
 for case in "--design x|[Design] " "--design --orchestrate 7|[Run] " "--design --orchestrate-groom 7|[Groom] "; do
   mode=${case#*|}
