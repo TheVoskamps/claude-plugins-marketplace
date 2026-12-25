@@ -1379,7 +1379,8 @@ for opt in --add-dir --advisor --agent --agent-color --agent-id --agent-name --a
   --disallowed-tools --effort --environment --fallback-model --fast-mode --file --input-format --json-schema \
   --managed-settings --max-budget-usd --max-thinking-tokens --max-turns --mcp-config --messaging-socket-path \
   --metadata --model --output-format --parent-session-id --permission-mode --permission-prompt-tool \
-  --permission-prompts --plan-mode-instructions --plugin-dir --plugin-url --prefill --ref \
+  --permission-prompts --plan-mode-instructions --plugin-dir --plugin-dir-no-mcp --plugin-url --pool --prefill \
+  --project-config-root --ref \
   --remote-control-session-name-prefix --resume-drops-turn --resume-session-at --rewind-files --sdk-url \
   --session-id --setting-sources --settings --system-prompt --system-prompt-file --system-prompt-snapshot \
   --task-budget --team-name --teammate-mode --thinking --thinking-display --tools --workload; do

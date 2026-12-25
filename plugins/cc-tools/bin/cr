@@ -937,8 +937,9 @@ for arg in ${design_args[@]+"${design_args[@]}"} ${claude_args[@]+"${claude_args
         # omits included. One whose value is optional, such as --resume, never
         # takes a `-`-prefixed argument as that value, and one taking several
         # takes only the first whatever it is, so neither needs more than this.
-        # `claude --no-such-option <option>` starts no session, and reports
-        # `argument missing` for an option that belongs here.
+        # `claude --no-such-option <option>` reports `argument missing` for an
+        # option that belongs here, and starts no session unless <option> is
+        # --bg or --background, which start one in the background.
         --add-dir | --advisor | --agent | --agent-color | --agent-id | --agent-name | --agent-type | --agents | \
           --allowedTools | --allowed-tools | --append-subagent-system-prompt | --append-subagent-system-prompt-file | \
           --append-system-prompt | --append-system-prompt-file | --autocompact | --betas | --channels | \
@@ -947,8 +948,9 @@ for arg in ${design_args[@]+"${design_args[@]}"} ${claude_args[@]+"${claude_args
           --fast-mode | --file | --input-format | --json-schema | --managed-settings | --max-budget-usd | \
           --max-thinking-tokens | --max-turns | --mcp-config | --messaging-socket-path | --metadata | --model | \
           --output-format | --parent-session-id | --permission-mode | --permission-prompt-tool | \
-          --permission-prompts | --plan-mode-instructions | --plugin-dir | --plugin-url | --prefill | --ref | \
-          --remote-control-session-name-prefix | --resume-drops-turn | --resume-session-at | --rewind-files | \
+          --permission-prompts | --plan-mode-instructions | --plugin-dir | --plugin-dir-no-mcp | --plugin-url | \
+          --pool | --prefill | --project-config-root | --ref | --remote-control-session-name-prefix | \
+          --resume-drops-turn | --resume-session-at | --rewind-files | \
           --sdk-url | --session-id | --setting-sources | --settings | --system-prompt | --system-prompt-file | \
           --system-prompt-snapshot | --task-budget | --team-name | --teammate-mode | --thinking | \
           --thinking-display | --tools | --workload)
