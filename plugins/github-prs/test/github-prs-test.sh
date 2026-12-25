@@ -1280,9 +1280,10 @@ cp "$SANDBOX/bin/issue-view" "$SANDBOX/bin/issue-update"
 # abandon_case <name> -- a fresh case whose remote holds the PR's head
 # branch, `feature`, beside one it prefixes and the default branch, whose
 # PR closes issues 3 and 5, issue 3 assigned, and whose checkout, on main,
-# has both feature branches. A git ahead of the stubs records the calls
-# that change a worktree or a branch among the others, and fails a checkout
-# while the case's `checkout-fail` exists.
+# has both feature branches. A git ahead of the stubs records, among the
+# other calls, each call with a `checkout` argument and each whose first
+# argument is `branch`, and fails one with a `checkout` argument while the
+# case's `checkout-fail` exists.
 abandon_case() {
   new_case "abandon-$1"
   printf 'feature\nfeature-two\nmain\n' >"$CASE/branches"
