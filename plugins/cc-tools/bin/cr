@@ -82,10 +82,13 @@
 # front of the whole name cr composes, the --name-prefix text included, and
 # the debug log takes that name. In a modality it also goes in front of the
 # value of each --name <text>, --name=<text>, -n <text> and -n<text> among the
-# design arguments and the ones passed through, up to a bare `--`; an argument
-# that is the value of another claude option is none of these, whatever it
-# looks like. The debug log keeps the name cr composes. The run that names an
-# issue-named session gets no modality prefix.
+# design arguments and the ones passed through, up to a bare `--`. The value
+# of another claude option that cr lists as requiring one is none of these,
+# whatever it looks like. claude may have such options that cr's list lacks;
+# cr reads the value of one of those as it reads any other argument, so one
+# spelled like a session name gets the prefix. The debug log keeps the name
+# cr composes. The run that names an issue-named session gets no modality
+# prefix.
 #
 # --cr-strict, --as, --design, --name-prefix, --remote-work and the two
 # plugin override flags come first, in any order, then at most one issue
