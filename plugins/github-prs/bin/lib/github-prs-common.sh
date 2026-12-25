@@ -17,7 +17,7 @@
 #   3    the verb's own negative outcome: a change that did not land on
 #        the re-read, a PR that is not open, a merge state still UNKNOWN
 #   4    .issues/repo-config.md is missing or lacks a key the verb reads;
-#        for pr-abandon, a merged PR it refuses
+#        for pr-abandon, a PR it refuses to abandon
 #   126  bash: a command the verb ran was not executable
 #   127  bash: a command the verb ran was not found
 #   128+N  killed by signal N
@@ -518,6 +518,9 @@ gp_err_curl() { gp_fail 1 "curl $1 failed (exit $2)"; }
 gp_err_not_object() { gp_fail 1 "curl $1 returned no JSON object"; }
 # gp_err_git <the git call, as the message names it>
 gp_err_git() { gp_fail 1 "$1 failed"; }
+# gp_err_script <the plugin script's call, as the message names it> <its
+# exit status>
+gp_err_script() { gp_fail 1 "$1 failed (exit $2)"; }
 gp_err_not_a_repo() { gp_fail 1 "not inside a git repository"; }
 # gp_err_merge_no_conflict <the base, as the report names it>
 gp_err_merge_no_conflict() {
@@ -534,6 +537,7 @@ gp_err_config_key() {
 }
 
 # Exit 4: pr-abandon's refusal.
-gp_err_merged() {
-  gp_fail 4 "PR $GP_PR_NAME is merged; a merged pull request is not abandoned."
+# gp_err_not_abandoned <why>
+gp_err_not_abandoned() {
+  gp_fail 4 "PR $GP_PR_NAME cannot be abandoned: $1. Nothing was changed."
 }

@@ -1,5 +1,30 @@
 # github-prs changelog
 
+## 0.15.0 — 2026-12-24
+
+`/pr-abandon <PR>` now leaves nothing behind that stops the PR's issues
+from being worked again. Before, it closed the PR and deleted the
+remote branch only, so the local branch stayed and the issues stayed in
+progress and assigned.
+
+- It detaches the worktree that has the head branch checked out and
+  deletes the local branch, commits that were never pushed included.
+- It sets each issue the PR closes to `Backlog` and removes its
+  assignees, by running the `issues` plugin's scripts. The plugin now
+  requires `issues`.
+- It acts only on an open PR of the current repository whose head
+  branch is in that repository and is not the default branch. A PR that
+  is closed, merged, from a fork or of another repository, or whose
+  head is the default branch, is refused with exit 4 and nothing
+  changes. Before, a closed PR was accepted, and a PR from a fork or on
+  the default branch was closed with its branch kept.
+- The remote branch is always deleted, including when another open PR
+  uses it. No `Kept branch` or `already gone` line is printed any more.
+- The PR closes after the local branch and the issues are dealt with,
+  and the first command that fails ends the run. Until the PR is
+  closed, the verb can be run again and finishes what is left.
+- Stdout is one line for each thing the verb did.
+
 ## 0.14.2 — 2026-12-19
 
 A failed lookup of the checkout's repository now shows `gh`'s error
