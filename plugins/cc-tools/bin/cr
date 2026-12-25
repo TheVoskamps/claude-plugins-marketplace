@@ -59,20 +59,32 @@
 #                run gets neither that flag nor that export
 #   --name-prefix <text>
 #                with an issue flag only: name the session
-#                `<text>: <slug-line> <repo>`
+#                `<text>: <slug-line> <repo>`, after any modality prefix
 #   --issues, --orchestrate, --orchestrate-groom
 #                the arguments after it up to the next `-`-prefixed one
 #                are issues, each N or #N, at least one; the session is
-#                named `<slug-line> <repo>`, see "Issue-named sessions"
-#                below. --orchestrate starts the session with the prompt
-#                `/sdlc:orchestrate <issue>…`, --orchestrate-groom with
-#                `/sdlc:orchestrate-groom <issue>…`, --issues with none.
+#                named `<slug-line> <repo>`, after any modality prefix, see
+#                "Issue-named sessions" below. --orchestrate starts the
+#                session with the prompt `/sdlc:orchestrate <issue>…`,
+#                --orchestrate-groom with `/sdlc:orchestrate-groom <issue>…`,
+#                --issues with none.
 #   <name-word>  without an issue flag, the arguments up to the next
-#                `-`-prefixed one, joined with spaces into the session
-#                name's prefix; with none, the prefix is a `%b%d-%H:%M`
-#                date stamp
+#                `-`-prefixed one, joined with spaces, name the session
+#                `<name-word>… <repo>`, after any modality prefix; with
+#                none, a `%b%d-%H:%M` date stamp takes their place
 #   the next `-`-prefixed argument and everything after it pass to
-#   claude unchanged, after cr's own arguments and the design arguments
+#   claude, after cr's own arguments and the design arguments, unchanged
+#   but for a session name among them; see "Modality prefix" below
+#
+# Modality prefix: `[Run] ` under --orchestrate, `[Groom] ` under
+# --orchestrate-groom, `[Design] ` under --design with neither, and none
+# otherwise, so an orchestrate flag's prefix wins over --design's. It goes in
+# front of the whole name cr composes, the --name-prefix text included, and
+# the debug log takes that name. In a modality it also goes in front of the
+# value of each --name <text>, --name=<text>, -n <text> and -n<text> among the
+# design arguments and the ones passed through, up to a bare `--`; the debug
+# log keeps the name cr composes. The run that names an issue-named session
+# gets no modality prefix.
 #
 # --cr-strict, --as, --design, --name-prefix, --remote-work and the two
 # plugin override flags come first, in any order, then at most one issue
@@ -120,9 +132,10 @@
 # unbalanced quote. The values of its `--settings <value>` and
 # `--settings=<value>` arguments become the last settings layers, in
 # order, each a JSON object given inline or else the path of a file
-# holding one; every other argument passes to claude. Under --design cr
-# refuses a cr-design-args that is not a string, and a design --settings
-# with no value or one that is neither form.
+# holding one; every other argument passes to claude, a session name among
+# them with the modality prefix. Under --design cr refuses a
+# cr-design-args that is not a string, and a design --settings with no
+# value or one that is neither form.
 #
 # Issue-named sessions: at the repo root, under the account --as names,
 # cr runs `claude -p '/sdlc:orchestrate-slug <issue>…'` as a saved session
@@ -893,6 +906,37 @@ else
   name="${suffix} ${repo}"
 fi
 
+modality=
+case "$issue_flag" in
+  --orchestrate) modality='[Run] ' ;;
+  --orchestrate-groom) modality='[Groom] ' ;;
+  *) if [ "$design" -eq 1 ]; then modality='[Design] '; fi ;;
+esac
+name="${modality}${name}"
+
+# The design arguments and the passed-through ones, read as the one list
+# claude gets, so a --name ending the first takes its value from the second.
+# As in claude, the argument after --name or -n is its value whatever it is.
+passed_args=()
+name_value=0
+options_ended=0
+for arg in ${design_args[@]+"${design_args[@]}"} ${claude_args[@]+"${claude_args[@]}"}; do
+  if [ -n "$modality" ] && [ "$options_ended" -eq 0 ]; then
+    if [ "$name_value" -eq 1 ]; then
+      arg="${modality}${arg}"
+      name_value=0
+    else
+      case "$arg" in
+        --) options_ended=1 ;;
+        --name | -n) name_value=1 ;;
+        --name=*) arg="--name=${modality}${arg#--name=}" ;;
+        -n*) arg="-n${modality}${arg#-n}" ;;
+      esac
+    fi
+  fi
+  passed_args+=("$arg")
+done
+
 logs="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/logs"
 mkdir -p -- "$logs" || {
   echo "cr: cannot create $logs" >&2
@@ -932,4 +976,4 @@ trap cleanup INT TERM
 claude --name "$name" ${remote_args[@]+"${remote_args[@]}"} ${early_tools[@]+"${early_tools[@]}"} \
   --debug-file "$logs/$name" \
   ${prompt[@]+"${prompt[@]}"} ${settings[@]+"${settings[@]}"} ${late_tools[@]+"${late_tools[@]}"} \
-  ${design_args[@]+"${design_args[@]}"} ${claude_args[@]+"${claude_args[@]}"}
+  ${passed_args[@]+"${passed_args[@]}"}
