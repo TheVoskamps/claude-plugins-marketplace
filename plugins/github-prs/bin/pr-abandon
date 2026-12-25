@@ -112,10 +112,15 @@ PR: #$GP_PR
 
 $reason
 $CLOSE_MARKER"
-# The opening of a section an earlier run wrote, or of a quote of one. The
-# lines after the marker tell it from text that only names the marker, and
-# a body edited in a browser can end its lines in CRLF.
-opening_re='(?<![^\n])'"$OPEN_MARKER"'\r?\n## Abandoned\r?\n\r?\nPR: #[0-9]+\r?\n(?=[\s\S]*?'"$CLOSE_MARKER"')'
+# A section an earlier run wrote. The lines after the opening marker tell
+# it from text that only quotes the marker, and a body edited in a browser
+# can end its lines in CRLF.
+section_re='(?<![^\n])'"$OPEN_MARKER"'\r?\n## Abandoned\r?\n\r?\nPR: #[0-9]+\r?\n[\s\S]*?'"$CLOSE_MARKER"
+# A fenced code block, which runs to the end of the body when no line closes
+# it. Matching the blocks along with the sections steps over a section that
+# a block quotes. Backticks with another backtick later on their line are
+# inline code and open no block. \x60 is a backtick.
+fence_re='(?<![^\n]) {0,3}(?<run>(?<char>[\x60~])\k<char>{2,})(?!(?<=\x60)[^\n]*\x60)[^\n]*(?:\n[\s\S]*?(?<![^\n]) {0,3}\k<run>\k<char>*[ \t]*\r?(?![^\n])|[\s\S]*)'
 
 # update_issue <N> <issue-update flag> <its value> -- issue-update names on
 # stdout what did not land, so a failure shows both of its streams.
@@ -153,37 +158,13 @@ for n in ${issues//,/ }; do
   # The section goes to the top, and the text around an earlier one stays
   # as it is. gp_read_body adds one newline the stored body lacks.
   gp_read_body "issues/$n" >"$scratch/old"
-  # GitHub's renderer tells the section from a quote of one: it shows a
-  # comment line that is in a code block and drops one that is not. So each
-  # opening marker is rendered as a comment holding a word of its own, its
-  # probe, which the body does not hold, and which is letters and digits so
-  # that syntax highlighting leaves it whole.
-  jq -Rs --arg open "$OPEN_MARKER" --arg re "$opening_re" '
+  jq -Rsj --arg section "$section" --arg open "$OPEN_MARKER" --arg re "$fence_re|$section_re" '
     rtrimstr("\n") as $body
-    | ("prabandonprobe" | until(. as $p | $body | contains($p) | not; . + "x")) as $word
-    | [$body | match($re; "g") | .offset] | to_entries
-    | map({at: .value, probe: "\($word)\(.key)end"})
-    | {openings: ., text: (reduce reverse[] as $o ($body;
-        .[:$o.at] + "<!-- \($o.probe) -->" + .[$o.at + ($open | length):]))}
-    ' "$scratch/old" >"$scratch/probes"
-  count=$(jq '.openings | length' "$scratch/probes")
-  : >"$scratch/html"
-  if [ "$count" -gt 0 ]; then
-    jq -j .text "$scratch/probes" >"$scratch/probed"
-    gp_gh api markdown -f mode=gfm -F "text=@$scratch/probed" >"$scratch/html"
-  fi
-  # The section runs from the first opening whose probe the rendering
-  # dropped to the next closing marker.
-  jq -Rsj --arg section "$section" --arg close "$CLOSE_MARKER" \
-    --slurpfile probes "$scratch/probes" --rawfile html "$scratch/html" '
-    rtrimstr("\n") as $body
-    | ([$probes[0].openings[] | select(.probe as $p | $html | contains($p) | not) | .at][0]) as $start
-    | (if $start then $body[:$start] else "" end) as $above
-    | (if $start then
-         $body[$start:] | .[(split($close)[0] | length) + ($close | length):]
-       else $body end) as $below
+    | ([$body | match($re; "g") | select(.string | startswith($open))][0]) as $m
+    | (if $m then $body[:$m.offset] else "" end) as $above
+    | (if $m then $body[$m.offset + $m.length:] else $body end) as $below
     | $section
-      + (if $above + $below == "" or ($start and $above == "") then "" else "\n\n" end)
+      + (if $above + $below == "" or ($m and $above == "") then "" else "\n\n" end)
       + $above + $below' "$scratch/old" >"$scratch/new"
   update_issue "$n" --body-file "$scratch/new"
   echo "Put the reason in the body of issue #$n"
