@@ -38,9 +38,8 @@ Otherwise, in this order, it:
 4. closes the PR and re-reads it;
 5. deletes the branch on the remote and re-reads the remote.
 
-The first command that fails ends the run. A git command that fails in
-an unusual setup ends the run and is not a defect. Until the PR is
-closed, the script can be run again and finishes what is left.
+The first command that fails ends the run. Until the PR is closed, the
+script can be run again and finishes what is left.
 
 ## Output and exit status
 

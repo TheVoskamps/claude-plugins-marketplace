@@ -7,8 +7,7 @@
 # close the PR, and delete the branch on the remote. Any other PR is
 # refused with exit 4 before anything changes. The PR closes after the
 # local branch and the issues are dealt with because a closed PR is
-# refused: until it closes, a run that failed can be repeated. A git
-# command that fails in an unusual setup ends the run and is not a defect.
+# refused: until it closes, a run that failed can be repeated.
 #
 # The contract is plugins/github-prs/skills/pr-abandon/SKILL.md.
 set -euo pipefail
