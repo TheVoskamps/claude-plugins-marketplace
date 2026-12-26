@@ -25,7 +25,10 @@
 # process, ancestry and start directory, across config directories; the
 # scratchpads and .claude/tmp/ kept for a running session or for session
 # files that prove nothing, and deleted under --scratchpad and --tmp, each
-# leaving the rest alone; removal of a dirty, unpushed
+# leaving the rest alone; a scratchpad a transcript only quotes, one
+# nested with the invoking session's own and one whose path cannot be
+# listed kept, and one under another temp root treated as any other;
+# removal of a dirty, unpushed
 # worktree; locked worktrees -- a live lock, a dead pid, a reused pid, a
 # lock of another reason -- kept, with and without --stale-locks, and the
 # worktree around a kept one; under --pr, the invoking session's live
@@ -208,16 +211,31 @@ record() {
 
 # transcript <config dir> <session id> <cwd> <scratchpad>... -- write a
 # session's transcript, started in <cwd> and later in another directory,
-# naming each scratchpad.
+# naming each scratchpad in an environment entry of its own.
 transcript() {
   local file="$1/projects/p/$2.jsonl" cwd=$3
   mkdir -p "$1/projects/p"
   printf '{"type":"summary","text":"\\"cwd\\""}\n{"type":"user","cwd":"%s"}\n' "$cwd" >"$file"
   shift 3
   while [ "$#" -gt 0 ]; do
-    printf '{"type":"system","cwd":"/elsewhere","text":" - Scratchpad directory: %s \u2014 use it\\n"}\n' "$1" >>"$file"
+    printf '{"type":"attachment","cwd":"/elsewhere","attachment":{"type":"environment","text":"# Environment\\n - Scratchpad directory: %s \\u2014 use it\\n"}}\n' "$1" >>"$file"
     shift
   done
+}
+
+# quote <config dir> <session id> <scratchpad> -- add to a session's
+# transcript entries that quote another session's environment line: a tool
+# result, a message, a queue entry, a system entry and an attachment of
+# another type.
+quote() {
+  local line=" - Scratchpad directory: $3 \\u2014 use it\\n"
+  {
+    printf '{"type":"user","message":{"content":[{"type":"tool_result","content":"%s"}]},"toolUseResult":{"type":"environment","stdout":"%s"}}\n' "$line" "$line"
+    printf '{"type":"assistant","message":{"content":[{"type":"text","text":"%s"}]}}\n' "$line"
+    printf '{"type":"queue-operation","content":"%s"}\n' "$line"
+    printf '{"type":"system","text":"%s"}\n' "$line"
+    printf '{"type":"attachment","attachment":{"type":"file","content":"%s"}}\n' "$line"
+  } >>"$1/projects/p/$2.jsonl"
 }
 
 # build <case> -- a fresh primary clone, PRIMARY, with origin's main one
@@ -1002,13 +1020,89 @@ check "$RC:$(outcome scratchpad)" "0:keep scratchpads: cannot read $HOMEDIR/.cla
   "unreadable transcripts, --scratchpad: one keep line"
 check "$(pads)|$(tmp_left)" "s1 s2 s3 |" "unreadable transcripts, --scratchpad --tmp: no scratchpad removed, .claude/tmp/ emptied"
 
-# A path a transcript quotes that is no scratchpad beside this session's.
-build outside-base
-mkdir -p "$PRIMARY/sub/deep/scratchpad"
-transcript "$CONFIG" quoting "$PRIMARY" "$PRIMARY/sub/deep/scratchpad"
+# A dead session of this repository quotes two scratchpads: one no
+# transcript names as its own, and one a running session of another
+# repository uses, whose transcript names none.
+build quoted
+mkdir -p "$SESSIONS/unowned/scratchpad" "$SESSIONS/elsewhere/scratchpad" "$CASE/other-repo"
+quote "$CONFIG" d2 "$SESSIONS/unowned/scratchpad"
+quote "$CONFIG" d2 "$SESSIONS/elsewhere/scratchpad"
+record "$CONFIG" "$OTHER_PID" "$OTHER_START" foreign "$CASE/other-repo" elsewhere
+transcript "$CONFIG" foreign "$CASE/other-repo"
+for flags in "" "--scratchpad"; do
+  read -r -a argv <<<"$flags"
+  run --all --own-scratchpad "$PAD" --dry-run ${argv[@]+"${argv[@]}"}
+  check "$RC:$(outcome scratchpad)" "0:would-keep scratchpad $PAD: this session's own
+would-remove scratchpad $SESSIONS/s2/scratchpad
+would-remove scratchpad $SESSIONS/s3/scratchpad" "quoted scratchpads, --all $flags dry run: neither is listed"
+done
+run --all --own-scratchpad "$PAD"
+check "$RC:$(pads)" "0:elsewhere s1 unowned " "quoted scratchpads, --all: both are left"
 run --all --own-scratchpad "$PAD" --scratchpad
-check_contains "$OUT" "keep scratchpad $PRIMARY/sub/deep/scratchpad: outside $CASE" "a quoted path elsewhere: kept"
-check "$([ -d "$PRIMARY/sub/deep/scratchpad" ] && echo kept)" "kept" "a quoted path elsewhere: still there"
+check "$RC:$(pads)" "0:elsewhere s1 unowned " "quoted scratchpads, --all --scratchpad: both are left"
+
+# A running session of this repository whose transcript only quotes a
+# scratchpad is matched to none.
+build quoted-running
+record "$CONFIG" "$OTHER_PID" "$OTHER_START" new "$PRIMARY" new
+transcript "$CONFIG" new "$PRIMARY"
+quote "$CONFIG" new "$SESSIONS/s2/scratchpad"
+run --all --own-scratchpad "$PAD"
+check "$RC:$(outcome scratchpad)" "0:keep scratchpads: pid $OTHER_PID (new) names no scratchpad" \
+  "a running session that only quotes a scratchpad: it is unmatched"
+
+# Scratchpads under another temp root than this session's.
+build other-root
+ROOT2="$CASE/othertmp/deep/s"
+mkdir -p "$ROOT2/4/scratchpad" "$ROOT2/5/scratchpad"
+transcript "$CONFIG" d4 "$PRIMARY" "$ROOT2/4/scratchpad"
+record "$CONFIG" "$OTHER_PID" "$OTHER_START" d5 "$PRIMARY" five
+transcript "$CONFIG" d5 "$PRIMARY" "$ROOT2/5/scratchpad"
+run --all --own-scratchpad "$PAD"
+check "$(outcome scratchpad | grep -F "$ROOT2")" "remove scratchpad $ROOT2/4/scratchpad
+keep scratchpad $ROOT2/5/scratchpad: used by running pid $OTHER_PID (five)" "another temp root, --all: dead removed, running kept"
+run --all --own-scratchpad "$PAD" --scratchpad
+check "$(outcome scratchpad | grep -F "$ROOT2")" "remove scratchpad $ROOT2/5/scratchpad: used by running pid $OTHER_PID (five)" \
+  "another temp root, --all --scratchpad: the running one removed, naming its session"
+check "$([ -e "$ROOT2/4/scratchpad" ] || [ -e "$ROOT2/5/scratchpad" ] && echo left)" "" "another temp root: both are gone"
+
+# This session's scratchpad spelled in another letter case, on a volume
+# where that names the same directory.
+build letter-case
+if [ -d "$CASE/SESSIONS" ]; then
+  transcript "$CONFIG" d2 "$PRIMARY" "$CASE/SESSIONS/s1/scratchpad"
+  run --all --own-scratchpad "$PAD" --scratchpad
+  check "$RC:$(outcome scratchpad)" "0:keep scratchpad $PAD: this session's own
+remove scratchpad $SESSIONS/s3/scratchpad" "own scratchpad in another letter case: one entry, kept"
+  check "$([ -d "$PAD" ] && echo kept)" "kept" "own scratchpad in another letter case: still there"
+else
+  echo "SKIP  own scratchpad in another letter case: the volume is case-sensitive"
+fi
+
+# Scratchpads inside this session's own and around it.
+build nested-pads
+INNER="$PAD/a/b/scratchpad"
+mkdir -p "$INNER/c/scratchpad"
+transcript "$CONFIG" d2 "$PRIMARY" "$INNER/c/scratchpad"
+run --all --own-scratchpad "$INNER" --scratchpad
+check "$RC:$(outcome scratchpad)" "0:keep scratchpad $PAD: nested with this session's own
+keep scratchpad $INNER/c/scratchpad: nested with this session's own
+remove scratchpad $SESSIONS/s3/scratchpad" "scratchpads inside and around this session's own: kept under --scratchpad"
+check "$([ -d "$INNER/c/scratchpad" ] && echo kept)" "kept" "scratchpads inside and around this session's own: still there"
+
+# Links to a directory whose path holds a newline, and to one not called
+# scratchpad.
+build odd-paths
+CUT="$SESSIONS/victim"
+mkdir -p "$CUT" "$CUT"$'\n'"z/scratchpad" "$SESSIONS/plain" "$SESSIONS/l1" "$SESSIONS/l2"
+ln -s "$CUT"$'\n'"z/scratchpad" "$SESSIONS/l1/scratchpad"
+ln -s "$SESSIONS/plain" "$SESSIONS/l2/scratchpad"
+transcript "$CONFIG" d2 "$PRIMARY" "$SESSIONS/l1/scratchpad" "$SESSIONS/l2/scratchpad"
+run --all --own-scratchpad "$PAD" --scratchpad
+check "$RC:$(outcome scratchpad)" "0:keep scratchpad $PAD: this session's own
+remove scratchpad $SESSIONS/s3/scratchpad" "paths no line can carry or not called scratchpad: not listed"
+check "$([ -d "$CUT" ] && [ -d "$CUT"$'\n'"z/scratchpad" ] && [ -d "$SESSIONS/plain" ] && echo kept)" "kept" \
+  "paths no line can carry or not called scratchpad: still there"
 
 # Paths spelled through a symlink, and a config directory reached twice.
 build symlinked

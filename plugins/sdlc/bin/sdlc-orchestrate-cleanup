@@ -82,9 +82,14 @@
 #     that existed when the run began. One started in a worktree under
 #     .claude/worktrees/ that is gone is inside the primary clone.
 #   - A transcript, projects/<project>/<sessionId>.jsonl, names a
-#     scratchpad where it holds `Scratchpad directory: <path>`. A
-#     scratchpad is this repository's when a transcript of one of this
-#     repository's sessions names it and no other repository's does.
+#     scratchpad where an entry of `type` `attachment` whose
+#     `attachment.type` is `environment`, the one in which Claude Code
+#     tells the session its own environment, holds a line `Scratchpad
+#     directory: <path>`. The same text in any other entry is a quotation
+#     and names nothing. A scratchpad is this repository's when a
+#     transcript of one of this repository's sessions names it and no
+#     other repository's does. Two spellings of one directory are one
+#     scratchpad.
 #   - The records cannot be read when $HOME is unset, when it or a
 #     sessions/ directory exists and cannot be listed, or when a record
 #     cannot be read, does not parse, lacks `pid`, `procStart`, `sessionId`
@@ -137,9 +142,13 @@
 #     above, with the same line under --dry-run as in a real run.
 #   - The invoking session's own scratchpad is kept under every flag, and
 #     prints `keep scratchpad <path>: this session's own` when it is this
-#     repository's. A scratchpad that is not this repository's, one another
-#     repository's transcript also names and one no transcript names
-#     included, is kept under every flag and prints nothing.
+#     repository's. A scratchpad of this repository inside that one, or
+#     around it, is kept under every flag too, and prints `keep scratchpad
+#     <path>: nested with this session's own`. A scratchpad that is not
+#     this repository's, one another repository's transcript also names and
+#     one no transcript names included, is kept under every flag and prints
+#     nothing, and so is one whose resolved path does not end in
+#     `/scratchpad` or holds a newline or the byte 0x1f.
 #   - Under --all without --scratchpad, no scratchpad is deleted, and one
 #     `keep scratchpads: <reason>` line stands in place of the scratchpad
 #     lines, its reasons joined with `; `, while any of these holds:
@@ -160,11 +169,6 @@
 #   - Under every flag, a transcript or a directory holding transcripts
 #     that cannot be read leaves unproven whose any scratchpad is, so none
 #     is deleted, with the one line `keep scratchpads: cannot read <path>`.
-#     A scratchpad of this repository that is not at
-#     <base>/<name>/<name>/scratchpad, <base> being the directory three
-#     levels above --own-scratchpad's, prints `keep scratchpad <path>:
-#     outside <base>`: a transcript quotes whatever its session read, so a
-#     path anywhere else is no proof of a scratchpad.
 #   - Under --all without --tmp, nothing under .claude/tmp/ is deleted, and
 #     one `keep .claude/tmp: <reason>` line stands in place of its lines,
 #     while a locked worktree remains, this session has no running-session
@@ -799,8 +803,9 @@ EOF
 #                                    scratchpad
 #   pad SEP <kind> SEP <path> SEP <who>...
 #                                    a scratchpad of this repository, <kind>
-#                                    `own`, `outside`, `running` with the
-#                                    sessions running in it, or `dead`
+#                                    `own`, `nested` inside or around that
+#                                    one, `running` with the sessions
+#                                    running in it, or `dead`
 # The transcripts are read before the records and the processes: a session
 # that starts in between is then running with no scratchpad known for it,
 # never a scratchpad whose session looks dead.
@@ -842,6 +847,18 @@ sub text { return Encode::encode_utf8($_[0]) }
 
 my %root_ids = map { my $id = identity($_); defined $id ? ($id => 1) : () } @roots;
 
+# True when a resolved path is, or is inside, a directory whose identity is
+# a key of %$ids.
+sub within {
+  my ($dir, $ids) = @_;
+  while ($dir ne "") {
+    my $id = identity($dir);
+    return 1 if defined $id && $ids->{$id};
+    $dir =~ s{/[^/]*\z}{};
+  }
+  return 0;
+}
+
 # True when a directory is, or is inside, one of @roots, whether or not it
 # still exists.
 sub in_repo {
@@ -852,12 +869,29 @@ sub in_repo {
   }
   $dir =~ s{/[^/]*\z}{} while $dir ne "" && !-e $dir;
   $dir = Cwd::realpath($dir eq "" ? "/" : $dir);
-  while (defined $dir && $dir ne "") {
-    my $id = identity($dir);
-    return 1 if defined $id && $root_ids{$id};
-    $dir =~ s{/[^/]*\z}{};
-  }
-  return 0;
+  return defined $dir && within($dir, \%root_ids);
+}
+
+# Every string in a value decoded from JSON.
+sub strings {
+  my ($value) = @_;
+  return map { strings($_) } values %$value if ref $value eq "HASH";
+  return map { strings($_) } @$value if ref $value eq "ARRAY";
+  return defined $value && !ref $value ? $value : ();
+}
+
+# The scratchpads a transcript line names: those in the entry in which
+# Claude Code tells the session its own environment. Any other entry quotes
+# what the session read or was told, another session's environment included.
+sub named_pads {
+  my ($line) = @_;
+  return if index($line, "Scratchpad directory: ") < 0;
+  my $entry = eval { JSON::PP::decode_json($line) };
+  return if ref $entry ne "HASH" || ($entry->{type} // "") ne "attachment";
+  my $attachment = $entry->{attachment};
+  return if ref $attachment ne "HASH" || ($attachment->{type} // "") ne "environment";
+  return map { text($_) }
+    map { m{^[ \t]*(?:- )?Scratchpad directory: (/[^\n\x1f]*?/scratchpad)(?![\w/-])}mg } strings($attachment);
 }
 
 my @configs;
@@ -894,9 +928,7 @@ for my $config (@configs) {
           $cwd = text($entry->{cwd})
             if ref $entry eq "HASH" && defined $entry->{cwd} && !ref $entry->{cwd};
         }
-        next if index($line, "Scratchpad directory: ") < 0;
-        $pads{$1} = 1
-          while $line =~ m{Scratchpad directory: (/[^"\\\n\x1f]*?/scratchpad)(?![\w/-])}g;
+        $pads{$_} = 1 for named_pads($line);
       }
       close($in) or fact("unproven", $path);
       (my $id = $file) =~ s/\.jsonl\z//;
@@ -967,6 +999,8 @@ my $invoking = $parent{$$};
 $invoking = $parent{$invoking} while $invoking && !$running_pid{$invoking};
 fact("invoking") if $invoking;
 
+# The scratchpads, keyed by identity so that two spellings of one directory
+# are one entry.
 my (%pads, %matched);
 for my $transcript (@transcripts) {
   my @live = @{$live{$transcript->{id}} || []};
@@ -976,8 +1010,11 @@ for my $transcript (@transcripts) {
     next unless -d $named;
     my $path = Cwd::realpath($named);
     next unless defined $path;
-    $pads{$path}{$foreign ? "foreign" : "ours"} = 1;
-    $pads{$path}{who}{$_->{who}} = 1 for @live;
+    my $id = identity($path);
+    next unless defined $id;
+    $pads{$id}{path} = $path if !defined $pads{$id}{path} || $path lt $pads{$id}{path};
+    $pads{$id}{foreign} = 1 if $foreign;
+    $pads{$id}{who}{$_->{who}} = 1 for @live;
   }
 }
 
@@ -986,14 +1023,19 @@ for my $record (grep { $_->{ours} && !($invoking && $_->{pid} == $invoking) } @r
   fact("unmatched", $record->{who}) unless $matched{text($record->{sessionId})};
 }
 
-(my $base = $own) =~ s{(?:/[^/]+){3}\z}{};
-for my $path (sort keys %pads) {
-  my $pad = $pads{$path};
-  next if $pad->{foreign};
+my $own_id = identity($own);
+die "stat $own: $!\n" if !defined $own_id;
+$pads{$own_id}{path} = $own if $pads{$own_id};
+for my $id (sort { $pads{$a}{path} cmp $pads{$b}{path} } keys %pads) {
+  my $pad = $pads{$id};
+  my $path = $pad->{path};
+  # The shell reads one fact per line and removes the path it reads, so a
+  # path that a line or field would cut short is never printed.
+  next if $pad->{foreign} || $path !~ m{^[^\n\x1f]*/scratchpad\z};
   my @who = sort keys %{$pad->{who} || {}};
   my $kind =
-      $path eq $own ? "own"
-    : $path !~ m{^\Q$base\E/[^/]+/[^/]+/scratchpad\z} ? "outside"
+      $id eq $own_id ? "own"
+    : within($path, {$own_id => 1}) || within($own, {$id => 1}) ? "nested"
     : @who ? "running"
     : "dead";
   fact("pad", $kind, $path, @who);
@@ -1095,7 +1137,7 @@ if [ -n "$all" ]; then
       who="used by running ${who//"$SEP"/, }"
       case "$kind" in
         own) keep scratchpad "$pad" "this session's own" ;;
-        outside) keep scratchpad "$pad" "outside ${own_scratchpad%/*/*/scratchpad}" ;;
+        nested) keep scratchpad "$pad" "nested with this session's own" ;;
         running)
           if [ -n "$scratchpads" ]; then
             act remove scratchpad "$pad: $who" rm -rf "$pad"

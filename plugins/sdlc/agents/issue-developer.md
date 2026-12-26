@@ -425,13 +425,12 @@ and the theorem that catches it costs a full round trip.
   after the work succeeds; leave it in place if the task fails so it
   can be examined.
 - The single sanctioned out-of-repo destination is the harness's own
-  per-session scratchpad,
-  `<system-tmp>/claude-<uid>/<project-slug>/<session-id>/scratchpad/`,
-  and only for a file that must outlive this repo or this session — a
-  cross-repo or cross-session handoff. Ordinary task scratch does not
-  qualify and belongs under `.claude/tmp/` as above. Write under the
-  scratchpad path the harness gave this session; do not hand-build a
-  lookalike path elsewhere in the tree.
+  per-session scratchpad, and only for a file that must outlive this
+  repo or this session — a cross-repo or cross-session handoff.
+  Ordinary task scratch does not qualify and belongs under
+  `.claude/tmp/` as above. Write under the scratchpad path the harness
+  gave this session; do not hand-build a lookalike path elsewhere in
+  the tree.
 
 ## Engineering Principles
 
