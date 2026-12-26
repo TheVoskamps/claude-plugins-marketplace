@@ -920,8 +920,8 @@ check "$RC:$(tmp_left)|$(pads)" "0:other-9 task-17 |s1 s2 s3 " \
   "sessions, --pr: a running session holds back none of the PR's scratch"
 
 # Session files that prove nothing. Each case names a way to spoil what
-# build wrote, the reason it gives, and whether it holds back
-# .claude/tmp/ too.
+# build wrote and the reason it gives for the scratchpads, which is the
+# reason for .claude/tmp/ too unless holds_tmp names another.
 NO_RECORD='this session has no running-session record'
 for spoil in no-record reused-record parse fields start-shape record-dir sessions-file unmatched locked; do
   build "untrusted-$spoil"

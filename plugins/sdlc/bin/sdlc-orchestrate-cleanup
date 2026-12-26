@@ -2,8 +2,9 @@
 #
 # sdlc-orchestrate-cleanup -- remove what sdlc runs leave behind in this
 # repository, for one merged or closed pull request or for the whole
-# repository, keeping what a running agent may still use, and bring the
-# default branch up to date. Asks nothing.
+# repository, keeping what a running agent or session may still use, save
+# what --scratchpad and --tmp give up, and bring the default branch up to
+# date. Asks nothing.
 #
 # The default branch comes from git-tools' `git-default-branch`, and is
 # never removed. No branch on origin is ever deleted or pushed to. What
@@ -720,7 +721,8 @@ $remaining
 EOF
 
 # The number of locked worktrees that remain under .claude/worktrees/ and
-# hold the scratch back: under --pr the PR's alone.
+# hold back .claude/tmp/ without --tmp and the scratchpads without
+# --scratchpad: under --pr the PR's alone.
 locked_left=0
 while IFS=$SEP read -r path head branch locked reason; do
   [ -n "$locked" ] || continue
@@ -812,6 +814,7 @@ use JSON::PP ();
 my ($own, @roots) = @ARGV;
 my %seen;
 
+# Prints one fact line, its fields joined by the shell's SEP.
 sub fact { print join("\x1f", @_), "\n" }
 
 # The identity of a file, the same through every path that reaches it.
@@ -833,6 +836,8 @@ sub unseen {
   return defined $id && !$seen{$id}++;
 }
 
+# A string decoded from JSON as UTF-8 bytes, the form paths from @ARGV and
+# readdir have.
 sub text { return Encode::encode_utf8($_[0]) }
 
 my %root_ids = map { my $id = identity($_); defined $id ? ($id => 1) : () } @roots;
