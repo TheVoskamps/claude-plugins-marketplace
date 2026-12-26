@@ -147,19 +147,23 @@
 #     prints `keep scratchpad <path>: this session's own` when it is this
 #     repository's. A scratchpad of this repository inside that one, or
 #     around it, is kept under every flag too, and prints `keep scratchpad
-#     <path>: nested with this session's own`. A scratchpad that is not
-#     this repository's, one another repository's transcript also names and
-#     one no transcript names included, is kept under every flag and prints
-#     nothing, and so is one whose resolved path does not end in
-#     `/scratchpad` or holds a control character.
+#     <path>: nested with this session's own`. A scratchpad named by
+#     the transcript of a session that is not this repository's is kept
+#     under every flag and prints nothing, whether or not one of this
+#     repository's names it too, and so is a named one whose resolved path
+#     does not end in `/scratchpad` or holds a control character.
 #   - A scratchpad that would be deleted, with another inside it that the
 #     rule above keeps, or that a running session's transcript names when
 #     --scratchpad is absent, is kept, since removing it deletes the inner
 #     one, and prints `keep scratchpad <path>: holds scratchpad <inner
 #     path>`, a control character in <inner path> printed as a space.
+#   - A scratchpad no transcript names, other than the invoking session's
+#     own, is unknown to the run: it is never an item and prints nothing,
+#     but it holds back no scratchpad around it, and is deleted with one.
 #   - Under --all without --scratchpad, no scratchpad is deleted, and one
 #     `keep scratchpads: <reason>` line stands in place of the scratchpad
-#     lines, its reasons joined with `; `, while any of these holds:
+#     lines, its reasons joined with `; `, each printed once, while any of
+#     these holds:
 #       <n> locked worktree(s)                   that many remain under
 #                                                .claude/worktrees/ after
 #                                                the removals
@@ -1049,9 +1053,10 @@ my $own_id = identity($own);
 die "stat $own: $!\n" if !defined $own_id;
 $pads{$own_id}{path} = $own if $pads{$own_id};
 
-# The scratchpads no flag deletes: those that are not this repository's, and
-# those whose path fact would alter or that are not called scratchpad. The
-# shell removes the path it reads, so none of them is ever printed as a pad.
+# The scratchpads never printed as a pad: those that are not this
+# repository's, and those whose path fact would alter or that are not called
+# scratchpad. The shell removes a path it reads, so it must read none of
+# these.
 my %barred = map { $_ => 1 }
   grep { $pads{$_}{foreign} || $pads{$_}{path} !~ m{^[^\x00-\x1f\x7f]*/scratchpad\z} } keys %pads;
 my @kept = sort map { $pads{$_}{path} } grep { $barred{$_} || (!$forced && $pads{$_}{who}) } keys %pads;
@@ -1072,7 +1077,7 @@ for my $id (sort { $pads{$a}{path} cmp $pads{$b}{path} } keys %pads) {
 PERL
 
 # What the sessions leave, under --all: the reasons nothing under
-# .claude/tmp/ or no scratchpad is deleted, each list joined with `; `;
+# .claude/tmp/ or no scratchpad is deleted, each list one reason a line;
 # the other running sessions of this repository, joined with `, `; and the
 # scratchpads of this repository, one line each, the fields of its `pad`
 # fact after the first. UNPROVEN holds back the scratchpads under
@@ -1097,10 +1102,10 @@ EOF
     rest=${line#*"$SEP"}
     case "${line%%"$SEP"*}" in
       invoking) UNRECORDED= ;;
-      unread) UNREAD="${UNREAD:+$UNREAD; }cannot read $rest" ;;
-      unproven) UNPROVEN="${UNPROVEN:+$UNPROVEN; }cannot read $rest" ;;
+      unread) UNREAD=$UNREAD"cannot read $rest"$'\n' ;;
+      unproven) UNPROVEN=$UNPROVEN"cannot read $rest"$'\n' ;;
       other) OTHERS="${OTHERS:+$OTHERS, }$rest" ;;
-      unmatched) UNMATCHED="${UNMATCHED:+$UNMATCHED; }$rest names no scratchpad" ;;
+      unmatched) UNMATCHED=$UNMATCHED"$rest names no scratchpad"$'\n' ;;
       pad) PADS=$PADS$rest$'\n' ;;
     esac
   done <<EOF
@@ -1108,12 +1113,21 @@ $sessions
 EOF
 fi
 
-# joined <reason>... -- print the non-empty reasons joined with `; `.
+# joined <reasons>... -- print the reasons, each argument holding any
+# number of them one a line, joined with `; `. A reason given twice is
+# printed once, where it comes first.
 joined() {
-  local reason out=''
-  for reason in "$@"; do
-    [ -z "$reason" ] || out="${out:+$out; }$reason"
-  done
+  local reason seen=$'\n' out=''
+  while IFS= read -r reason; do
+    [ -n "$reason" ] || continue
+    case "$seen" in
+      *$'\n'"$reason"$'\n'*) continue ;;
+    esac
+    seen=$seen$reason$'\n'
+    out="${out:+$out; }$reason"
+  done <<EOF
+$(printf '%s\n' "$@")
+EOF
   printf '%s\n' "$out"
 }
 
@@ -1158,7 +1172,7 @@ fi
 
 # --- scratchpads -------------------------------------------------------
 if [ -n "$all" ]; then
-  why=$UNPROVEN
+  why=$(joined "$UNPROVEN")
   [ -n "$scratchpads" ] || why=$(joined "$locked_why" "$UNRECORDED" "$UNREAD" "$UNMATCHED" "$UNPROVEN")
   if [ -n "$why" ]; then
     printf '%skeep scratchpads: %s\n' "${dry:+would-}" "$why"

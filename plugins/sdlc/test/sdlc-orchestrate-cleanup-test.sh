@@ -1034,6 +1034,23 @@ check "$RC:$(outcome scratchpad)" "0:keep scratchpads: cannot read $HOMEDIR/.cla
   "unreadable transcripts, --scratchpad: one keep line"
 check "$(pads)|$(tmp_left)" "s1 s2 s3 |" "unreadable transcripts, --scratchpad --tmp: no scratchpad removed, .claude/tmp/ emptied"
 
+# A home directory that cannot be listed hides the records and the
+# transcripts alike, beside a config directory whose own cannot be listed.
+build home-file
+HOMEDIR="$CASE/home-file"
+CONFIG_DIR="$CASE/config"
+mkdir "$CONFIG_DIR"
+touch "$HOMEDIR" "$CONFIG_DIR/sessions" "$CONFIG_DIR/projects"
+run --all --own-scratchpad "$PAD"
+check "$RC:$(outcome scratchpad)" \
+  "0:keep scratchpads: $NO_RECORD; cannot read $HOMEDIR; cannot read $CONFIG_DIR/sessions; cannot read $CONFIG_DIR/projects" \
+  "unlistable home directory: each reason once"
+run --all --own-scratchpad "$PAD" --scratchpad
+check "$RC:$(outcome scratchpad)" "0:keep scratchpads: cannot read $HOMEDIR; cannot read $CONFIG_DIR/projects" \
+  "unlistable home directory, --scratchpad: the transcripts' reasons alone"
+check "$(pads)" "s1 s2 s3 " "unlistable home directory: no scratchpad is removed"
+CONFIG_DIR=
+
 # A dead session of this repository quotes two scratchpads: one no
 # transcript names as its own, and one a running session of another
 # repository uses, whose transcript names none.
