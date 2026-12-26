@@ -238,8 +238,8 @@ transcript() {
 
 # quote <config dir> <session id> <scratchpad> -- add to a session's
 # transcript entries that quote another session's environment: a tool
-# result, a message, a queue entry, a system entry and an attachment of
-# another type.
+# result, a message, a queue entry, a system entry, an attachment of
+# another type and an environment attachment on an entry of another type.
 quote() {
   local line=" - Scratchpad directory: $3 \\u2014 use it\\n"
   {

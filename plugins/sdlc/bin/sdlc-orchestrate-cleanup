@@ -175,8 +175,10 @@
 #     With --scratchpad it is deleted, and its line ends in the same
 #     `: used by running pid <pid> (<name>)`.
 #   - Under every flag, a transcript or a directory holding transcripts
-#     that cannot be read leaves unproven whose any scratchpad is, so none
-#     is deleted, with the one line `keep scratchpads: cannot read <path>`.
+#     that cannot be read, or a $HOME that is unset or cannot be listed,
+#     leaves unproven whose any scratchpad is, so none is deleted, and the
+#     one `keep scratchpads` line gives the reason `cannot read <path>` for
+#     each, without --scratchpad after any reason above that holds.
 #   - Under --all without --tmp, nothing under .claude/tmp/ is deleted, and
 #     one `keep .claude/tmp: <reason>` line stands in place of its lines,
 #     while a locked worktree remains, this session has no running-session
