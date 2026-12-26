@@ -822,7 +822,8 @@ my %seen;
 # Prints one fact line, its fields joined by the shell's SEP.
 sub fact { print join("\x1f", @_), "\n" }
 
-# The identity of a file, the same through every path that reaches it.
+# The identity of a file, the same through every path that reaches it, and
+# undef when it cannot be read, as when the file does not exist.
 sub identity {
   my @stat = stat $_[0];
   return @stat ? "$stat[0]:$stat[1]" : undef;
@@ -1045,8 +1046,9 @@ PERL
 # What the sessions leave, under --all: the reasons nothing under
 # .claude/tmp/ or no scratchpad is deleted, each list joined with `; `;
 # the other running sessions of this repository, joined with `, `; and the
-# scratchpads of this repository, one <kind> SEP <path> SEP <who> line
-# each. UNPROVEN holds back the scratchpads under --scratchpad too.
+# scratchpads of this repository, one <kind> SEP <path> line each, with a
+# SEP <who> after it for every session running in it. UNPROVEN holds back
+# the scratchpads under --scratchpad too.
 UNRECORDED=
 UNREAD=
 UNMATCHED=
