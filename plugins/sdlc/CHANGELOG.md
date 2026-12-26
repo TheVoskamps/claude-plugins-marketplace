@@ -1,5 +1,25 @@
 # sdlc changelog
 
+## 0.126.0 — 2026-12-25
+
+sdlc has a tenet about delivering: **"Claude delivers.** A run that does
+not land its PR has failed." Until now the tenets said how a run builds
+right, and when it stops, asks or holds back, and none said a run is
+there to deliver. A run that kept stopping was a good run by the tenets
+alone, and nothing weighed against stopping when a design was reviewed
+against them.
+
+- **It ranks 8th in `tenets/component-tenets.md`, directly below
+  "Humans groom".** The tenets below it each move down one, with their
+  wording unchanged.
+- **It ranks below "Spec and main" and the tenets above that one**
+  because a PR that designs its own way there, misses the problem or
+  breaks main is not delivered.
+- **It ranks below "Humans groom"** because a run whose spec has to
+  change is abandoned, though that fails it. Asking for the change
+  during the run could save the PR, and would put design in it that
+  nobody reviewed.
+
 ## 0.125.0 — 2026-12-23
 
 sdlc's tenets no longer repeat the org's, and a tenet can now override
