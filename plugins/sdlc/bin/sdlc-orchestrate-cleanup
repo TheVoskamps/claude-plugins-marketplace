@@ -82,13 +82,16 @@
 #     that existed when the run began. One started in a worktree under
 #     .claude/worktrees/ that is gone is inside the primary clone.
 #   - A transcript, projects/<project>/<sessionId>.jsonl, names a
-#     scratchpad where an entry of `type` `attachment` whose
+#     scratchpad in an entry of `type` `attachment` whose
 #     `attachment.type` is `environment`, the one in which Claude Code
-#     tells the session its own environment, holds a line `Scratchpad
-#     directory: <path>`. The same text in any other entry is a quotation
-#     and names nothing. A scratchpad is this repository's when a
-#     transcript of one of this repository's sessions names it and no
-#     other repository's does. Two spellings of one directory are one
+#     tells the session its own environment. The path is the whole of the
+#     entry's `attachment.snapshot.scratchpadDirectory`. Where that is
+#     absent, it is the one in a line `Scratchpad directory: <path>` of the
+#     entry's `rendered` text, which must end in `/scratchpad` where the
+#     line ends or ` — ` follows. The same value or text in any other entry
+#     is a quotation and names nothing. A scratchpad is this repository's
+#     when a transcript of one of this repository's sessions names it and
+#     no other repository's does. Two spellings of one directory are one
 #     scratchpad.
 #   - The records cannot be read when $HOME is unset, when it or a
 #     sessions/ directory exists and cannot be listed, or when a record
@@ -148,7 +151,12 @@
 #     this repository's, one another repository's transcript also names and
 #     one no transcript names included, is kept under every flag and prints
 #     nothing, and so is one whose resolved path does not end in
-#     `/scratchpad` or holds a newline or the byte 0x1f.
+#     `/scratchpad` or holds a control character.
+#   - A scratchpad that would be deleted, with another inside it that the
+#     rule above keeps, or that a running session's transcript names when
+#     --scratchpad is absent, is kept, since removing it deletes the inner
+#     one, and prints `keep scratchpad <path>: holds scratchpad <inner
+#     path>`, a control character in <inner path> printed as a space.
 #   - Under --all without --scratchpad, no scratchpad is deleted, and one
 #     `keep scratchpads: <reason>` line stands in place of the scratchpad
 #     lines, its reasons joined with `; `, while any of these holds:
@@ -791,8 +799,9 @@ EOF
 
 # --- sessions ----------------------------------------------------------
 # The perl program that reads the Claude Code sessions, given the invoking
-# session's resolved scratchpad and then every worktree that existed when
-# the run began. It prints one line per fact, its fields separated by SEP:
+# session's resolved scratchpad, `yes` under --scratchpad or an empty
+# argument without it, and then every worktree that existed when the run
+# began. It prints one line per fact, its fields separated by SEP:
 #   invoking                         the invoking session has a record
 #   unread SEP <path>                the session records there cannot be read
 #   unproven SEP <path>              the transcripts there cannot be read
@@ -806,6 +815,9 @@ EOF
 #                                    `own`, `nested` inside or around that
 #                                    one, `running` with the sessions
 #                                    running in it, or `dead`
+#   pad SEP holding SEP <path> SEP <inner path>
+#                                    one that would be deleted but for the
+#                                    kept scratchpad inside it
 # The transcripts are read before the records and the processes: a session
 # that starts in between is then running with no scratchpad known for it,
 # never a scratchpad whose session looks dead.
@@ -816,11 +828,13 @@ use Cwd ();
 use Encode ();
 use JSON::PP ();
 
-my ($own, @roots) = @ARGV;
+my ($own, $forced, @roots) = @ARGV;
 my %seen;
 
-# Prints one fact line, its fields joined by the shell's SEP.
-sub fact { print join("\x1f", @_), "\n" }
+# Prints one fact line, its fields joined by the shell's SEP. Each run of
+# control characters in a field becomes a space, so that no field reads as
+# two fields or two lines.
+sub fact { print join("\x1f", map { s/[\x00-\x1f\x7f]+/ /gr } @_), "\n" }
 
 # The identity of a file, the same through every path that reaches it, and
 # undef when it cannot be read, as when the file does not exist.
@@ -884,15 +898,21 @@ sub strings {
 # The scratchpads a transcript line names: those in the entry in which
 # Claude Code tells the session its own environment. Any other entry quotes
 # what the session read or was told, another session's environment included.
+# The snapshot's value is the path itself. The rendered text runs on after
+# the path, so a path there is taken only where it is seen to end: cut
+# short, it would name another directory.
 sub named_pads {
   my ($line) = @_;
-  return if index($line, "Scratchpad directory: ") < 0;
+  return if index($line, "\"scratchpadDirectory\"") < 0 && index($line, "Scratchpad directory: ") < 0;
   my $entry = eval { JSON::PP::decode_json($line) };
   return if ref $entry ne "HASH" || ($entry->{type} // "") ne "attachment";
   my $attachment = $entry->{attachment};
   return if ref $attachment ne "HASH" || ($attachment->{type} // "") ne "environment";
+  my $snapshot = $attachment->{snapshot};
+  my $path = ref $snapshot eq "HASH" ? $snapshot->{scratchpadDirectory} : undef;
+  return $path =~ m{^/} ? text($path) : () if defined $path && !ref $path && $path ne "";
   return map { text($_) }
-    map { m{^[ \t]*(?:- )?Scratchpad directory: (/[^\n\x1f]*?/scratchpad)(?![\w/-])}mg } strings($attachment);
+    map { m{^[ \t]*(?:- )?Scratchpad directory: (/[^\n]*?/scratchpad)(?= \x{2014} |\s*$)}mg } strings($entry->{rendered});
 }
 
 my @configs;
@@ -946,7 +966,7 @@ for my $config (@configs) {
     next;
   }
   next unless unseen("$config/sessions");
-  for my $path (map { "$config/sessions/$_" } grep { /^[^.].*\.json\z/ } @$files) {
+  for my $path (map { "$config/sessions/$_" } grep { /^[^.].*\.json\z/s } @$files) {
     my $in;
     if (!open($in, "<:raw", $path)) {
       fact("unread", $path) unless $!{ENOENT};
@@ -988,7 +1008,6 @@ for my $record (@records) {
   }
   next if $claimed ne $start;
   my $name = defined $record->{name} && !ref $record->{name} ? text($record->{name}) : "";
-  $name =~ s/[\x00-\x1f\x7f]+/ /g;
   $record->{who} = sprintf "pid %s (%s)", $record->{pid}, $name eq "" ? "unnamed" : $name;
   $record->{ours} = in_repo(text($record->{cwd}));
   push @running, $record;
@@ -1027,28 +1046,35 @@ for my $record (grep { $_->{ours} && !($invoking && $_->{pid} == $invoking) } @r
 my $own_id = identity($own);
 die "stat $own: $!\n" if !defined $own_id;
 $pads{$own_id}{path} = $own if $pads{$own_id};
+
+# The scratchpads no flag deletes: those that are not this repository's, and
+# those whose path fact would alter or that are not called scratchpad. The
+# shell removes the path it reads, so none of them is ever printed as a pad.
+my %barred = map { $_ => 1 }
+  grep { $pads{$_}{foreign} || $pads{$_}{path} !~ m{^[^\x00-\x1f\x7f]*/scratchpad\z} } keys %pads;
+my @kept = sort map { $pads{$_}{path} } grep { $barred{$_} || (!$forced && $pads{$_}{who}) } keys %pads;
 for my $id (sort { $pads{$a}{path} cmp $pads{$b}{path} } keys %pads) {
   my $pad = $pads{$id};
   my $path = $pad->{path};
-  # The shell reads one fact per line and removes the path it reads, so a
-  # path that a line or field would cut short is never printed.
-  next if $pad->{foreign} || $path !~ m{^[^\n\x1f]*/scratchpad\z};
+  next if $barred{$id};
   my @who = sort keys %{$pad->{who} || {}};
+  my ($inner) = @who && !$forced ? () : grep { within($_, {$id => 1}) } @kept;
   my $kind =
       $id eq $own_id ? "own"
     : within($path, {$own_id => 1}) || within($own, {$id => 1}) ? "nested"
+    : defined $inner ? "holding"
     : @who ? "running"
     : "dead";
-  fact("pad", $kind, $path, @who);
+  fact("pad", $kind, $path, $kind eq "holding" ? $inner : @who);
 }
 PERL
 
 # What the sessions leave, under --all: the reasons nothing under
 # .claude/tmp/ or no scratchpad is deleted, each list joined with `; `;
 # the other running sessions of this repository, joined with `, `; and the
-# scratchpads of this repository, one <kind> SEP <path> line each, with a
-# SEP <who> after it for every session running in it. UNPROVEN holds back
-# the scratchpads under --scratchpad too.
+# scratchpads of this repository, one line each, the fields of its `pad`
+# fact after the first. UNPROVEN holds back the scratchpads under
+# --scratchpad too.
 UNRECORDED=
 UNREAD=
 UNMATCHED=
@@ -1062,7 +1088,7 @@ if [ -n "$all" ]; then
   done <<EOF
 $all_worktrees
 EOF
-  sessions=$(perl -e "$SESSIONS_PERL" -- "$own_scratchpad" "${roots[@]}" || exit) ||
+  sessions=$(perl -e "$SESSIONS_PERL" -- "$own_scratchpad" "$scratchpads" "${roots[@]}" || exit) ||
     fail 1 "reading the Claude Code sessions failed"
   UNRECORDED='this session has no running-session record'
   while IFS= read -r line; do
@@ -1135,11 +1161,12 @@ if [ -n "$all" ]; then
   if [ -n "$why" ]; then
     printf '%skeep scratchpads: %s\n' "${dry:+would-}" "$why"
   else
-    while IFS=$SEP read -r kind pad who; do
-      who="used by running ${who//"$SEP"/, }"
+    while IFS=$SEP read -r kind pad detail; do
+      who="used by running ${detail//"$SEP"/, }"
       case "$kind" in
         own) keep scratchpad "$pad" "this session's own" ;;
         nested) keep scratchpad "$pad" "nested with this session's own" ;;
+        holding) keep scratchpad "$pad" "holds scratchpad $detail" ;;
         running)
           if [ -n "$scratchpads" ]; then
             act remove scratchpad "$pad: $who" rm -rf "$pad"
