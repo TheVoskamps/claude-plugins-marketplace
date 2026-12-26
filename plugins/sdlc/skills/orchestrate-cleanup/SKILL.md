@@ -1,6 +1,6 @@
 ---
 name: orchestrate-cleanup
-description: Remove what sdlc runs leave behind — worktrees, local branches, .claude/tmp/ scratch and, for the whole repo, other sessions' scratchpads — for one merged or closed PR, asking nothing, or for the whole repo after one go-ahead; then bring the default branch up to date. --stale-locks widens it to the locked worktrees of agents no longer running, --review-state to review state, and --dry-run lists what would go and removes nothing.
+description: Remove what sdlc runs leave behind — worktrees, local branches, .claude/tmp/ scratch and, for the whole repo, the scratchpads of its dead sessions — for one merged or closed PR, asking nothing, or for the whole repo after one go-ahead; then bring the default branch up to date. --stale-locks widens it to the locked worktrees of agents no longer running, --review-state to review state, --scratchpad and --tmp, with --all, to the scratchpads and .claude/tmp/ running sessions may be using, and --dry-run lists what would go and removes nothing.
 ---
 
 # Orchestrate Cleanup
@@ -13,14 +13,15 @@ script, which decides what goes by scope and asks nothing, and removes
 the review state too only under `--review-state`. Spell the script as a
 bare name.
 
-The run keeps what a running agent may still use. No scope touches a
-branch on `origin`, and none removes the default branch.
+The run keeps what a running agent or session may still use, save what
+a switch below gives up. No scope touches a branch on `origin`, and none
+removes the default branch.
 
 ## Invocation
 
 ```text
 /sdlc:orchestrate-cleanup <PR> [--stale-locks] [--review-state] [--dry-run]
-/sdlc:orchestrate-cleanup --all [--stale-locks] [--review-state] [--dry-run]
+/sdlc:orchestrate-cleanup --all [--scratchpad] [--tmp] [--stale-locks] [--review-state] [--dry-run]
 ```
 
 - `<PR>` — one merged or closed pull request, as `N` or `#N`. This
@@ -29,6 +30,11 @@ branch on `origin`, and none removes the default branch.
   URL: say that it takes a PR only as `N` or `#N`, and stop.
 - `--all` — the whole repository, for a human clearing up after many
   runs.
+- `--scratchpad` — with `--all` only: remove this repository's
+  scratchpads even where a session is running in them. It takes no
+  value.
+- `--tmp` — with `--all` only: remove everything under `.claude/tmp/`
+  even while it may be in use.
 - `--stale-locks` — also remove the locked worktrees of agents that
   are no longer running.
 - `--review-state` — delete review state as well: the PR's under
@@ -36,9 +42,9 @@ branch on `origin`, and none removes the default branch.
   state is kept.
 - `--dry-run` — list what would be removed, and remove nothing.
 
-Any other token in `$ARGUMENTS`, both `<PR>` and `--all`, or neither,
-is not a form this skill knows: say so and stop, rather than guessing
-what was meant.
+Any other token in `$ARGUMENTS`, both `<PR>` and `--all`, neither, or
+`--scratchpad` or `--tmp` with `<PR>`, is not a form this skill knows:
+say so and stop, rather than guessing what was meant.
 
 ## `<PR>`
 
@@ -61,11 +67,12 @@ An open PR is refused with nothing removed.
 ## `--all`
 
 1. List what would go, passing the scratchpad path the harness gave
-   this session, verbatim, and `--stale-locks` and `--review-state`
-   when the human passed them:
+   this session, verbatim, as `--own-scratchpad`, and each of
+   `--scratchpad`, `--tmp`, `--stale-locks` and `--review-state` when
+   the human passed it:
 
    ```bash
-   sdlc-orchestrate-cleanup --all --scratchpad <this session's scratchpad> [--stale-locks] [--review-state] --dry-run
+   sdlc-orchestrate-cleanup --all --own-scratchpad <this session's scratchpad> [--scratchpad] [--tmp] [--stale-locks] [--review-state] --dry-run
    ```
 
 2. Show the human the full list as the script printed it. Under the
@@ -82,13 +89,14 @@ An open PR is refused with nothing removed.
 Each item is one line, `<action> <category> <item>`, its action
 prefixed `would-` under `--dry-run`. A `failed` line after an item
 quotes why that item's action failed; the rest carried on. A `keep`
-line names what the run left in place and why, and is not a failure. A
-run that removes
-switches the primary clone to the default branch before it deletes any
-branch, or detaches it off a branch it deletes when another worktree
-holds the default branch, and ends by pruning the worktree
-registrations, fetching with `--prune`, and fast-forwarding the default
-branch; it prints a `failed` line only for a step of those that failed.
+line names what the run left in place and why, and is not a failure. An
+`in-use` line names the running sessions that may be using what the
+lines after it remove. A run that removes switches the primary clone to
+the default branch before it deletes any branch, or detaches it off a
+branch it deletes when another worktree holds the default branch, and
+ends by pruning the worktree registrations, fetching with `--prune`,
+and fast-forwarding the default branch; it prints a `failed` line only
+for a step of those that failed.
 
 On a non-zero exit, relay stderr verbatim beside the output. Exit 1
 means an action, a step or a command failed. Exits 2 to 5 removed

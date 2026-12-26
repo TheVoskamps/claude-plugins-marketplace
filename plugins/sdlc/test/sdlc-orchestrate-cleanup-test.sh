@@ -3,9 +3,10 @@
 # sdlc-orchestrate-cleanup-test.sh -- drive plugins/sdlc/bin/sdlc-orchestrate-cleanup,
 # under the bash 3.2 macOS ships, against a primary clone of a local
 # bare origin holding worktrees, branches, .claude/tmp/ scratch and a
-# directory of session scratchpads, with stub git-default-branch, gh,
-# pr-view, pr-closing-issues, issue-view and sdlc-agent-result-persist
-# executables and git-tools' own git-issue-branch first on PATH and a
+# directory of session scratchpads, a home directory of Claude config
+# directories recording the sessions that use them, with stub
+# git-default-branch, gh, pr-view, pr-closing-issues, issue-view and
+# sdlc-agent-result-persist executables and git-tools' own git-issue-branch first on PATH and a
 # logging git wrapper in front of the real git: each scope's dry run
 # printing what its real run acts on and removing nothing; --pr removing
 # only the worktrees its state names an agent for -- whatever their HEAD,
@@ -19,7 +20,12 @@
 # primary clone detached off the head branch when another worktree holds
 # the default branch; --all removing every worktree, every
 # worktree-agent-<id> branch and closed issue branch and no other, all
-# scratch and every scratchpad but its own; removal of a dirty, unpushed
+# scratch and every scratchpad of the repository's dead sessions; which
+# sessions are running, this repository's and the invoking one, by record,
+# process, ancestry and start directory, across config directories; the
+# scratchpads and .claude/tmp/ kept for a running session or for session
+# files that prove nothing, and deleted under --scratchpad and --tmp, each
+# leaving the rest alone; removal of a dirty, unpushed
 # worktree; locked worktrees -- a live lock, a dead pid, a reused pid, a
 # lock of another reason -- kept, with and without --stale-locks, and the
 # worktree around a kept one; under --pr, the invoking session's live
@@ -36,7 +42,7 @@
 # branch refused with nothing removed; that no run pushes to origin; and
 # the usage errors.
 #
-# Needs git and ps on PATH, and plugins/git-tools/bin/git-issue-branch and
+# Needs git, perl and ps on PATH, and plugins/git-tools/bin/git-issue-branch and
 # plugins/github-tools/bin/github-ref in the same checkout. Reaches no
 # network.
 #
@@ -175,6 +181,45 @@ exec "$REAL_GIT" "\$@"
 EOF
 chmod +x "$SANDBOX/bin/"*
 
+# The start time of this test's own shell -- a running process, and an
+# ancestor of the script -- as a harness lock and a session record give it;
+# a pid that has exited; and two running processes that are no ancestors of
+# the script. This shell's pid under STALE_START reads as a reused pid.
+LIVE_START=$(TZ=UTC LC_ALL=C ps -o lstart= -p "$$")
+DEAD_PID=$(sh -c 'echo $$')
+STALE_START='Mon Jan  1 00:00:00 2001'
+sleep 600 >/dev/null 2>&1 &
+OTHER_PID=$!
+disown "$OTHER_PID"
+sleep 600 >/dev/null 2>&1 &
+THIRD_PID=$!
+disown "$THIRD_PID"
+trap 'kill "$OTHER_PID" "$THIRD_PID" 2>/dev/null; rm -rf "$SANDBOX"' EXIT
+OTHER_START=$(TZ=UTC LC_ALL=C ps -o lstart= -p "$OTHER_PID")
+THIRD_START=$(TZ=UTC LC_ALL=C ps -o lstart= -p "$THIRD_PID")
+
+# record <config dir> <pid> <start> <session id> <cwd> <name> -- write a
+# session record.
+record() {
+  mkdir -p "$1/sessions"
+  printf '{"pid":%s,"procStart":"%s","sessionId":"%s","cwd":"%s","name":"%s"}\n' \
+    "$2" "$3" "$4" "$5" "$6" >"$1/sessions/$2.json"
+}
+
+# transcript <config dir> <session id> <cwd> <scratchpad>... -- write a
+# session's transcript, started in <cwd> and later in another directory,
+# naming each scratchpad.
+transcript() {
+  local file="$1/projects/p/$2.jsonl" cwd=$3
+  mkdir -p "$1/projects/p"
+  printf '{"type":"summary","text":"\\"cwd\\""}\n{"type":"user","cwd":"%s"}\n' "$cwd" >"$file"
+  shift 3
+  while [ "$#" -gt 0 ]; do
+    printf '{"type":"system","cwd":"/elsewhere","text":" - Scratchpad directory: %s \u2014 use it\\n"}\n' "$1" >>"$file"
+    shift
+  done
+}
+
 # build <case> -- a fresh primary clone, PRIMARY, with origin's main one
 # commit ahead of it, holding:
 #   .claude/worktrees/agent-a    on issue-7-feat, dirty, one commit
@@ -189,7 +234,11 @@ chmod +x "$SANDBOX/bin/"*
 #   worktree-agent-c
 #   .claude/tmp/issue-7, .claude/tmp/task-17, .claude/tmp/other-9
 # and SESSIONS holding s1/scratchpad -- this session's, PAD -- and
-# s2/scratchpad, s3/scratchpad and s2/tasks. No worktree is locked. The
+# s2/scratchpad, s3/scratchpad and s2/tasks. No worktree is locked. HOMEDIR
+# holds the config directory CONFIG, ~/.claude, recording this session, i1,
+# as running under this test's shell, with a transcript naming PAD, and
+# transcripts of two dead sessions of PRIMARY, d2 and d3, naming the other
+# two scratchpads. The
 # stubs serve a merged PR of this checkout's repository closing issue 7,
 # closed, whose state names the agents a, b, n and x -- x with no
 # worktree -- review state for PRs 7 and 8, and main as the default
@@ -216,6 +265,13 @@ build() {
   echo x >"$PRIMARY/.claude/tmp/other-9"
   mkdir -p "$PAD" "$SESSIONS/s2/scratchpad" "$SESSIONS/s3/scratchpad" "$SESSIONS/s2/tasks"
 
+  HOMEDIR="$CASE/home"
+  CONFIG="$HOMEDIR/.claude"
+  record "$CONFIG" "$$" "$LIVE_START" i1 "$PRIMARY" me
+  transcript "$CONFIG" i1 "$PRIMARY" "$PAD"
+  transcript "$CONFIG" d2 "$PRIMARY" "$SESSIONS/s2/scratchpad"
+  transcript "$CONFIG" d3 "$PRIMARY" "$SESSIONS/s3/scratchpad"
+
   git -C "$SEED" commit -q --allow-empty -m "main advances ($1)"
   git -C "$SEED" push -q origin main
   ORIGIN_MAIN=$(git -C "$SEED" rev-parse HEAD)
@@ -233,9 +289,11 @@ build() {
 }
 
 # run <arg>... -- run the script from PRIMARY with the stubs first on
-# PATH; leaves OUT, ERR, RC.
+# PATH, HOMEDIR as the home directory and CONFIG_DIR, when set, as
+# $CLAUDE_CONFIG_DIR; leaves OUT, ERR, RC.
+CONFIG_DIR=
 run() {
-  OUT=$(cd "$PRIMARY" && PATH="$SANDBOX/bin:$GITHUB_TOOLS_BIN:$PATH" /bin/bash "$SCRIPT" "$@" 2>"$SANDBOX/stderr")
+  OUT=$(cd "$PRIMARY" && HOME="$HOMEDIR" CLAUDE_CONFIG_DIR="$CONFIG_DIR" PATH="$SANDBOX/bin:$GITHUB_TOOLS_BIN:$PATH" /bin/bash "$SCRIPT" "$@" 2>"$SANDBOX/stderr")
   RC=$?
   ERR=$(cat "$SANDBOX/stderr")
 }
@@ -395,7 +453,7 @@ check "$(printf '%s\n' "$OUT" | grep -c -e '^failed' -e '^delete branch issue-7-
   "kept branch: neither deleted nor failed"
 check "$(branches)" "issue-7-feat main other-branch worktree-agent-c " "kept branch: the branch is still there"
 check "$([ -d "$CASE/head-wt" ] && echo kept)" "kept" "kept branch: the worktree outside .claude/worktrees/ is not removed"
-run --all --scratchpad "$PAD"
+run --all --own-scratchpad "$PAD"
 check "$RC" "0" "kept branch, --all: exit 0"
 check_contains "$OUT" "keep branch issue-7-feat: checked out at $CASE/head-wt" "kept branch, --all: reported as kept"
 check "$(branches)" "issue-7-feat main other-branch " \
@@ -437,7 +495,7 @@ check_contains "$ERR" "git-default-branch named no default branch; nothing was r
 check_contains "$ERR" "git-default-branch: stub: no default" "no default branch: git-default-branch's own error passes through"
 check "$(snapshot)" "$BEFORE" "no default branch: nothing removed"
 rm -f "$SERVE/sdlc-agent-result-persist.args" "$SERVE/git.log"
-run --all --scratchpad "$PAD"
+run --all --own-scratchpad "$PAD"
 check "$RC" "4" "no default branch, --all: exit 4"
 check "$([ -f "$SERVE/sdlc-agent-result-persist.args" ] || [ -f "$SERVE/git.log" ] && echo ran)" "" \
   "no default branch: nothing past it ran"
@@ -471,16 +529,17 @@ delete branch worktree-agent-c
 remove scratch $PRIMARY/.claude/tmp/issue-7
 remove scratch $PRIMARY/.claude/tmp/other-9
 remove scratch $PRIMARY/.claude/tmp/task-17
+keep scratchpad $PAD: this session's own
 remove scratchpad $SESSIONS/s2/scratchpad
 remove scratchpad $SESSIONS/s3/scratchpad"
 BEFORE=$(snapshot)
-run --all --scratchpad "$PAD/" --dry-run
+run --all --own-scratchpad "$PAD/" --dry-run
 check "$RC" "0" "--all dry run: exit 0"
 check "$OUT" "$(printf '%s\n' "$EXPECTED" | sed 's/^/would-/')" "--all dry run: every item as would-<action>, no review-state line"
 check "$(snapshot)" "$BEFORE" "--all dry run: nothing removed"
 check "$([ -f "$SERVE/sdlc-agent-result-persist.args" ] && echo ran)" "" "--all dry run: review state is neither listed nor deleted"
 
-run --all --scratchpad "$PAD"
+run --all --own-scratchpad "$PAD"
 check "$RC" "0" "--all: exit 0"
 check "$OUT" "$EXPECTED" "--all: the dry run's items, acted on"
 check "$([ -f "$SERVE/sdlc-agent-result-persist.args" ] && echo ran)" "" "--all: review state is neither listed nor deleted"
@@ -496,14 +555,14 @@ untouched_origin "--all"
 build all-review-state
 RS_EXPECTED="delete review-state $PR
 delete review-state h.example/o/r#8"
-run --all --review-state --scratchpad "$PAD" --dry-run
+run --all --review-state --own-scratchpad "$PAD" --dry-run
 check "$RC" "0" "--all --review-state dry run: exit 0"
 check "$(printf '%s\n' "$OUT" | grep ' review-state ')" "$(printf '%s\n' "$RS_EXPECTED" | sed 's/^/would-/')" \
   "--all --review-state dry run: every PR's review state as would-delete"
 check "$([ -f "$SERVE/deleted" ] && echo deleted)" "" "--all --review-state dry run: no review state is deleted"
 check "$(cat "$SERVE/sdlc-agent-result-persist.args")" "--mode list" \
   "--all --review-state dry run: review state is listed for this repository, and nothing else is read"
-run --review-state --all --scratchpad "$PAD"
+run --review-state --all --own-scratchpad "$PAD"
 check "$RC" "0" "--all --review-state: exit 0"
 check "$(printf '%s\n' "$OUT" | sed -n 1,2p)" "$RS_EXPECTED" "--all --review-state: the review state is deleted first"
 check "$(cat "$SERVE/deleted" | tr '\n' ' ')" "$PR h.example/o/r#8 " "--all --review-state: every PR's review state is deleted"
@@ -513,7 +572,7 @@ check "$(branches)" "main other-branch " "--all --review-state: only the default
 build failing
 git -C "$PRIMARY" checkout -q worktree-agent-b
 echo 'h.example/o/r#8' >"$SERVE/delete.fail"
-run --all --scratchpad "$PAD" --review-state
+run --all --own-scratchpad "$PAD" --review-state
 check "$RC" "1" "a failed action: exit 1"
 check_contains "$OUT" "delete review-state h.example/o/r#8
 failed delete review-state h.example/o/r#8: persist: stub refused h.example/o/r#8
@@ -528,17 +587,6 @@ check "$(git -C "$PRIMARY" rev-parse main)" "$ORIGIN_MAIN" "switch: and pulled"
 untouched_origin "a failed action"
 
 # --- locked worktrees -----------------------------------------------------
-# The harness's lock shape, for this test's own shell -- a running pid --
-# with its real start time, and two stale ones: a pid that has exited,
-# and this shell's pid under another start time, as a reused pid reads.
-LIVE_START=$(TZ=UTC LC_ALL=C ps -o lstart= -p "$$")
-DEAD_PID=$(sh -c 'echo $$')
-# A running process that is no ancestor of the script.
-sleep 600 >/dev/null 2>&1 &
-OTHER_PID=$!
-disown "$OTHER_PID"
-trap 'kill "$OTHER_PID" 2>/dev/null; rm -rf "$SANDBOX"' EXIT
-OTHER_START=$(TZ=UTC LC_ALL=C ps -o lstart= -p "$OTHER_PID")
 # lock_all -- lock agent-a live, agent-c with a dead pid, agent-d with a
 # reused pid, and the nested agent-n with a reason of another shape.
 lock_all() {
@@ -567,10 +615,10 @@ keep branch worktree-agent-c: worktree $WT/agent-c is kept
 keep .claude/tmp: 4 locked worktree(s)
 keep scratchpads: 4 locked worktree(s)"
 BEFORE=$(snapshot)
-run --all --scratchpad "$PAD" --dry-run
+run --all --own-scratchpad "$PAD" --dry-run
 check "$RC" "0" "locks, --all dry run: exit 0"
 check "$OUT" "$(printf '%s\n' "$EXPECTED" | sed 's/^/would-/')" "locks, --all dry run: every keep as would-keep"
-run --all --scratchpad "$PAD"
+run --all --own-scratchpad "$PAD"
 check "$RC" "0" "locks, --all: exit 0, a keep being no failure"
 check "$OUT" "$EXPECTED" "locks, --all: every locked worktree kept whatever its lock, the one around a kept one too"
 check "$(snapshot)" "$BEFORE" "locks, --all: no worktree, branch, scratch or scratchpad is removed"
@@ -590,10 +638,10 @@ would-keep branch worktree-agent-b: worktree $WT/agent-b is kept
 would-delete branch worktree-agent-c
 would-keep .claude/tmp: 2 locked worktree(s)
 would-keep scratchpads: 2 locked worktree(s)"
-run --all --scratchpad "$PAD" --stale-locks --dry-run
+run --all --own-scratchpad "$PAD" --stale-locks --dry-run
 check "$RC" "0" "--stale-locks, --all dry run: exit 0"
 check "$OUT" "$EXPECTED" "--stale-locks, --all dry run: the stale locks' worktrees listed for removal, the rest kept"
-run --stale-locks --all --scratchpad "$PAD"
+run --stale-locks --all --own-scratchpad "$PAD"
 check "$RC" "0" "--stale-locks, --all: exit 0"
 check "$OUT" "$(printf '%s\n' "$EXPECTED" | sed 's/^would-//')" "--stale-locks, --all: the dry run's items, acted on"
 check "$([ -e "$WT/agent-c" ] || [ -e "$WT/agent-d" ] && echo left)" "" \
@@ -610,7 +658,7 @@ check "$(printf '%s ' "$SESSIONS"/*/*)" "$PAD $SESSIONS/s2/scratchpad $SESSIONS/
 
 build stale-only
 git -C "$PRIMARY" worktree lock --reason "claude agent agent-c (pid $DEAD_PID start Mon Jan  1 00:00:00 2001)" "$WT/agent-c"
-run --all --scratchpad "$PAD" --stale-locks
+run --all --own-scratchpad "$PAD" --stale-locks
 check "$RC" "0" "--stale-locks, only a stale lock: exit 0"
 check "$(git -C "$PRIMARY" worktree list --porcelain | grep -c '^worktree ')" "1" \
   "--stale-locks, only a stale lock: only the primary clone remains"
@@ -630,7 +678,7 @@ for flag in "" --stale-locks; do
   git -C "$PRIMARY" branch -q issue-7-12-pair
   echo OPEN >"$SERVE/issue-9"
   echo CLOSED >"$SERVE/issue-12"
-  run --all --scratchpad "$PAD" ${flag:+"$flag"}
+  run --all --own-scratchpad "$PAD" ${flag:+"$flag"}
   check "$RC" "0" "issue branches, --all$with: exit 0"
   check "$(printf '%s\n' "$OUT" | grep ' branch ')" "keep branch issue-11-unread: issue #11 is open
 delete branch issue-7-12-pair
@@ -733,12 +781,276 @@ keep .claude/tmp: 2 locked worktree(s)"
     "--pr$with, own-session locks: another pid's lock and the unrecorded worktrees' locks are kept"
 done
 
+# --- --all and the sessions ------------------------------------------------
+# pads -- the scratchpads left, by the names of their directories, one line.
+pads() {
+  (cd "$SESSIONS" && printf '%s ' */scratchpad) | sed 's,/scratchpad,,g'
+}
+
+# tmp_left -- the .claude/tmp/ entries left, one line.
+tmp_left() {
+  (cd "$PRIMARY/.claude/tmp" && find . -mindepth 1 -maxdepth 1 | LC_ALL=C sort | sed 's,^\./,,' | tr '\n' ' ')
+}
+
+# outcome <category> -- the lines of OUT about scratchpads or .claude/tmp/.
+outcome() {
+  case "$1" in
+    scratchpad) printf '%s\n' "$OUT" | grep -E '^[a-z-]+ scratchpads?[ :]' ;;
+    tmp) printf '%s\n' "$OUT" | grep -E '^[a-z-]+ (scratch |\.claude/tmp:)' ;;
+  esac
+}
+
+# rest -- every line of OUT about neither.
+rest() {
+  printf '%s\n' "$OUT" | grep -vE '^[a-z-]+ (scratchpads?[ :]|scratch |\.claude/tmp:)'
+}
+
+ALL_TMP="issue-7 other-9 task-17 "
+
+# Dead sessions of this repository, and scratchpads that are not its.
+build sessions-dead
+ACCOUNT="$HOMEDIR/.claude.work"
+CONFIG_DIR="$CASE/config"
+OUTSIDE_WT="$CASE/outside-wt"
+git -C "$PRIMARY" worktree add -q --detach "$OUTSIDE_WT" main
+mkdir -p "$CASE/other-repo" "$PRIMARY/sub" "$PRIMARY-2" "$HOMEDIR/.claude.empty"
+for s in pid reused sub wt gone outside account env foreign shared unnamed sibling; do
+  mkdir -p "$SESSIONS/$s/scratchpad"
+done
+echo '{' >"$HOMEDIR/.claude.json"
+record "$CONFIG" "$DEAD_PID" "$STALE_START" pid "$PRIMARY" gone
+transcript "$CONFIG" pid "$PRIMARY" "$SESSIONS/pid/scratchpad"
+record "$CONFIG" "$OTHER_PID" "$STALE_START" reused "$PRIMARY" reused
+transcript "$CONFIG" reused "$PRIMARY" "$SESSIONS/reused/scratchpad"
+transcript "$CONFIG" sub "$PRIMARY/sub" "$SESSIONS/sub/scratchpad"
+transcript "$CONFIG" wt "$WT/agent-c" "$SESSIONS/wt/scratchpad"
+transcript "$CONFIG" gone "$WT/agent-gone/plugins" "$SESSIONS/gone/scratchpad"
+transcript "$CONFIG" outside "$OUTSIDE_WT" "$SESSIONS/outside/scratchpad"
+transcript "$ACCOUNT" account "$PRIMARY" "$SESSIONS/account/scratchpad"
+transcript "$CONFIG_DIR" env "$PRIMARY" "$SESSIONS/env/scratchpad"
+transcript "$CONFIG" foreign "$CASE/other-repo" "$SESSIONS/foreign/scratchpad" "$SESSIONS/shared/scratchpad"
+transcript "$CONFIG" shared "$PRIMARY" "$SESSIONS/shared/scratchpad"
+transcript "$CONFIG" sibling "$PRIMARY-2" "$SESSIONS/sibling/scratchpad"
+# A running session of another repository holds back nothing.
+record "$ACCOUNT" "$THIRD_PID" "$THIRD_START" foreign "$CASE/other-repo" elsewhere
+BEFORE=$(snapshot)
+for flags in "" "--scratchpad" "--tmp" "--scratchpad --tmp"; do
+  read -r -a argv <<<"$flags"
+  run --all --own-scratchpad "$PAD" --dry-run ${argv[@]+"${argv[@]}"}
+  check "$RC" "0" "sessions, --all $flags dry run: exit 0"
+  check "$(outcome scratchpad)" "$(for s in account env gone outside pid reused; do echo "would-remove scratchpad $SESSIONS/$s/scratchpad"; done)
+would-keep scratchpad $PAD: this session's own
+$(for s in s2 s3 sub wt; do echo "would-remove scratchpad $SESSIONS/$s/scratchpad"; done)" \
+    "sessions, --all $flags dry run: this repository's dead sessions' scratchpads and no other"
+  check "$(outcome tmp | grep -c '^would-remove scratch ')" "3" \
+    "sessions, --all $flags dry run: another repository's running session holds back no scratch"
+done
+check "$(snapshot)" "$BEFORE" "sessions, --all dry runs: nothing removed"
+run --all --own-scratchpad "$PAD" --scratchpad --tmp
+check "$RC" "0" "sessions, --all --scratchpad --tmp: exit 0"
+check "$(pads)" "foreign s1 shared sibling unnamed " \
+  "sessions, --all --scratchpad --tmp: this session's, another repository's, a shared and an unnamed scratchpad are kept"
+CONFIG_DIR=
+
+# Running sessions of this repository, under this account and another.
+build sessions-running
+ACCOUNT="$HOMEDIR/.claude.work"
+record "$CONFIG" "$OTHER_PID" "$OTHER_START" d2 "$WT/agent-c" two
+transcript "$CONFIG" fork "$PRIMARY" "$SESSIONS/s2/scratchpad"
+mkdir -p "$SESSIONS/s4/scratchpad"
+record "$ACCOUNT" "$THIRD_PID" "$THIRD_START" d4 "$PRIMARY" ""
+transcript "$ACCOUNT" d4 "$PRIMARY" "$SESSIONS/s4/scratchpad"
+WHO2="pid $OTHER_PID (two)"
+WHO4="pid $THIRD_PID (unnamed)"
+KEPT_PADS="keep scratchpad $PAD: this session's own
+keep scratchpad $SESSIONS/s2/scratchpad: used by running $WHO2
+remove scratchpad $SESSIONS/s3/scratchpad
+keep scratchpad $SESSIONS/s4/scratchpad: used by running $WHO4"
+FORCED_PADS="keep scratchpad $PAD: this session's own
+remove scratchpad $SESSIONS/s2/scratchpad: used by running $WHO2
+remove scratchpad $SESSIONS/s3/scratchpad
+remove scratchpad $SESSIONS/s4/scratchpad: used by running $WHO4"
+KEPT_TMP="keep .claude/tmp: used by running $WHO2, $WHO4"
+FORCED_TMP="remove scratch $PRIMARY/.claude/tmp/issue-7
+remove scratch $PRIMARY/.claude/tmp/other-9
+remove scratch $PRIMARY/.claude/tmp/task-17"
+IN_USE="in-use .claude/tmp: running $WHO2, $WHO4"
+BEFORE=$(snapshot)
+run --all --own-scratchpad "$PAD" --dry-run
+REST=$(rest)
+check "$RC" "0" "running sessions, --all dry run: exit 0"
+check "$(outcome scratchpad)" "$(printf '%s\n' "$KEPT_PADS" | sed 's/^/would-/')" \
+  "running sessions, --all dry run: a running session's scratchpad kept, a dead session naming it or not"
+check "$(outcome tmp)" "would-$KEPT_TMP" "running sessions, --all dry run: .claude/tmp/ kept, naming each session"
+run --all --own-scratchpad "$PAD" --scratchpad --dry-run
+check "$(outcome scratchpad)" "$(printf '%s\n' "$FORCED_PADS" | sed 's/^/would-/')" \
+  "running sessions, --all --scratchpad dry run: every scratchpad but this session's, a running one naming its session"
+check "$(outcome tmp)" "would-$KEPT_TMP" "running sessions, --all --scratchpad dry run: .claude/tmp/ still kept"
+check "$(rest)" "$REST" "running sessions, --all --scratchpad dry run: worktrees and branches as without it"
+run --all --own-scratchpad "$PAD" --tmp --dry-run
+check "$(outcome scratchpad)" "$(printf '%s\n' "$KEPT_PADS" | sed 's/^/would-/')" \
+  "running sessions, --all --tmp dry run: the scratchpads still kept"
+check "$(outcome tmp)" "$IN_USE
+$(printf '%s\n' "$FORCED_TMP" | sed 's/^/would-/')" "running sessions, --all --tmp dry run: all of .claude/tmp/, naming each session"
+check "$(rest)" "$REST" "running sessions, --all --tmp dry run: worktrees and branches as without it"
+run --all --own-scratchpad "$PAD" --scratchpad --tmp --dry-run
+check "$(outcome scratchpad)
+$(outcome tmp)" "$(printf '%s\n' "$FORCED_PADS" | sed 's/^/would-/')
+$IN_USE
+$(printf '%s\n' "$FORCED_TMP" | sed 's/^/would-/')" "running sessions, --all --scratchpad --tmp dry run: the effect of both"
+check "$(snapshot)" "$BEFORE" "running sessions, dry runs: nothing removed"
+run --all --own-scratchpad "$PAD"
+check "$RC" "0" "running sessions, --all: exit 0, a keep being no failure"
+check "$(outcome scratchpad)" "$KEPT_PADS" "running sessions, --all: the dry run's scratchpad lines"
+check "$(pads)" "s1 s2 s4 " "running sessions, --all: only the dead session's scratchpad is removed"
+check "$(tmp_left)" "$ALL_TMP" "running sessions, --all: .claude/tmp/ is kept, a session started in a removed worktree counted"
+run --all --own-scratchpad "$PAD" --tmp
+check "$(outcome tmp)" "$IN_USE
+$FORCED_TMP" "running sessions, --all --tmp: the dry run's .claude/tmp/ lines"
+check "$(tmp_left)|$(pads)" "|s1 s2 s4 " "running sessions, --all --tmp: .claude/tmp/ emptied, no scratchpad removed"
+run --all --own-scratchpad "$PAD" --scratchpad
+check "$RC:$(pads)" "0:s1 " "running sessions, --all --scratchpad: only this session's scratchpad is left"
+
+# --pr reads no session.
+build sessions-pr
+record "$CONFIG" "$OTHER_PID" "$OTHER_START" d2 "$PRIMARY" two
+echo '{' >"$CONFIG/sessions/1.json"
+run --pr 7
+check "$RC:$(tmp_left)|$(pads)" "0:other-9 task-17 |s1 s2 s3 " \
+  "sessions, --pr: a running session holds back none of the PR's scratch"
+
+# Session files that prove nothing. Each case names a way to spoil what
+# build wrote, the reason it gives, and whether it holds back
+# .claude/tmp/ too.
+NO_RECORD='this session has no running-session record'
+for spoil in no-record reused-record parse fields start-shape record-dir sessions-file unmatched locked; do
+  build "untrusted-$spoil"
+  holds_tmp=yes
+  who=
+  case "$spoil" in
+    no-record)
+      rm "$CONFIG/sessions/$$.json"
+      why=$NO_RECORD
+      ;;
+    reused-record)
+      record "$CONFIG" "$$" "$STALE_START" i1 "$PRIMARY" me
+      why=$NO_RECORD
+      ;;
+    parse)
+      mkdir -p "$HOMEDIR/.claude.work/sessions"
+      echo '{"pid":' >"$HOMEDIR/.claude.work/sessions/12.json"
+      why="cannot read $HOMEDIR/.claude.work/sessions/12.json"
+      ;;
+    fields)
+      echo '{"pid":12,"sessionId":"x"}' >"$CONFIG/sessions/12.json"
+      why="cannot read $CONFIG/sessions/12.json"
+      ;;
+    start-shape)
+      record "$CONFIG" "$OTHER_PID" 1766700000 d2 "$PRIMARY" two
+      why="cannot read $CONFIG/sessions/$OTHER_PID.json"
+      ;;
+    record-dir)
+      mkdir "$CONFIG/sessions/12.json"
+      why="cannot read $CONFIG/sessions/12.json"
+      ;;
+    sessions-file)
+      mkdir -p "$HOMEDIR/.claude.work"
+      touch "$HOMEDIR/.claude.work/sessions"
+      why="cannot read $HOMEDIR/.claude.work/sessions"
+      ;;
+    unmatched)
+      record "$CONFIG" "$OTHER_PID" "$OTHER_START" new "$PRIMARY" new
+      who="pid $OTHER_PID (new)"
+      why="$who names no scratchpad"
+      holds_tmp="used by running $who"
+      ;;
+    locked)
+      git -C "$PRIMARY" worktree lock "$WT/agent-d"
+      why="1 locked worktree(s)"
+      ;;
+  esac
+  [ "$holds_tmp" != yes ] || holds_tmp=$why
+  run --all --own-scratchpad "$PAD" --dry-run
+  check "$RC:$(outcome scratchpad)" "0:would-keep scratchpads: $why" "untrusted, $spoil, dry run: one would-keep line"
+  run --all --own-scratchpad "$PAD"
+  check "$RC:$(outcome scratchpad)" "0:keep scratchpads: $why" "untrusted, $spoil: one keep line"
+  check "$(pads)" "s1 s2 s3 " "untrusted, $spoil: no scratchpad is removed"
+  check "$(outcome tmp)" "keep .claude/tmp: $holds_tmp" "untrusted, $spoil: one keep line for .claude/tmp/"
+  check "$(tmp_left)" "$ALL_TMP" "untrusted, $spoil: nothing under .claude/tmp/ is removed"
+  run --all --own-scratchpad "$PAD" --tmp
+  check "$RC:$(tmp_left)|$(pads)" "0:|s1 s2 s3 " "untrusted, $spoil, --tmp: .claude/tmp/ emptied, the scratchpads kept"
+  check "$(outcome tmp | grep '^in-use')" "${who:+in-use .claude/tmp: running $who}" \
+    "untrusted, $spoil, --tmp: another running session is named when there is one"
+  run --all --own-scratchpad "$PAD" --scratchpad
+  check "$RC:$(pads)" "0:s1 " "untrusted, $spoil, --scratchpad: only this session's scratchpad is left"
+done
+
+# Several reasons at once share the one line.
+build untrusted-both
+rm "$CONFIG/sessions/$$.json"
+git -C "$PRIMARY" worktree lock "$WT/agent-d"
+run --all --own-scratchpad "$PAD"
+check "$(outcome scratchpad)" "keep scratchpads: 1 locked worktree(s); $NO_RECORD" "untrusted, two reasons: one line"
+
+# Transcripts that cannot be read leave any scratchpad possibly another
+# repository's, whatever the flags.
+build unproven
+mkdir -p "$HOMEDIR/.claude.work"
+touch "$HOMEDIR/.claude.work/projects"
+run --all --own-scratchpad "$PAD" --scratchpad --tmp
+check "$RC:$(outcome scratchpad)" "0:keep scratchpads: cannot read $HOMEDIR/.claude.work/projects" \
+  "unreadable transcripts, --scratchpad: one keep line"
+check "$(pads)|$(tmp_left)" "s1 s2 s3 |" "unreadable transcripts, --scratchpad --tmp: no scratchpad removed, .claude/tmp/ emptied"
+
+# A path a transcript quotes that is no scratchpad beside this session's.
+build outside-base
+mkdir -p "$PRIMARY/sub/deep/scratchpad"
+transcript "$CONFIG" quoting "$PRIMARY" "$PRIMARY/sub/deep/scratchpad"
+run --all --own-scratchpad "$PAD" --scratchpad
+check_contains "$OUT" "keep scratchpad $PRIMARY/sub/deep/scratchpad: outside $CASE" "a quoted path elsewhere: kept"
+check "$([ -d "$PRIMARY/sub/deep/scratchpad" ] && echo kept)" "kept" "a quoted path elsewhere: still there"
+
+# Paths spelled through a symlink, and a config directory reached twice.
+build symlinked
+ln -s "$CASE" "$SANDBOX/link"
+CONFIG_DIR="$SANDBOX/link/home/.claude"
+transcript "$CONFIG" d2 "$SANDBOX/link/primary" "$SANDBOX/link/sessions/s2/scratchpad"
+transcript "$CONFIG" i1 "$PRIMARY" "$SANDBOX/link/sessions/s1/scratchpad"
+record "$CONFIG" "$OTHER_PID" "$OTHER_START" d3 "$SANDBOX/link/primary" three
+run --all --own-scratchpad "$SANDBOX/link/sessions/s1/scratchpad" --tmp
+check "$(outcome scratchpad)" "keep scratchpad $PAD: this session's own
+remove scratchpad $SESSIONS/s2/scratchpad
+keep scratchpad $SESSIONS/s3/scratchpad: used by running pid $OTHER_PID (three)" "symlinked paths: resolved to one scratchpad each"
+check "$(outcome tmp | sed -n 1p)" "in-use .claude/tmp: running pid $OTHER_PID (three)" "symlinked config directory: read once"
+CONFIG_DIR=
+
+# The invoking session is the nearest recorded ancestor: with this shell's
+# session around it, a nested one counts this shell's as another.
+build nested
+transcript "$CONFIG" i1 "$PRIMARY" "$SESSIONS/s2/scratchpad"
+transcript "$CONFIG" d2 "$PRIMARY" "$PAD"
+cat >"$CASE/nested.sh" <<EOF
+start=\$(TZ=UTC LC_ALL=C ps -o lstart= -p "\$\$")
+printf '{"pid":%s,"procStart":"%s","sessionId":"d2","cwd":"%s"}' "\$\$" "\$start" "$PRIMARY" >"$CONFIG/sessions/\$\$.json"
+/bin/bash "$SCRIPT" "\$@"
+exit \$?
+EOF
+SAVED=$SCRIPT
+SCRIPT="$CASE/nested.sh"
+run --all --own-scratchpad "$PAD"
+SCRIPT=$SAVED
+check "$RC:$(outcome scratchpad)" "0:keep scratchpad $PAD: this session's own
+keep scratchpad $SESSIONS/s2/scratchpad: used by running pid $$ (me)
+remove scratchpad $SESSIONS/s3/scratchpad" "nested session: the outer session's scratchpad is kept"
+check "$(outcome tmp)" "keep .claude/tmp: used by running pid $$ (me)" "nested session: the outer session is another session"
+
 # --- usage ----------------------------------------------------------------
 build usage
 BEFORE=$(snapshot)
 rm -f "$SERVE/git-default-branch.args"
-for args in "" "--dry-run" "--review-state" "--review-state --dry-run" "--stale-locks" "--pr" "--pr 7 --all --scratchpad $PAD" "--all" "--pr 7 --scratchpad $PAD" \
-  "--all --scratchpad $CASE" "--all --scratchpad $SESSIONS/s9/scratchpad" "--pr 7 --bogus"; do
+for args in "" "--dry-run" "--review-state" "--review-state --dry-run" "--stale-locks" "--pr" "--pr 7 --all --own-scratchpad $PAD" "--all" "--pr 7 --own-scratchpad $PAD" \
+  "--all --own-scratchpad $CASE" "--all --own-scratchpad $SESSIONS/s9/scratchpad" "--pr 7 --bogus" \
+  "--pr 7 --scratchpad" "--pr 7 --tmp" "--all --scratchpad" "--all --scratchpad $PAD" "--scratchpad" "--tmp"; do
   read -r -a argv <<<"$args"
   run ${argv[@]+"${argv[@]}"}
   check "$RC:$OUT" "2:" "usage: \`$args\` exits 2 with nothing on stdout"
@@ -746,12 +1058,12 @@ done
 run --pr ""
 check "$RC:$OUT" "2:" "usage: an empty --pr exits 2 with nothing on stdout"
 check_contains "$ERR" "\`--pr\` needs a non-empty value." "usage: an empty --pr says so"
-run --pr 7 --scratchpad ""
-check "$RC:$OUT" "2:" "usage: --pr with an empty --scratchpad exits 2 with nothing on stdout"
-run --all --scratchpad "$PAD" --pr ""
+run --pr 7 --own-scratchpad ""
+check "$RC:$OUT" "2:" "usage: --pr with an empty --own-scratchpad exits 2 with nothing on stdout"
+run --all --own-scratchpad "$PAD" --pr ""
 check "$RC:$OUT" "2:" "usage: --all with an empty --pr exits 2 with nothing on stdout"
-run --all --scratchpad ""
-check "$RC:$OUT" "2:" "usage: an empty --scratchpad exits 2 with nothing on stdout"
+run --all --own-scratchpad ""
+check "$RC:$OUT" "2:" "usage: an empty --own-scratchpad exits 2 with nothing on stdout"
 check "$([ -f "$SERVE/git-default-branch.args" ] && echo ran)" "" "usage: nothing ran"
 check "$(snapshot)" "$BEFORE" "usage: nothing removed"
 
