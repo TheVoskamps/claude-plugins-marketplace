@@ -17,7 +17,7 @@ own, running or not and of any repository, and everything under
 - **`--all` keeps `.claude/tmp/` while another session of this
   repository is running or a locked worktree remains**, and prints one
   `keep .claude/tmp:` line saying why, with the PID and name of each
-  such session. Otherwise it deletes everything in it.
+  such session.
 - **A locked worktree no longer keeps the scratchpads.** A running
   agent's session is running, and that keeps its scratchpad.
 - **`--all --scratchpad` also deletes the scratchpads of this
@@ -28,7 +28,8 @@ own, running or not and of any repository, and everything under
   running session of this repository.
 - **A session record that cannot be read stops `--all` with nothing
   deleted**, since its session would otherwise pass for a dead one. A
-  folder the cleanup cannot look into is passed over.
+  folder the cleanup cannot look into is passed over, and `.claude/tmp/`
+  is kept when that folder is an account's `sessions/`.
 - **`sdlc-orchestrate-cleanup --scratchpad <path>` is now
   `--own-scratchpad <path>`**, the scratchpad of the session running
   the cleanup. `--scratchpad` and `--tmp` are switches that go with

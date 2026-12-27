@@ -779,10 +779,11 @@ flight in the same repository while a cleanup runs:
   the PR's `.claude/tmp/` scratch only while one of the PR's own
   worktrees remains locked.
 
-Each thing kept prints a `keep` line saying why, which is no failure.
-The per-PR form, run from the session that spawned the PR's agents,
-does remove their locked worktrees: that session runs it only once
-every agent it spawned has returned.
+Apart from a scratchpad, each thing kept that cleanup would otherwise
+remove prints a `keep` line saying why, which is no failure. The per-PR
+form, run from the session that spawned the PR's agents, does remove
+their locked worktrees: that session runs it only once every agent it
+spawned has returned.
 
 With `--all` only, each of these switches removes what a running
 session may be using, so you ask for it by name and see whose files
@@ -798,8 +799,8 @@ they are before the go-ahead:
 `--all` reads every session record before it removes anything. One it
 cannot read stops the run with nothing removed, since its session would
 otherwise pass for a dead one. A folder it cannot look into is passed
-over, and `.claude/tmp/` is kept when that hides an account's session
-records.
+over, and `.claude/tmp/` is kept when that folder is an account's
+`sessions/`.
 
 With either form, `--stale-locks` also removes a locked worktree whose
 agent's session is no longer running, `--dry-run` lists what would go
