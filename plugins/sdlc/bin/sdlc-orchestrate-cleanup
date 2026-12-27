@@ -71,22 +71,18 @@
 #     record's `procStart`. Every other session is dead. A record that
 #     cannot be read, lacks a field the script needs, or gives `procStart`
 #     in another form than `ps -o lstart=` prints ends the run with exit 1,
-#     since its session would otherwise pass for a dead one. So does a
-#     directory whose records would go unseen: a config directory or its
-#     sessions/ whose lookup fails for another reason than its absence, or
-#     a sessions/ or home directory that cannot be listed.
+#     since its session would otherwise pass for a dead one.
+#   - A directory that cannot be looked into is passed over. When it is a
+#     config directory's sessions/, or the config directory itself, that
+#     directory's transcripts are passed over with it, since nothing tells
+#     which of its sessions are running.
 #   - A session's scratchpad is attachment.snapshot.scratchpadDirectory in
 #     an `environment` attachment of its transcript,
 #     projects/<project>/<session-id>.jsonl. A path anywhere else in a
 #     transcript is something the session read. A session has more than one
 #     scratchpad when its `environment` entries name more than one. A
-#     running session's transcript that cannot be read ends the run with
-#     exit 1, since a dead session's transcript may name the same
-#     scratchpad. So does a projects/ or projects/<project> that cannot be
-#     looked up or listed, since it may hold such a transcript. A running
-#     session with no transcript does not end the run, and a dead session's
-#     unreadable transcript is passed over: nothing is removed on its
-#     account.
+#     transcript that cannot be read is passed over: nothing is removed on
+#     its account.
 #   - A session is this repository's when it was started in the primary
 #     clone or one of its worktrees: its first `environment` entry's
 #     workingDirectory, or, for a running session only, its record's
@@ -147,10 +143,12 @@
 #     above, with the same line under --dry-run as in a real run.
 #   - Under --all without --tmp, nothing under .claude/tmp/ is removed
 #     while a locked worktree remains under .claude/worktrees/ after the
-#     removals or another session of this repository is running: one
-#     `keep .claude/tmp: <reason>` line stands in place of its entries'
-#     lines, the reason `<n> locked worktree(s)`, `in use by pid <pid>,
-#     <name>` naming each such session, or both. Under --pr only the PR's
+#     removals, another session of this repository is running, or a config
+#     directory's session records cannot be looked at: one `keep
+#     .claude/tmp: <reason>` line stands in place of its entries' lines,
+#     the reason `<n> locked worktree(s)`, `in use by pid <pid>, <name>`
+#     naming each such session, `cannot look into <config dir>/sessions`,
+#     or several of these joined by `; `. Under --pr only the PR's
 #     worktrees are counted, and no session is: while one of them remains
 #     locked, its .claude/tmp/ entries are kept, with the one `keep
 #     .claude/tmp: <n> locked worktree(s)` line.
@@ -176,9 +174,7 @@
 #   1  an action or step failed, its failure line on stdout; or a
 #      command the script ran outside an action failed, its error on
 #      stderr above the script's line; or, under --all, a session record
-#      or a running session's transcript could not be read, or a directory
-#      that may hold one could not be looked up or listed, and nothing was
-#      removed
+#      could not be read, and nothing was removed
 #   2  a usage error; nothing was run
 #   3  --pr: the PR is open; nothing was removed
 #   4  the default branch could not be resolved; nothing was removed
@@ -644,49 +640,41 @@ EOF
   return 1
 }
 
-# is_directory <path> -- succeed when <path> is a directory, and return 1
-# when it is absent or something else. Exits 1, naming <path>, when its
-# lookup fails for any other reason, such as a directory on the way to it,
-# or to the target of a symlink, that cannot be searched.
-is_directory() {
-  local error
-  [ ! -d "$1" ] || return 0
-  [ ! -e "$1" ] || return 1
-  # A file test fails alike whatever the reason; opening the path names it.
-  error=$(
-    trap - ERR
-    LC_ALL=C
-    { : <"$1"; } 2>&1
-  ) || :
-  case "$error" in
-    *': No such file or directory' | *': Not a directory') return 1 ;;
-  esac
-  fail 1 "cannot look up $1: ${error##*: }; nothing was removed"
-}
-
-# config_dirs -- print every Claude config directory, one per line, and
-# $CLAUDE_CONFIG_DIR only when it is none of the others. Exits 1 on a home
-# directory it cannot list or a config directory it cannot look up.
-config_dirs() {
-  local dir own=${CLAUDE_CONFIG_DIR:-}
-  # The pattern below matches nothing in a directory that cannot be listed.
-  [ ! -d "$HOME" ] || [ -r "$HOME" ] || fail 1 "cannot list the home directory $HOME; nothing was removed"
-  for dir in "$HOME/.claude" "$HOME"/.claude.*; do
-    is_directory "$dir" || continue
-    printf '%s\n' "$dir"
-    [ ! "$dir" -ef "$own" ] || own=
+# find_configs -- set `configs` to the Claude config directories whose
+# session records can be looked at, or that have no sessions/, one per
+# line, and `unseen` to `cannot look into <config dir>/sessions` for each
+# other one, joined by `; `. $CLAUDE_CONFIG_DIR counts once when it is also
+# one of the others.
+find_configs() {
+  local dir own=${CLAUDE_CONFIG_DIR:-} own_done=
+  configs=
+  unseen=
+  for dir in "$HOME/.claude" "$HOME"/.claude.* "$own"; do
+    [ -d "$dir" ] || continue
+    if [ "$dir" -ef "$own" ]; then
+      [ -z "$own_done" ] || continue
+      own_done=yes
+    fi
+    # The trailing `/.` makes ls fail on a directory that can be listed but
+    # not searched.
+    if ls "$dir/sessions/." >/dev/null 2>&1 ||
+      { [ -x "$dir" ] && [ ! -e "$dir/sessions" ] && [ ! -L "$dir/sessions" ]; }; then
+      configs=$configs$dir$'\n'
+    else
+      unseen="${unseen:+$unseen; }cannot look into $dir/sessions"
+    fi
   done
-  [ -z "$own" ] || ! is_directory "$own" || printf '%s\n' "$own"
 }
 
 # transcript_pads -- print one line per session and scratchpad its
 # transcript names: <session id> SEP <directory it started in> SEP
-# <scratchpad>. A transcript that cannot be read adds no line, and its
-# error goes to stderr; require_transcripts decides whether that ends the
-# run. Reads `configs`, the lines config_dirs prints.
+# <scratchpad>. A transcript or directory that cannot be read adds no
+# line, and its error goes to stderr. Reads `configs`, as find_configs
+# sets it.
 transcript_pads() {
   local dir
-  # find exits non-zero when a grep it ran matched nothing.
+  # find exits non-zero when a grep it ran matched nothing, and on a
+  # directory it cannot read.
   while IFS= read -r dir; do
     [ -n "$dir" ] && [ -d "$dir/projects" ] || continue
     find -L "$dir/projects/" -mindepth 2 -maxdepth 2 -name '*.jsonl' \
@@ -710,18 +698,15 @@ transcript_pads() {
 # <the directory its record names> SEP <pid>, <name>. Exits 1, naming the
 # file, on a record it cannot read. A `procStart` in another form than
 # started_at compares is such a record: it would never match, and the
-# session would pass for a dead one. Exits 1 too, naming the directory, on
-# a sessions directory it cannot look up or list. Reads `configs`, as
-# transcript_pads does.
+# session would pass for a dead one. Reads `configs`, as transcript_pads
+# does.
 running_sessions() {
-  local dir records record line id cwd pid start name
+  local dir record line id cwd pid start name
   while IFS= read -r dir; do
     [ -n "$dir" ] || continue
-    is_directory "$dir/sessions" || continue
-    records=$(find "$dir/sessions/" -maxdepth 1 -name '[0-9]*.json' || exit) ||
-      fail 1 "cannot read the session records in $dir/sessions; nothing was removed"
-    while IFS= read -r record; do
-      [ -n "$record" ] || continue
+    for record in "$dir/sessions/"[0-9]*.json; do
+      # A pattern that matches nothing stays as it is.
+      [ -e "$record" ] || [ -L "$record" ] || continue
       line=$(jq -er --arg sep "$SEP" '
         select((.pid | type) == "number" and ([.sessionId, .cwd, .procStart] | all(type == "string")))
         | select(.procStart | test("^[A-Z][a-z]{2} +[A-Z][a-z]{2} +[0-9]{1,2} [0-9:]{8} [0-9]{4}$"))
@@ -732,40 +717,7 @@ running_sessions() {
       if started_at "$pid" "$start"; then
         printf "%s$SEP%s$SEP%s\n" "$id" "$cwd" "$pid, $name"
       fi
-    done <<<"$records"
-  done <<<"$configs"
-}
-
-# require_transcripts -- return 0 when transcript_pads could read the
-# transcript of every running session that has one. Exits 1, naming the
-# path, on a running session's transcript that cannot be read, and on a
-# projects directory, or a project's directory in it, that cannot be looked
-# up or listed. Reads `configs`, as transcript_pads does, and `running`,
-# the lines running_sessions prints.
-require_transcripts() {
-  local dir found path id rest ids=$'\n'
-  while IFS=$SEP read -r id rest; do
-    [ -z "$id" ] || ids=$ids$id$'\n'
-  done <<<"$running"
-  while IFS= read -r dir; do
-    [ -n "$dir" ] || continue
-    is_directory "$dir/projects" || continue
-    found=$(find "$dir/projects/" -mindepth 1 -maxdepth 1 || exit) ||
-      fail 1 "cannot list the transcripts in $dir/projects; nothing was removed"
-    # find -L passes over a symlink whose target it cannot look up.
-    while IFS= read -r path; do
-      [ -z "$path" ] || is_directory "$path" || :
-    done <<<"$found"
-    found=$(find -L "$dir/projects/" -mindepth 2 -maxdepth 2 -name '*.jsonl' || exit) ||
-      fail 1 "cannot list the transcripts in $dir/projects; nothing was removed"
-    while IFS= read -r path; do
-      id=${path##*/}
-      case "$ids" in
-        *$'\n'"${id%.jsonl}"$'\n'*)
-          [ -r "$path" ] || fail 1 "cannot read the running session's transcript $path; nothing was removed"
-          ;;
-      esac
-    done <<<"$found"
+    done
   done <<<"$configs"
 }
 
@@ -775,18 +727,18 @@ require_transcripts() {
 # `pid <pid>, <name>` joined by `; `.
 PADS=
 OTHERS=
+unseen=
 if [ -n "$all" ]; then
   # A ps that cannot report a process would make every session a dead one.
   ps -o lstart= -p "$$" >/dev/null || fail 1 "ps cannot report a process's start time; nothing was removed"
   root_common=$(git -C "$root" rev-parse --path-format=absolute --git-common-dir || exit) ||
     fail 1 "git rev-parse --git-common-dir failed"
-  configs=$(config_dirs || exit) || exit
+  find_configs
   # The transcripts are read before the records, so a session that starts
   # in between is never one with a transcript and no record.
   transcripts=$(transcript_pads || exit) || fail 1 "reading the session transcripts failed; nothing was removed"
   running=$(running_sessions || exit) || exit
   running=$(printf '%s\n' "$running" | LC_ALL=C sort -u || exit) || fail 1 "sorting the sessions failed"
-  require_transcripts
 
   # Each a newline-delimited list with a newline at each end: the ids of
   # the session running the cleanup, and the scratchpads no dead session's
@@ -1043,6 +995,7 @@ EOF
   why=
   [ "$locked_left" -eq 0 ] || why="$locked_left locked worktree(s)"
   [ -z "$OTHERS" ] || why="${why:+$why; }in use by $OTHERS"
+  [ -z "$unseen" ] || why="${why:+$why; }$unseen"
   if [ -n "$scratch" ] && [ -n "$why" ] && [ -z "$tmp_anyway" ]; then
     printf '%skeep .claude/tmp: %s\n' "${dry:+would-}" "$why"
   else

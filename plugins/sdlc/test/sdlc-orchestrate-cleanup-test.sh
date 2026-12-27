@@ -23,10 +23,9 @@
 # scratch and the scratchpads of this repository's dead sessions; which
 # sessions count as running, this repository's, and the one running the
 # cleanup, across config directories; what --scratchpad and --tmp add; an
-# unreadable session record or running session's transcript, or a
-# directory of either that cannot be looked up or listed, failing --all
-# with nothing removed, and a dead session's unreadable transcript passed
-# over; removal of a dirty, unpushed worktree;
+# unreadable session record failing --all with nothing removed, and an
+# unreadable transcript, project's directory or sessions/ passed over;
+# removal of a dirty, unpushed worktree;
 # locked worktrees -- a live lock, a dead pid, a reused pid, a lock of
 # another reason -- kept, with and without --stale-locks, and the
 # worktree around a kept one; under --pr, the invoking session's live lock on a recorded agent's worktree released and
@@ -825,100 +824,38 @@ check "$(pads)" "s1/scratchpad s2/scratchpad s3/scratchpad s4/scratchpad s5/scra
 check "$(printf '%s ' "$PRIMARY/.claude/tmp/"*)" "$PRIMARY/.claude/tmp/other-9 $PRIMARY/.claude/tmp/task-17 " \
   "--pr with running sessions: the PR's scratch still goes"
 
-# A config directory that cannot be searched, readable or not.
-build_sessions sessions-unsearchable
-BEFORE=$(snapshot)
-for mode in 600 000; do
-  chmod "$mode" "$OTHER_CONFIG"
-  run --all --own-scratchpad "$PAD" --review-state --scratchpad --tmp
-  chmod 755 "$OTHER_CONFIG"
-  check "$RC:$OUT" "1:" "config directory of mode $mode: exit 1, nothing on stdout"
-  check_contains "$ERR" "cannot look up $OTHER_CONFIG/sessions: Permission denied; nothing was removed" \
-    "config directory of mode $mode: stderr names the directory"
-  check "$(snapshot)" "$BEFORE" "config directory of mode $mode: nothing removed"
-done
-
-# refused <message> <label> -- run --all with LOCKED at mode 000, and check
-# that it exits 1 with <message> on stderr and nothing removed.
-refused() {
-  BEFORE=$(snapshot)
-  chmod 000 "$LOCKED"
-  run --all --own-scratchpad "$PAD" --review-state --scratchpad --tmp
-  chmod 755 "$LOCKED"
-  check "$RC:$OUT" "1:" "$2: exit 1, nothing on stdout"
-  check_contains "$ERR" "$1; nothing was removed" "$2: stderr names the path"
-  check "$(snapshot)" "$BEFORE" "$2: nothing removed"
-}
-
-# A config directory, or its sessions/, behind a directory that cannot be
-# searched.
-build_sessions sessions-locked-parent
-LOCKED="$CASE/locked"
-mkdir "$LOCKED"
-mv "$CASE/elsewhere" "$LOCKED/cfg"
-CONFIG_VAR="$LOCKED/cfg"
-refused "cannot look up $LOCKED/cfg: Permission denied" "CLAUDE_CONFIG_DIR under a locked directory"
-
-build_sessions sessions-locked-account
-LOCKED="$CASE/locked"
-mkdir "$LOCKED"
-mv "$OTHER_CONFIG" "$LOCKED/work"
-ln -s "$LOCKED/work" "$OTHER_CONFIG"
-refused "cannot look up $OTHER_CONFIG: Permission denied" "an account's directory linked into a locked one"
-
-build_sessions sessions-locked-records
-LOCKED="$CASE/locked"
-mkdir "$LOCKED"
-mv "$OTHER_CONFIG/sessions" "$LOCKED/sessions"
-ln -s "$LOCKED/sessions" "$OTHER_CONFIG/sessions"
-refused "cannot look up $OTHER_CONFIG/sessions: Permission denied" "sessions/ linked into a locked directory"
-
-# A sessions/ that cannot be listed.
-build_sessions sessions-unlistable
-LOCKED="$OTHER_CONFIG/sessions"
-refused "cannot read the session records in $OTHER_CONFIG/sessions" "sessions/ of mode 000"
-
-# A running session's transcript that cannot be read, of this repository
-# (s4), of another one (s5) and of the session running the cleanup (s1),
-# while the dead s2's transcript names the same scratchpad.
-build_sessions sessions-unreadable-transcript
-for id in s1 s4 s5; do
-  environment "$PRIMARY" "$SESSIONS/$id/scratchpad" >>"$CONFIG/projects/-p/s2.jsonl"
-done
-for LOCKED in "$CONFIG/projects/-p/s1.jsonl" "$OTHER_CONFIG/projects/-p/s4.jsonl" "$CONFIG/projects/-p/s5.jsonl"; do
-  refused "cannot read the running session's transcript $LOCKED" "a running session's transcript ${LOCKED##*/} of mode 000"
-done
-
-# A directory such a transcript lies in that cannot be read.
-for LOCKED in "$OTHER_CONFIG/projects" "$OTHER_CONFIG/projects/-p"; do
-  refused "cannot list the transcripts in $OTHER_CONFIG/projects" "${LOCKED#"$OTHER_CONFIG/"} of mode 000"
-done
-BEFORE=$(snapshot)
-chmod 600 "$OTHER_CONFIG/projects/-p"
+# A project's directory that cannot be looked into: s4's and s7's
+# transcripts are in it.
+build_sessions sessions-locked-project
+chmod 000 "$OTHER_CONFIG/projects/-p"
 run --all --own-scratchpad "$PAD"
 chmod 755 "$OTHER_CONFIG/projects/-p"
-check "$RC:$OUT" "1:" "projects/-p of mode 600: exit 1, nothing on stdout"
-check "$(snapshot)" "$BEFORE" "projects/-p of mode 600: nothing removed"
+check "$RC" "0" "an unreadable project's directory: exit 0"
+check "$(pads)" "s1/scratchpad s4/scratchpad s5/scratchpad s6/scratchpad s7/scratchpad s9/scratchpad " \
+  "an unreadable project's directory: its sessions' scratchpads are left, and the other dead sessions' go"
+check_contains "$OUT" "keep .claude/tmp: $S4_USE" "an unreadable project's directory: its running session still keeps .claude/tmp/"
 
-# Such a directory behind a symlink, locked and then readable.
+# An account whose session records cannot be looked at, so s4 is not known
+# to be running.
+build_sessions sessions-locked-records
+chmod 000 "$OTHER_CONFIG/sessions"
+run --all --own-scratchpad "$PAD" --scratchpad
+chmod 755 "$OTHER_CONFIG/sessions"
+check "$RC" "0" "an unreadable sessions/: exit 0"
+check "$(pads)" "s1/scratchpad s4/scratchpad s5/scratchpad s6/scratchpad s7/scratchpad s9/scratchpad " \
+  "an unreadable sessions/: that account's scratchpads are left, and the other accounts' dead sessions' go"
+check "$(printf '%s\n' "$OUT" | grep '\.claude/tmp')" "keep .claude/tmp: cannot look into $OTHER_CONFIG/sessions" \
+  "an unreadable sessions/: .claude/tmp/ is kept"
+
+# A project's directory that is a symlink.
 build_sessions sessions-linked-project
 environment "$PRIMARY" "$SESSIONS/s4/scratchpad" >>"$CONFIG/projects/-p/s2.jsonl"
-LOCKED="$CASE/locked"
-mkdir "$LOCKED"
-mv "$OTHER_CONFIG/projects/-p" "$LOCKED/p"
-ln -s "$LOCKED/p" "$OTHER_CONFIG/projects/-p"
-refused "cannot look up $OTHER_CONFIG/projects/-p: Permission denied" "a project's directory linked into a locked one"
+mv "$OTHER_CONFIG/projects/-p" "$CASE/p"
+ln -s "$CASE/p" "$OTHER_CONFIG/projects/-p"
 run --all --own-scratchpad "$PAD"
-check "$RC" "0" "a project's directory that is a readable symlink: exit 0"
+check "$RC" "0" "a project's directory that is a symlink: exit 0"
 check "$(pads)" "s1/scratchpad s4/scratchpad s5/scratchpad s6/scratchpad s9/scratchpad " \
-  "a project's directory that is a readable symlink: its running session's scratchpad is kept"
-
-build_sessions sessions-locked-projects
-LOCKED="$CASE/locked"
-mkdir "$LOCKED"
-mv "$OTHER_CONFIG/projects" "$LOCKED/projects"
-ln -s "$LOCKED/projects" "$OTHER_CONFIG/projects"
-refused "cannot look up $OTHER_CONFIG/projects: Permission denied" "projects/ linked into a locked directory"
+  "a project's directory that is a symlink: its running session's scratchpad is kept"
 
 # A dead session's unreadable transcript, and its unreadable directory of
 # subagent transcripts, are passed over, also while a running session has
@@ -931,18 +868,6 @@ chmod 755 "$CONFIG/projects/-p/s3.jsonl" "$CONFIG/projects/-p/s2"
 check "$RC" "0" "a dead session's unreadable transcript: exit 0"
 check "$(pads)" "s1/scratchpad s3/scratchpad s4/scratchpad s5/scratchpad s6/scratchpad s9/scratchpad " \
   "a dead session's unreadable transcript: its scratchpad is left, and the other dead sessions' go"
-
-# A home directory that can be searched and not listed, which hides the
-# accounts' directories in it.
-build_sessions sessions-unlistable-home
-BEFORE=$(snapshot)
-chmod 300 "$HOME_DIR"
-run --all --own-scratchpad "$PAD" --review-state --scratchpad --tmp
-chmod 755 "$HOME_DIR"
-check "$RC:$OUT" "1:" "a home directory of mode 300: exit 1, nothing on stdout"
-check_contains "$ERR" "cannot list the home directory $HOME_DIR; nothing was removed" \
-  "a home directory of mode 300: stderr names it"
-check "$(snapshot)" "$BEFORE" "a home directory of mode 300: nothing removed"
 
 # What is absent, or no directory, holds no record and is passed over.
 build_sessions sessions-no-directory
