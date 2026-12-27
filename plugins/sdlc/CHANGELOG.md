@@ -1,5 +1,40 @@
 # sdlc changelog
 
+## 0.127.0 — 2026-12-26
+
+`/sdlc:orchestrate-cleanup --all` no longer deletes files that running
+sessions are using. It deleted the scratchpad of every session but its
+own, running or not and of any repository, and everything under
+`.claude/tmp/` while another session of the repository was using it.
+
+- **`--all` deletes the scratchpads of this repository's dead sessions
+  only.** It keeps a running session's scratchpad, and neither lists
+  nor deletes that of another repository's session. A session is this
+  repository's when it was started in the primary clone or one of its
+  worktrees, under any Claude account on the machine, and is running
+  when the process its session record names is alive and started at the
+  time the record gives.
+- **`--all` keeps `.claude/tmp/` while another session of this
+  repository is running or a locked worktree remains**, and prints one
+  `keep .claude/tmp:` line saying why, with the PID and name of each
+  such session. Otherwise it deletes everything in it.
+- **A locked worktree no longer keeps the scratchpads.** A running
+  agent's session is running, and that keeps its scratchpad.
+- **`--all --scratchpad` also deletes the scratchpads of this
+  repository's other running sessions.** Each line names its session's
+  PID and name, and the session running the cleanup keeps its own.
+- **`--all --tmp` deletes everything in `.claude/tmp/` anyway**, after
+  an `in-use .claude/tmp:` line naming the PID and name of each other
+  running session of this repository.
+- **A session record that cannot be read stops `--all` with nothing
+  deleted**, since its session would otherwise pass for a dead one. A
+  folder the cleanup cannot look into is passed over.
+- **`sdlc-orchestrate-cleanup --scratchpad <path>` is now
+  `--own-scratchpad <path>`**, the scratchpad of the session running
+  the cleanup. `--scratchpad` and `--tmp` are switches that go with
+  `--all` only; with a PR either is a usage error, and the per-PR form
+  deletes what it did before.
+
 ## 0.126.0 — 2026-12-25
 
 sdlc has a tenet about delivering: **"Claude delivers.** A run that does
