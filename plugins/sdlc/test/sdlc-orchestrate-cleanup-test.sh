@@ -23,8 +23,10 @@
 # scratch and the scratchpads of this repository's dead sessions; which
 # sessions count as running, this repository's, and the one running the
 # cleanup, across config directories; what --scratchpad and --tmp add; an
-# unreadable session record, or a directory of them that cannot be looked
-# up or listed, failing --all with nothing removed; removal of a dirty, unpushed worktree;
+# unreadable session record or running session's transcript, or a
+# directory of either that cannot be looked up or listed, failing --all
+# with nothing removed, and a dead session's unreadable transcript passed
+# over; removal of a dirty, unpushed worktree;
 # locked worktrees -- a live lock, a dead pid, a reused pid, a lock of
 # another reason -- kept, with and without --stale-locks, and the
 # worktree around a kept one; under --pr, the invoking session's live lock on a recorded agent's worktree released and
@@ -875,6 +877,60 @@ refused "cannot look up $OTHER_CONFIG/sessions: Permission denied" "sessions/ li
 build_sessions sessions-unlistable
 LOCKED="$OTHER_CONFIG/sessions"
 refused "cannot read the session records in $OTHER_CONFIG/sessions" "sessions/ of mode 000"
+
+# A running session's transcript that cannot be read, of this repository
+# (s4), of another one (s5) and of the session running the cleanup (s1),
+# while the dead s2's transcript names the same scratchpad.
+build_sessions sessions-unreadable-transcript
+for id in s1 s4 s5; do
+  environment "$PRIMARY" "$SESSIONS/$id/scratchpad" >>"$CONFIG/projects/-p/s2.jsonl"
+done
+for LOCKED in "$CONFIG/projects/-p/s1.jsonl" "$OTHER_CONFIG/projects/-p/s4.jsonl" "$CONFIG/projects/-p/s5.jsonl"; do
+  refused "cannot read the running session's transcript $LOCKED" "a running session's transcript ${LOCKED##*/} of mode 000"
+done
+
+# A directory such a transcript lies in that cannot be read.
+for LOCKED in "$OTHER_CONFIG/projects" "$OTHER_CONFIG/projects/-p"; do
+  refused "cannot list the transcripts in $OTHER_CONFIG/projects" "${LOCKED#"$OTHER_CONFIG/"} of mode 000"
+done
+BEFORE=$(snapshot)
+chmod 600 "$OTHER_CONFIG/projects/-p"
+run --all --own-scratchpad "$PAD"
+chmod 755 "$OTHER_CONFIG/projects/-p"
+check "$RC:$OUT" "1:" "projects/-p of mode 600: exit 1, nothing on stdout"
+check "$(snapshot)" "$BEFORE" "projects/-p of mode 600: nothing removed"
+
+# Such a directory behind a symlink, locked and then readable.
+build_sessions sessions-linked-project
+environment "$PRIMARY" "$SESSIONS/s4/scratchpad" >>"$CONFIG/projects/-p/s2.jsonl"
+LOCKED="$CASE/locked"
+mkdir "$LOCKED"
+mv "$OTHER_CONFIG/projects/-p" "$LOCKED/p"
+ln -s "$LOCKED/p" "$OTHER_CONFIG/projects/-p"
+refused "cannot look up $OTHER_CONFIG/projects/-p: Permission denied" "a project's directory linked into a locked one"
+run --all --own-scratchpad "$PAD"
+check "$RC" "0" "a project's directory that is a readable symlink: exit 0"
+check "$(pads)" "s1/scratchpad s4/scratchpad s5/scratchpad s6/scratchpad s9/scratchpad " \
+  "a project's directory that is a readable symlink: its running session's scratchpad is kept"
+
+build_sessions sessions-locked-projects
+LOCKED="$CASE/locked"
+mkdir "$LOCKED"
+mv "$OTHER_CONFIG/projects" "$LOCKED/projects"
+ln -s "$LOCKED/projects" "$OTHER_CONFIG/projects"
+refused "cannot look up $OTHER_CONFIG/projects: Permission denied" "projects/ linked into a locked directory"
+
+# A dead session's unreadable transcript, and its unreadable directory of
+# subagent transcripts, are passed over, also while a running session has
+# no transcript.
+build_sessions sessions-unreadable-dead
+rm "$OTHER_CONFIG/projects/-p/s4.jsonl"
+chmod 000 "$CONFIG/projects/-p/s3.jsonl" "$CONFIG/projects/-p/s2"
+run --all --own-scratchpad "$PAD"
+chmod 755 "$CONFIG/projects/-p/s3.jsonl" "$CONFIG/projects/-p/s2"
+check "$RC" "0" "a dead session's unreadable transcript: exit 0"
+check "$(pads)" "s1/scratchpad s3/scratchpad s4/scratchpad s5/scratchpad s6/scratchpad s9/scratchpad " \
+  "a dead session's unreadable transcript: its scratchpad is left, and the other dead sessions' go"
 
 # A home directory that can be searched and not listed, which hides the
 # accounts' directories in it.

@@ -79,7 +79,14 @@
 #     an `environment` attachment of its transcript,
 #     projects/<project>/<session-id>.jsonl. A path anywhere else in a
 #     transcript is something the session read. A session has more than one
-#     scratchpad when its `environment` entries name more than one.
+#     scratchpad when its `environment` entries name more than one. A
+#     running session's transcript that cannot be read ends the run with
+#     exit 1, since a dead session's transcript may name the same
+#     scratchpad. So does a projects/ or projects/<project> that cannot be
+#     looked up or listed, since it may hold such a transcript. A running
+#     session with no transcript does not end the run, and a dead session's
+#     unreadable transcript is passed over: nothing is removed on its
+#     account.
 #   - A session is this repository's when it was started in the primary
 #     clone or one of its worktrees: its first `environment` entry's
 #     workingDirectory, or, for a running session only, its record's
@@ -169,8 +176,9 @@
 #   1  an action or step failed, its failure line on stdout; or a
 #      command the script ran outside an action failed, its error on
 #      stderr above the script's line; or, under --all, a session record
-#      could not be read, or a directory that may hold some could not be
-#      looked up or listed, and nothing was removed
+#      or a running session's transcript could not be read, or a directory
+#      that may hold one could not be looked up or listed, and nothing was
+#      removed
 #   2  a usage error; nothing was run
 #   3  --pr: the PR is open; nothing was removed
 #   4  the default branch could not be resolved; nothing was removed
@@ -673,15 +681,15 @@ config_dirs() {
 
 # transcript_pads -- print one line per session and scratchpad its
 # transcript names: <session id> SEP <directory it started in> SEP
-# <scratchpad>. A transcript that cannot be read adds no line, so nothing
-# is removed on its account; its error goes to stderr. Reads `configs`,
-# the lines config_dirs prints.
+# <scratchpad>. A transcript that cannot be read adds no line, and its
+# error goes to stderr; require_transcripts decides whether that ends the
+# run. Reads `configs`, the lines config_dirs prints.
 transcript_pads() {
   local dir
   # find exits non-zero when a grep it ran matched nothing.
   while IFS= read -r dir; do
     [ -n "$dir" ] && [ -d "$dir/projects" ] || continue
-    find "$dir/projects/" -mindepth 2 -maxdepth 2 -name '*.jsonl' \
+    find -L "$dir/projects/" -mindepth 2 -maxdepth 2 -name '*.jsonl' \
       -exec grep -aHF '"scratchpadDirectory"' {} + || :
   done <<<"$configs" |
     jq -Rnr --arg sep "$SEP" '
@@ -728,6 +736,39 @@ running_sessions() {
   done <<<"$configs"
 }
 
+# require_transcripts -- return 0 when transcript_pads could read the
+# transcript of every running session that has one. Exits 1, naming the
+# path, on a running session's transcript that cannot be read, and on a
+# projects directory, or a project's directory in it, that cannot be looked
+# up or listed. Reads `configs`, as transcript_pads does, and `running`,
+# the lines running_sessions prints.
+require_transcripts() {
+  local dir found path id rest ids=$'\n'
+  while IFS=$SEP read -r id rest; do
+    [ -z "$id" ] || ids=$ids$id$'\n'
+  done <<<"$running"
+  while IFS= read -r dir; do
+    [ -n "$dir" ] || continue
+    is_directory "$dir/projects" || continue
+    found=$(find "$dir/projects/" -mindepth 1 -maxdepth 1 || exit) ||
+      fail 1 "cannot list the transcripts in $dir/projects; nothing was removed"
+    # find -L passes over a symlink whose target it cannot look up.
+    while IFS= read -r path; do
+      [ -z "$path" ] || is_directory "$path" || :
+    done <<<"$found"
+    found=$(find -L "$dir/projects/" -mindepth 2 -maxdepth 2 -name '*.jsonl' || exit) ||
+      fail 1 "cannot list the transcripts in $dir/projects; nothing was removed"
+    while IFS= read -r path; do
+      id=${path##*/}
+      case "$ids" in
+        *$'\n'"${id%.jsonl}"$'\n'*)
+          [ -r "$path" ] || fail 1 "cannot read the running session's transcript $path; nothing was removed"
+          ;;
+      esac
+    done <<<"$found"
+  done <<<"$configs"
+}
+
 # PADS holds the scratchpads the run removes, one line each: <path>, then
 # ` (in use by pid <pid>, <name>)` after a SEP for a running session's.
 # OTHERS names the other running sessions of this repository, as
@@ -745,6 +786,7 @@ if [ -n "$all" ]; then
   transcripts=$(transcript_pads || exit) || fail 1 "reading the session transcripts failed; nothing was removed"
   running=$(running_sessions || exit) || exit
   running=$(printf '%s\n' "$running" | LC_ALL=C sort -u || exit) || fail 1 "sorting the sessions failed"
+  require_transcripts
 
   # Each a newline-delimited list with a newline at each end: the ids of
   # the session running the cleanup, and the scratchpads no dead session's
