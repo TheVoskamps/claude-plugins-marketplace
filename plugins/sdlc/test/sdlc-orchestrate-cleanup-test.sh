@@ -663,8 +663,6 @@ check "$(printf '%s ' "$SESSIONS"/*/*)" "$PAD $SESSIONS/s2/tasks " \
   "--stale-locks, only a stale lock: and every other scratchpad"
 
 # --- sessions ----------------------------------------------------------------
-# The record of s1 is this shell's, the one running the cleanup, and that of
-# a running session OTHER_PID's.
 # pads -- the scratchpads left, one line, relative to SESSIONS.
 pads() {
   (cd "$SESSIONS" && printf '%s ' */scratchpad)
@@ -681,7 +679,8 @@ pads() {
 #       CLAUDE_CONFIG_DIR names
 #   s9  named by no `environment` entry, only by other entries of s2's
 #       transcript and by a subagent's transcript
-# s5 has its own process, OUTSIDE_PID.
+# s1's record names this shell's pid, s4's OTHER_PID, and s5's and s7's
+# OUTSIDE_PID.
 build_sessions() {
   build "$1"
   OUTSIDE="$CASE/outside"

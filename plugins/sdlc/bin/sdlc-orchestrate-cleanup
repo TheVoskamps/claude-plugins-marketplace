@@ -10,7 +10,7 @@
 # the run removes goes whatever it holds: a worktree with `--force`, a
 # branch with `-D`, and scratch with `rm -rf`, so uncommitted or unpushed
 # work in it goes too. What it keeps is stated under "Keeps" below, and
-# nowhere else. Review state, and the agents a PR's state names, are read
+# for scratchpads under "Sessions". Review state, and the agents a PR's state names, are read
 # and deleted only through `sdlc-agent-result-persist`. The PR is read
 # through github-prs' `pr-view` and `pr-closing-issues`, an issue's state
 # through issues' `issue-view`, an issue branch's issues through
@@ -69,8 +69,9 @@
 #   - A session is running when its record, sessions/<pid>.json, names a
 #     `pid` that is a running process whose start time in UTC is the
 #     record's `procStart`. Every other session is dead. A record that
-#     cannot be read, or lacks a field the script needs, ends the run with
-#     exit 1, since its session would otherwise pass for a dead one.
+#     cannot be read, lacks a field the script needs, or gives `procStart`
+#     in another form than `ps -o lstart=` prints ends the run with exit 1,
+#     since its session would otherwise pass for a dead one.
 #   - A session's scratchpad is attachment.snapshot.scratchpadDirectory in
 #     an `environment` attachment of its transcript,
 #     projects/<project>/<session-id>.jsonl. A path anywhere else in a
@@ -83,9 +84,10 @@
 #     worktree, lies under a worktree git lists.
 #   - The session running the cleanup is the one whose scratchpad is
 #     --own-scratchpad's.
-#   - A scratchpad of a running session is kept as that session's when a
-#     dead session's transcript names it too. The scratchpad of another
-#     repository's session is neither removed nor listed.
+#   - A scratchpad of a running session is kept without --scratchpad, and
+#     prints no line. It counts as that session's when a dead session's
+#     transcript names it too. The scratchpad of another repository's
+#     session is neither removed nor listed.
 #
 # Keeps. Every removal above is subject to these rules, and each item
 # they keep prints a `keep` line -- `would-keep` under --dry-run -- which
@@ -665,7 +667,9 @@ transcript_pads() {
 
 # running_sessions -- print one line per running session: <session id> SEP
 # <the directory its record names> SEP <pid>, <name>. Exits 1, naming the
-# file, on a record it cannot read.
+# file, on a record it cannot read. A `procStart` in another form than
+# started_at compares is such a record: it would never match, and the
+# session would pass for a dead one.
 running_sessions() {
   local dir records record line id cwd pid start name
   while IFS= read -r dir; do
