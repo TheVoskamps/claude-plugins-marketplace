@@ -39,7 +39,9 @@
 #                       branch and issue branch, every top-level
 #                       .claude/tmp/ entry, and the scratchpad of every
 #                       dead session of this repository, as "Sessions"
-#                       defines them.
+#                       defines them. A .claude/tmp/ that cannot be looked
+#                       into is passed over, with find's error on stderr,
+#                       and does not change the exit status.
 #   --own-scratchpad <path>
 #                       the scratchpad of the session running the cleanup,
 #                       whose last component is `scratchpad`. It is kept.
