@@ -2,26 +2,26 @@
 #
 # sdlc-orchestrate-cleanup -- remove what sdlc runs leave behind in this
 # repository, for one merged or closed pull request or for the whole
-# repository, keeping what a running agent may still use, and bring the
-# default branch up to date. Asks nothing.
+# repository, and bring the default branch up to date. Asks nothing.
 #
 # The default branch comes from git-tools' `git-default-branch`, and is
 # never removed. No branch on origin is ever deleted or pushed to. What
 # the run removes goes whatever it holds: a worktree with `--force`, a
 # branch with `-D`, and scratch with `rm -rf`, so uncommitted or unpushed
 # work in it goes too. What it keeps is stated under "Keeps" below, and
-# nowhere else. Review state, and the agents a PR's state names, are read
-# and deleted only through `sdlc-agent-result-persist`. The PR is read
-# through github-prs' `pr-view` and `pr-closing-issues`, an issue's state
-# through issues' `issue-view`, an issue branch's issues through
-# git-tools' `git-issue-branch decode`, and this checkout's repository is
-# the one github-tools' `github-ref origin` reports. Every executable is
-# called by name off PATH. Worktrees, branches and scratch are those of
-# the primary clone, whichever of its worktrees the script runs in. Runs
-# under the bash 3.2 macOS ships.
+# for scratchpads under "Sessions". Review state, and the agents a PR's
+# state names, are read and deleted only through
+# `sdlc-agent-result-persist`. The PR is read through github-prs'
+# `pr-view` and `pr-closing-issues`, an issue's state through issues'
+# `issue-view`, an issue branch's issues through git-tools'
+# `git-issue-branch decode`, and this checkout's repository is the one
+# github-tools' `github-ref origin` reports. Every executable is called by
+# name off PATH. Worktrees, branches and scratch are those of the primary
+# clone, whichever of its worktrees the script runs in. Runs under the
+# bash 3.2 macOS ships.
 #
 # Usage: sdlc-orchestrate-cleanup --pr <PR> [--stale-locks] [--review-state] [--dry-run]
-#        sdlc-orchestrate-cleanup --all --scratchpad <path> [--stale-locks] [--review-state] [--dry-run]
+#        sdlc-orchestrate-cleanup --all --own-scratchpad <path> [--scratchpad] [--tmp] [--stale-locks] [--review-state] [--dry-run]
 #
 #   --pr <PR>           the pull request, in any form pr-view accepts. It
 #                       must be merged or closed, and in this checkout's
@@ -37,12 +37,22 @@
 #   --all               the whole repository: every worktree under
 #                       .claude/worktrees/, every local worktree-agent-<id>
 #                       branch and issue branch, every top-level
-#                       .claude/tmp/ entry, and every per-session
-#                       scratchpad beside --scratchpad's.
-#   --scratchpad <path> this session's scratchpad, whose last component
-#                       is `scratchpad`; the directory two levels above
-#                       it holds one <session-id>/scratchpad/ per
-#                       session. It is kept.
+#                       .claude/tmp/ entry, and the scratchpad of every
+#                       dead session of this repository, as "Sessions"
+#                       defines them. A .claude/tmp/ that cannot be looked
+#                       into is passed over, with find's error on stderr,
+#                       and does not change the exit status.
+#   --own-scratchpad <path>
+#                       the scratchpad of the session running the cleanup,
+#                       whose last component is `scratchpad`. It is kept.
+#   --scratchpad        with --all: also remove the scratchpads of this
+#                       repository's running sessions, the line of each
+#                       ending in ` (in use by pid <pid>, <name>)`.
+#   --tmp               with --all: remove the .claude/tmp/ entries even
+#                       where "Keeps" would keep them. When another session
+#                       of this repository is running, an `in-use
+#                       .claude/tmp: pid <pid>, <name>` line, naming each
+#                       such session, comes before their lines.
 #   --stale-locks       also remove a worktree whose lock is stale, as
 #                       "Keeps" defines it.
 #   --review-state      also delete review state: the PR's under --pr,
@@ -54,6 +64,41 @@
 #                       nothing; the `sdlc-agent-result-persist` calls
 #                       that read the review state still move old-layout
 #                       state into place, as every call of that CLI does
+#
+# Sessions. --all reads them, before it removes anything, from every
+# Claude config directory: ~/.claude, each ~/.claude.<account>, and
+# $CLAUDE_CONFIG_DIR when set.
+#   - A session is running when its record, sessions/<pid>.json, names a
+#     `pid` that is a running process whose start time in UTC is the
+#     record's `procStart`. Every other session is dead. A record that
+#     cannot be read, lacks a field the script needs, or gives `procStart`
+#     in another form than `ps -o lstart=` prints ends the run with exit 1,
+#     since its session would otherwise pass for a dead one.
+#   - A directory that cannot be looked into is passed over. When it is a
+#     config directory's sessions/, or the config directory itself, that
+#     directory's transcripts are passed over with it, since nothing tells
+#     which of its sessions are running.
+#   - A session's scratchpad is attachment.snapshot.scratchpadDirectory in
+#     an `environment` attachment of its transcript,
+#     projects/<project>/<session-id>.jsonl. A path anywhere else in a
+#     transcript is something the session read. A session has more than one
+#     scratchpad when its `environment` entries name more than one. A
+#     transcript that cannot be read is passed over: nothing is removed on
+#     its account.
+#   - A session is this repository's when it was started in the primary
+#     clone or one of its worktrees: its first `environment` entry's
+#     workingDirectory, or, for a running session only, its record's
+#     `cwd`, is in a checkout of this repository, or, when git finds no
+#     repository there, as in a removed worktree, lies under a worktree
+#     git lists.
+#   - The session running the cleanup is the one whose scratchpad is
+#     --own-scratchpad's.
+#   - A scratchpad of a running session is kept without --scratchpad, and
+#     prints no line. It counts as that session's when a dead session's
+#     transcript names it too. The scratchpad of another repository's
+#     session is neither removed nor listed, and one that a running session
+#     of another repository names stays so when a session of this
+#     repository names it too.
 #
 # Keeps. Every removal above is subject to these rules, and each item
 # they keep prints a `keep` line -- `would-keep` under --dry-run -- which
@@ -98,36 +143,40 @@
 #     worktree only when the switch or detach below failed: a branch it
 #     stays on because no move was attempted is kept, or not, by the rules
 #     above, with the same line under --dry-run as in a real run.
-#   - Under --all, while a locked worktree remains under
-#     .claude/worktrees/ after the removals, no per-session scratchpad and
-#     nothing under .claude/tmp/ is removed: one `keep scratchpads: <n>
-#     locked worktree(s)` line stands in place of the scratchpad lines,
-#     and one `keep .claude/tmp: <n> locked worktree(s)` line in place of
-#     the .claude/tmp/ lines. Under --pr only the PR's worktrees are
-#     counted: while one of them remains locked, its .claude/tmp/ entries
-#     are kept, with the one `keep .claude/tmp` line.
+#   - Under --all without --tmp, nothing under .claude/tmp/ is removed
+#     while a locked worktree remains under .claude/worktrees/ after the
+#     removals, another session of this repository is running, or a config
+#     directory the run finds has session records it cannot look at: one
+#     `keep .claude/tmp: <reason>` line stands in place of its entries' lines,
+#     the reason `<n> locked worktree(s)`, `in use by pid <pid>, <name>`
+#     naming each such session, `cannot look into <config dir>/sessions`,
+#     or several of these joined by `; `. Under --pr only the PR's
+#     worktrees are counted, and no session is: while one of them remains
+#     locked, its .claude/tmp/ entries are kept, with the one `keep
+#     .claude/tmp: <n> locked worktree(s)` line.
 #
 # Stdout is one line per item, `<action> <category> <item>`, the action
 # `delete` or `remove` -- `would-delete` or `would-remove` under
 # --dry-run -- and the category `review-state`, `worktree`, `branch`,
-# `scratch` or `scratchpad`, and the `keep` lines "Keeps" states, among
-# them in the order their items come up. An action that fails
-# is followed by `failed <action> <category> <item>: <its error>`, and the
-# rest carry on. A run that is not --dry-run puts the primary clone on
-# the default branch before it deletes any branch -- `git switch`, unless
-# another worktree has the default branch checked out, in which case a
-# primary clone on a branch the run deletes is detached with `git switch
-# --detach`. The run ends with `git worktree prune`,
-# `git fetch --all --prune` and `git -C <path> pull --ff-only` in the
-# worktree holding the default branch. A step that fails prints
-# `failed <step>: <its error>`.
+# `scratch` or `scratchpad`, and the `keep` lines "Keeps" and the
+# `in-use` line --tmp states, among them in the order their items come up.
+# An action that fails is followed by `failed <action> <category> <item>:
+# <its error>`, and the rest carry on. A run that is not --dry-run puts
+# the primary clone on the default branch before it deletes any branch --
+# `git switch`, unless another worktree has the default branch checked
+# out, in which case a primary clone on a branch the run deletes is
+# detached with `git switch --detach`. The run ends with
+# `git worktree prune`, `git fetch --all --prune` and
+# `git -C <path> pull --ff-only` in the worktree holding the default
+# branch. A step that fails prints `failed <step>: <its error>`.
 #
 # Exit statuses:
 #   0  every action and step succeeded, or --dry-run printed its items;
 #      a keep is no failure
 #   1  an action or step failed, its failure line on stdout; or a
 #      command the script ran outside an action failed, its error on
-#      stderr above the script's line
+#      stderr above the script's line; or, under --all, a session record
+#      could not be read, and nothing was removed
 #   2  a usage error; nothing was run
 #   3  --pr: the PR is open; nothing was removed
 #   4  the default branch could not be resolved; nothing was removed
@@ -144,7 +193,7 @@ fail() {
   exit "$1"
 }
 
-usage="usage: $PROGRAM --pr <PR> [--stale-locks] [--review-state] [--dry-run] | --all --scratchpad <path> [--stale-locks] [--review-state] [--dry-run]"
+usage="usage: $PROGRAM --pr <PR> [--stale-locks] [--review-state] [--dry-run] | --all --own-scratchpad <path> [--scratchpad] [--tmp] [--stale-locks] [--review-state] [--dry-run]"
 
 # usage_error <message> -- print <message> and the synopsis, and exit 2.
 usage_error() {
@@ -165,23 +214,33 @@ trap 'fail 1 "\`$BASH_COMMAND\` failed (exit $?)"' ERR
 # off it.
 pr=
 all=
-scratchpad=
+own_scratchpad=
+running_scratchpads=
+tmp_anyway=
 dry=
 review_state=
 stale_locks=
 while [ "$#" -gt 0 ]; do
   case "$1" in
-    --pr | --scratchpad)
+    --pr | --own-scratchpad)
       [ "$#" -ge 2 ] || usage_error "\`$1\` needs a value."
       [ -n "$2" ] || usage_error "\`$1\` needs a non-empty value."
       case "$1" in
         --pr) pr=$2 ;;
-        --scratchpad) scratchpad=$2 ;;
+        --own-scratchpad) own_scratchpad=$2 ;;
       esac
       shift 2
       ;;
     --all)
       all=yes
+      shift
+      ;;
+    --scratchpad)
+      running_scratchpads=yes
+      shift
+      ;;
+    --tmp)
+      tmp_anyway=yes
       shift
       ;;
     --dry-run)
@@ -202,16 +261,18 @@ done
 
 if [ -n "$pr" ]; then
   [ -z "$all" ] || usage_error "\`--pr\` and \`--all\` are two scopes; pass one."
-  [ -z "$scratchpad" ] || usage_error "\`--scratchpad\` goes with \`--all\` only."
+  [ -z "$own_scratchpad" ] || usage_error "\`--own-scratchpad\` goes with \`--all\` only."
+  [ -z "$running_scratchpads" ] || usage_error "\`--scratchpad\` goes with \`--all\` only."
+  [ -z "$tmp_anyway" ] || usage_error "\`--tmp\` goes with \`--all\` only."
 else
   [ -n "$all" ] || usage_error "No scope was supplied: pass \`--pr <PR>\` or \`--all\`."
-  [ -n "$scratchpad" ] || usage_error "\`--all\` needs \`--scratchpad <path>\`."
-  while [ "$scratchpad" != / ] && [ "${scratchpad%/}" != "$scratchpad" ]; do
-    scratchpad=${scratchpad%/}
+  [ -n "$own_scratchpad" ] || usage_error "\`--all\` needs \`--own-scratchpad <path>\`."
+  while [ "$own_scratchpad" != / ] && [ "${own_scratchpad%/}" != "$own_scratchpad" ]; do
+    own_scratchpad=${own_scratchpad%/}
   done
-  [ "${scratchpad##*/}" = scratchpad ] ||
-    usage_error "\`--scratchpad\` must name a directory called \`scratchpad\`, not \`$scratchpad\`."
-  [ -d "$scratchpad" ] || usage_error "\`--scratchpad\` names no directory: \`$scratchpad\`."
+  [ "${own_scratchpad##*/}" = scratchpad ] ||
+    usage_error "\`--own-scratchpad\` must name a directory called \`scratchpad\`, not \`$own_scratchpad\`."
+  [ -d "$own_scratchpad" ] || usage_error "\`--own-scratchpad\` names no directory: \`$own_scratchpad\`."
 fi
 
 default=$(git-default-branch || exit) ||
@@ -277,32 +338,38 @@ squeeze() {
   printf '%s\n' "${text% }"
 }
 
+# started_at <pid> <date> -- succeed when <pid> is a running process that
+# started at <date>, a UTC time as `ps -o lstart=` prints it in the C
+# locale. The start time is compared because a PID alone is reused.
+started_at() {
+  local started
+  # ps prints the start time in the local zone and locale unless told
+  # otherwise. Runs of spaces are collapsed on both sides because ps pads a
+  # one-digit day.
+  started=$(TZ=UTC LC_ALL=C ps -o lstart= -p "$1" 2>/dev/null || exit) || return 1
+  [ -n "$started" ] && [ "$(squeeze "$started")" = "$(squeeze "$2")" ]
+}
+
 # lock_state <reason> -- set LOCK_STATE to `live` when <reason> is a
 # harness lock, `claude agent agent-<id> (pid <pid> start <date>)`, whose
 # <pid> is a running process that started at <date>; to `stale` when it
 # is a harness lock whose <pid> is gone or started at another time; and
 # to `other` for any other reason. Sets LOCK_PID to <pid>, empty for
-# `other`. The start time is compared because a PID alone is reused.
+# `other`.
 lock_state() {
-  local re='^claude agent agent-[^ ]+ \(pid ([0-9]+) start (.+)\)$' start started
+  local re='^claude agent agent-[^ ]+ \(pid ([0-9]+) start (.+)\)$'
   LOCK_STATE=other
   LOCK_PID=
   [[ $1 =~ $re ]] || return 0
   LOCK_PID=${BASH_REMATCH[1]}
-  start=${BASH_REMATCH[2]}
-  # The harness writes <date> in UTC, in the C locale's day and month
-  # names, and ps prints the start time in the local zone unless told
-  # otherwise, so ps is read under TZ=UTC LC_ALL=C. Runs of spaces are
-  # collapsed on both sides because ps pads a one-digit day.
-  started=$(TZ=UTC LC_ALL=C ps -o lstart= -p "$LOCK_PID" 2>/dev/null || exit) || started=
   LOCK_STATE=stale
-  if [ -n "$started" ] && [ "$(squeeze "$started")" = "$(squeeze "$start")" ]; then
+  if started_at "$LOCK_PID" "${BASH_REMATCH[2]}"; then
     LOCK_STATE=live
   fi
 }
 
-# The field separator of the worktree lines. A tab or any other
-# whitespace character would not do: `read` merges a run of IFS
+# The field separator of the worktree and session lines. A tab or any
+# other whitespace character would not do: `read` merges a run of IFS
 # whitespace into one separator, so an empty field would take the next
 # field's value.
 SEP=$'\x1f'
@@ -534,6 +601,213 @@ EOF
   FATE=delete
 }
 
+# --- sessions ----------------------------------------------------------
+# The directories in_repo has decided, each a newline-delimited list with
+# a newline at each end.
+DIRS_IN=$'\n'
+DIRS_OUT=$'\n'
+
+# in_repo <directory> -- succeed when <directory> is in a checkout of this
+# repository, or, when git finds no repository there, lies under one of the
+# worktrees the run started with. Each directory is decided once. Reads
+# `root_common`, this repository's common git directory, and
+# `all_worktrees`.
+in_repo() {
+  local common path rest
+  [ -n "$1" ] || return 1
+  case "$DIRS_IN" in
+    *$'\n'"$1"$'\n'*) return 0 ;;
+  esac
+  case "$DIRS_OUT" in
+    *$'\n'"$1"$'\n'*) return 1 ;;
+  esac
+  if common=$(git -C "$1" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || exit); then
+    if [ "$common" -ef "$root_common" ]; then
+      DIRS_IN=$DIRS_IN$1$'\n'
+      return 0
+    fi
+  else
+    while IFS=$SEP read -r path rest; do
+      case "$1/" in
+        "$path/"*)
+          DIRS_IN=$DIRS_IN$1$'\n'
+          return 0
+          ;;
+      esac
+    done <<EOF
+$all_worktrees
+EOF
+  fi
+  DIRS_OUT=$DIRS_OUT$1$'\n'
+  return 1
+}
+
+# find_configs -- set `configs` to the Claude config directories whose
+# session records can be looked at, or that have no sessions/, one per
+# line, and `unseen` to `cannot look into <config dir>/sessions` for each
+# other one, joined by `; `. $CLAUDE_CONFIG_DIR counts once when it is also
+# one of the others.
+find_configs() {
+  local dir own=${CLAUDE_CONFIG_DIR:-} own_done=
+  configs=
+  unseen=
+  for dir in "$HOME/.claude" "$HOME"/.claude.* "$own"; do
+    [ -d "$dir" ] || continue
+    if [ "$dir" -ef "$own" ]; then
+      [ -z "$own_done" ] || continue
+      own_done=yes
+    fi
+    # The trailing `/.` makes ls fail on a directory that can be listed but
+    # not searched.
+    if ls "$dir/sessions/." >/dev/null 2>&1 ||
+      { [ -x "$dir" ] && [ ! -e "$dir/sessions" ] && [ ! -L "$dir/sessions" ]; }; then
+      configs=$configs$dir$'\n'
+    else
+      unseen="${unseen:+$unseen; }cannot look into $dir/sessions"
+    fi
+  done
+}
+
+# transcript_pads -- print one line per session and scratchpad its
+# transcript names: <session id> SEP <directory it started in> SEP
+# <scratchpad>. A transcript or directory that cannot be read adds no
+# line, and its error goes to stderr. Reads `configs`, as find_configs
+# sets it.
+transcript_pads() {
+  local dir
+  # find exits non-zero when a grep it ran matched nothing, and on a
+  # directory it cannot read.
+  while IFS= read -r dir; do
+    [ -n "$dir" ] && [ -d "$dir/projects" ] || continue
+    find -L "$dir/projects/" -mindepth 2 -maxdepth 2 -name '*.jsonl' \
+      -exec grep -aHF '"scratchpadDirectory"' {} + || :
+  done <<<"$configs" |
+    jq -Rnr --arg sep "$SEP" '
+      reduce (inputs
+        | index(".jsonl:") as $end | select($end)
+        | {id: (.[:$end] | split("/") | last), entry: (.[$end + 7:] | fromjson?)}
+        | select(.entry.type? == "attachment" and .entry.attachment.type? == "environment")
+        | {id, snapshot: .entry.attachment.snapshot}
+        | select(.snapshot.scratchpadDirectory? | type == "string")
+      ) as $e ({};
+        .[$e.id].dir //= ($e.snapshot.workingDirectory // "")
+        | .[$e.id].pads[$e.snapshot.scratchpadDirectory] = true)
+      | to_entries[] | .key as $id | .value.dir as $dir
+      | .value.pads | keys[] | [$id, $dir, .] | join($sep)'
+}
+
+# running_sessions -- print one line per running session: <session id> SEP
+# <the directory its record names> SEP <pid>, <name>. Exits 1, naming the
+# file, on a record it cannot read. A `procStart` in another form than
+# started_at compares is such a record: it would never match, and the
+# session would pass for a dead one. Reads `configs`, as transcript_pads
+# does.
+running_sessions() {
+  local dir record line id cwd pid start name
+  while IFS= read -r dir; do
+    [ -n "$dir" ] || continue
+    for record in "$dir/sessions/"[0-9]*.json; do
+      # A pattern that matches nothing stays as it is.
+      [ -e "$record" ] || [ -L "$record" ] || continue
+      line=$(jq -er --arg sep "$SEP" '
+        select((.pid | type) == "number" and ([.sessionId, .cwd, .procStart] | all(type == "string")))
+        | select(.procStart | test("^[A-Z][a-z]{2} +[A-Z][a-z]{2} +[0-9]{1,2} [0-9:]{8} [0-9]{4}$"))
+        | [.sessionId, .cwd, (.pid | tostring), .procStart, (.name // "unnamed")]
+        | map(gsub("[[:cntrl:]]"; " ")) | join($sep)' "$record" || exit) ||
+        fail 1 "cannot read the session record $record; nothing was removed"
+      IFS=$SEP read -r id cwd pid start name <<<"$line"
+      if started_at "$pid" "$start"; then
+        printf "%s$SEP%s$SEP%s\n" "$id" "$cwd" "$pid, $name"
+      fi
+    done
+  done <<<"$configs"
+}
+
+# PADS holds the scratchpads the run removes, one line each: <path>, then
+# ` (in use by pid <pid>, <name>)` after a SEP for a running session's.
+# OTHERS names the other running sessions of this repository, as
+# `pid <pid>, <name>` joined by `; `.
+PADS=
+OTHERS=
+unseen=
+if [ -n "$all" ]; then
+  # A ps that cannot report a process would make every session a dead one.
+  ps -o lstart= -p "$$" >/dev/null || fail 1 "ps cannot report a process's start time; nothing was removed"
+  root_common=$(git -C "$root" rev-parse --path-format=absolute --git-common-dir || exit) ||
+    fail 1 "git rev-parse --git-common-dir failed"
+  find_configs
+  # The transcripts are read before the records, so a session that starts
+  # in between is never one with a transcript and no record.
+  transcripts=$(transcript_pads || exit) || fail 1 "reading the session transcripts failed; nothing was removed"
+  running=$(running_sessions || exit) || exit
+  running=$(printf '%s\n' "$running" | LC_ALL=C sort -u || exit) || fail 1 "sorting the sessions failed"
+
+  # Each a newline-delimited list with a newline at each end: the ids of
+  # the session running the cleanup, and the scratchpads no dead session's
+  # transcript releases.
+  own_ids=$'\n'
+  held=$'\n'
+  while IFS=$SEP read -r id dir pad; do
+    [ "$pad" -ef "$own_scratchpad" ] || continue
+    own_ids=$own_ids$id$'\n'
+  done <<<"$transcripts"
+  while IFS=$SEP read -r id dir pad; do
+    case "$own_ids" in
+      *$'\n'"$id"$'\n'*) held=$held$pad$'\n' ;;
+    esac
+  done <<<"$transcripts"
+
+  # The scratchpads of this repository's other running sessions, one line
+  # each: <path> SEP <pid>, <name>.
+  in_use=
+  while IFS=$SEP read -r run_id run_cwd label; do
+    [ -n "$run_id" ] || continue
+    ours=
+    ! in_repo "$run_cwd" || ours=yes
+    run_pads=
+    while IFS=$SEP read -r id dir pad; do
+      [ "$id" = "$run_id" ] || continue
+      ! in_repo "$dir" || ours=yes
+      run_pads=$run_pads$pad$'\n'
+    done <<<"$transcripts"
+    case "$own_ids" in
+      *$'\n'"$run_id"$'\n'*) continue ;;
+    esac
+    if [ -z "$ours" ]; then
+      held=$held$run_pads
+      continue
+    fi
+    OTHERS="${OTHERS:+$OTHERS; }pid $label"
+    while IFS= read -r pad; do
+      [ -z "$pad" ] || in_use="$in_use$pad$SEP$label"$'\n'
+    done <<<"$run_pads"
+  done <<<"$running"
+
+  # Decided once every running session of another repository has added its
+  # scratchpads to `held`, since a session of each may name the same one.
+  running_held=
+  while IFS=$SEP read -r pad label; do
+    [ -n "$pad" ] || continue
+    if [ -n "$running_scratchpads" ] && [ -d "$pad" ]; then
+      case "$held" in
+        *$'\n'"$pad"$'\n'*) ;;
+        *) PADS="$PADS$pad$SEP (in use by pid $label)"$'\n' ;;
+      esac
+    fi
+    running_held=$running_held$pad$'\n'
+  done <<<"$in_use"
+  held=$held$running_held
+
+  while IFS=$SEP read -r id dir pad; do
+    [ -n "$pad" ] && [ -d "$pad" ] || continue
+    case "$held" in
+      *$'\n'"$pad"$'\n'*) continue ;;
+    esac
+    ! in_repo "$dir" || PADS=$PADS$pad$SEP$'\n'
+  done <<<"$transcripts"
+  PADS=$(printf '%s' "$PADS" | LC_ALL=C sort -u || exit) || fail 1 "sorting the scratchpads failed"
+fi
+
 # --- review state ------------------------------------------------------
 if [ -n "$review_state" ]; then
   if [ -n "$pr" ]; then
@@ -636,7 +910,7 @@ $remaining
 EOF
 
 # The number of locked worktrees that remain under .claude/worktrees/ and
-# hold the scratch back: under --pr the PR's alone.
+# hold .claude/tmp/ back: under --pr the PR's alone.
 locked_left=0
 while IFS=$SEP read -r path head branch locked reason; do
   [ -n "$locked" ] || continue
@@ -702,7 +976,7 @@ EOF
 # --- scratch -----------------------------------------------------------
 if [ -d "$root/.claude/tmp" ]; then
   entries=$(find "$root/.claude/tmp" -mindepth 1 -maxdepth 1 || exit) ||
-    fail 1 "find $root/.claude/tmp failed"
+    [ -n "$all" ] || fail 1 "find $root/.claude/tmp failed"
   entries=$(printf '%s\n' "$entries" | LC_ALL=C sort || exit) || fail 1 "sorting .claude/tmp/ failed"
   scratch=
   while IFS= read -r entry; do
@@ -720,9 +994,14 @@ if [ -d "$root/.claude/tmp" ]; then
   done <<EOF
 $entries
 EOF
-  if [ -n "$scratch" ] && [ "$locked_left" -gt 0 ]; then
-    printf '%skeep .claude/tmp: %s locked worktree(s)\n' "${dry:+would-}" "$locked_left"
+  why=
+  [ "$locked_left" -eq 0 ] || why="$locked_left locked worktree(s)"
+  [ -z "$OTHERS" ] || why="${why:+$why; }in use by $OTHERS"
+  [ -z "$unseen" ] || why="${why:+$why; }$unseen"
+  if [ -n "$scratch" ] && [ -n "$why" ] && [ -z "$tmp_anyway" ]; then
+    printf '%skeep .claude/tmp: %s\n' "${dry:+would-}" "$why"
   else
+    [ -z "$scratch" ] || [ -z "$OTHERS" ] || printf 'in-use .claude/tmp: %s\n' "$OTHERS"
     while IFS= read -r entry; do
       [ -n "$entry" ] || continue
       act remove scratch "$entry" rm -rf "$entry"
@@ -733,26 +1012,12 @@ EOF
 fi
 
 # --- scratchpads -------------------------------------------------------
-if [ -n "$all" ]; then
-  sessions=${scratchpad%/*}
-  sessions=${sessions%/*}
-  pads=
-  for pad in "$sessions"/*/scratchpad; do
-    [ -d "$pad" ] || continue
-    [ ! "$pad" -ef "$scratchpad" ] || continue
-    pads=$pads$pad$'\n'
-  done
-  if [ -n "$pads" ] && [ "$locked_left" -gt 0 ]; then
-    printf '%skeep scratchpads: %s locked worktree(s)\n' "${dry:+would-}" "$locked_left"
-  else
-    while IFS= read -r pad; do
-      [ -n "$pad" ] || continue
-      act remove scratchpad "$pad" rm -rf "$pad"
-    done <<EOF
-$pads
+while IFS=$SEP read -r pad use; do
+  [ -n "$pad" ] || continue
+  act remove scratchpad "$pad$use" rm -rf "$pad"
+done <<EOF
+$PADS
 EOF
-  fi
-fi
 
 # --- finish ------------------------------------------------------------
 if [ -z "$dry" ]; then

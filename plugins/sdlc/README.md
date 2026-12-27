@@ -749,27 +749,58 @@ its own, or `off` when `independent-review` is `off`.
 `/sdlc:orchestrate-cleanup --all` is for clearing up after many runs.
 It lists every worktree under `.claude/worktrees/`, every agent
 worktree's local branch, every issue branch whose issues are all
-closed, all `.claude/tmp/` scratch and every other session's
-scratchpad, asks for one go-ahead, and removes them. It deletes no
-other local branch.
+closed, all `.claude/tmp/` scratch and the scratchpad of every dead
+session of this repository, asks for one go-ahead, and removes them. It
+deletes no other local branch, and neither lists nor removes the
+scratchpad of another repository's session.
 
-Neither form takes what a running agent may still use, because other
-runs can be in flight in the same repository while a cleanup runs:
+A session is this repository's when it was started in the primary clone
+or one of its worktrees, under any Claude account on the machine. It is
+running when the process its session record names is alive and started
+at the time the record gives, since a PID alone gets reused. Every
+other session is dead.
+
+Unless you pass `--scratchpad` or `--tmp`, neither form takes what a
+running agent or session may still use, because other runs can be in
+flight in the same repository while a cleanup runs:
 
 - A locked worktree is kept, and so is any branch a remaining worktree
   has checked out. Agents run in locked worktrees, so a lock is how
   cleanup tells that one may still be at work.
 - A branch that names an open issue is kept, as is one naming an issue
   whose state cannot be read.
-- While a locked worktree remains, `--all` removes no scratchpad and
-  nothing under `.claude/tmp/`. The per-PR form holds back the PR's
-  `.claude/tmp/` scratch only while one of the PR's own worktrees
-  remains locked.
+- `--all` keeps the scratchpad of a running session, and prints no line
+  for it. A locked worktree holds no scratchpad back: a running agent's
+  session is running, and that keeps its scratchpad.
+- `--all` keeps everything under `.claude/tmp/` while another session
+  of this repository is running or a locked worktree remains. Its
+  entries are named after a task or a PR and nothing says which session
+  made them, so it is kept or removed whole. The per-PR form holds back
+  the PR's `.claude/tmp/` scratch only while one of the PR's own
+  worktrees remains locked.
 
-Each thing kept prints a `keep` line saying why, which is no failure.
-The per-PR form, run from the session that spawned the PR's agents,
-does remove their locked worktrees: that session runs it only once
-every agent it spawned has returned.
+Apart from a scratchpad, each thing kept that cleanup would otherwise
+remove prints a `keep` line saying why, which is no failure. The per-PR
+form, run from the session that spawned the PR's agents, does remove
+their locked worktrees: that session runs it only once every agent it
+spawned has returned.
+
+With `--all` only, each of these switches removes what a running
+session may be using, so you ask for it by name and see whose files
+they are before the go-ahead:
+
+- `--scratchpad` also removes the scratchpads of this repository's
+  other running sessions, each line naming its session's PID and name.
+  The session that runs the cleanup keeps its own.
+- `--tmp` removes everything under `.claude/tmp/` all the same, after
+  an `in-use` line naming the PID and name of each other running
+  session of this repository.
+
+`--all` reads every session record before it removes anything. One it
+cannot read stops the run with nothing removed, since its session would
+otherwise pass for a dead one. A folder it cannot look into is passed
+over, and `.claude/tmp/` is kept when that folder is an account's
+`sessions/`.
 
 With either form, `--stale-locks` also removes a locked worktree whose
 agent's session is no longer running, `--dry-run` lists what would go
@@ -900,8 +931,8 @@ The verbs you run:
 | `/sdlc:orchestrate <issue>…` | Plan, implement, review and bring to merge one or more issues, refusing any that fails the readiness check. |
 | `/sdlc:git-review-pr <PR> [--generator-effort <low\|medium\|high\|xhigh>] [--full] [--mode <mode>]` | Review one PR outside an orchestrate run. `--mode` is `code-and-instruction-markdown`, the default, or `documentation`. |
 | `/sdlc:git-review-pr <PR> --skill <name> [--level <low\|medium\|high\|xhigh\|max>]` | Run one review skill over one PR as a one-reviewer independent pass, outside an orchestrate run. `--level` is required with `--skill code-review` and refused with any other skill. |
-| `/sdlc:orchestrate-cleanup <PR> [--stale-locks] [--review-state] [--dry-run]` | Remove what one merged or closed PR left behind, keeping what a running agent may still use, then bring the default branch up to date. |
-| `/sdlc:orchestrate-cleanup --all [--stale-locks] [--review-state] [--dry-run]` | Remove what every run left in the repository, keeping what a running agent may still use, after one go-ahead. |
+| `/sdlc:orchestrate-cleanup <PR> [--stale-locks] [--review-state] [--dry-run]` | Remove what one merged or closed PR left behind, keeping the worktrees of agents that may still be running and touching no scratchpad, then bring the default branch up to date. |
+| `/sdlc:orchestrate-cleanup --all [--scratchpad] [--tmp] [--stale-locks] [--review-state] [--dry-run]` | Remove what every run left in the repository, after one go-ahead, keeping what a running agent or session may still use unless `--scratchpad` or `--tmp` asks for it. |
 | `/sdlc:orchestrate-analysis <PR>` | Report where one run's wall-clock time went, and how your picks compare with the recommendations per class of decision. |
 | `/sdlc:orchestrate-slug <issue>…` | Print a name for the Claude Code session that works on the issues: a complete plain-English phrase from their titles, in sentence case, then each issue as `#N` in the order given, the whole line at most 80 characters. Writes nothing. |
 | `/sdlc:tenets-test "<numbered list of tenets>"` | Grade each tenet in the list against sdlc's rules for writing a tenet, pass or fail with the evidence, then test the list as a set: whether each tenet settles a decision no other does, and whether each pair that can conflict has the intended winner. A tenet that another in the list overrides is left out of those tests across the list. Reads no issue and changes nothing. |
@@ -1036,7 +1067,7 @@ issue's state, and an issue whose state is unread counts as open.
 | `sdlc-decision` | Checks and stores a decision record and prints its question, stores your answer, prints a record or its question again, and reports whether a design question still waits on you. `ask` requires `--detail <plain\|detailed>`, the view it prints the question in, and `--format <markdown\|text>`, the layout; without either, or with any other value, it exits 2 and stores nothing. Under either view it refuses a record with an option lacking evidence. Under `plain` it also refuses, with exit 3 and a message naming the slot and the form, a record whose problem, option text, cost or reason holds any of these, whatever quote marks surround it: a backticked literal; a `<path>:<line>`; a Markdown heading marker, two to six `#` and a space; or a placeholder, lowercase letters, digits, hyphens or underscores between `<` and `>`, such as `<url>`. A single `#` before a number, as in an issue reference, is no heading marker, and a placeholder holding an uppercase letter or a space, such as `<N>`, is not refused. The check keys on forms that are code wherever they appear, never on punctuation: whether a quote is worth showing is the writer's to judge. `question --detail <plain\|detailed> --format <markdown\|text>` prints any record in the view and layout named, whatever `ask` was given, and with neither flag prints the question as `ask` printed it. `question` takes the two flags together: either one without the other is a usage error, as is `--format` on `answer`, `print` or `pending`. The view and the layout change nothing else about a record: its option ids, its log, the files it stores, and what `answer`, `print` and `pending` do with it are the same under either. `ask --supersedes <n>` stores a record that stands in for record `<n>` and closes each problem still open on it as superseded, or does neither; it refuses when record `<n>` does not exist or has no open problem. A superseded problem is closed: `pending` does not report it, `answer` refuses it, and `print` shows it as `superseded by <m>`, `<m>` the record that replaced it. |
 | `sdlc-readiness-check` | Refuses an issue that is closed, closed by an open PR, named by a local branch or at a status not allowed; otherwise grades the mechanical acceptance bullets of its body against the tree and prints one line per gap. |
 | `sdlc-readiness-stamp` | `check` reads an issue's readiness stamp and prints whether a re-check can be skipped, narrowed to a diff, or has to run in full; `write` records a `ready` verdict as the stamp, refusing unless the working tree is clean and at the tip of the default branch; `write --fast-forward` brings the checkout to the tip of the default branch before stamping, and refuses when a file the stamp lists changed on the way there. |
-| `sdlc-orchestrate-cleanup` | Removes worktrees, local branches and scratch for one merged or closed PR, or for the whole repository, keeping what a running agent may still use, then brings the default branch up to date. |
+| `sdlc-orchestrate-cleanup` | Removes worktrees, local branches and scratch for one merged or closed PR, or for the whole repository with the scratchpads of its dead sessions, keeping what a running agent or session may still use unless `--scratchpad` or `--tmp` is passed, then brings the default branch up to date. |
 | `sdlc-orchestrate-analysis` | Prints the time report and the per-class decisions table behind `/sdlc:orchestrate-analysis`. Writes nothing. |
 | `sdlc-pr-monitor` | Polls one ready PR until it merges, closes unmerged, falls behind or into conflict, has a required check failing or a review requesting changes, or sits unchanged for the configured number of polls, retrying a poll that fails on a transient error. Its last line names the outcome, `CHECKS FAILING` and `CHANGES REQUESTED` among them, the first when both hold. Its one change on GitHub is the re-run of a required check that did not run, through `sdlc-pr-blockers --rerun` on each poll of a PR neither behind nor in conflict; it changes nothing in the repository, and its one write is a temporary file it removes on exit. |
 | `sdlc-pr-blockers` | Prints what blocks an open PR that a run can act on, one line each and nothing when there is none: `failing` for a required check that ran and did not pass, `not-run` for a required check that was cancelled, failed to start or went stale, and `changes-requested` for a standing review requesting changes, by a reviewer with write access, that is not the run's own and that no PR comment by the authenticated user marks handled. A check that is optional, queued, running or never created is no blocker. `--rerun` also re-runs each `not-run` check of a GitHub Actions run: at once on the run's first attempt, and on a later attempt only 30 minutes after it ended. A read of a run's attempt or a re-run request that GitHub refuses is reported on stderr and leaves the exit status alone, and a job whose run could not be read is not re-run. Keeps no state. |
