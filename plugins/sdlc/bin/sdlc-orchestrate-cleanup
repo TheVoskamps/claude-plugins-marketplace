@@ -9,15 +9,16 @@
 # the run removes goes whatever it holds: a worktree with `--force`, a
 # branch with `-D`, and scratch with `rm -rf`, so uncommitted or unpushed
 # work in it goes too. What it keeps is stated under "Keeps" below, and
-# for scratchpads under "Sessions". Review state, and the agents a PR's state names, are read
-# and deleted only through `sdlc-agent-result-persist`. The PR is read
-# through github-prs' `pr-view` and `pr-closing-issues`, an issue's state
-# through issues' `issue-view`, an issue branch's issues through
-# git-tools' `git-issue-branch decode`, and this checkout's repository is
-# the one github-tools' `github-ref origin` reports. Every executable is
-# called by name off PATH. Worktrees, branches and scratch are those of
-# the primary clone, whichever of its worktrees the script runs in. Runs
-# under the bash 3.2 macOS ships.
+# for scratchpads under "Sessions". Review state, and the agents a PR's
+# state names, are read and deleted only through
+# `sdlc-agent-result-persist`. The PR is read through github-prs'
+# `pr-view` and `pr-closing-issues`, an issue's state through issues'
+# `issue-view`, an issue branch's issues through git-tools'
+# `git-issue-branch decode`, and this checkout's repository is the one
+# github-tools' `github-ref origin` reports. Every executable is called by
+# name off PATH. Worktrees, branches and scratch are those of the primary
+# clone, whichever of its worktrees the script runs in. Runs under the
+# bash 3.2 macOS ships.
 #
 # Usage: sdlc-orchestrate-cleanup --pr <PR> [--stale-locks] [--review-state] [--dry-run]
 #        sdlc-orchestrate-cleanup --all --own-scratchpad <path> [--scratchpad] [--tmp] [--stale-locks] [--review-state] [--dry-run]
@@ -147,14 +148,14 @@
 # `scratch` or `scratchpad`, and the `keep` lines "Keeps" and the
 # `in-use` line --tmp states, among them in the order their items come up.
 # An action that fails is followed by `failed <action> <category> <item>:
-# <its error>`, and the rest carry on. A run that is not --dry-run puts the primary clone on
-# the default branch before it deletes any branch -- `git switch`, unless
-# another worktree has the default branch checked out, in which case a
-# primary clone on a branch the run deletes is detached with `git switch
-# --detach`. The run ends with `git worktree prune`,
-# `git fetch --all --prune` and `git -C <path> pull --ff-only` in the
-# worktree holding the default branch. A step that fails prints
-# `failed <step>: <its error>`.
+# <its error>`, and the rest carry on. A run that is not --dry-run puts
+# the primary clone on the default branch before it deletes any branch --
+# `git switch`, unless another worktree has the default branch checked
+# out, in which case a primary clone on a branch the run deletes is
+# detached with `git switch --detach`. The run ends with
+# `git worktree prune`, `git fetch --all --prune` and
+# `git -C <path> pull --ff-only` in the worktree holding the default
+# branch. A step that fails prints `failed <step>: <its error>`.
 #
 # Exit statuses:
 #   0  every action and step succeeded, or --dry-run printed its items;
