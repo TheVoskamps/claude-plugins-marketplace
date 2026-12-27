@@ -2,8 +2,7 @@
 #
 # sdlc-orchestrate-cleanup -- remove what sdlc runs leave behind in this
 # repository, for one merged or closed pull request or for the whole
-# repository, keeping what a running agent or session may still use, and
-# bring the default branch up to date. Asks nothing.
+# repository, and bring the default branch up to date. Asks nothing.
 #
 # The default branch comes from git-tools' `git-default-branch`, and is
 # never removed. No branch on origin is ever deleted or pushed to. What

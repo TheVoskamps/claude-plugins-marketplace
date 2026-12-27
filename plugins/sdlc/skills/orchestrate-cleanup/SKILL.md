@@ -13,8 +13,10 @@ script, which decides what goes by scope and asks nothing, and removes
 the review state too only under `--review-state`. Spell the script as a
 bare name.
 
-The run keeps what a running agent or session may still use. No scope
-touches a branch on `origin`, and none removes the default branch.
+The run keeps a running agent's worktree. Under `--all` it also keeps
+running sessions' scratchpads unless `--scratchpad` is passed, and a
+`.claude/tmp/` that may be in use unless `--tmp` is. No scope touches a
+branch on `origin`, and none removes the default branch.
 
 ## Invocation
 

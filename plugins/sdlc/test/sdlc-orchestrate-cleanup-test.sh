@@ -783,7 +783,7 @@ run --all --own-scratchpad "$PAD"
 check "$(pads)" "s1/scratchpad s4/scratchpad s5/scratchpad s6/scratchpad s9/scratchpad " \
   "a scratchpad a running and a dead session name: kept as the running one's"
 
-# Only the cleaner is running.
+# The cleaner is this repository's only running session.
 build_sessions sessions-alone
 rm "$OTHER_CONFIG/sessions/$OTHER_PID.json"
 run --all --own-scratchpad "$PAD"
