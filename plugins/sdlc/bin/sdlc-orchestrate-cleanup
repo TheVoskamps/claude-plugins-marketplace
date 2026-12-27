@@ -72,7 +72,9 @@
 #     cannot be read, lacks a field the script needs, or gives `procStart`
 #     in another form than `ps -o lstart=` prints ends the run with exit 1,
 #     since its session would otherwise pass for a dead one. So does a
-#     config directory that cannot be searched, whose records are unseen.
+#     directory whose records would go unseen: a config directory or its
+#     sessions/ whose lookup fails for another reason than its absence, or
+#     a sessions/ or home directory that cannot be listed.
 #   - A session's scratchpad is attachment.snapshot.scratchpadDirectory in
 #     an `environment` attachment of its transcript,
 #     projects/<project>/<session-id>.jsonl. A path anywhere else in a
@@ -167,8 +169,8 @@
 #   1  an action or step failed, its failure line on stdout; or a
 #      command the script ran outside an action failed, its error on
 #      stderr above the script's line; or, under --all, a session record
-#      could not be read or a config directory searched, and nothing was
-#      removed
+#      could not be read, or a directory that may hold some could not be
+#      looked up or listed, and nothing was removed
 #   2  a usage error; nothing was run
 #   3  --pr: the PR is open; nothing was removed
 #   4  the default branch could not be resolved; nothing was removed
@@ -634,16 +636,39 @@ EOF
   return 1
 }
 
+# is_directory <path> -- succeed when <path> is a directory, and return 1
+# when it is absent or something else. Exits 1, naming <path>, when its
+# lookup fails for any other reason, such as a directory on the way to it,
+# or to the target of a symlink, that cannot be searched.
+is_directory() {
+  local error
+  [ ! -d "$1" ] || return 0
+  [ ! -e "$1" ] || return 1
+  # A file test fails alike whatever the reason; opening the path names it.
+  error=$(
+    trap - ERR
+    LC_ALL=C
+    { : <"$1"; } 2>&1
+  ) || :
+  case "$error" in
+    *': No such file or directory' | *': Not a directory') return 1 ;;
+  esac
+  fail 1 "cannot look up $1: ${error##*: }; nothing was removed"
+}
+
 # config_dirs -- print every Claude config directory, one per line, and
-# $CLAUDE_CONFIG_DIR only when it is none of the others.
+# $CLAUDE_CONFIG_DIR only when it is none of the others. Exits 1 on a home
+# directory it cannot list or a config directory it cannot look up.
 config_dirs() {
   local dir own=${CLAUDE_CONFIG_DIR:-}
+  # The pattern below matches nothing in a directory that cannot be listed.
+  [ ! -d "$HOME" ] || [ -r "$HOME" ] || fail 1 "cannot list the home directory $HOME; nothing was removed"
   for dir in "$HOME/.claude" "$HOME"/.claude.*; do
-    [ -d "$dir" ] || continue
+    is_directory "$dir" || continue
     printf '%s\n' "$dir"
     [ ! "$dir" -ef "$own" ] || own=
   done
-  [ -z "$own" ] || [ ! -d "$own" ] || printf '%s\n' "$own"
+  [ -z "$own" ] || ! is_directory "$own" || printf '%s\n' "$own"
 }
 
 # transcript_pads -- print one line per session and scratchpad its
@@ -678,16 +703,13 @@ transcript_pads() {
 # file, on a record it cannot read. A `procStart` in another form than
 # started_at compares is such a record: it would never match, and the
 # session would pass for a dead one. Exits 1 too, naming the directory, on
-# a config directory it cannot search. Reads `configs`, as transcript_pads
-# does.
+# a sessions directory it cannot look up or list. Reads `configs`, as
+# transcript_pads does.
 running_sessions() {
   local dir records record line id cwd pid start name
   while IFS= read -r dir; do
     [ -n "$dir" ] || continue
-    # Without search permission the test for sessions/ fails as if the
-    # directory held none.
-    [ -x "$dir" ] || fail 1 "cannot search the config directory $dir; nothing was removed"
-    [ -d "$dir/sessions" ] || continue
+    is_directory "$dir/sessions" || continue
     records=$(find "$dir/sessions/" -maxdepth 1 -name '[0-9]*.json' || exit) ||
       fail 1 "cannot read the session records in $dir/sessions; nothing was removed"
     while IFS= read -r record; do

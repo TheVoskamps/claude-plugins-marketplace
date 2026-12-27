@@ -23,8 +23,8 @@
 # scratch and the scratchpads of this repository's dead sessions; which
 # sessions count as running, this repository's, and the one running the
 # cleanup, across config directories; what --scratchpad and --tmp add; an
-# unreadable session record or an unsearchable config directory failing
-# --all with nothing removed; removal of a dirty, unpushed worktree;
+# unreadable session record, or a directory of them that cannot be looked
+# up or listed, failing --all with nothing removed; removal of a dirty, unpushed worktree;
 # locked worktrees -- a live lock, a dead pid, a reused pid, a lock of
 # another reason -- kept, with and without --stale-locks, and the
 # worktree around a kept one; under --pr, the invoking session's live lock on a recorded agent's worktree released and
@@ -831,9 +831,72 @@ for mode in 600 000; do
   run --all --own-scratchpad "$PAD" --review-state --scratchpad --tmp
   chmod 755 "$OTHER_CONFIG"
   check "$RC:$OUT" "1:" "config directory of mode $mode: exit 1, nothing on stdout"
-  check_contains "$ERR" "cannot search the config directory $OTHER_CONFIG; nothing was removed" \
+  check_contains "$ERR" "cannot look up $OTHER_CONFIG/sessions: Permission denied; nothing was removed" \
     "config directory of mode $mode: stderr names the directory"
   check "$(snapshot)" "$BEFORE" "config directory of mode $mode: nothing removed"
+done
+
+# refused <message> <label> -- run --all with LOCKED at mode 000, and check
+# that it exits 1 with <message> on stderr and nothing removed.
+refused() {
+  BEFORE=$(snapshot)
+  chmod 000 "$LOCKED"
+  run --all --own-scratchpad "$PAD" --review-state --scratchpad --tmp
+  chmod 755 "$LOCKED"
+  check "$RC:$OUT" "1:" "$2: exit 1, nothing on stdout"
+  check_contains "$ERR" "$1; nothing was removed" "$2: stderr names the path"
+  check "$(snapshot)" "$BEFORE" "$2: nothing removed"
+}
+
+# A config directory, or its sessions/, behind a directory that cannot be
+# searched.
+build_sessions sessions-locked-parent
+LOCKED="$CASE/locked"
+mkdir "$LOCKED"
+mv "$CASE/elsewhere" "$LOCKED/cfg"
+CONFIG_VAR="$LOCKED/cfg"
+refused "cannot look up $LOCKED/cfg: Permission denied" "CLAUDE_CONFIG_DIR under a locked directory"
+
+build_sessions sessions-locked-account
+LOCKED="$CASE/locked"
+mkdir "$LOCKED"
+mv "$OTHER_CONFIG" "$LOCKED/work"
+ln -s "$LOCKED/work" "$OTHER_CONFIG"
+refused "cannot look up $OTHER_CONFIG: Permission denied" "an account's directory linked into a locked one"
+
+build_sessions sessions-locked-records
+LOCKED="$CASE/locked"
+mkdir "$LOCKED"
+mv "$OTHER_CONFIG/sessions" "$LOCKED/sessions"
+ln -s "$LOCKED/sessions" "$OTHER_CONFIG/sessions"
+refused "cannot look up $OTHER_CONFIG/sessions: Permission denied" "sessions/ linked into a locked directory"
+
+# A sessions/ that cannot be listed.
+build_sessions sessions-unlistable
+LOCKED="$OTHER_CONFIG/sessions"
+refused "cannot read the session records in $OTHER_CONFIG/sessions" "sessions/ of mode 000"
+
+# A home directory that can be searched and not listed, which hides the
+# accounts' directories in it.
+build_sessions sessions-unlistable-home
+BEFORE=$(snapshot)
+chmod 300 "$HOME_DIR"
+run --all --own-scratchpad "$PAD" --review-state --scratchpad --tmp
+chmod 755 "$HOME_DIR"
+check "$RC:$OUT" "1:" "a home directory of mode 300: exit 1, nothing on stdout"
+check_contains "$ERR" "cannot list the home directory $HOME_DIR; nothing was removed" \
+  "a home directory of mode 300: stderr names it"
+check "$(snapshot)" "$BEFORE" "a home directory of mode 300: nothing removed"
+
+# What is absent, or no directory, holds no record and is passed over.
+build_sessions sessions-no-directory
+echo '{}' >"$HOME_DIR/.claude.json"
+ln -s "$CASE/nowhere" "$HOME_DIR/.claude.gone"
+mkdir "$HOME_DIR/.claude.new" "$HOME_DIR/.claude.odd"
+echo x >"$HOME_DIR/.claude.odd/sessions"
+for CONFIG_VAR in "$CASE/nowhere/cfg" "$HOME_DIR/.claude.json" "$HOME_DIR/.claude.json/cfg"; do
+  run --all --own-scratchpad "$PAD" --dry-run
+  check "$RC:$ERR" "0:" "CLAUDE_CONFIG_DIR=${CONFIG_VAR#"$CASE/"}, and other paths that are no directory: exit 0"
 done
 CONFIG_VAR=
 
