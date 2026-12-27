@@ -144,8 +144,8 @@
 #   - Under --all without --tmp, nothing under .claude/tmp/ is removed
 #     while a locked worktree remains under .claude/worktrees/ after the
 #     removals, another session of this repository is running, or a config
-#     directory's session records cannot be looked at: one `keep
-#     .claude/tmp: <reason>` line stands in place of its entries' lines,
+#     directory the run finds has session records it cannot look at: one
+#     `keep .claude/tmp: <reason>` line stands in place of its entries' lines,
 #     the reason `<n> locked worktree(s)`, `in use by pid <pid>, <name>`
 #     naming each such session, `cannot look into <config dir>/sessions`,
 #     or several of these joined by `; `. Under --pr only the PR's
@@ -974,7 +974,7 @@ EOF
 # --- scratch -----------------------------------------------------------
 if [ -d "$root/.claude/tmp" ]; then
   entries=$(find "$root/.claude/tmp" -mindepth 1 -maxdepth 1 || exit) ||
-    fail 1 "find $root/.claude/tmp failed"
+    [ -n "$all" ] || fail 1 "find $root/.claude/tmp failed"
   entries=$(printf '%s\n' "$entries" | LC_ALL=C sort || exit) || fail 1 "sorting .claude/tmp/ failed"
   scratch=
   while IFS= read -r entry; do
