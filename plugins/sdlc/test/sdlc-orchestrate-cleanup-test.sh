@@ -23,11 +23,11 @@
 # scratch and the scratchpads of this repository's dead sessions; which
 # sessions count as running, this repository's, and the one running the
 # cleanup, across config directories; what --scratchpad and --tmp add; an
-# unreadable session record failing --all with nothing removed; removal of
-# a dirty, unpushed worktree; locked worktrees -- a live lock, a dead pid,
-# a reused pid, a lock of another reason -- kept, with and without
-# --stale-locks, and the worktree around a kept one; under --pr, the
-# invoking session's live lock on a recorded agent's worktree released and
+# unreadable session record or an unsearchable config directory failing
+# --all with nothing removed; removal of a dirty, unpushed worktree;
+# locked worktrees -- a live lock, a dead pid, a reused pid, a lock of
+# another reason -- kept, with and without --stale-locks, and the
+# worktree around a kept one; under --pr, the invoking session's live lock on a recorded agent's worktree released and
 # that worktree removed, and every other live lock kept; the branches of
 # kept worktrees and of open or unreadable issues kept, an open head
 # branch the primary clone holds for the same reason in a dry run and a
@@ -785,6 +785,17 @@ run --all --own-scratchpad "$PAD"
 check "$(pads)" "s1/scratchpad s4/scratchpad s5/scratchpad s6/scratchpad s9/scratchpad " \
   "a scratchpad a running and a dead session name: kept as the running one's"
 
+# A scratchpad a running session of this repository and one of another
+# repository both name.
+build_sessions sessions-shared-running
+environment "$WT/agent-c" "$SESSIONS/s5/scratchpad" >>"$OTHER_CONFIG/projects/-p/s4.jsonl"
+run --all --own-scratchpad "$PAD" --scratchpad
+check "$RC" "0" "a scratchpad running sessions of two repositories name, --scratchpad: exit 0"
+check "$(printf '%s\n' "$OUT" | grep "s5/scratchpad")" "" \
+  "a scratchpad running sessions of two repositories name, --scratchpad: not listed"
+check "$(pads)" "s1/scratchpad s5/scratchpad s6/scratchpad s9/scratchpad " \
+  "a scratchpad running sessions of two repositories name, --scratchpad: kept, and the session's other one removed"
+
 # The cleaner is this repository's only running session.
 build_sessions sessions-alone
 rm "$OTHER_CONFIG/sessions/$OTHER_PID.json"
@@ -809,6 +820,19 @@ check "$(pads)" "s1/scratchpad s2/scratchpad s3/scratchpad s4/scratchpad s5/scra
   "--pr with running sessions: no scratchpad is touched"
 check "$(printf '%s ' "$PRIMARY/.claude/tmp/"*)" "$PRIMARY/.claude/tmp/other-9 $PRIMARY/.claude/tmp/task-17 " \
   "--pr with running sessions: the PR's scratch still goes"
+
+# A config directory that cannot be searched, readable or not.
+build_sessions sessions-unsearchable
+BEFORE=$(snapshot)
+for mode in 600 000; do
+  chmod "$mode" "$OTHER_CONFIG"
+  run --all --own-scratchpad "$PAD" --review-state --scratchpad --tmp
+  chmod 755 "$OTHER_CONFIG"
+  check "$RC:$OUT" "1:" "config directory of mode $mode: exit 1, nothing on stdout"
+  check_contains "$ERR" "cannot search the config directory $OTHER_CONFIG; nothing was removed" \
+    "config directory of mode $mode: stderr names the directory"
+  check "$(snapshot)" "$BEFORE" "config directory of mode $mode: nothing removed"
+done
 CONFIG_VAR=
 
 # Each case below runs once without --stale-locks and once with it, to

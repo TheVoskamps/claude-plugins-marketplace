@@ -91,13 +91,15 @@ Each item is one line, `<action> <category> <item>`, its action
 prefixed `would-` under `--dry-run`. A `failed` line after an item
 quotes why that item's action failed; the rest carried on. A `keep`
 line names what the run left in place and why, and is not a failure. An
-`in-use` line, and an `(in use by …)` at the end of an item, name the
-running sessions whose files the run removes. A run that removes switches
-the primary clone to the default branch before it deletes any
-branch, or detaches it off a branch it deletes when another worktree
-holds the default branch, and ends by pruning the worktree
-registrations, fetching with `--prune`, and fast-forwarding the default
-branch; it prints a `failed` line only for a step of those that failed.
+`in-use .claude/tmp:` line names the other running sessions of this
+repository, which may be using the files the run removes. An
+`(in use by …)` at the end of an item names the running session whose
+scratchpad the item is. A run that removes switches the primary clone
+to the default branch before it deletes any branch, or detaches it off a
+branch it deletes when another worktree holds the default branch, and
+ends by pruning the worktree registrations, fetching with `--prune`, and
+fast-forwarding the default branch; it prints a `failed` line only for a
+step of those that failed.
 
 On a non-zero exit, relay stderr verbatim beside the output. Exit 1
 means an action, a step or a command failed. Exits 2 to 5 removed

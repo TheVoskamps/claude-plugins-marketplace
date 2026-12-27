@@ -71,7 +71,8 @@
 #     record's `procStart`. Every other session is dead. A record that
 #     cannot be read, lacks a field the script needs, or gives `procStart`
 #     in another form than `ps -o lstart=` prints ends the run with exit 1,
-#     since its session would otherwise pass for a dead one.
+#     since its session would otherwise pass for a dead one. So does a
+#     config directory that cannot be searched, whose records are unseen.
 #   - A session's scratchpad is attachment.snapshot.scratchpadDirectory in
 #     an `environment` attachment of its transcript,
 #     projects/<project>/<session-id>.jsonl. A path anywhere else in a
@@ -88,7 +89,9 @@
 #   - A scratchpad of a running session is kept without --scratchpad, and
 #     prints no line. It counts as that session's when a dead session's
 #     transcript names it too. The scratchpad of another repository's
-#     session is neither removed nor listed.
+#     session is neither removed nor listed, and one that a running session
+#     of another repository names stays so when a session of this
+#     repository names it too.
 #
 # Keeps. Every removal above is subject to these rules, and each item
 # they keep prints a `keep` line -- `would-keep` under --dry-run -- which
@@ -164,7 +167,8 @@
 #   1  an action or step failed, its failure line on stdout; or a
 #      command the script ran outside an action failed, its error on
 #      stderr above the script's line; or, under --all, a session record
-#      could not be read, and nothing was removed
+#      could not be read or a config directory searched, and nothing was
+#      removed
 #   2  a usage error; nothing was run
 #   3  --pr: the PR is open; nothing was removed
 #   4  the default branch could not be resolved; nothing was removed
@@ -670,11 +674,16 @@ transcript_pads() {
 # <the directory its record names> SEP <pid>, <name>. Exits 1, naming the
 # file, on a record it cannot read. A `procStart` in another form than
 # started_at compares is such a record: it would never match, and the
-# session would pass for a dead one.
+# session would pass for a dead one. Exits 1 too, naming the directory, on
+# a config directory it cannot search.
 running_sessions() {
   local dir records record line id cwd pid start name
   while IFS= read -r dir; do
-    [ -n "$dir" ] && [ -d "$dir/sessions" ] || continue
+    [ -n "$dir" ] || continue
+    # Without search permission the test for sessions/ fails as if the
+    # directory held none.
+    [ -x "$dir" ] || fail 1 "cannot search the config directory $dir; nothing was removed"
+    [ -d "$dir/sessions" ] || continue
     records=$(find "$dir/sessions/" -maxdepth 1 -name '[0-9]*.json' || exit) ||
       fail 1 "cannot read the session records in $dir/sessions; nothing was removed"
     while IFS= read -r record; do
@@ -726,7 +735,9 @@ if [ -n "$all" ]; then
     esac
   done <<<"$transcripts"
 
-  running_held=
+  # The scratchpads of this repository's other running sessions, one line
+  # each: <path> SEP <pid>, <name>.
+  in_use=
   while IFS=$SEP read -r run_id run_cwd label; do
     [ -n "$run_id" ] || continue
     ours=
@@ -740,18 +751,29 @@ if [ -n "$all" ]; then
     case "$own_ids" in
       *$'\n'"$run_id"$'\n'*) continue ;;
     esac
-    [ -z "$ours" ] || OTHERS="${OTHERS:+$OTHERS; }pid $label"
+    if [ -z "$ours" ]; then
+      held=$held$run_pads
+      continue
+    fi
+    OTHERS="${OTHERS:+$OTHERS; }pid $label"
     while IFS= read -r pad; do
-      [ -n "$pad" ] || continue
-      if [ -n "$ours" ] && [ -n "$running_scratchpads" ] && [ -d "$pad" ]; then
-        case "$held" in
-          *$'\n'"$pad"$'\n'*) ;;
-          *) PADS="$PADS$pad$SEP (in use by pid $label)"$'\n' ;;
-        esac
-      fi
+      [ -z "$pad" ] || in_use="$in_use$pad$SEP$label"$'\n'
     done <<<"$run_pads"
-    running_held=$running_held$run_pads
   done <<<"$running"
+
+  # Decided once every running session of another repository has added its
+  # scratchpads to `held`, since a session of each may name the same one.
+  running_held=
+  while IFS=$SEP read -r pad label; do
+    [ -n "$pad" ] || continue
+    if [ -n "$running_scratchpads" ] && [ -d "$pad" ]; then
+      case "$held" in
+        *$'\n'"$pad"$'\n'*) ;;
+        *) PADS="$PADS$pad$SEP (in use by pid $label)"$'\n' ;;
+      esac
+    fi
+    running_held=$running_held$pad$'\n'
+  done <<<"$in_use"
   held=$held$running_held
 
   while IFS=$SEP read -r id dir pad; do
