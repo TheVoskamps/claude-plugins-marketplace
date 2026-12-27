@@ -79,9 +79,10 @@
 #     scratchpad when its `environment` entries name more than one.
 #   - A session is this repository's when it was started in the primary
 #     clone or one of its worktrees: its first `environment` entry's
-#     workingDirectory, or its record's `cwd`, is in a checkout of this
-#     repository, or, when git finds no repository there, as in a removed
-#     worktree, lies under a worktree git lists.
+#     workingDirectory, or, for a running session only, its record's
+#     `cwd`, is in a checkout of this repository, or, when git finds no
+#     repository there, as in a removed worktree, lies under a worktree
+#     git lists.
 #   - The session running the cleanup is the one whose scratchpad is
 #     --own-scratchpad's.
 #   - A scratchpad of a running session is kept without --scratchpad, and
