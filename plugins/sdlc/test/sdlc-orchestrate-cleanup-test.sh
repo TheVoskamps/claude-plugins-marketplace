@@ -684,7 +684,9 @@ pads() {
 #       only by other entries of s2's transcript and by the `environment`
 #       entry of a subagent's transcript
 # s1's record names this shell's pid, s4's OTHER_PID, and s5's and s7's
-# OUTSIDE_PID.
+# OUTSIDE_PID. OTHER_CONFIG is the second account's config directory. Sets
+# CONFIG_VAR to s8's config directory, and every later run gets it until
+# the caller empties it.
 build_sessions() {
   build "$1"
   OUTSIDE="$CASE/outside"

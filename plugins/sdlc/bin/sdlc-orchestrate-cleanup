@@ -601,7 +601,9 @@ DIRS_OUT=$'\n'
 
 # in_repo <directory> -- succeed when <directory> is in a checkout of this
 # repository, or, when git finds no repository there, lies under one of the
-# worktrees the run started with. Each directory is decided once.
+# worktrees the run started with. Each directory is decided once. Reads
+# `root_common`, this repository's common git directory, and
+# `all_worktrees`.
 in_repo() {
   local common path rest
   [ -n "$1" ] || return 1
@@ -647,7 +649,8 @@ config_dirs() {
 # transcript_pads -- print one line per session and scratchpad its
 # transcript names: <session id> SEP <directory it started in> SEP
 # <scratchpad>. A transcript that cannot be read adds no line, so nothing
-# is removed on its account; its error goes to stderr.
+# is removed on its account; its error goes to stderr. Reads `configs`,
+# the lines config_dirs prints.
 transcript_pads() {
   local dir
   # find exits non-zero when a grep it ran matched nothing.
@@ -675,7 +678,8 @@ transcript_pads() {
 # file, on a record it cannot read. A `procStart` in another form than
 # started_at compares is such a record: it would never match, and the
 # session would pass for a dead one. Exits 1 too, naming the directory, on
-# a config directory it cannot search.
+# a config directory it cannot search. Reads `configs`, as transcript_pads
+# does.
 running_sessions() {
   local dir records record line id cwd pid start name
   while IFS= read -r dir; do
