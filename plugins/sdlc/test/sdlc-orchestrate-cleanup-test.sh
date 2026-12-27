@@ -2,8 +2,9 @@
 #
 # sdlc-orchestrate-cleanup-test.sh -- drive plugins/sdlc/bin/sdlc-orchestrate-cleanup,
 # under the bash 3.2 macOS ships, against a primary clone of a local
-# bare origin holding worktrees, branches and .claude/tmp/ scratch, and a
-# home holding Claude config directories and session scratchpads, with stub git-default-branch, gh,
+# bare origin holding worktrees, branches and .claude/tmp/ scratch, a
+# home holding Claude config directories, and a directory of session
+# scratchpads outside that home, with stub git-default-branch, gh,
 # pr-view, pr-closing-issues, issue-view and sdlc-agent-result-persist
 # executables and git-tools' own git-issue-branch first on PATH and a
 # logging git wrapper in front of the real git: each scope's dry run
@@ -677,8 +678,9 @@ pads() {
 #   s7  dead, its record's pid now a process with another start time
 #   s8  dead, started in a removed worktree, in a config directory only
 #       CLAUDE_CONFIG_DIR names
-#   s9  named by no `environment` entry, only by other entries of s2's
-#       transcript and by a subagent's transcript
+#   s9  named by no `environment` entry of a session's own transcript,
+#       only by other entries of s2's transcript and by the `environment`
+#       entry of a subagent's transcript
 # s1's record names this shell's pid, s4's OTHER_PID, and s5's and s7's
 # OUTSIDE_PID.
 build_sessions() {
@@ -731,7 +733,9 @@ check "$RC" "0" "sessions: exit 0"
 check "$(printf '%s\n' "$OUT" | grep -e scratch -e tmp)" "$EXPECTED" "sessions: the dry run's items, acted on"
 check "$(pads)" "s1/scratchpad s4/scratchpad s5/scratchpad s6/scratchpad s9/scratchpad " \
   "sessions: running, other repositories' and unnamed scratchpads are left"
-check "$(ls -A "$PRIMARY/.claude/tmp" | tr '\n' ' ')" "issue-7 other-9 task-17 " "sessions: .claude/tmp/ is left whole"
+check "$(printf '%s ' "$PRIMARY/.claude/tmp/"*)" \
+  "$PRIMARY/.claude/tmp/issue-7 $PRIMARY/.claude/tmp/other-9 $PRIMARY/.claude/tmp/task-17 " \
+  "sessions: .claude/tmp/ is left whole"
 
 # --scratchpad
 build_sessions sessions-scratchpad
@@ -801,7 +805,8 @@ run --pr 7
 check "$RC" "0" "an unreadable session record, --pr: exit 0, no session being read"
 check "$(pads)" "s1/scratchpad s2/scratchpad s3/scratchpad s4/scratchpad s5/scratchpad s6/scratchpad s7/scratchpad s8/scratchpad s9/scratchpad " \
   "--pr with running sessions: no scratchpad is touched"
-check "$(ls -A "$PRIMARY/.claude/tmp" | tr '\n' ' ')" "other-9 task-17 " "--pr with running sessions: the PR's scratch still goes"
+check "$(printf '%s ' "$PRIMARY/.claude/tmp/"*)" "$PRIMARY/.claude/tmp/other-9 $PRIMARY/.claude/tmp/task-17 " \
+  "--pr with running sessions: the PR's scratch still goes"
 CONFIG_VAR=
 
 # Each case below runs once without --stale-locks and once with it, to
