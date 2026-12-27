@@ -25,22 +25,22 @@
 # cleanup, across config directories; what --scratchpad and --tmp add; an
 # unreadable session record failing --all with nothing removed, and an
 # unreadable transcript, project's directory or sessions/ passed over;
-# removal of a dirty, unpushed worktree;
-# locked worktrees -- a live lock, a dead pid, a reused pid, a lock of
-# another reason -- kept, with and without --stale-locks, and the
-# worktree around a kept one; under --pr, the invoking session's live lock on a recorded agent's worktree released and
-# that worktree removed, and every other live lock kept; the branches of
-# kept worktrees and of open or unreadable issues kept, an open head
-# branch the primary clone holds for the same reason in a dry run and a
-# real run; scratch held back while a locked worktree remains, under --pr
-# only for the PR's own, and under --all while another session of this
-# repository is running; the primary clone switched to the default branch
-# before any branch is deleted, in both scopes, and the fast-forward of
-# the default branch there or in the worktree holding it; an action that
-# fails while the rest carry on;
-# an open PR, a PR in another repository and an unresolved default
-# branch refused with nothing removed; that no run pushes to origin; and
-# the usage errors.
+# removal of a dirty, unpushed worktree; locked worktrees -- a live lock,
+# a dead pid, a reused pid, a lock of another reason -- kept, with and
+# without --stale-locks, and the worktree around a kept one; under --pr,
+# the invoking session's live lock on a recorded agent's worktree
+# released and that worktree removed, and every other live lock kept; the
+# branches of kept worktrees and of open or unreadable issues kept, an
+# open head branch the primary clone holds for the same reason in a dry
+# run and a real run; scratch held back while a locked worktree remains,
+# under --pr only for the PR's own, and under --all while another session
+# of this repository is running or a sessions/ cannot be looked into; the
+# primary clone switched to the default branch before any branch is
+# deleted, in both scopes, and the fast-forward of the default branch
+# there or in the worktree holding it; an action that fails while the
+# rest carry on; an open PR, a PR in another repository and an unresolved
+# default branch refused with nothing removed; that no run pushes to
+# origin; and the usage errors.
 #
 # Needs git, jq and ps on PATH, and plugins/git-tools/bin/git-issue-branch and
 # plugins/github-tools/bin/github-ref in the same checkout. Reaches no
