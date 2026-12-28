@@ -33,6 +33,7 @@ it.
 - A review loop at its round cap with a finding still to fix.
 - Any failure that leaves the PR open and unlanded once the remedies the
   run has are used up.
+- The human choosing to stop waiting for a ready PR to merge.
 
 Each of these shows a design flaw:
 
@@ -65,16 +66,18 @@ abandoned and the issue is groomed again.
 The PR is closed and its branches deleted. Its issues go back to Backlog
 with no assignee, each carrying the reason in an `## Abandoned` section.
 The readiness check reports that section as a gap, and grooming puts the
-reason to the human before anything else. The issue runs again once it
-is groomed.
+reason to the human before anything else. The issue can run again once
+it is groomed.
 
 ### What goes with it
 
 - Nobody edits an issue's body during a run.
 - Whatever stops one issue of a batch stops the whole batch. No issue is
   dropped from a batch to deliver the rest.
-- An agent that stops before its PR is open pushes what it has and opens
-  the draft PR first, with an empty commit when it has none.
+- An agent that stops on a decision or a failure before its PR is open
+  pushes what it has and opens the draft PR first, with an empty commit
+  when it has none. When an approved resolving install fails, the
+  orchestrator opens that PR from the branch the developer pushed.
 - A round cap counts every round of its loop on the PR, a loop that was
   opened again included.
 
@@ -123,11 +126,10 @@ is groomed.
 
 ## Consequences
 
-- A run ends with its PR landed or abandoned, never as a draft waiting
-  on a design answer.
-- Abandoning costs the branch. The work is repeated after grooming, by a
-  run that has the missing decision in its spec.
-- Design questions reach the human only at grooming.
+- No run ends with a draft PR left waiting on a design answer.
+- Abandoning costs the branch. Any later run starts the work over, on
+  the groomed spec.
+- A run puts no design question to the human.
 - The config keys that settled a class of run-time decision in advance,
   `outside-criteria-finding` and `recurring-finding-class`, are gone: no
   run raises those decisions.
