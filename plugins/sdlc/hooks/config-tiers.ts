@@ -45,7 +45,8 @@ type Mods = {
  * `errors` with the tier's path, and the caller uses no value at all when there is one. A search for
  * the repo root that fails leaves no path to read the repo's tiers at, so it is the one error, with
  * the directory the search began at. Outside any working tree, the repo's tiers are read at the
- * session's start directory.
+ * session's start directory. Rejects when an environment variable or the session's start directory
+ * cannot be read.
  *
  * The read alone decides whether a tier exists, because `$.fs.exists` also resolves to false for a
  * file in a directory that cannot be searched and for a symlink loop.
