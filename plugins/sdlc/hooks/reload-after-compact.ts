@@ -68,7 +68,7 @@ const MANAGED_DIRS = [
   "/Library/Application Support/ClaudeCode/.claude",
   "/etc/claude-code/.claude",
 ];
-// A `.git` file that names `<main>/.git/worktrees/<name>`, capturing `<main>`.
+// The `.git` files the hook takes as a linked worktree's, capturing the main checkout's path.
 const WORKTREE_GITDIR = /^gitdir: (.+)\/\.git\/worktrees\/[^/]+\s*$/;
 // The files that serve only the opening of an orchestrate run, which spawns no agent until
 // pre-flight, the readiness gate and the plan are settled. The readiness skill is not one: the
@@ -684,8 +684,8 @@ async function skillIn(
 
 /**
  * The `.claude/` directories the hook looks for a project skill in, in order, whether or not each
- * exists. When the working tree's root has no `.claude/skills` and its `.git` file names
- * `<main>/.git/worktrees/<name>`, `<main>/.claude/` follows, even when `<main>` is `$HOME`.
+ * exists. When the working tree's root has no `.claude/skills` and `mainCheckout` resolves to a path
+ * for it, that path's `.claude/` follows, even when the path is `$HOME`.
  */
 async function projectDirs($: Mods): Promise<string[]> {
   const start = await $.session.root();
@@ -704,7 +704,7 @@ async function projectDirs($: Mods): Promise<string[]> {
 }
 
 /**
- * `<main>` when `<root>/.git` is a file that names `<main>/.git/worktrees/<name>`, and nothing for
+ * The main checkout's path when `<root>/.git` is a file `WORKTREE_GITDIR` matches, and nothing for
  * any other `root`. Rejects when the read of `<root>/.git` fails.
  */
 async function mainCheckout($: Mods, root: string): Promise<string | undefined> {
