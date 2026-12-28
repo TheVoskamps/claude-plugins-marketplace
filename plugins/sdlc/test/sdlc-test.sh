@@ -36,7 +36,9 @@
 # gap only, and ask's refusal of an empty problem, an option with no
 # evidence or cost, a malformed recommendation, a class outside the
 # class list, a design gap with no existing pattern, and a file:
-# evidence that does not check out; ask's plain and detailed views and
+# evidence that does not check out; a stopped run's record, asked with
+# two options and neither a recommendation nor a why, and closed by a
+# pick to abandon or by none but never by a pick to discuss; ask's plain and detailed views and
 # its text and Markdown layouts, their reprint by question --detail
 # --format, the Markdown layout's code delimiting and escaping of free
 # text, plain's refusal of a code term, heading marker or placeholder in
