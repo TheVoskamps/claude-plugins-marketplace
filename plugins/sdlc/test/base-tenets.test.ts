@@ -21,10 +21,16 @@ function tier(...lines: string[]): string {
 /** What the hooks did: the text of each `$.ui.log` call, and each brief an agent started with. */
 type Seen = { logs: string[]; briefs: string[] };
 
+/** How a `$.fs` call on a path that does not exist is refused, worded as the engine words it. */
+function missing(path: string): { deny: string } {
+  return { deny: `$.fs call on ${path} failed: ENOENT` };
+}
+
 /**
  * Stubs everything the hooks reach. `files` holds the config tiers and `.git` entries by path, with
- * `{ deny }` for a tier whose read, or a `.git` whose existence check, is refused, and `hasTenets` is
- * false when the tenets' file cannot be read. The session starts in `start`.
+ * `{ deny }` for one whose read and `$.fs.stat` are refused, which `$.fs.exists` reports as not
+ * existing, and `hasTenets` is false when the tenets' file cannot be read. The session starts in
+ * `start`.
  */
 function host(
   on,
@@ -42,15 +48,14 @@ function host(
   on("ui.status", () => ({ value: undefined }));
   on("agent.list", () => ({ value: [] }));
   on("session.root", () => ({ value: start }));
-  on("fs.exists", ($, e) => {
-    const file = files[e.path];
-    if (e.path.endsWith("/.git") && typeof file === "object") return file;
-    return { value: file !== undefined };
+  on("fs.exists", ($, e) => ({ value: typeof files[e.path] === "string" }));
+  on("fs.stat", ($, e) => {
+    const file = files[e.path] ?? missing(e.path);
+    return typeof file === "string" ? { value: { kind: "file" } } : file;
   });
   on("fs.read", ($, e) => {
     if (hasTenets && e.path.endsWith(`/sdlc${TENETS_FILE}`)) return { value: `${TENETS}\n` };
-    const file = files[e.path];
-    if (file === undefined) return { deny: `ENOENT: no such file, ${e.path}` };
+    const file = files[e.path] ?? missing(e.path);
     return typeof file === "string" ? { value: file } : file;
   });
   on("prompt.context", ($, e) => ({ blocks: e.blocks }));
@@ -174,6 +179,18 @@ for (const [name, file, error] of [
     expect(seen.briefs).toEqual([`${TENETS}\n\nthe brief`, "the brief"]);
     expect(await skill($)).toBe(`${TENETS}\n\nthe skill`);
   });
+}
+
+for (const path of [GLOBAL_TIER, REPO_TIER, USER_TIER]) {
+  for (const code of ["EACCES", "ELOOP"]) {
+    test(`with ${path} reported as not existing and failing its read with ${code}, the key counts as off and the human sees the error`, async ($, on) => {
+      const seen = host(on, { [path]: { deny: `failed: ${code}` } });
+      expect(await context($)).toEqual([CLAUDE_MD]);
+      expect(seen.logs).toHaveLength(1);
+      expect(seen.logs[0]).toContain(`${path}: `);
+      expect(seen.logs[0]).toContain(`failed: ${code}`);
+    });
+  }
 }
 
 const SUBDIR = `${ROOT}/packages/a`;

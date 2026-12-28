@@ -16,7 +16,7 @@ type Mods = {
   session: { root: () => Promise<string> };
   fs: {
     read: (path: string) => Promise<string>;
-    exists: (path: string) => Promise<boolean>;
+    stat: (path: string) => Promise<unknown>;
   };
   ui: { log: (text: string) => void };
 };

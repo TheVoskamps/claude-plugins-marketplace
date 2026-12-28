@@ -34,16 +34,21 @@ type Mods = {
   session: { root: () => Promise<string> };
   fs: {
     read: (path: string) => Promise<string>;
-    exists: (path: string) => Promise<boolean>;
+    stat: (path: string) => Promise<unknown>;
   };
 };
 
 /**
  * Resolves `keys` over the sdlc config tiers, highest tier winning: `values` holds each key a tier
- * sets, by name. A tier that does not exist contributes nothing. A tier that cannot be read, or
- * that `parseTier` finds an error in, adds each error to `errors` with the tier's path, and the
- * caller uses no value at all when there is one. A search for the repo root that fails leaves no
- * path to read the repo's tiers at, so it is the one error, with the directory the search began at.
+ * sets, by name. A tier whose read reports that it does not exist contributes nothing. A tier whose
+ * read fails for any other reason, or that `parseTier` finds an error in, adds each error to
+ * `errors` with the tier's path, and the caller uses no value at all when there is one. A search for
+ * the repo root that fails leaves no path to read the repo's tiers at, so it is the one error, with
+ * the directory the search began at. Outside any working tree, the repo's tiers are read at the
+ * session's start directory.
+ *
+ * The read alone decides whether a tier exists, because `$.fs.exists` also resolves to false for a
+ * file in a directory that cannot be searched and for a symlink loop.
  */
 export async function readTiers(
   $: Mods,
@@ -55,7 +60,7 @@ export async function readTiers(
   const start = await $.session.root();
   let root: string;
   try {
-    root = await repoRoot($, start);
+    root = (await repoRoot($, start)) ?? start;
   } catch (err) {
     return { values: new Map(), errors: [`${start}: no repo root found: ${errorText(err)}`] };
   }
@@ -69,10 +74,9 @@ export async function readTiers(
   for (const path of tiers) {
     let text: string;
     try {
-      if (!(await $.fs.exists(path))) continue;
       text = await $.fs.read(path);
     } catch (err) {
-      errors.push(`${path}: ${errorText(err)}`);
+      if (!isMissing(err)) errors.push(`${path}: ${errorText(err)}`);
       continue;
     }
     const tier = parseTier(text, keys);
@@ -85,16 +89,27 @@ export async function readTiers(
 /**
  * The root of the working tree that holds the directory `start`: the nearest directory, from
  * `start` up, with a `.git` entry, which is a directory in a clone and a file in a linked worktree.
- * Outside any working tree it is `start` itself. Rejects when a directory cannot be checked.
+ * Outside any working tree it is `undefined`. Rejects when a directory cannot be checked, which
+ * `$.fs.stat` reports and `$.fs.exists` does not.
  */
-export async function repoRoot($: Pick<Mods, "fs">, start: string): Promise<string> {
-  let dir = start;
-  while (!(await $.fs.exists(`${dir}/.git`))) {
-    const slash = dir.lastIndexOf("/");
-    if (slash < 0) return start;
-    dir = dir.slice(0, slash);
+export async function repoRoot($: Pick<Mods, "fs">, start: string): Promise<string | undefined> {
+  for (let dir = start; ; dir = dir.slice(0, dir.lastIndexOf("/"))) {
+    try {
+      await $.fs.stat(`${dir}/.git`);
+      return dir;
+    } catch (err) {
+      if (!isMissing(err)) throw err;
+    }
+    if (!dir.includes("/")) return undefined;
   }
-  return dir;
+}
+
+/**
+ * Whether `err` is what a `$.fs` call on a path that does not exist rejects with. The error carries
+ * the system's code only as the end of its message, after the path.
+ */
+function isMissing(err: unknown): boolean {
+  return errorText(err).endsWith(": ENOENT");
 }
 
 /**

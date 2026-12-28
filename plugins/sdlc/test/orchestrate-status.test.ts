@@ -125,10 +125,11 @@ function host(on, env: Record<string, string> = {}): Host {
   });
   // What `base-tenets.ts` reads on a spawn and a skill prompt.
   on("session.root", () => ({ value: CWD }));
-  on("fs.exists", ($, e) => ({ value: state.config !== undefined && e.path === TIER }));
+  on("fs.stat", () => ({ deny: "failed: ENOENT" }));
   on("fs.read", ($, e) => {
-    if (e.path === TIER) return { value: state.config };
-    return state.refuseTenets ? { deny: "ENOENT" } : { value: TENETS };
+    if (e.path === TIER && state.config !== undefined) return { value: state.config };
+    const isTenets = e.path.endsWith("/tenets/base-tenets.md") && !state.refuseTenets;
+    return isTenets ? { value: TENETS } : { deny: "failed: ENOENT" };
   });
   on("agent.spawn", () => ({ model: "claude-test", agentId: `a${++spawned}` }));
   on("skill.prompt", ($, e) => ({ text: `expanded ${e.skill}` }));

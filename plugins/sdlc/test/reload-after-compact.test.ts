@@ -32,6 +32,13 @@ type Disk = {
   start?: string;
 };
 
+const CONFIG_TIER = /\/\.?sdlc\/(repo|user)-config\.yml$/;
+
+/** How a `$.fs` call on a path that does not exist is refused, worded as the engine words it. */
+function missing(path: string): { deny: string } {
+  return { deny: `$.fs call on ${path} failed: ENOENT` };
+}
+
 /**
  * Stubs everything the hook reaches, with `disk` as the file system behind an in-memory store of
  * the files the hook writes, which the returned map holds by path.
@@ -50,11 +57,18 @@ function host(on, disk: Disk = {}): Record<string, string> {
   );
   on("session.id", () => ({ value: SESSION }));
   on("fs.exists", ($, e) => ({ value: e.path in written || exists(e.path) }));
+  on("fs.stat", ($, e) => {
+    const text = read(e.path);
+    if (typeof text === "object") return text;
+    return exists(e.path) ? { value: { kind: "file" } } : missing(e.path);
+  });
   on("fs.read", ($, e) => {
     if (e.path in written) return { value: written[e.path] };
     const text = read(e.path);
-    if (text === undefined) return { deny: `ENOENT: no such file, ${e.path}` };
-    return typeof text === "string" ? { value: text } : text;
+    if (typeof text === "object") return text;
+    // A `read` that answers for every path does not make a config tier exist.
+    const isMissing = text === undefined || (CONFIG_TIER.test(e.path) && !exists(e.path));
+    return isMissing ? missing(e.path) : { value: text };
   });
   on("fs.write", ($, e) => {
     if (disk.refuseWrite !== undefined) return { deny: disk.refuseWrite };
@@ -296,8 +310,8 @@ const WORKTREE = { [`${ROOT}/.git`]: "gitdir: /main/.git/worktrees/work\n" };
 
 // Each case's `files` are the disk's entries other than the skill files. `dirs` lists the directories
 // whose `.claude/` holds the skill, and `found` is the one of them the skill resolves in, or
-// `undefined` when it resolves in none.
-for (const { name, files, dirs, found } of [
+// `undefined` when it resolves in none. `home` replaces `HOME` as the home directory.
+for (const { name, files, home, dirs, found } of [
   ...MANAGED.map((dir) => ({
     name: `under ${dir} before the config directory and the project`,
     files: CLONE,
@@ -325,9 +339,31 @@ for (const { name, files, dirs, found } of [
   { name: "at the repo root", files: CLONE, dirs: [ROOT], found: ROOT },
   { name: "nowhere above the repo root", files: CLONE, dirs: [""], found: undefined },
   {
-    name: "in no parent outside a repo",
+    name: "in the nearest parent outside a repo",
     files: {},
-    dirs: [ROOT],
+    dirs: [ROOT, `${ROOT}/packages`],
+    found: `${ROOT}/packages`,
+  },
+  { name: "in a far parent outside a repo", files: {}, dirs: [ROOT], found: ROOT },
+  {
+    name: "in a parent below the home directory outside a repo",
+    files: {},
+    home: ROOT,
+    dirs: [ROOT, `${ROOT}/packages`],
+    found: `${ROOT}/packages`,
+  },
+  {
+    name: "in neither the home directory nor a parent of it outside a repo",
+    files: {},
+    home: `${ROOT}/packages`,
+    dirs: [ROOT, `${ROOT}/packages`],
+    found: undefined,
+  },
+  {
+    name: "in neither the home directory nor a parent of it in a repo rooted above it",
+    files: CLONE,
+    home: `${ROOT}/packages`,
+    dirs: [ROOT, `${ROOT}/packages`],
     found: undefined,
   },
   {
@@ -375,12 +411,15 @@ for (const { name, files, dirs, found } of [
 ] as {
   name: string;
   files: Record<string, string>;
+  home?: string;
   dirs: string[];
   found?: string;
 }[]) {
   test(`from below the root, a skill with no plugin prefix resolves ${name}`, async ($, on) => {
     const disk = { ...files, ...Object.fromEntries(dirs.map((dir) => [mine(dir), `from ${dir}`])) };
-    host(on, { read: (path) => disk[path], start: PACKAGE });
+    // The config directory is not below `home`, so a skill in `home` is found only as a project's.
+    const env = home === undefined ? {} : { HOME: home, CLAUDE_CONFIG_DIR: "/config" };
+    host(on, { read: (path) => disk[path], start: PACKAGE, env });
     const messages = [typed("mine"), typed("compact")];
     const result = await $.session.compact({ trigger: "auto", messages });
     if (found === undefined) {
@@ -940,11 +979,33 @@ for (const [name, config, budget] of [
   });
 }
 
-test("a tier that cannot be read reloads nothing and logs the path and error", async ($, on) => {
-  const tier = `${HOME}/.config/sdlc/user-config.yml`;
-  const log = await compactBroken($, on, {}, { [tier]: "EACCES: permission denied" });
-  expect(log).toContain(`${tier}: `);
-  expect(log).toContain("EACCES: permission denied");
+for (const tier of [
+  `${HOME}/.config/sdlc/user-config.yml`,
+  `${ROOT}/.sdlc/repo-config.yml`,
+  `${ROOT}/.sdlc/user-config.yml`,
+]) {
+  for (const code of ["EACCES", "ELOOP"]) {
+    test(`${tier}, reported as not existing and failing its read with ${code}, reloads nothing and logs the path and error`, async ($, on) => {
+      const rule = `${ROOT}/docs/rules/a.md`;
+      const logs: string[] = [];
+      host(on, {
+        read: (path) => (path === tier ? { deny: `failed: ${code}` } : { [rule]: "rule" }[path]),
+        exists: (path) => path === rule,
+        logs,
+      });
+      const result = await $.session.compact({ trigger: "auto", messages: [read(rule)] });
+      expect(result.messages).toEqual([SUMMARY]);
+      expect(logs).toHaveLength(1);
+      expect(logs[0]).toContain(`${tier}: `);
+      expect(logs[0]).toContain(`failed: ${code}`);
+    });
+  }
+}
+
+test("a repo root that cannot be checked reloads nothing and logs the error", async ($, on) => {
+  const log = await compactBroken($, on, {}, { [`${ROOT}/.git`]: "failed: EACCES" });
+  expect(log).toContain(`${ROOT}: no repo root found: `);
+  expect(log).toContain("failed: EACCES");
 });
 
 /**

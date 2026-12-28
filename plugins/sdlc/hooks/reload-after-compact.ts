@@ -93,6 +93,7 @@ type Mods = {
     read: (path: string) => Promise<string>;
     write: (path: string, text: string) => Promise<void>;
     exists: (path: string) => Promise<boolean>;
+    stat: (path: string) => Promise<unknown>;
   };
   ui: { log: (text: string, options?: { to: "transcript" | "debug" }) => void };
 };
@@ -687,17 +688,20 @@ async function skillIn(
 /**
  * The `.claude/` directories Claude Code loads the project's skills from, whether or not each
  * exists: that of the session's start directory, then of each parent up to the root of the working
- * tree. In a linked worktree with no `.claude/skills` at its root, the main checkout's root follows.
+ * tree, or up to the file system's root outside any working tree. The search ends early below the
+ * home directory, whose own `.claude/` is never one of them. In a linked worktree with no
+ * `.claude/skills` at its root, the main checkout's root follows.
  */
 async function projectDirs($: Mods): Promise<string[]> {
   const start = await $.session.root();
   const root = await repoRoot($, start);
-  const dirs = [start];
-  for (let dir = start; dir !== root;) {
-    dir = dirName(dir);
+  const home = (await $.env.get("HOME")) || undefined;
+  const dirs: string[] = [];
+  for (let dir = start; dir !== home; dir = dirName(dir)) {
     dirs.push(dir);
+    if (dir === root || dirName(dir) === dir) break;
   }
-  if (!(await $.fs.exists(`${root}/.claude/skills`))) {
+  if (root !== undefined && !(await $.fs.exists(`${root}/.claude/skills`))) {
     const main = await mainCheckout($, root);
     if (main !== undefined) dirs.push(main);
   }
