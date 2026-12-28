@@ -18,7 +18,7 @@ import { DEFAULT_TENETS, errorText, type Key, readTiers, TENETS_KEY } from "./co
 export const DEFAULT_BUDGET = 100000;
 /**
  * The smallest budget a config tier may set. It holds an orchestrate run's own skill, lib and
- * interface files past its opening: these files under `skills/`, about 52k tokens as this hook
+ * interface files past its opening: these files under `skills/`, about 63k tokens as this hook
  * counts them: `orchestrate/SKILL.md`, `orchestrate/lib/issue-lifecycle.md`,
  * `orchestrate/lib/pr-lifecycle.md`, `orchestrate/lib/wrap-up.md`,
  * `orchestrate-readiness/SKILL.md`, `agent-result-persist-interface/SKILL.md`,
@@ -477,7 +477,7 @@ function skillNames(message: Message): string[] {
 /**
  * The names `messages` run a skill by that are a skill of the hook's own plugin a human can type:
  * one whose file does not declare `user-invocable: false`. A skill whose file cannot be read is not
- * one of them, and the reload names that file with its error.
+ * one of them.
  */
 async function typableSkills(
   $: Mods,
@@ -492,7 +492,8 @@ async function typableSkills(
     try {
       text = await $.fs.read(file);
     } catch {
-      // The reload reads the same file and names it with this error.
+      // The error is not reported here. When the reload builds its manifest, it either reads this
+      // file and names it with any error, or lists it, unread, as past the budget.
       continue;
     }
     const frontmatter = text.split(/^---$/m)[1] ?? "";

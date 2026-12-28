@@ -125,7 +125,7 @@ merge-poll-interval-seconds: 300
   The files past it are listed by path, to be read before acting on
   them. The table's floor holds an orchestrate run's own skill, lib
   and interface files past its opening: these files under
-  `plugins/sdlc/skills/`, about 52k tokens as the hook counts them:
+  `plugins/sdlc/skills/`, about 63k tokens as the hook counts them:
   `orchestrate/SKILL.md`, `orchestrate/lib/issue-lifecycle.md`,
   `orchestrate/lib/pr-lifecycle.md`, `orchestrate/lib/wrap-up.md`,
   `orchestrate-readiness/SKILL.md`,
