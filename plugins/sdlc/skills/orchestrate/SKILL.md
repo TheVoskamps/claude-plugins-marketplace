@@ -457,9 +457,10 @@ review that requests changes.
 
 **A Fix goes to the loop that owns the class of the file it is in**:
 code and instruction Markdown to the code loop, documentation to the
-documentation loop. Found in its own loop, it goes on that loop's next
-fixer brief, on a finding line when a review or `style-checker` filed it
-and as an owner ruling otherwise, and a fixer round runs even when the
+documentation loop. On a fixer brief, one that a review, `style-checker`
+or `docs-writer`'s grading of a criterion filed goes on a finding line,
+and any other goes as an owner ruling. Found in its own loop, it goes on
+that loop's next fixer brief, and a fixer round runs even when the
 review APPROVED. One in documentation found before the documentation loop
 goes on that loop's writing brief instead, and the code loop runs on.
 Found anywhere else, it returns the PR to its loop with no
@@ -546,7 +547,8 @@ and groom the issue again.
 stopped with work undone, spawn no opener for the batch again, which
 would open a second PR: the next brief is a fixer brief for the loop the
 batch starts in, posted before any review, whose owner rulings are the
-direction and the work the opener reported undone. A loop that goes on
+direction and the work the opener reported undone that no finding line
+names. A loop that goes on
 past its cap stops again, the same way, after the rounds the direction
 gives, or after as many rounds as its configured cap when it gives none.
 
@@ -1152,9 +1154,10 @@ rules that finding a Fix.
 
    Findings to fix, including Low, each tagged with
    the issue it belongs to and each ending in its ruling:
-   <every finding of the round the table says to fix, from the round's
-   review file, un-tiered, each as one numbered list item and never
-   under a heading of its own. An item opens
+   <every Fix that goes on a finding line, per "Rule every finding by one
+   table", a review's from the round's review file, un-tiered, each as
+   one numbered list item and never under a heading of its own. An item
+   opens
    `<n>. <theorem id>, #<issue>: `, the id left out when the finding has
    none, and indents each further line, quoted lines and blank-line
    separated paragraphs included. It ends with `— fix`, or with
