@@ -13,6 +13,8 @@ const TAB = "\t";
 const GITHUB_TOOLS_ROOT = "/plugins/github-tools/0.1.0";
 /** The working directory the tests' sessions start in. */
 const CWD = "/work";
+const TIER = `${CWD}/.sdlc/repo-config.yml`;
+const TENETS = "the tenets";
 
 /** A `claude plugin list --json` run listing `entries`. */
 function pluginList(...entries: object[]) {
@@ -63,6 +65,10 @@ type Host = {
   refuseStatus?: string;
   /** Whether `github-ref origin` exits 3, as one that cannot resolve the checkout does. */
   failOrigin?: boolean;
+  /** Whether the read of the base tenets rejects. */
+  refuseTenets?: boolean;
+  /** The text of the config tier `TIER`, or `undefined` when no tier exists. */
+  config?: string;
   clock: { advance: (ms: number) => Promise<void> };
 };
 
@@ -117,6 +123,14 @@ function host(on, env: Record<string, string> = {}): Host {
     state.registered.push(e);
     return { value: undefined };
   });
+  // What `base-tenets.ts` reads on a spawn and a skill prompt.
+  on("session.root", () => ({ value: CWD }));
+  on("fs.stat", () => ({ deny: "failed: ENOENT" }));
+  on("fs.read", ($, e) => {
+    if (e.path === TIER && state.config !== undefined) return { value: state.config };
+    const isTenets = e.path.endsWith("/tenets/base-tenets.md") && !state.refuseTenets;
+    return isTenets ? { value: TENETS } : { deny: "failed: ENOENT" };
+  });
   on("agent.spawn", () => ({ model: "claude-test", agentId: `a${++spawned}` }));
   on("skill.prompt", ($, e) => ({ text: `expanded ${e.skill}` }));
   on("tool.call", () => ({ result: "contents" }));
@@ -147,6 +161,9 @@ function orchestrate($) {
     pluginName: "sdlc",
   });
 }
+
+/** What `orchestrate` resolves to: the stub's text, under the tenets `base-tenets.ts` adds. */
+const EXPANDED = { text: `${TENETS}\n\nexpanded sdlc:orchestrate` };
 
 function cleanup($) {
   return $.skill.prompt({
@@ -861,7 +878,7 @@ test("every hook but the command's returns what next resolved", async ($, on) =>
   await $.session
     .start({ surface: "terminal", isInteractive: true, cwd: "/work" })
     .then((r) => expect(r).toEqual({ cwd: "/work" }));
-  expect(await orchestrate($)).toEqual({ text: "expanded sdlc:orchestrate" });
+  expect(await orchestrate($)).toEqual(EXPANDED);
   expect(
     await $.tool.call({ tool: "Read", file_path: `${ROOT}/skills/orchestrate/lib/plan.md` }),
   ).toEqual({
@@ -875,7 +892,7 @@ test("every hook but the command's returns what next resolved", async ($, on) =>
 test("a rejected agent list or progress read leaves each hook's value unchanged", async ($, on) => {
   const state = await started($, on);
   state.refuseList = "no list";
-  expect(await orchestrate($)).toEqual({ text: "expanded sdlc:orchestrate" });
+  expect(await orchestrate($)).toEqual(EXPANDED);
   state.refuseList = undefined;
   state.refuseRun = "cannot start";
   state.agents = [running("a1", "sdlc:theorem-based-pr-reviewer")];
@@ -885,6 +902,20 @@ test("a rejected agent list or progress read leaves each hook's value unchanged"
   });
   expect(await turnEnd($, "a1")).toEqual({ text: "turn stub" });
   expect(shown(state)).toBe("PR #812 · code loop · theorem-based-pr-reviewer");
+});
+
+test("the line is drawn when the base tenets cannot be read", async ($, on) => {
+  const state = await started($, on);
+  state.refuseTenets = true;
+  await orchestrate($);
+  expect(shown(state)).toBe("readiness");
+});
+
+test("a brief's opening PR #N is read when the base tenets go at the brief's head", async ($, on) => {
+  const state = await started($, on);
+  state.config = "schema-version: 1\nbase-tenets-in-every-session: off\n";
+  await spawn($, "sdlc:issue-fixer", `PR ${PR_N} fix`);
+  expect(shown(state)).toBe("PR #812 · code loop r1");
 });
 
 test("a rejected status line leaves the cleanup's turn end and the session's end unchanged", async ($, on) => {

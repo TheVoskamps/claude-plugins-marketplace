@@ -23,10 +23,11 @@ Every number in the list takes one of two forms, and a list never mixes
 them:
 
 - **Level numbers**, `<level>.<n>`, with or without a closing period.
-  The level is 1 for the org, 2 for the repo, 3 for a component, and 4
-  and up for the issue level: the issues from the top of the parent
-  chain down, the highest number being the issue itself. A lower level
-  number is a level above.
+  The level is 0 for sdlc's base tenets, 1 for the org, 2 for the repo,
+  3 for a component, and 4 and up for the issue level: the issues from
+  the top of the parent chain down, the highest number being the issue
+  itself. A lower level number is a level above. Every level, 0
+  included, is graded and inherited only as far as the list gives it.
 - **Bare numbers**, `<n>.`. The whole list is then one level, graded as
   a level other than the issue level.
 

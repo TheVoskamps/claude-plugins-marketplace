@@ -89,4 +89,6 @@ no row names is owned by the file its name points at.
 | Which file class a path falls in | the global Claude configuration, outside this repository |
 | An agent's `model:`, `effort:`, `tools:` and `isolation:` | that agent's frontmatter; `isolation: worktree` on every agent but the loop agents, which declare none, and `Glob` and `Grep` kept wherever the line lists them |
 | What a compaction reloads, and the reload message's shape and row | `hooks/reload-after-compact.ts` |
+| Where the base tenets' text is added | `hooks/base-tenets.ts` |
+| How a hook reads the config tiers, and the errors it reports | `hooks/config-tiers.ts` |
 | Which hook modules are registered, and in what order | `hooks/register.ts` |

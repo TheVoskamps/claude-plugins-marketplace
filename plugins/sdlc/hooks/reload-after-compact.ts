@@ -3,28 +3,51 @@
 // the summary's truncated account of them. A reload message the compacted conversation already
 // holds is removed, so it holds at most the one this compaction appends. On screen, the reload
 // message's row is drawn as one summary line, while the model receives its full text.
+//
+// With `base-tenets-in-every-session` `off`, the base tenets are one of the files a loop loaded when
+// it ran an sdlc skill a human can type, or is one of sdlc's agents: `base-tenets.ts` put them at
+// the head of the skill's text or the agent's brief. With the key `on` that module adds them to the
+// compacted conversation itself, so the reload leaves them out.
+
+import { TENETS_FILE } from "./base-tenets.ts";
+import {
+  DEFAULT_TENETS,
+  errorText,
+  type Key,
+  readTiers,
+  repoRoot,
+  TENETS_KEY,
+} from "./config-tiers.ts";
 
 // The key, its default and its floor must match the key table in `skills/lib/sdlc-config.md`,
-// and `SCHEMA_PIN` the pin its "Reading" section states, since the orchestrator reads them there.
+// since the orchestrator reads them there.
 /** The reload budget when no config tier sets one, in tokens counted as characters divided by 4. */
 export const DEFAULT_BUDGET = 100000;
 /**
  * The smallest budget a config tier may set. It holds an orchestrate run's own skill, lib and
- * interface files past its opening: these files under `skills/`, about 52k tokens as this hook
+ * interface files past its opening: these files under `skills/`, about 63k tokens as this hook
  * counts them: `orchestrate/SKILL.md`, `orchestrate/lib/issue-lifecycle.md`,
  * `orchestrate/lib/pr-lifecycle.md`, `orchestrate/lib/wrap-up.md`,
  * `orchestrate-readiness/SKILL.md`, `agent-result-persist-interface/SKILL.md`,
  * `theorem-agents-interface/SKILL.md`, `lib/decision-record.md` and `lib/sdlc-config.md`. Any
- * other skill the run invokes, and the files its own work reads, are not counted; the floor's
- * headroom above those files covers them.
+ * other skill the run invokes, the base tenets, and the files its own work reads, are not counted;
+ * the floor's headroom above those files covers them.
  */
-export const MIN_BUDGET = 64000;
+export const MIN_BUDGET = 80000;
 /** The sdlc config key whose value replaces `DEFAULT_BUDGET`. */
 export const BUDGET_KEY = "reload-after-compact-token-budget";
 /** The opening of every reload message, by which the hook tells one from any other message. */
 export const MARKER = "<reload-after-compact>";
 
-const SCHEMA_PIN = 1;
+const BUDGET: Key = {
+  name: BUDGET_KEY,
+  pattern: "[0-9]+",
+  form: "<digits>",
+  refuse: (value) =>
+    Number(value) < MIN_BUDGET
+      ? `\`${BUDGET_KEY}\` is ${value}, below the floor of ${MIN_BUDGET}`
+      : undefined,
+};
 const APPENDED = "appended below";
 const NOT_APPENDED = "not appended: read it before acting on it";
 const UNREADABLE = "could not be read";
@@ -39,13 +62,18 @@ const COMMAND_NAME = /<command-name>\/?([^<\s]+)<\/command-name>/g;
 const RULE_DIRS = ["/rules/", "/skills/"];
 const AGENTS_DIR = "/agents/";
 const ORCHESTRATE = "sdlc:orchestrate";
+// The `.claude/` of Claude Code's managed settings directory, where the hook looks for an
+// organization's skills: on macOS, and on Linux and WSL.
+const MANAGED_DIRS = [
+  "/Library/Application Support/ClaudeCode/.claude",
+  "/etc/claude-code/.claude",
+];
+// The `.git` files the hook takes as a linked worktree's, capturing the main checkout's path.
+const WORKTREE_GITDIR = /^gitdir: (.+)\/\.git\/worktrees\/[^/]+\s*$/;
 // The files that serve only the opening of an orchestrate run, which spawns no agent until
 // pre-flight, the readiness gate and the plan are settled. The readiness skill is not one: the
 // orchestrator's mid-run handling of a contradicted policy claim uses the terms it defines.
 const OPENING_FILES = ["/skills/orchestrate/lib/pre-flight.md", "/skills/orchestrate/lib/plan.md"];
-const SCHEMA_LINE = /^(["']?)schema-version\1:(?:\s+(.*))?$/;
-// The one valid budget line. `parseTier` holds its integer to `MIN_BUDGET`.
-const BUDGET_LINE = new RegExp(`^${BUDGET_KEY}: ([0-9]+)$`);
 
 /** One tool call in a transcript message: `text` is the text of the call's result. */
 type ToolUse = { tool: string; input: Record<string, unknown>; text?: string };
@@ -53,16 +81,19 @@ type Message = { role: "user" | "assistant"; text: string; toolUses?: readonly T
 
 /**
  * The host modules the hook reaches through `$`: `plugin.root` is the directory of the hook's own
- * plugin install, and `session.root` the project's root.
+ * plugin install, and `session.root` the directory the session started in, which can be below the
+ * repo's root.
  */
 type Mods = {
   plugin: { name: string; root: string };
   env: { get: (name: string) => Promise<string | undefined> };
+  agent: { list: () => Promise<readonly { id: string; type: string }[]> };
   session: { root: () => Promise<string>; id: () => Promise<string> };
   fs: {
     read: (path: string) => Promise<string>;
     write: (path: string, text: string) => Promise<void>;
     exists: (path: string) => Promise<boolean>;
+    stat: (path: string) => Promise<unknown>;
   };
   ui: { log: (text: string, options?: { to: "transcript" | "debug" }) => void };
 };
@@ -77,7 +108,7 @@ type Item = { label: string; seq: number; error?: string };
 
 /**
  * What the walk over a transcript finds, each keyed to the position of its last use: `skills`
- * holds the skills known only by name, which `skillItem` resolves to a file.
+ * holds the skills known only by name.
  */
 type Uses = {
   paths: Map<string, number>;
@@ -182,9 +213,8 @@ function withoutReload(messages: readonly Message[]): Message[] {
  * Records the compacting loop's uses in its state file and builds the reload message, or `''`
  * when the loop loaded nothing to reload and the state file raised no error. A file or state file
  * that cannot be read or written is named in the text with its error rather than rejecting. A
- * config tier that cannot be read or that `parseTier` refuses makes it `''` too, with one
- * `$.ui.log` line to the human naming each such tier's path and error, and nothing about it in
- * the text.
+ * config tier `readTiers` reports an error for makes it `''` too, with one `$.ui.log` line to the
+ * human naming each such tier's path and error, and nothing about it in the text.
  */
 async function reloadText($: Mods, e: CompactEvent): Promise<string> {
   const home = (await $.env.get("HOME")) ?? "";
@@ -199,7 +229,9 @@ async function reloadText($: Mods, e: CompactEvent): Promise<string> {
     stateNotes.push(`${statePath ?? "the state file"}: ${errorText(err)}`);
   }
   const skills = resolveSkills(e.messages);
-  const uses = collectUses(e.messages, skills, recorded.uses);
+  const tenets = `${$.plugin.root}${TENETS_FILE}`;
+  const typable = await typableSkills($, e.messages, config);
+  const uses = collectUses(e.messages, skills, recorded.uses, typable, tenets);
   const orchestrate = orchestrateState(e.messages, recorded.orchestrate);
   if (statePath !== undefined) {
     // `$.fs.write` creates the file's missing directories, and `$.fs` has no call of its own that
@@ -213,15 +245,19 @@ async function reloadText($: Mods, e: CompactEvent): Promise<string> {
 
   // The uses are recorded above even when a tier failed, so the compaction after the tier is
   // repaired still reloads them.
-  const { budget, errors } = await readBudget($, home);
+  const { values, errors } = await readTiers($, [BUDGET, TENETS_KEY]);
   if (errors.length > 0) {
     $.ui.log(
       `reload-after-compact reloaded nothing, because a config tier failed: ${errors.join("; ")}`,
     );
     return "";
   }
+  const budget = Number(values.get(BUDGET_KEY) ?? DEFAULT_BUDGET);
+  const hasTenets = (values.get(TENETS_KEY.name) ?? DEFAULT_TENETS) === "on";
 
   const items: Item[] = [];
+  // An agent's brief precedes every file it used, so the tenets in it are its oldest use.
+  if (!hasTenets && (await isOwnAgent($, e.agentId))) items.push({ label: tenets, seq: -1 });
   for (const [path, seq] of uses.paths) items.push({ label: path, seq });
   for (const [name, seq] of uses.skills) {
     const item = await skillItem($, name, seq, config);
@@ -229,7 +265,10 @@ async function reloadText($: Mods, e: CompactEvent): Promise<string> {
   }
   const isOpened = orchestrate === "opened";
   const kept = mergeByLabel(items).filter(
-    (item) => !isReinjected(item.label, config) && !(isOpened && isOpeningFile(item.label)),
+    (item) =>
+      !isReinjected(item.label, config) &&
+      !(isOpened && isOpeningFile(item.label)) &&
+      !(hasTenets && item.label.endsWith(TENETS_FILE)),
   );
   if (kept.length === 0 && stateNotes.length === 0) return "";
   kept.sort((a, b) => b.seq - a.seq);
@@ -405,9 +444,16 @@ function orderedUses(uses: Uses): Use[] {
  * Walks the recorded uses and then the transcript, oldest first, and records the last position at
  * which each skill and rule file was used, so a use the transcript repeats moves past every
  * recorded one. A skill counts by its file when the transcript names its base directory, and by
- * its name otherwise.
+ * its name otherwise. A message that runs a skill `typable` names is a use of `tenets`, the base
+ * tenets' file, too, whatever the config says, since the key can change before the next compaction.
  */
-function collectUses(messages: readonly Message[], skills: Skills, recorded: readonly Use[]): Uses {
+function collectUses(
+  messages: readonly Message[],
+  skills: Skills,
+  recorded: readonly Use[],
+  typable: ReadonlySet<string>,
+  tenets: string,
+): Uses {
   const paths = new Map<string, number>();
   const names = new Map<string, number>();
   let seq = 0;
@@ -431,8 +477,53 @@ function collectUses(messages: readonly Message[], skills: Skills, recorded: rea
         }
       }
     }
+    if (skillNames(message).some((name) => typable.has(name))) paths.set(tenets, seq++);
   });
   return { paths, skills: names };
+}
+
+/** The names of the skills a message runs, by slash command or `Skill` call. */
+function skillNames(message: Message): string[] {
+  const names = message.role === "user" && !isReload(message) ? commandNames(message.text) : [];
+  for (const use of message.toolUses ?? []) {
+    if (use.tool === "Skill" && typeof use.input.skill === "string") names.push(use.input.skill);
+  }
+  return names;
+}
+
+/**
+ * The names `messages` run a skill by that are a skill of the hook's own plugin a human can type:
+ * one whose file does not declare `user-invocable: false`. A skill whose file cannot be read is not
+ * one of them.
+ */
+async function typableSkills(
+  $: Mods,
+  messages: readonly Message[],
+  config: string,
+): Promise<Set<string>> {
+  const typable = new Set<string>();
+  for (const name of new Set(messages.flatMap(skillNames))) {
+    const file = (await skillItem($, name, 0, config))?.label;
+    if (file === undefined || !file.startsWith(`${$.plugin.root}/skills/`)) continue;
+    let text: string;
+    try {
+      text = await $.fs.read(file);
+    } catch {
+      // The error is not reported here. When the reload builds its manifest, it either reads this
+      // file and names it with any error, or lists it, unread, as past the budget.
+      continue;
+    }
+    const frontmatter = text.split(/^---$/m)[1] ?? "";
+    if (!/^user-invocable: false$/m.test(frontmatter)) typable.add(name);
+  }
+  return typable;
+}
+
+/** True when `agentId` is one of the hook's own plugin's agents, and false for the main loop. */
+async function isOwnAgent($: Mods, agentId: string | undefined): Promise<boolean> {
+  if (agentId === undefined) return false;
+  const agent = (await $.agent.list()).find((each) => each.id === agentId);
+  return agent !== undefined && agent.type.startsWith(`${$.plugin.name}:`);
 }
 
 /**
@@ -549,13 +640,12 @@ function commandNames(text: string): string[] {
 }
 
 /**
- * Resolves a skill known only by name to its `SKILL.md`. A plugin skill `<plugin>:<name>`
- * resolves to `skills/<name>/SKILL.md` in the plugin's directory, as `pluginDir` finds it. A
- * name with no plugin prefix resolves under the project's `.claude/skills/`, then under the
- * `skills/` of `config`, the config directory, then in an installed plugin, as `pluginSkill` finds
- * it, and with a file in none of them is a built-in command and resolves to nothing. A plugin
- * whose directory cannot be found, or an installed-plugin registry that cannot be read, resolves
- * to an item carrying the error.
+ * Resolves a skill's name to a `SKILL.md`. A plugin skill `<plugin>:<name>` resolves to
+ * `skills/<name>/SKILL.md` in the plugin's directory, as `pluginDir` finds it. For a name with no
+ * plugin prefix the hook takes the first `skills/<name>/SKILL.md` it finds in `MANAGED_DIRS`, then
+ * in `config`, the config directory, then in the directories `projectDirs` lists, then in a plugin,
+ * as `pluginSkill` finds it. When that search ends with no file found, the name resolves to
+ * nothing. When any step rejects, the name resolves to an item carrying the error.
  */
 async function skillItem(
   $: Mods,
@@ -569,24 +659,72 @@ async function skillItem(
       const dir = await pluginDir($, name.slice(0, colon), config);
       return { label: `${dir}/skills/${name.slice(colon + 1)}/SKILL.md`, seq };
     }
-    const project = `${await $.session.root()}/.claude/skills/${name}/SKILL.md`;
-    if (await $.fs.exists(project)) return { label: project, seq };
-    const user = `${config}/skills/${name}/SKILL.md`;
-    if (config !== "" && (await $.fs.exists(user))) return { label: user, seq };
-    const plugin = await pluginSkill($, name, config);
-    return plugin === undefined ? undefined : { label: plugin, seq };
+    const file =
+      (await skillIn($, name, config === "" ? MANAGED_DIRS : [...MANAGED_DIRS, config])) ??
+      (await skillIn($, name, await projectDirs($))) ??
+      (await pluginSkill($, name, config));
+    return file === undefined ? undefined : { label: file, seq };
   } catch (err) {
     return { label: `skill ${name}`, seq, error: errorText(err) };
   }
 }
 
+/** The first `skills/<name>/SKILL.md` that exists under `dirs`, in their order. */
+async function skillIn(
+  $: Mods,
+  name: string,
+  dirs: readonly string[],
+): Promise<string | undefined> {
+  for (const dir of dirs) {
+    const file = `${dir}/skills/${name}/SKILL.md`;
+    if (await $.fs.exists(file)) return file;
+  }
+  return undefined;
+}
+
 /**
- * The first installed plugin's `skills/<name>/SKILL.md` that exists: the hook's own plugin's,
- * then that of each `<plugin>@<marketplace>` `<config>/plugins/installed_plugins.json` records
- * an install of, in the file's order, each in `<config>/plugins/cache/<marketplace>/<plugin>/`
- * at the version `installedVersion` picks, where `<config>` is the config directory.
- * Resolves to nothing when no plugin has the skill or the registry does not exist, and rejects
- * when the registry cannot be read or parsed.
+ * The `.claude/` directories the hook looks for a project skill in, in order, whether or not each
+ * exists. When the working tree's root has no `.claude/skills` and `mainCheckout` resolves to a path
+ * for it, that path's `.claude/` follows, even when the path is `$HOME`.
+ */
+async function projectDirs($: Mods): Promise<string[]> {
+  const start = await $.session.root();
+  const root = await repoRoot($, start);
+  const home = (await $.env.get("HOME")) || undefined;
+  const dirs: string[] = [];
+  for (let dir = start; dir !== home; dir = dirName(dir)) {
+    dirs.push(dir);
+    if (dir === root || dirName(dir) === dir) break;
+  }
+  if (root !== undefined && !(await $.fs.exists(`${root}/.claude/skills`))) {
+    const main = await mainCheckout($, root);
+    if (main !== undefined) dirs.push(main);
+  }
+  return dirs.map((dir) => `${dir}/.claude`);
+}
+
+/**
+ * The main checkout's path when `<root>/.git` is a file `WORKTREE_GITDIR` matches, and nothing for
+ * any other `root`. Rejects when the read of `<root>/.git` fails.
+ */
+async function mainCheckout($: Mods, root: string): Promise<string | undefined> {
+  const entry = `${root}/.git`;
+  if (!(await $.fs.exists(entry)) || (await $.fs.exists(`${entry}/HEAD`))) return undefined;
+  const main = WORKTREE_GITDIR.exec(await $.fs.read(entry))?.[1];
+  if (main === undefined || main.startsWith("/")) return main;
+  // Git writes a path relative to `root` when `worktree.useRelativePaths` is set.
+  let dir = root;
+  for (const part of main.split("/")) dir = part === ".." ? dirName(dir) : `${dir}/${part}`;
+  return dir;
+}
+
+/**
+ * The first plugin's `skills/<name>/SKILL.md` that exists: the hook's own plugin's, then that of
+ * each `<plugin>@<marketplace>` in the registry, `<config>/plugins/installed_plugins.json`, that
+ * `installedVersion` picks a version for, in the registry's order, each in
+ * `<config>/plugins/cache/<marketplace>/<plugin>/<version>/`, where `<config>` is the config
+ * directory. The registry is consulted only when the hook's own plugin has no such file. Rejects
+ * when the read or the parse of the registry fails.
  */
 async function pluginSkill($: Mods, name: string, config: string): Promise<string | undefined> {
   const own = `${$.plugin.root}/skills/${name}/SKILL.md`;
@@ -608,19 +746,19 @@ async function pluginSkill($: Mods, name: string, config: string): Promise<strin
 }
 
 /**
- * A plugin's directory: the hook's own plugin root for its own plugin, else the plugin's install
- * in the cache. Rejects as `cachedPluginDir` does.
+ * A plugin's directory: the hook's own plugin root for its own plugin, and what `cachedPluginDir`
+ * gives for any other, rejecting when that rejects.
  */
 async function pluginDir($: Mods, plugin: string, config: string): Promise<string> {
   return plugin === $.plugin.name ? $.plugin.root : await cachedPluginDir($, plugin, config);
 }
 
 /**
- * A plugin's directory in the cache of the marketplace this hook module was installed from:
- * `<config>/plugins/cache/<marketplace>/<plugin>/<version>`, at the version
- * `<config>/plugins/installed_plugins.json` records for the install of `<plugin>@<marketplace>`
- * that `installedVersion` picks, where `<config>` is the config directory. Rejects when that file
- * cannot be read or parsed, or records no such install.
+ * A plugin's directory in the cache, `<config>/plugins/cache/<marketplace>/<plugin>/<version>`:
+ * `<config>` is the config directory, `<marketplace>` the name of the directory two levels above
+ * the hook's own plugin root, and `<version>` the one `installedVersion` picks among the installs
+ * of `<plugin>@<marketplace>` that `<config>/plugins/installed_plugins.json` records. Rejects when
+ * that file cannot be read or parsed, or `installedVersion` picks no version.
  */
 async function cachedPluginDir($: Mods, plugin: string, config: string): Promise<string> {
   const marketplace = baseName(dirName(dirName($.plugin.root)));
@@ -650,8 +788,9 @@ async function readRegistry($: Mods, registry: string): Promise<Record<string, u
 }
 
 /**
- * The version of the install among `installs` whose `projectPath` is the session's root, or else
- * of the install with no `projectPath`, or `undefined` when neither records one.
+ * The version of the first install among `installs` whose `projectPath` is `root`, or, when there is
+ * no such install, of the first with no `projectPath`. It is `undefined` when there is neither, or
+ * when the install picked records no version.
  */
 function installedVersion(installs: unknown, root: string): string | undefined {
   const list = (Array.isArray(installs) ? installs : []) as Install[];
@@ -660,78 +799,6 @@ function installedVersion(installs: unknown, root: string): string | undefined {
     list.find((entry) => entry?.projectPath === undefined || entry?.projectPath === null);
   const version = install?.version;
   return typeof version === "string" && version !== "" ? version : undefined;
-}
-
-/**
- * Resolves `reload-after-compact-token-budget` over the sdlc config tiers, highest tier
- * winning. A tier that does not exist contributes nothing. A tier that cannot be read, or that
- * `parseTier` refuses, adds an error naming the path, and the caller uses no budget at all.
- */
-async function readBudget($: Mods, home: string): Promise<{ budget: number; errors: string[] }> {
-  const xdg = await $.env.get("XDG_CONFIG_HOME");
-  const configHome = xdg !== undefined && xdg !== "" ? xdg : `${home}/.config`;
-  const root = await $.session.root();
-  const tiers = [
-    `${configHome}/sdlc/user-config.yml`,
-    `${root}/.sdlc/repo-config.yml`,
-    `${root}/.sdlc/user-config.yml`,
-  ];
-  let budget = DEFAULT_BUDGET;
-  const errors: string[] = [];
-  for (const path of tiers) {
-    let text: string;
-    try {
-      if (!(await $.fs.exists(path))) continue;
-      text = await $.fs.read(path);
-    } catch (err) {
-      errors.push(`${path}: ${errorText(err)}`);
-      continue;
-    }
-    const tier = parseTier(text);
-    if (tier.error !== undefined) errors.push(`${path}: ${tier.error}`);
-    else if (tier.value !== undefined) budget = tier.value;
-  }
-  return { budget, errors };
-}
-
-/**
- * Reads `schema-version` off its own top-level line and the budget off its budget line, as
- * `skills/lib/sdlc-config.md` → "The keys" and "Reading" state, and validates both. Every line
- * that contains `BUDGET_KEY`, a comment included, is a budget line, valid only as `BUDGET_LINE`
- * and only once. Of every other line only `schema-version`'s is read, so the rest of the file's
- * YAML is left to the orchestrator.
- */
-function parseTier(text: string): { value?: number; error?: string } {
-  let schema: string | undefined;
-  let value: number | undefined;
-  let budgetError: string | undefined;
-  for (const raw of text.split("\n")) {
-    const line = raw.replace(/\r$/, "");
-    if (line.includes(BUDGET_KEY)) {
-      if (budgetError !== undefined) continue;
-      const budgetMatch = BUDGET_LINE.exec(line);
-      if (budgetMatch === null) {
-        budgetError = `\`${line}\` is not a \`${BUDGET_KEY}: <digits>\` line`;
-      } else if (value !== undefined) {
-        budgetError = `\`${BUDGET_KEY}\` is set more than once`;
-      } else if (Number(budgetMatch[1]) < MIN_BUDGET) {
-        budgetError = `\`${BUDGET_KEY}\` is ${budgetMatch[1]}, below the floor of ${MIN_BUDGET}`;
-      } else {
-        value = Number(budgetMatch[1]);
-      }
-      continue;
-    }
-    const schemaMatch = SCHEMA_LINE.exec(line);
-    if (schemaMatch !== null) schema = (schemaMatch[2] ?? "").replace(/\s+#.*$/, "").trim();
-  }
-  if (schema === undefined) return { error: "`schema-version` is absent" };
-  if (!/^\d+$/.test(schema))
-    return { error: `\`schema-version\` is \`${schema}\`, not an integer` };
-  if (Number(schema) < SCHEMA_PIN) {
-    return { error: `\`schema-version\` is ${schema}, lower than the pin ${SCHEMA_PIN}` };
-  }
-  if (budgetError !== undefined) return { error: budgetError };
-  return value === undefined ? {} : { value };
 }
 
 /** True for a reload message this hook appended at an earlier compaction. */
@@ -747,11 +814,6 @@ function mergeByLabel(items: Item[]): Item[] {
     if (seen === undefined || item.seq > seen.seq) byLabel.set(item.label, item);
   }
   return [...byLabel.values()];
-}
-
-/** An `Error`'s message, or any other thrown value as a string. */
-function errorText(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
 }
 
 /** `text` on one line, its lines joined with ` | `. */

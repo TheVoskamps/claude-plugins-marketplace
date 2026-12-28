@@ -851,6 +851,45 @@ column of its own, never as a pick.
 - **Under `merge-wait: skip` nothing watches a ready PR.** One that
   falls behind its base or into conflict afterwards is yours to remedy.
 
+## The base tenets
+
+sdlc carries a short list of tenets on how Claude works with you, in
+the plugin's `tenets/base-tenets.md`, numbered by priority. They are
+not specific to a run: sdlc relies on them wherever it runs, so it
+loads them itself rather than leaving that to an org's own files.
+
+While the plugin is enabled, the `base-tenets` hook gives their text to
+every session and to every agent a session starts, sdlc's or not. It
+sits beside `CLAUDE.md`, once, and is there again after a compaction.
+A hook does this because an instruction to read a file can be ignored.
+
+To turn that off, set `base-tenets-in-every-session: off` in any config
+tier, with `/sdlc:sdlc-config-user`, `/sdlc:sdlc-config-repo` or
+`/sdlc:sdlc-config-global`. A session and another plugin's agents then
+start without the tenets.
+
+sdlc's own commands and agents have the tenets under either value,
+because they rely on them:
+
+- Every sdlc skill you can type carries the text at the head of its
+  own, whether you typed it or Claude invoked it. With the key `on`
+  this is a second copy, put there because in a long session the first
+  is far back.
+- With the key `off`, each of sdlc's agents gets the text at the head
+  of its brief. With the key `on` it has it as every agent does.
+- With the key `off`, a compaction brings the text back, as one of the
+  files `reload-after-compact` reloads, for a conversation that ran an
+  sdlc skill you can type and for each of sdlc's agents.
+
+The base tenets are level 0, above an org's level 1, so an org's tenets
+inherit them and need not repeat them. An org overrides one in its own
+tenets: a tenet there carries a sub-item that names the base tenet by
+level and name, as in `tenet:0.Loss needs a yes`, quotes it, and says
+why. The base tenet then applies only in the overriding tenet's words
+and at its rank. sdlc loads the base tenets' text as it stands and
+reads no org's tenets, so an override reaches a session only where the
+org's tenets are loaded too.
+
 ## Configuration
 
 The config is YAML, in tiers. A higher tier wins per key, so a team
@@ -892,7 +931,8 @@ A key set at no tier takes its default.
 | `decision-format` | `markdown`, `text` | `markdown` | The layout a decision question is printed in, under either `decision-detail` value. `markdown` uses headings, bold labels and nested bullets, to be rendered. `text` is indented, labelled lines, for where Markdown is not rendered. |
 | `outside-criteria-finding` | `ask`, `fix-in-pr` | `fix-in-pr` | The standing ruling on a finding whose fix lies outside the issue's acceptance criteria. |
 | `recurring-finding-class` | `ask`, `fix-class` | `fix-class` | The standing ruling on a class of finding filed on two consecutive rounds. |
-| `reload-after-compact-token-budget` | integer, at least `64000` | `100000` | How much text the `reload-after-compact` hook appends after a compaction. |
+| `reload-after-compact-token-budget` | integer, at least `80000` | `100000` | How much text the `reload-after-compact` hook appends after a compaction. |
+| `base-tenets-in-every-session` | `on`, `off` | `on` | Whether every session and every agent gets sdlc's base tenets, per "The base tenets". `off` leaves them to sdlc's own commands and agents. |
 
 - A round cap counts the rounds of one run of its loop. A run starts
   when the loop starts or is reopened, so a loop a PR is sent back to
@@ -950,17 +990,20 @@ numbers share one sequence in a repository, so `#N` names one item.
 one per numbered item, and refuses anything else. An item's number says
 which level the tenet is written at, and so what it inherits:
 
-- `<level>.<n>` puts the tenet on a level: `1` is the org, `2` the
-  repo, `3` a component, and `4` and up the issues, from the top of the
-  parent chain down to the issue itself. A tenet inherits every item on
-  a lower-numbered level and none on its own, so the rule that a tenet
-  adds to what it inherits is graded against those items alone.
+- `<level>.<n>` puts the tenet on a level: `0` is sdlc's base tenets,
+  `1` the org, `2` the repo, `3` a component, and `4` and up the
+  issues, from the top of the parent chain down to the issue itself. A
+  tenet inherits every item on a lower-numbered level and none on its
+  own, so the rule that a tenet adds to what it inherits is graded
+  against those items alone. That holds for level 0 too: the skill
+  reads no tenets file, so a tenet is graded against the base tenets
+  only when the list gives them.
 - Bare numbers, `1.`, `2.`, `3.`, make the whole list one level that
   inherits nothing.
 
 A list that mixes the two forms is refused. The lines may come in any
 order: the items are sorted by their numbers, and that order is the
-priority the set is tested in. A tenet on level 1, 2 or 3, or in a
+priority the set is tested in. A tenet on a level below 4, or in a
 bare-numbered list, needs a short name; one on level 4 or above does
 not. The tenets are graded as written for the repository Claude Code
 runs in and that repository's org.
@@ -1085,7 +1128,23 @@ issue's state, and an issue whose state is unread counts as open.
 | Hook | What it does |
 | --- | --- |
 | `orchestrate-status` | Draws the status line of an `/sdlc:orchestrate` run under the prompt, and registers `/orchestrate-status [on\|off]`, which hides or restores the line and with no argument flips it. |
-| `reload-after-compact` | After a compaction, in an orchestrate run or outside one, appends one message holding the full text of the skills the conversation invoked and of the rule files it read, within `reload-after-compact-token-budget`, replacing any earlier such message. The message shows as one summary line. |
+| `reload-after-compact` | After a compaction, in an orchestrate run or outside one, appends one message holding the full text of the skills the conversation invoked and of the rule files it read, within `reload-after-compact-token-budget`, replacing any earlier such message. With `base-tenets-in-every-session` `off`, the base tenets are among those files for a conversation that ran an sdlc skill you can type and for each of sdlc's agents. The message shows as one summary line. |
+| `base-tenets` | Gives the text of sdlc's base tenets to every session and every agent, beside `CLAUDE.md`, or with `base-tenets-in-every-session` `off`, only to each of sdlc's agents, at the head of its brief. Under either value, puts it at the head of every sdlc skill you can type. |
+
+Both `reload-after-compact` and `base-tenets` read the config files
+themselves. Each checks only that a file can be read, its
+`schema-version`, and the keys that hook uses, so an error in any other
+key does not reach it. On an error, a file that exists and cannot be
+read included, the hook prints one line naming the file and what is
+wrong with it, and uses no key's default in its place:
+
+- `base-tenets` acts as with `base-tenets-in-every-session` `off`.
+- `reload-after-compact` reloads nothing, the base tenets included, at
+  every compaction until the file is fixed.
+
+`base-tenets` reads only `base-tenets-in-every-session`, so a
+`reload-after-compact-token-budget` outside its allowed values stops
+the reload and changes nothing `base-tenets` does.
 
 `orchestrate-status` files each agent it sees spawned under the PR the
 agent's brief names: the brief's `--pr` operand, as `N` or `#N`, or a
@@ -1192,8 +1251,25 @@ unset finds everything where it always was.
 | What looks | What it finds there |
 | --- | --- |
 | Every agent | The global `CLAUDE.md`, which it reads before anything else. |
-| `reload-after-compact` | A skill invoked without a plugin prefix, under `skills/`, after the project's own `.claude/skills/`; the installed plugins, through `plugins/installed_plugins.json` and `plugins/cache/`. It reloads no file under `rules/`, since Claude Code restores those itself. |
+| `reload-after-compact` | A skill invoked without a plugin prefix, under `skills/`; the installed plugins, through `plugins/installed_plugins.json` and `plugins/cache/`. It reloads no file under `rules/`, since Claude Code restores those itself. |
 | `sdlc-agent-result-persist` | The transcript of each review agent, under `projects/`, whose path it records in the round's log. |
+
+For a skill invoked without a plugin prefix, `reload-after-compact`
+reloads the first `skills/<name>/SKILL.md` it finds, looking in this
+order:
+
+1. The `.claude/` of Claude Code's managed settings directory:
+   `/Library/Application Support/ClaudeCode/.claude`, then
+   `/etc/claude-code/.claude`.
+2. The config directory.
+3. The project: the `.claude/` of the directory the session started in,
+   then of each directory above it, up to and including the root of the
+   working tree. Outside a working tree it goes on up instead. Either
+   way it stops below your home directory. When the root of a linked
+   worktree has no `.claude/skills`, the `.claude/` of the main
+   checkout follows.
+4. The plugins: sdlc itself, then each installed plugin, in the order
+   `plugins/installed_plugins.json` records them.
 
 An agent does not work the directory out itself: it runs `claude-home`,
 which `cc-tools` puts on `PATH`, and reads `CLAUDE.md` in the directory

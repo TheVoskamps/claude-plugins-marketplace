@@ -59,6 +59,7 @@ sdlc config:
   merge-poll-error-retry-seconds: 60 (repo user)
   merge-poll-error-max-retries: 5 (shared repo)
   reload-after-compact-token-budget: 100000 (default)
+  base-tenets-in-every-session: on (default)
   code-review-max-rounds: 10 (default)
   docs-review-max-rounds: unlimited (shared repo)
   loop-end: ask (global user)
