@@ -40,8 +40,9 @@ function missing(path: string): { deny: string } {
 }
 
 /**
- * Stubs everything the hook reaches, with `disk` as the file system behind an in-memory store of
- * the files the hook writes, which the returned map holds by path.
+ * Stubs everything the hook reaches but `$.agent.list`, with `disk` as the file system behind an
+ * in-memory store of the files the hook writes, which the returned map holds by path. The hook
+ * lists the agents only in an agent's loop with the tenets key off, and `tenetsHost` stubs that.
  */
 function host(on, disk: Disk = {}): Record<string, string> {
   const written: Record<string, string> = {};
