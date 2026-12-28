@@ -125,8 +125,8 @@ is groomed.
 
 - A run ends with its PR landed or abandoned, never as a draft waiting
   on a design answer.
-- A stop costs the branch. The work is repeated after grooming, by a run
-  that has the missing decision in its spec.
+- Abandoning costs the branch. The work is repeated after grooming, by a
+  run that has the missing decision in its spec.
 - Design questions reach the human only at grooming.
 - The config keys that settled a class of run-time decision in advance,
   `outside-criteria-finding` and `recurring-finding-class`, are gone: no

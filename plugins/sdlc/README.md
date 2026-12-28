@@ -1144,7 +1144,7 @@ from the `/` menu:
 
 | Agent | Purpose |
 | --- | --- |
-| `issue-developer` | Implements one batch of issues on one branch and opens its draft PR, for the whole batch and before it reports, also when a decision the issues do not make or a failure stopped it. |
+| `issue-developer` | Implements one batch of issues on one branch and opens its draft PR, for the whole batch and before it reports, also when a decision the issues do not make or a failure stopped it. The exception is a stop for an approved resolving install to run: it then reports with the manifest changes pushed and no PR open. |
 | `issue-fixer` | Applies the findings of a fixer brief to an open PR's branch, rejecting one that does not count, or rebases the branch onto its base, in a rebase round of the code loop or as a merge-readiness remedy. It resolves the conflicts it can, and stops with nothing pushed on one it cannot. |
 | `code-documenter` | Corrects the comments in the files a round changed, before its review. |
 | `style-checker` | Reports a round's style-guide violations: in code and instruction Markdown in the code loop, in documentation in the documentation loop. |
