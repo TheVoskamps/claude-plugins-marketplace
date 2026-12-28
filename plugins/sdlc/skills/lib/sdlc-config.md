@@ -8,18 +8,27 @@ not an executable script.
 No agent reads these files. `/sdlc:orchestrate` and
 `/sdlc:orchestrate-groom` each resolve them once per run, and a value a
 teammate needs travels in that teammate's brief.
-The one exception is the `reload-after-compact` hook, which resolves
-`reload-after-compact-token-budget` itself on every compaction, per
-"Reading", because it runs outside any orchestrate run and has no brief
-to receive a value. It checks only a file's read, its `schema-version`
-and that key's budget lines, as the key's description defines them,
-reading `schema-version` off its own top-level line. It parses no YAML,
-so YAML malformed elsewhere in the file goes unchecked. Where "Reading"
-aborts on one of those checks the hook reloads nothing: it appends no
-reload message, the compaction completes on the summary alone, and it
-writes one `$.ui.log` line to the human naming the path and the error.
-It never falls back to the key's default for such a tier, and never
-names a config error in text sent to the model.
+The exceptions are two hooks, `base-tenets` and `reload-after-compact`,
+which read the files themselves, per "Reading", because both run outside
+any orchestrate run and have no brief to receive a value. Each checks
+only that a file can be read, its `schema-version`, and the lines of the
+keys that hook uses, as each key's description defines them:
+
+- `base-tenets` uses `base-tenets-in-every-session`.
+- `reload-after-compact` uses that key and
+  `reload-after-compact-token-budget`.
+
+A hook reads `schema-version` off its own top-level line and parses no
+YAML, so YAML malformed elsewhere in the file, and an error in a key the
+hook does not use, go unchecked. Where "Reading" aborts on one of those
+checks, the hook writes one `$.ui.log` line to the human naming the path
+and the error, never names it in text sent to the model, and never falls
+back to a key's default. Then:
+
+- `base-tenets` treats `base-tenets-in-every-session` as `off`.
+- `reload-after-compact` reloads nothing, the base tenets included: it
+  appends no reload message, and the compaction completes on the summary
+  alone.
 
 ## The tiers
 
@@ -62,6 +71,7 @@ merge-poll-interval-seconds: 300
 | `merge-poll-error-retry-seconds` | positive integer | `30` |
 | `merge-poll-error-max-retries` | positive integer | `15` |
 | `reload-after-compact-token-budget` | decimal integer, at least `64000` | `100000` |
+| `base-tenets-in-every-session` | `on` \| `off` | `on` |
 | `code-review-max-rounds` | positive integer \| `unlimited` | `10` |
 | `docs-review-max-rounds` | positive integer \| `unlimited` | `5` |
 | `loop-end` | `ask` \| `auto-when-clean` | `auto-when-clean` |
@@ -121,14 +131,27 @@ merge-poll-interval-seconds: 300
   `orchestrate-readiness/SKILL.md`,
   `agent-result-persist-interface/SKILL.md`,
   `theorem-agents-interface/SKILL.md`, `lib/decision-record.md` and
-  `lib/sdlc-config.md`. Any other skill the run invokes, and the files
-  its own work reads, are not counted; the floor's headroom above
-  those files covers them. Any line of a tier file that contains
-  `reload-after-compact-token-budget` is a budget line, a comment or
-  another key's value included. A budget line is valid only when it
-  matches `^reload-after-compact-token-budget: [0-9]+$` and its number
-  is not below that floor. Every other budget line, a second one
-  included, is outside its allowed values.
+  `lib/sdlc-config.md`. Any other skill the run invokes, the base
+  tenets, and the files its own work reads, are not counted; the
+  floor's headroom above those files covers them. Any line of a tier
+  file that contains `reload-after-compact-token-budget` is a budget
+  line, a comment or another key's value included. A budget line is
+  valid only when it matches
+  `^reload-after-compact-token-budget: [0-9]+$` and its number is not
+  below that floor. Every other budget line, a second one included, is
+  outside its allowed values.
+- **`base-tenets-in-every-session`** — which conversations get the text
+  of `tenets/base-tenets.md`. `on` gives it to every session and every
+  agent, beside `CLAUDE.md`, from the start and again after a
+  compaction. `off` gives it to each of sdlc's agents, at the head of
+  its brief, and brings it back after a compaction, as one of the
+  reloaded files, for those agents and for a conversation that ran an
+  sdlc skill a human can type. Under either value each such skill
+  carries it at the head of its own text. Any line of a tier file that
+  contains `base-tenets-in-every-session`, a comment or another key's
+  value included, is a line of this key, valid only when it matches
+  `^base-tenets-in-every-session: (on|off)$`. Every other such line, a
+  second one included, is outside its allowed values.
 - **`code-review-max-rounds`** — the most review rounds the code loop
   runs per run of the loop. A run starts when the loop starts or is
   reopened, so a reopened loop's rounds count from one. `unlimited`

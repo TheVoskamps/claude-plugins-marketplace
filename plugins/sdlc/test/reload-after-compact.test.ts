@@ -1,5 +1,6 @@
 import { expect, mock, test } from "claude-code/testing";
 
+import { TENETS_KEY } from "../hooks/config-tiers.ts";
 import { BUDGET_KEY, DEFAULT_BUDGET, MARKER, MIN_BUDGET } from "../hooks/reload-after-compact.ts";
 
 const HOME = "/home/u";
@@ -1073,6 +1074,99 @@ test("a reload in the result naming opening files is dropped once the run is pas
   );
   expect(text).toMatch(/^- \(appended below\) .*\/sdlc\/skills\/orchestrate\/SKILL\.md$/m);
   expect(text).not.toContain("pre-flight.md");
+});
+
+const TENETS_ENTRY = /^- \(appended below\) .*\/sdlc\/tenets\/base-tenets\.md$/m;
+const TIER = `${ROOT}/.sdlc/repo-config.yml`;
+const OFF = `schema-version: 1\n${TENETS_KEY.name}: off\n`;
+const OTHER_SKILL = `${HOME}/.claude/plugins/cache/market/other/1.0.0/skills/orchestrate`;
+
+/**
+ * Stubs a disk with `config` as the repo's tier, on which every skill file declares itself typable
+ * but `reference-resolution`'s, and every other file but a missing config tier reads as `text`.
+ * `agents` are the session's agents.
+ */
+function tenetsHost(on, config: string, agents: object[] = []): string[] {
+  const logs: string[] = [];
+  on("agent.list", () => ({ value: agents }));
+  host(on, {
+    read: (path) => {
+      if (path === TIER) return config;
+      if (path.endsWith("-config.yml")) return undefined;
+      if (path.endsWith("/reference-resolution/SKILL.md")) {
+        return "---\nname: reference-resolution\nuser-invocable: false\n---\n\ntext";
+      }
+      return path.endsWith("/SKILL.md") ? "---\nname: a\n---\n\nuser-invocable: false" : "text";
+    },
+    exists: (path) => path === TIER,
+    logs,
+  });
+  return logs;
+}
+
+for (const [name, messages] of [
+  ["typed", [typed("sdlc:orchestrate")]],
+  ["invoked by Claude", launched("sdlc:orchestrate-slug")],
+] as const) {
+  test(`with the key off, a conversation that ran an sdlc skill, ${name}, has the tenets reloaded, and again at a later compaction`, async ($, on) => {
+    tenetsHost(on, OFF);
+    const first = reload(await $.session.compact({ trigger: "auto", messages }));
+    expect(first).toMatch(TENETS_ENTRY);
+    const second = reload(await $.session.compact({ trigger: "auto", messages: [SUMMARY] }));
+    expect(second).toMatch(TENETS_ENTRY);
+  });
+
+  test(`with the key on, a conversation that ran an sdlc skill, ${name}, has no tenets reloaded`, async ($, on) => {
+    tenetsHost(on, "schema-version: 1\n");
+    const text = reload(await $.session.compact({ trigger: "auto", messages }));
+    expect(text).toContain("/SKILL.md");
+    expect(text).not.toContain("base-tenets.md");
+  });
+}
+
+for (const [name, messages] of [
+  ["ran an sdlc skill no human can type", launched("sdlc:reference-resolution")],
+  ["ran another plugin's skill", skill("other:orchestrate", OTHER_SKILL)],
+  ["only read an sdlc skill's file", [read(`${SKILLS}/orchestrate/SKILL.md`)]],
+  ["read a rule file", [read(`${ROOT}/docs/rules/a.md`)]],
+] as const) {
+  test(`with the key off, a conversation that ${name} has no tenets reloaded`, async ($, on) => {
+    tenetsHost(on, OFF);
+    const text = reload(await $.session.compact({ trigger: "auto", messages }));
+    expect(text).not.toContain("base-tenets.md");
+  });
+}
+
+for (const [name, type, config, isReloaded] of [
+  ["with the key off, one of sdlc's agents has the tenets reloaded", "sdlc:issue-fixer", OFF, true],
+  ["with the key off, another agent has no tenets reloaded", "general-purpose", OFF, false],
+  [
+    "with the key on, one of sdlc's agents has no tenets reloaded",
+    "sdlc:issue-fixer",
+    "schema-version: 1\n",
+    false,
+  ],
+] as const) {
+  test(name, async ($, on) => {
+    tenetsHost(on, config, [
+      { id: "a0", status: "running", type: "sdlc:issue-developer" },
+      { id: "a1", status: "running", type },
+    ]);
+    const result = await $.session.compact({ trigger: "auto", agentId: "a1", messages: [SUMMARY] });
+    if (isReloaded) expect(reload(result)).toMatch(TENETS_ENTRY);
+    else expect(result.messages).toEqual([SUMMARY]);
+  });
+}
+
+test("a tier that gives the tenets key another value reloads nothing and logs the path and error", async ($, on) => {
+  const logs = tenetsHost(on, `schema-version: 1\n${TENETS_KEY.name}: maybe\n`);
+  const result = await $.session.compact({
+    trigger: "auto",
+    messages: [typed("sdlc:orchestrate")],
+  });
+  expect(result.messages).toEqual([SUMMARY]);
+  expect(logs).toHaveLength(1);
+  expect(logs[0]).toContain(`${TIER}: \`${TENETS_KEY.name}: maybe\` is not a`);
 });
 
 const SURFACES = ["terminal", "desktop", "vscode", "mobile"] as const;
