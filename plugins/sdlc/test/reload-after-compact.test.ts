@@ -282,16 +282,115 @@ test("a command tag and its base directory in the next message are recorded once
   expect(entries.filter((line) => line.endsWith("git-branch-sync/SKILL.md"))).toHaveLength(1);
 });
 
-test("a skill with no plugin prefix resolves under the project, then the config directory's skills", async ($, on) => {
-  const project = `${ROOT}/.claude/skills/mine/SKILL.md`;
-  const user = `${HOME}/.claude/skills/theirs/SKILL.md`;
-  stub(on, { [project]: "project skill", [user]: "user skill" });
-  const messages = [typed("mine"), ...launched("theirs"), typed("compact")];
-  const text = reload(await $.session.compact({ trigger: "auto", messages }));
-  expect(text).toContain(block(project, "project skill"));
-  expect(text).toContain(block(user, "user skill"));
-  expect(text).not.toContain("compact/SKILL.md");
-});
+/** The file of a skill named `mine` in the `.claude/` below `dir`. */
+function mine(dir: string): string {
+  return `${dir}/.claude/skills/mine/SKILL.md`;
+}
+
+const PACKAGE = `${ROOT}/packages/a`;
+const MANAGED = ["/Library/Application Support/ClaudeCode", "/etc/claude-code"];
+/** A clone's `.git`, which is a directory. */
+const CLONE = { [`${ROOT}/.git`]: "", [`${ROOT}/.git/HEAD`]: "ref: refs/heads/main" };
+/** A linked worktree at `ROOT`, whose main checkout is `/main`. */
+const WORKTREE = { [`${ROOT}/.git`]: "gitdir: /main/.git/worktrees/work\n" };
+
+// Each case's `files` hold only empty texts beside the skill files, which it lists by the directory
+// their `.claude/` is in, and `found` is the one of those directories the skill resolves in.
+for (const { name, files, dirs, found } of [
+  ...MANAGED.map((dir) => ({
+    name: `under ${dir} before the config directory and the project`,
+    files: CLONE,
+    dirs: [PACKAGE, ROOT, HOME, dir],
+    found: dir,
+  })),
+  {
+    name: "in the config directory before the project",
+    files: CLONE,
+    dirs: [PACKAGE, ROOT, HOME],
+    found: HOME,
+  },
+  {
+    name: "in the start directory before a parent",
+    files: CLONE,
+    dirs: [ROOT, `${ROOT}/packages`, PACKAGE],
+    found: PACKAGE,
+  },
+  {
+    name: "in the nearest parent before the repo root",
+    files: CLONE,
+    dirs: [ROOT, `${ROOT}/packages`],
+    found: `${ROOT}/packages`,
+  },
+  { name: "at the repo root", files: CLONE, dirs: [ROOT], found: ROOT },
+  { name: "nowhere above the repo root", files: CLONE, dirs: [""], found: undefined },
+  {
+    name: "in no parent outside a repo",
+    files: {},
+    dirs: [ROOT],
+    found: undefined,
+  },
+  {
+    name: "at a linked worktree's root before the main checkout",
+    files: { ...WORKTREE, [`${ROOT}/.claude/skills`]: "" },
+    dirs: ["/main", ROOT],
+    found: ROOT,
+  },
+  {
+    name: "not in the main checkout when the linked worktree has project skills at its root",
+    files: { ...WORKTREE, [`${ROOT}/.claude/skills`]: "" },
+    dirs: ["/main"],
+    found: undefined,
+  },
+  {
+    name: "in the main checkout when the linked worktree has no project skills at its root",
+    files: WORKTREE,
+    dirs: ["/main"],
+    found: "/main",
+  },
+  {
+    name: "below a linked worktree's root before the main checkout",
+    files: WORKTREE,
+    dirs: ["/main", PACKAGE],
+    found: PACKAGE,
+  },
+  {
+    name: "in the main checkout that a relative gitdir names",
+    files: { [`${ROOT}/.git`]: "gitdir: ../main/.git/worktrees/work\n" },
+    dirs: ["/main"],
+    found: "/main",
+  },
+  {
+    name: "in the main checkout above the linked worktree that a relative gitdir names",
+    files: { [`${ROOT}/packages/.git`]: "gitdir: ../.git/worktrees/packages\n" },
+    dirs: [ROOT],
+    found: ROOT,
+  },
+  {
+    name: "in no other checkout from a submodule",
+    files: { [`${ROOT}/.git`]: "gitdir: ../.git/modules/work\n" },
+    dirs: [""],
+    found: undefined,
+  },
+] as {
+  name: string;
+  files: Record<string, string>;
+  dirs: string[];
+  found?: string;
+}[]) {
+  test(`from below the root, a skill with no plugin prefix resolves ${name}`, async ($, on) => {
+    const disk = { ...files, ...Object.fromEntries(dirs.map((dir) => [mine(dir), `from ${dir}`])) };
+    host(on, { read: (path) => disk[path], start: PACKAGE });
+    const messages = [typed("mine"), typed("compact")];
+    const result = await $.session.compact({ trigger: "auto", messages });
+    if (found === undefined) {
+      expect(result.messages).toEqual([SUMMARY]);
+      return;
+    }
+    const text = reload(result);
+    expect(text).toContain(block(mine(found), `from ${found}`));
+    expect(text.split("\n").filter((line) => line.startsWith("- ("))).toHaveLength(1);
+  });
+}
 
 test("a skill with no plugin prefix in neither skills directory resolves in an installed plugin", async ($, on) => {
   const cache = `${HOME}/.claude/plugins/cache/market`;

@@ -87,7 +87,7 @@ export async function readTiers(
  * `start` up, with a `.git` entry, which is a directory in a clone and a file in a linked worktree.
  * Outside any working tree it is `start` itself. Rejects when a directory cannot be checked.
  */
-async function repoRoot($: Mods, start: string): Promise<string> {
+export async function repoRoot($: Pick<Mods, "fs">, start: string): Promise<string> {
   let dir = start;
   while (!(await $.fs.exists(`${dir}/.git`))) {
     const slash = dir.lastIndexOf("/");

@@ -10,7 +10,14 @@
 // compacted conversation itself, so the reload leaves them out.
 
 import { TENETS_FILE } from "./base-tenets.ts";
-import { DEFAULT_TENETS, errorText, type Key, readTiers, TENETS_KEY } from "./config-tiers.ts";
+import {
+  DEFAULT_TENETS,
+  errorText,
+  type Key,
+  readTiers,
+  repoRoot,
+  TENETS_KEY,
+} from "./config-tiers.ts";
 
 // The key, its default and its floor must match the key table in `skills/lib/sdlc-config.md`,
 // since the orchestrator reads them there.
@@ -55,6 +62,14 @@ const COMMAND_NAME = /<command-name>\/?([^<\s]+)<\/command-name>/g;
 const RULE_DIRS = ["/rules/", "/skills/"];
 const AGENTS_DIR = "/agents/";
 const ORCHESTRATE = "sdlc:orchestrate";
+// The `.claude/` of Claude Code's managed settings directory, which holds an organization's skills:
+// on macOS, and on Linux and WSL.
+const MANAGED_DIRS = [
+  "/Library/Application Support/ClaudeCode/.claude",
+  "/etc/claude-code/.claude",
+];
+// The `.git` file of a linked worktree, naming its entry in the main checkout's `.git/`.
+const WORKTREE_GITDIR = /^gitdir: (.+)\/\.git\/worktrees\/[^/]+\s*$/;
 // The files that serve only the opening of an orchestrate run, which spawns no agent until
 // pre-flight, the readiness gate and the plan are settled. The readiness skill is not one: the
 // orchestrator's mid-run handling of a contradicted policy claim uses the terms it defines.
@@ -626,11 +641,13 @@ function commandNames(text: string): string[] {
 /**
  * Resolves a skill known only by name to its `SKILL.md`. A plugin skill `<plugin>:<name>`
  * resolves to `skills/<name>/SKILL.md` in the plugin's directory, as `pluginDir` finds it. A
- * name with no plugin prefix resolves under the project's `.claude/skills/`, then under the
- * `skills/` of `config`, the config directory, then in an installed plugin, as `pluginSkill` finds
- * it, and with a file in none of them is a built-in command and resolves to nothing. A plugin
- * whose directory cannot be found, or an installed-plugin registry that cannot be read, resolves
- * to an item carrying the error.
+ * name with no plugin prefix resolves in the order Claude Code gives skills that share a name: the
+ * managed settings directory's, then the one under the `skills/` of `config`, the config directory,
+ * then the project's, in the order of `projectDirs`. After those it resolves in an installed
+ * plugin, as `pluginSkill` finds it, and with a file in none of them is a built-in command and
+ * resolves to nothing. A plugin whose directory cannot be found, an installed-plugin registry that
+ * cannot be read, or a search for the project's directories that fails resolves to an item carrying
+ * the error.
  */
 async function skillItem(
   $: Mods,
@@ -644,15 +661,62 @@ async function skillItem(
       const dir = await pluginDir($, name.slice(0, colon), config);
       return { label: `${dir}/skills/${name.slice(colon + 1)}/SKILL.md`, seq };
     }
-    const project = `${await $.session.root()}/.claude/skills/${name}/SKILL.md`;
-    if (await $.fs.exists(project)) return { label: project, seq };
-    const user = `${config}/skills/${name}/SKILL.md`;
-    if (config !== "" && (await $.fs.exists(user))) return { label: user, seq };
-    const plugin = await pluginSkill($, name, config);
-    return plugin === undefined ? undefined : { label: plugin, seq };
+    const file =
+      (await skillIn($, name, config === "" ? MANAGED_DIRS : [...MANAGED_DIRS, config])) ??
+      (await skillIn($, name, await projectDirs($))) ??
+      (await pluginSkill($, name, config));
+    return file === undefined ? undefined : { label: file, seq };
   } catch (err) {
     return { label: `skill ${name}`, seq, error: errorText(err) };
   }
+}
+
+/** The first `skills/<name>/SKILL.md` that exists under `dirs`, in their order. */
+async function skillIn(
+  $: Mods,
+  name: string,
+  dirs: readonly string[],
+): Promise<string | undefined> {
+  for (const dir of dirs) {
+    const file = `${dir}/skills/${name}/SKILL.md`;
+    if (await $.fs.exists(file)) return file;
+  }
+  return undefined;
+}
+
+/**
+ * The `.claude/` directories Claude Code loads the project's skills from, whether or not each
+ * exists: that of the session's start directory, then of each parent up to the root of the working
+ * tree. In a linked worktree with no `.claude/skills` at its root, the main checkout's root follows.
+ */
+async function projectDirs($: Mods): Promise<string[]> {
+  const start = await $.session.root();
+  const root = await repoRoot($, start);
+  const dirs = [start];
+  for (let dir = start; dir !== root;) {
+    dir = dirName(dir);
+    dirs.push(dir);
+  }
+  if (!(await $.fs.exists(`${root}/.claude/skills`))) {
+    const main = await mainCheckout($, root);
+    if (main !== undefined) dirs.push(main);
+  }
+  return dirs.map((dir) => `${dir}/.claude`);
+}
+
+/**
+ * The root of the main checkout when `root` is a linked worktree's, whose `.git` is a file, and
+ * nothing for any other `root`. Rejects when that file cannot be read.
+ */
+async function mainCheckout($: Mods, root: string): Promise<string | undefined> {
+  const entry = `${root}/.git`;
+  if (!(await $.fs.exists(entry)) || (await $.fs.exists(`${entry}/HEAD`))) return undefined;
+  const main = WORKTREE_GITDIR.exec(await $.fs.read(entry))?.[1];
+  if (main === undefined || main.startsWith("/")) return main;
+  // Git writes a path relative to `root` when `worktree.useRelativePaths` is set.
+  let dir = root;
+  for (const part of main.split("/")) dir = part === ".." ? dirName(dir) : `${dir}/${part}`;
+  return dir;
 }
 
 /**
