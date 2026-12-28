@@ -4,12 +4,13 @@
 
 A run of `/sdlc:orchestrate` no longer designs as it goes. It rules on
 every finding by one table, stops when a fix would need a decision the
-issues do not make, and ends each PR either landed or abandoned. Until
-now a finding that exposed a gap in an issue's design came to you as a
-decision, and your answer went into the issue in the middle of the run.
-The next round then reviewed the new mechanism and found its edges, so
-a loop often did not end, and a run that could not finish left a draft
-PR that kept its issue from being run again.
+issues do not make, and asks you to abandon the PR or discuss it when
+it cannot land. Until now a finding that exposed a gap in an issue's
+design came to you as a decision, and your answer went into the issue
+in the middle of the run. The next round then reviewed the new
+mechanism and found its edges, so a loop often did not end, and a run
+that could not finish left a draft PR that kept its issue from being
+run again.
 
 **Two config keys are removed: `outside-criteria-finding` and
 `recurring-finding-class`.** No run raises the decisions they settled,

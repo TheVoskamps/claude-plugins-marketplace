@@ -76,8 +76,8 @@ it is groomed.
   dropped from a batch to deliver the rest.
 - An agent that stops on a decision or a failure before its PR is open
   pushes what it has and opens the draft PR first, with an empty commit
-  when it has none. When an approved resolving install fails, the
-  orchestrator opens that PR from the branch the developer pushed.
+  when it has none. When an agent's report names no pull request, the
+  orchestrator opens it from the agent's branch.
 - A round cap counts every round of its loop on the PR, a loop that was
   opened again included.
 
