@@ -641,14 +641,19 @@ function commandNames(text: string): string[] {
 
 /**
  * Resolves a skill known only by name to its `SKILL.md`. A plugin skill `<plugin>:<name>`
- * resolves to `skills/<name>/SKILL.md` in the plugin's directory, as `pluginDir` finds it. A
- * name with no plugin prefix resolves in the order Claude Code gives skills that share a name: the
- * managed settings directory's, then the one under the `skills/` of `config`, the config directory,
- * then the project's, in the order of `projectDirs`. After those it resolves in an installed
- * plugin, as `pluginSkill` finds it, and with a file in none of them is a built-in command and
- * resolves to nothing. A plugin whose directory cannot be found, an installed-plugin registry that
- * cannot be read, or a search for the project's directories that fails resolves to an item carrying
- * the error.
+ * resolves to `skills/<name>/SKILL.md` in the plugin's directory, as `pluginDir` finds it. For a
+ * name with no plugin prefix the hook takes the first `skills/<name>/SKILL.md` it finds in
+ * `MANAGED_DIRS`, then in `config`, the config directory, then in the directories `projectDirs`
+ * lists, then in an installed plugin, as `pluginSkill` finds it. With a file in none of them the
+ * name resolves to nothing, as a built-in command's does. A plugin whose directory cannot be found,
+ * an installed-plugin registry that cannot be read, or a search for the project's directories that
+ * fails resolves to an item carrying the error.
+ *
+ * Claude Code can load skills the search for a name with no plugin prefix does not look for: the
+ * project skills `projectDirs` leaves out, the plugin skills `pluginSkill` leaves out, a command
+ * file under a `commands/` directory, a skill synced from a claude.ai account, a skill an MCP
+ * server provides, and a skill bundled with Claude Code. Such a name resolves to nothing for one of
+ * those, or to a skill of the same name that the search does find.
  */
 async function skillItem(
   $: Mods,
@@ -686,11 +691,16 @@ async function skillIn(
 }
 
 /**
- * The `.claude/` directories Claude Code loads the project's skills from, whether or not each
- * exists: that of the session's start directory, then of each parent up to the root of the working
- * tree, or up to the file system's root outside any working tree. The search ends early below the
- * home directory, whose own `.claude/` is never one of them. In a linked worktree with no
+ * The `.claude/` directories the hook looks for a project skill in, in order, whether or not each
+ * exists: that of the directory `$.session.root()` names, then of each parent up to the root of the
+ * working tree, or up to the file system's root outside any working tree. The list ends early below
+ * the home directory, whose own `.claude/` is never in it. In a linked worktree with no
  * `.claude/skills` at its root, the main checkout's root follows.
+ *
+ * Claude Code can load project skills from other directories, which the hook does not search for:
+ * once `/cd` has moved the session, those of whichever directory, the old or the new, the list does
+ * not start from; those of a directory added with `--add-dir` or `/add-dir`; and those of a
+ * directory below the one the list starts from.
  */
 async function projectDirs($: Mods): Promise<string[]> {
   const start = await $.session.root();
@@ -728,8 +738,12 @@ async function mainCheckout($: Mods, root: string): Promise<string | undefined> 
  * then that of each `<plugin>@<marketplace>` `<config>/plugins/installed_plugins.json` records
  * an install of, in the file's order, each in `<config>/plugins/cache/<marketplace>/<plugin>/`
  * at the version `installedVersion` picks, where `<config>` is the config directory.
- * Resolves to nothing when no plugin has the skill or the registry does not exist, and rejects
+ * Resolves to nothing when none of those files exists or the registry does not exist, and rejects
  * when the registry cannot be read or parsed.
+ *
+ * Claude Code can load plugin skills the hook does not search for: those of a plugin the registry
+ * does not record, such as one loaded with `--plugin-dir`, and those a plugin keeps outside its
+ * `skills/` directory.
  */
 async function pluginSkill($: Mods, name: string, config: string): Promise<string | undefined> {
   const own = `${$.plugin.root}/skills/${name}/SKILL.md`;
