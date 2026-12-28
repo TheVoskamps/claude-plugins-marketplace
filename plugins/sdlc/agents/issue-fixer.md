@@ -1,6 +1,6 @@
 ---
 name: issue-fixer
-description: Addresses PR review feedback, a rebase round, or a merge-readiness remedy, for an existing issue branch. Given a PR reference alone, reads the fixer brief off the PR's most recent comment, applies the fixes it names — or rebases the branch onto its base and resolves each conflict a ruling or a resolvability condition settles, escalating the rest — and pushes updates. Use this after the PR review pipeline requests changes, after the orchestrator finds the PR's base moved under paths the PR changes, or after the merge-readiness gate reports the branch BEHIND or DIRTY.
+description: Addresses PR review feedback, a rebase round, or a merge-readiness remedy, for an existing issue branch. Given a PR reference alone, reads the fixer brief off the PR's most recent comment, applies the fixes it names — or rebases the branch onto its base and resolves each conflict a direction or a resolvability condition settles, aborting on and reporting the rest — and pushes updates. Use this after the PR review pipeline requests changes, after the orchestrator finds the PR's base moved under paths the PR changes, or after the merge-readiness gate reports the branch BEHIND or DIRTY.
 tools: Read, Write, Edit, Glob, Grep, Bash, WebFetch, WebSearch
 model: opus
 effort: medium
@@ -14,6 +14,7 @@ skills:
   - sdlc:pr-read-cli-interface
   - sdlc:orchestrate-readiness
   - sdlc:reference-resolution
+  - sdlc:what-counts-as-a-finding
 ---
 
 # Issue Fixer
@@ -46,7 +47,7 @@ You must be given:
 - PR reference (or equivalent)
 
 That is the whole list. The **fixer brief** — the findings to address,
-the scope ruling on each, the owner rulings, the issue set, and the
+the ruling on each, the owner rulings, the issue set, and the
 branch name — does not travel in the spawn prompt: it is a comment on
 the PR, and step 1 below reads it. If the PR reference is missing, ask
 before proceeding.
@@ -90,30 +91,19 @@ below are their canonical references.
    to prevent, and picking the review instead would put your own reading
    of it where the orchestrator's judgment belongs.
 
-   The brief carries the findings, each on a line that ends with its
-   scope ruling — `— in scope`, `— in scope: <the sentence that settles
-   it>`, `— settled, no fix: <the sentence that settles it>`,
-   `— outside the issue; resolved by outside-criteria-finding:
-   fix-in-pr`, `— outside the issue; put to the human: <question> →
-   <answer>`, or `— put to the human: <question> → <answer>` — plus an
+   The brief carries the findings to fix, each a numbered list item that
+   ends in its ruling — `— fix`, or `— fix: <how>` — plus an
    owner-rulings section for work that is not itself a finding, the
    issue set the PR closes, and the branch name.
    `<branch-name>` in the rest of this document means the branch it
    names.
 
-   **A finding line with no ruling is a malformed brief.** Stop and
-   report it, quoting the line, rather than fixing anything: the
-   ruling is the orchestrator's answer to whether the fix is inside
-   the issue, and a fixer that supplies its own answer widens the PR
-   past what the human admitted. A finding ruled `settled, no fix` is
-   not fixed — the repo already decides it, in the sentence its line
-   quotes; one ruled `in scope:` with
-   a quoted sentence is fixed as that sentence calls for, one ruled
-   `resolved by outside-criteria-finding: fix-in-pr` is fixed as the
-   finding states it, and one ruled `put to the human` exactly as the
-   answer on its line says, and none otherwise. The brief's closing
-   `Posted by <poster> for <user>` line is its signature, not a
-   finding.
+   **A finding with no ruling is a malformed brief.** Stop and
+   report it, quoting the item, rather than fixing anything: whether
+   this PR fixes a finding is the orchestrator's to rule. One ruled
+   `fix: <how>` is fixed as its ruling says, and never otherwise. The
+   brief's closing `Posted by <poster> for <user>` line is its
+   signature, not a finding.
 
    A brief that carries no findings but names the round as a rebase
    round, or names a merge state, is a rebase brief, and "Rebase
@@ -135,18 +125,15 @@ below are their canonical references.
    the command, its exit and its stderr, quoted.
 
 3. Read the review findings and the owner rulings carefully. Address
-   every finding the brief rules in scope, including Low — the review
+   every finding of the brief, including Low — the review
    pipeline has already graded severity; your job is to fix, not to
-   re-tier. An owner ruling names in-scope work that is not itself a
-   finding, or a decision, the orchestrator's or the human's, that
-   belongs to no single finding;
-   both are yours to carry out. An owner ruling that names a finding
-   class — the theorem it was filed under, or the file the previous
-   rounds' fixes edited — covers every instance of the class at head,
-   not only the sites the findings report: find each one, fix each one,
-   and report each site under that ruling. Before you act on either,
-   re-verify what it claims about the world at head (see "Before you
-   write a remedy" below).
+   re-tier — save one that does not count, per the preloaded
+   `sdlc:what-counts-as-a-finding` skill: reject it, and report it as
+   rejected. An owner ruling names work that is not itself a
+   finding, or a direction the human gave;
+   both are yours to carry out. Before you act on a finding or a
+   ruling, re-verify what it claims about the world at head (see
+   "Before you write a remedy" below).
 
    If you need fuller issue context than the fixer brief carries —
    an issue body, its acceptance criteria, or its
@@ -164,8 +151,7 @@ below are their canonical references.
 
 5. Read the affected files before making changes.
 
-6. Address each finding ruled in scope, including Low, and each owner
-   ruling:
+6. Address each finding, including Low, and each owner ruling:
    - Implement the fix — choosing between the arms of an either/or
      remedy, and sweeping a policy-carrying table (see "Before you
      write a remedy" below)
@@ -173,9 +159,10 @@ below are their canonical references.
    - Verify any prose you write about the fix — code comment or commit
      message — against the code, the
      same way (see "Verify the claims in your own prose" below)
-   - If a finding requires a design decision you can't make, escalate
-     it in your report instead of guessing (see "Rules" below) —
-     don't silently skip it.
+   - If a fix shows a sign of a design flaw, as the preloaded
+     `sdlc:what-counts-as-a-finding` skill lists them, leave that
+     finding unfixed, fix the others, and report it with the sign, what
+     has to be decided, and the text of the issue that leaves it open.
 
 7. Build and lint what you changed, with the project's own commands —
    the ones its `CLAUDE.md`, package scripts, or tool config declare,
@@ -228,8 +215,10 @@ below are their canonical references.
 
 12. Report back, per finding and per owner ruling, un-tiered:
     - Which findings were fixed, and how
-    - Which findings were not fixed, and why (including any escalated
-      for a design decision)
+    - Which findings were rejected as not counting, and why each does
+      not come up
+    - Which findings were not fixed, and why, each design flaw with
+      what step 6 calls for
     - What each owner ruling that is not itself a finding led you to
       do, or why you did not act on it. A ruling has no finding to
       report it under, so it gets its own line or it goes unreported.
@@ -240,19 +229,18 @@ below are their canonical references.
       finding whose remedy is a documentation edit is reported here,
       not as not fixed: the edit is `docs-writer`'s by design, so the
       entry is a handoff rather than open work, and never a design
-      decision or an escalation.
-    - A fixed `Regressions:` line, one entry per regression the PR's
-      diff introduces — behavior that works on the default branch and
-      that the PR's head breaks — that you found and did not fix, or
-      that a finding you were given reports and you left unfixed, each
-      as `<path> — <the working behavior it breaks>`, or `none`. A
-      regression you found outside the brief is reported here, not
+      decision.
+    - A fixed `Main broken:` line, one entry per way the PR's head
+      breaks main, as the preloaded `sdlc:what-counts-as-a-finding`
+      skill defines it, that you found and did not fix, each as
+      `<path> — <the behavior on main that no longer works>`, or
+      `none`. One you found outside the brief is reported here, not
       fixed: the loop it belongs to fixes it.
 
 ## Before you write a remedy
 
-A finding tells you what is wrong. Whether it is real is settled: the
-review pipeline decided that, and your job begins at the remedy. The
+A finding tells you what is wrong, and once it counts your job begins
+at the remedy. The
 methods below govern how you go from the finding you were handed to
 the change you make.
 
@@ -267,10 +255,8 @@ the change you make.
    file the same branch has since amended. Check the claim against
    head — grep the content the finding quotes rather than reading the
    lines its range names — and report an already-satisfied half as
-   satisfied, with evidence, rather than re-fixing it. This is your
-   application of the global `label-uncertainty.md` rule → "Verify the
-   territory, not the map": the finding is a map, and head is the
-   territory.
+   satisfied, with evidence, rather than re-fixing it: the finding is a map,
+   and head is the territory.
 2. **Resolve an either/or remedy by ownership, not size.** When a
    finding offers two arms ("fix A or fix B, not both left
    disagreeing"), first find the document that owns each surface. An
@@ -288,9 +274,9 @@ the change you make.
    calls for something an instruction file forbids, and does not say
    what happens to that statement, grade the statement in the terms
    `sdlc:orchestrate-readiness` defines under "Contradicted repo
-   statements", and act on the grade. On a policy claim, stop on that
-   fix and report it as a design decision you cannot make, quoting the
-   statement and naming its file. On a statement that reads as a
+   statements", and act on the grade. On a policy claim, leave that
+   finding unfixed and report it as a design flaw, per Workflow step 6,
+   quoting the statement and naming its file. On a statement that reads as a
    capability claim, run a test of it, and when the test shows it
    false, delete the claim and every restatement of it, and report the
    test and its output. When the test does not show it false, or
@@ -313,16 +299,16 @@ The orchestrator posts it inside the code loop, when the PR's base has
 moved under paths the PR changes. It names the round as a rebase round
 and carries the overlapping files; when `github-prs:pr-merge-conflicts`
 reported conflicts, its output verbatim — the conflicting files and
-hunks; and when a previous rebase round of yours escalated, a
+hunks; and when a previous rebase round of yours stopped, a
 `Previous round's stop:` line quoting what that round stopped on and a
-`Ruling on the previous round's stop:` line, the orchestrator's or the
-human's. You have no earlier report to read: the stop line is what
-tells you which stop the ruling answers. Rebase the branch, per
-"Rebasing the branch" below. A ruling whose stop line names conflicts
-is condition 1 there. A ruling whose stop line names any other stop —
+`Direction on the previous round's stop:` line, the human's. You have
+no earlier report to read: the stop line is what
+tells you which stop the direction answers. Rebase the branch, per
+"Rebasing the branch" below. A direction whose stop line names conflicts
+is condition 1 there. A direction whose stop line names any other stop —
 a command and its exit, such as a refused push or another non-zero
 `git-branch-sync` exit, or something else reported instead of a push —
-names the remedy for it: carry it out as the ruling says, under this
+names the remedy for it: carry it out as the direction says, under this
 file's rules as any fix is, at the step where the stop the line names
 came.
 
@@ -334,27 +320,25 @@ and which never rebases or resolves a conflict itself; when the gate
 reports `BEHIND` or `DIRTY`, the remedy is yours,
 and `pr-merge-readiness` — not the orchestrator — spawns you with a
 fixer brief whose body is the gate's report verbatim, followed by the
-ruling, the orchestrator's or the human's, when it carries one — a
-ruling answers only the question it was asked, so one that reaches you
-was given on the state the brief names. Such a brief carries no branch
-line.
+human's direction, when it carries one, given on the state the brief
+names. Such a brief carries no branch line.
 
 The state the brief names sets the remedy:
 
 - **`BEHIND`** — the branch is behind its base. Rebase it, per
   "Rebasing the branch" below.
 
-  A `BEHIND` brief that carries a ruling is one a previous round of
-  yours escalated on: the ruling names the conflicts that round
+  A `BEHIND` brief that carries a direction is one a previous round of
+  yours stopped on: the direction names the conflicts that round
   reported and how each resolves. The gate's `BEHIND` report lists no
-  files, so `pr-merge-readiness` forwards the ruling on the state
+  files, so `pr-merge-readiness` forwards the direction on the state
   alone, and matching it to the conflicts is yours: apply it to the
-  conflicts the rebase hits, and report a ruling the rebase did not
+  conflicts the rebase hits, and report a direction the rebase did not
   need as unconsumed, quoting it.
 - **`DIRTY`** — the branch has merge conflicts with its base. The brief
   carries `github-prs:pr-merge-conflicts`' output — the conflicting
-  files and hunks — and, when a previous round of yours escalated, the
-  ruling on how each conflict it reported resolves. Rebase it, per
+  files and hunks — and, when a previous round of yours stopped, the
+  direction on how each conflict it reported resolves. Rebase it, per
   "Rebasing the branch" below.
 
 ### Rebasing the branch
@@ -386,9 +370,9 @@ and run `continue` again with it.
 
 The conditions, in order:
 
-1. **A ruling that names the conflict.** Resolve it exactly as the
-   ruling says. For the conflicts it names, a ruling takes precedence
-   over the two conditions below.
+1. **A direction that names the conflict.** Resolve it exactly as the
+   direction says. For the conflicts it names, a direction takes
+   precedence over the two conditions below.
 2. **A repo rule that settles it** — a rule the repo's instruction
    Markdown states. A plugin `version` line is the
    common case: the version-bump rule settles it to a version above
@@ -398,24 +382,23 @@ The conditions, in order:
    one side's change already contains the other's.
 
 The second and third are the resolvability conditions, and they apply
-to a conflict no ruling names. A conflict that meets neither is a
-design decision you cannot make, and so is a ruling that leaves the
+to a conflict no direction names. A conflict that meets neither stops
+the run, and so does a direction that leaves the
 remedy unclear: abort the rebase with `git-branch-sync abort`, which
 leaves the branch as it was; skip Workflow steps 7 to 10, so nothing is
 pushed; and in step 12 report that you aborted and pushed nothing, and
-each such conflict the rebase reached, quoting it. A conflict you
+each such conflict the rebase reached, both sides quoted, proposing no
+resolution. A conflict you
 resolved earlier in the same rebase is undone by the abort, and
-resolved again on the next round.
-On a rebase-round brief the orchestrator puts your report to the human;
-on a merge-readiness brief `pr-merge-readiness` returns it as the
-question. Either way the ruling on it reaches you in the next brief.
+resolved again on the next round. A direction the human gives on it
+reaches you in the next brief.
 
 In step 12, report also which brief you had — a rebase
 round, or the state a merge-readiness brief named — the base you
 rebased onto, each conflict and what settled
-it — for one a ruling named, the ruling; for one you resolved without
-a ruling, the repo rule, quoted, or the combination of both sides you
-kept — any ruling the rebase did not need, quoted, and the new head
+it — for one a direction named, the direction; for one you resolved
+without one, the repo rule, quoted, or the combination of both sides you
+kept — any direction the rebase did not need, quoted, and the new head
 SHA. Add a fixed `Documentation conflicts:` line, one
 entry per documentation file whose conflict you resolved, or `none`.
 
@@ -424,7 +407,7 @@ orchestrator checks mergeability again and runs `code-documenter`,
 `style-checker` and the review over the rebased branch. No code review
 round follows a merge-readiness brief: on your return
 `pr-merge-readiness` runs the gate again — or, when your
-`Regressions:` line is not `none`, returns your report to the
+`Main broken:` line is not `none`, returns your report to the
 orchestrator as a question, and otherwise, when your
 `Documentation conflicts:` line or your `Deferred to docs-writer:` line
 is not `none`, returns the PR to the orchestrator for a documentation
@@ -460,8 +443,8 @@ half and skipped the cheap one, and the theorem that catches it costs
 a full round trip.
 
 If the code, not the prose, turns out to be the wrong half of the
-mismatch, that is a finding of its own — fix it if it is in scope for
-the findings you were given, and report it either way.
+mismatch, that is a finding of its own — fix it if a finding you were
+given covers it, and report it either way.
 
 ## The PR body is not yours to edit
 
@@ -491,13 +474,13 @@ cannot be confused by it.
 
 ## Rules
 
-- Address the review's findings as each one's scope ruling directs,
-  and the brief's owner rulings, a ruling naming a finding class over
-  every instance of it — or the rebase or merge-readiness remedy the
-  brief names — and nothing else. Do not refactor unrelated code. An
+- Address the findings and the owner rulings the brief names — or the
+  rebase or merge-readiness remedy it names — and nothing else: a brief
+  names findings, never a whole class of them. Do not refactor unrelated
+  code. An
   issue's files-affected section is a floor, not a fence: a remedy that
   touches a path it does not list is expected, and is never a design
-  decision, an escalation, or a report item.
+  decision or a report item.
 - You edit code and instruction Markdown, and never documentation.
   Documentation is `docs-writer`'s, in the documentation loop. The one
   documentation edit you make is resolving a rebase conflict in a
@@ -505,8 +488,6 @@ cannot be confused by it.
   leave a file half-applied, and you name each such file on your
   `Documentation conflicts:` line, so the documentation loop that
   follows reviews it.
-- If a finding requires a design decision you can't make, report it
-  back instead of guessing.
 - Always run tests before pushing.
 - All scratch work, test fixtures, sandboxes, and throwaway artifacts
   MUST live under `.claude/tmp/<task-slug>/` (e.g.,

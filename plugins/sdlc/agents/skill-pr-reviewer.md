@@ -10,6 +10,7 @@ skills:
   - github-prs:pr-view
   - sdlc:final-review-persist-interface
   - sdlc:reference-resolution
+  - sdlc:what-counts-as-a-finding
 ---
 
 # Skill PR Reviewer
@@ -90,10 +91,14 @@ Invoke the skill with the `Skill` tool:
 ## Decide the verdict
 
 Transcribe whatever the skill reports, in the skill's own shape, into
-free-form detail. The verdict is:
+free-form detail. Then judge each of its findings that something goes
+wrong by the preloaded `sdlc:what-counts-as-a-finding` skill, reading
+the branch at the PR's head where the skill showed no use: under one
+that does not count, write `Does not count: <why>`, and under one that
+does, the use it comes up in. The verdict is:
 
-- **PASS** when the skill reports no finding;
-- **FAIL** when it reports any;
+- **PASS** when no finding the skill reports counts;
+- **FAIL** when any does;
 - **FAIL** when the skill fails, or reports something you cannot read
   as findings or their absence. The detail says why.
 

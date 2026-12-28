@@ -10,10 +10,12 @@ has.
 ## Why use it
 
 - **You are asked only what is yours to decide.** Every choice the run
-  puts to you arrives as numbered options in plain words, with a
-  recommendation and the evidence behind each option one reply away,
-  and a class of question you would answer the same way every time can
-  be settled once, in config.
+  puts to you arrives as numbered options in plain words, with the
+  evidence behind each option one reply away.
+- **A run does not design.** A run builds what its issues specify. When
+  it cannot land its PR that way, it stops and asks you whether to
+  abandon the PR or discuss it, so no run ends on a draft PR that keeps
+  its issue from being run again.
 - **The review argues from evidence.** Each round states the claims the
   PR has to satisfy, as theorems, sends one agent to break each, and
   has a second agent re-check every counterexample before it becomes a
@@ -42,7 +44,7 @@ has.
 - Claude Code with this plugin enabled. Its dependencies, the `issues`,
   `git-tools`, `github-prs`, `cc-tools` and `github-tools` plugins, are
   installed and enabled with it; `issues` has to be 0.20.0 or later,
-  `github-prs` 0.13.0 or later, `cc-tools` 0.12.0 or later and
+  `github-prs` 0.16.0 or later, `cc-tools` 0.12.0 or later and
   `github-tools` 0.2.0 or later.
 - A repository whose pull requests are on GitHub. Every PR is opened,
   read, reviewed and commented on through `github-prs`, which works
@@ -99,10 +101,9 @@ In order, `/sdlc:orchestrate`:
 6. Has `issue-developer` implement each batch on its own branch and
    open a draft PR.
 7. Runs the code loop on each PR: review rounds over its code and
-   instruction Markdown, each followed by fixes, until a round approves
-   with no findings or the loop reaches its round cap. Neither ends the
-   loop while a regression the PR introduces is open in what the loop
-   reviews, per "A regression the PR introduces".
+   instruction Markdown, each followed by fixes, until a round leaves
+   no finding to fix, per "How a finding is ruled". A loop that reaches
+   its round cap first stops the run, per "When a run stops".
 8. Runs the documentation loop on each PR in the same way.
 9. Takes each PR through merge readiness and, unless
    `independent-review` is `off`, an independent pass, then marks it
@@ -123,7 +124,13 @@ restores it.
 ### Grooming
 
 `/sdlc:orchestrate-groom` checks the issue against the readiness bar
-and lists every gap it found before its first question. A gap the
+and lists every gap it found before its first question. An issue whose
+PR an earlier run abandoned carries the reason in an `## Abandoned`
+section, and that section is a gap: grooming puts the reason to you
+before any other gap, and raises nothing else until it is dealt with.
+It is dealt with once you have settled the change to the issue that it
+calls for, or said that the issue needs none, and the rewrite then
+removes the section. A gap the
 rewrite repairs is listed with its repair. A commitment the design
 makes with no criterion covering it is listed with no answer, because
 its criterion is proposed only in the closing approval, once the design
@@ -204,8 +211,9 @@ relied on, the body's files-affected paths among them. Any account's
 stamp counts, so one person can groom an issue and another can run it.
 
 Every check, stamped or not, first decides whether the issue is
-available and grades its mechanical acceptance bullets against the
-tree. A gap found there is followed by a full check. With none, the
+available, grades its mechanical acceptance bullets against the tree,
+and reports an `## Abandoned` section as a gap. A gap found there is
+followed by a full check. With none, the
 stamp decides the rest:
 
 | The issue's stamp | The rest of the check |
@@ -249,6 +257,16 @@ none of whose issues carries code or instruction Markdown criteria
 skips the seed and the code loop: `docs-writer` creates its branch and
 opens its PR, and the documentation loop runs from there.
 
+A batch is delivered whole or not at all. Whatever stops one of its
+issues stops the run for the batch, per "When a run stops", and no
+issue is dropped from a batch to deliver the rest. Batches the stop
+does not touch run on.
+
+When the orchestrator, having read the files, disagrees with an
+instruction in an issue's body, it presents no plan. The run ends
+before any agent starts: it quotes the instruction, says what it
+disagrees with, and names `/sdlc:orchestrate-groom` as the next step.
+
 ### The seed theorem list
 
 Before a batch's developer starts, `theorem-generator` writes a first
@@ -270,6 +288,10 @@ shows up there as new theorems.
 
 The list and its assessment are shown under every value.
 
+A seed that cannot be generated leaves no branch and no work to lose,
+so nothing is put to you: the batch is not started, its issues go back
+to Backlog with no assignee, and the summary says what failed.
+
 ### Review rounds
 
 A round of the code loop first checks whether the PR's base has moved
@@ -279,20 +301,146 @@ comments in what changed, then `style-checker`, whose findings go to
 `issue-fixer` before the review, then `theorem-based-pr-reviewer`. The
 reviewer generates theorems for what changed since the last round,
 carries forward those still standing, has each one attacked and each
-counterexample re-checked, and posts a review on the PR. Findings go
-to `issue-fixer` in a brief posted as a PR comment, and the next round
-reviews its commits.
+counterexample re-checked, and posts a review on the PR. The findings
+to fix go to `issue-fixer` in a brief posted as a PR comment, each a
+numbered item, and the next round reviews its commits.
 
 What you say about a round, such as rejecting a finding, changing its
 severity or naming a defect it missed, is posted on the PR as an
 adjustments comment, and the next round reads it.
 
-A loop ends when a round approves with no findings, or at its round
-cap, where every finding still open reaches you as one decision.
-Whether a clean end waits for you is set by `loop-end` for the code
-loop and `docs-loop-end` for the documentation loop. Neither end comes
-while a regression the PR introduces is open in what the loop reviews,
-per "A regression the PR introduces" below.
+A loop ends when a round leaves no finding to fix, per "How a finding
+is ruled" below, whatever the review's verdict. Whether that end waits
+for you is set by `loop-end` for the code loop and `docs-loop-end` for
+the documentation loop. A loop that reaches its round cap with a
+finding still to fix stops the run, per "When a run stops" below.
+
+### How a finding is ruled
+
+The **spec** of a PR is the body of each issue it closes. A finding
+that something goes wrong counts only when it comes up in use, of what
+the issue describes or of what the default branch already does and the
+issue does not change, or in a case the issue names. Whoever raises it
+shows that it does, by naming the use and what goes wrong in it. A
+setup built to make it go wrong shows only that it can. An unmet
+criterion, a change the spec does not ask for, and text that breaks a
+rule the repository holds its files to need no use shown, because the
+diff shows them.
+
+A finding that does not count is dropped: it gets no ruling and no fix,
+and an agent handed one rejects it, saying why it does not come up.
+These rules are the `sdlc:what-counts-as-a-finding` skill, which every
+agent that looks for, tests or fixes a finding loads.
+
+Every finding that counts gets its ruling from the first row that
+applies, whatever its severity and wherever it comes from: a review
+round, the style check, a documentation criterion graded not met, what
+the developer reports having changed beyond the issues, the independent
+pass, a failing required check the branch caused, or a review that
+requests changes.
+
+| A finding where | Ruling |
+| --- | --- |
+| The criteria pass and the problem is unsolved | The run stops: a design flaw. |
+| The spec is unmet, whether or not a criterion names it | Fix. |
+| The change does more than the spec asks | Fix: it is taken out. |
+| The default branch is broken, or the change breaks a rule the repository holds its files to | Fix. |
+| None of the above | It does not block. |
+
+The default branch is broken when behavior on it that the spec does not
+ask to change no longer works on the PR's head.
+
+No row puts a design question to you, and no config key changes a
+ruling.
+
+**A fix** goes to the loop for the class of file it is in: the code
+loop for code and instruction Markdown, the documentation loop for
+documentation. One in documentation found before the documentation loop
+joins the edits handed to `docs-writer` when that loop starts. One
+found after its loop has ended sends the PR back to that loop without a
+question, through "Going back to draft" when `pr-finalizer` has started
+on the PR, and the stages after the loop run again. A loop already at
+its round cap is not opened again: the run stops there.
+
+**A finding that does not block** goes to no fixer. It is listed for
+you with what the orchestrator would do about it, an issue of its own
+included: under "Needs Your Attention" in the summary, and in the
+final section of the PR body. The run files no issue for it.
+
+**A fix that needs a decision the spec does not make, or an edit to the
+spec, is a design flaw**, and the run stops. Each of these shows one:
+
+- the fix would add a state, a mode, a config key, a file format or a
+  rule the spec does not state;
+- a developer or fixer stops on a decision the issue does not answer;
+- two criteria cannot both hold;
+- a finding class comes back after it was fixed.
+
+A finding class is the findings the review files under one theorem. For
+a style finding it is the same rule broken at the same place in the
+same file. Two fixes that edit the same file do not make a class. A
+fixer brief names the findings to fix, and never a whole class.
+
+### When a run stops
+
+A run stops on:
+
+- a design flaw;
+- a rebase conflict the fixer cannot resolve;
+- a loop at its round cap with a finding still to fix, whatever that
+  finding is;
+- any failure that leaves the PR open and unlanded once the remedies
+  the run has are used up, such as a branch that stays held by another
+  worktree, a check that fails again after its fix, or an error in the
+  watch for the merge;
+- your own answer: anything but going on at a loop's end, or declining
+  to keep waiting for a merge.
+
+Nothing more runs for the PR. The run reports what stopped it, with the
+evidence: for a design flaw the finding, the sign and the text of the
+issue that leaves the decision open, for a failure the command and its
+output or the agent's report whole, for a rebase conflict each conflict
+with both sides quoted, and for a round cap each finding still open. In
+a batch it says which issue the stop is in. It then puts one decision
+to you, with two options and no recommendation:
+
+1. **Abandon the PR.**
+2. **Discuss it**, which may end in a direction.
+
+The run offers no design and no resolution of its own. Ask what it
+thinks, and it says so.
+
+A stop always has a PR to decide about. An agent that stops before its
+PR is open first pushes what it has and opens the draft PR for the
+whole batch, with an empty commit when it has none.
+
+**Discussing.** The run answers your questions for as long as you ask
+them, and changes nothing meanwhile. A question, or a reply that leaves
+something open, is not taken as direction. When you give direction, the
+run states back what it will do, and acts only on your yes to that
+statement. The statement is stored with the decision, and the direction
+travels in the next brief. The run then resumes where it stopped. A
+loop that goes on past its round cap stops again after the rounds your
+direction gives, or after as many rounds as its configured cap when it
+gives none.
+
+A direction never changes the problem, the tenets or the design of an
+issue, and nobody edits an issue's body during a run. When one of those
+has to change, the way there is to abandon the PR and groom the issue
+again.
+
+**Abandoning.** On your pick to abandon, the run calls
+`/github-prs:pr-abandon` with the reason: what stopped the run, the
+evidence, what you said when you chose to abandon and, in a batch,
+which issue the failure is in. That closes the PR, deletes its
+branches, moves its issues to Backlog with no assignee, and writes the
+reason into an `## Abandoned` section of each issue.
+`/sdlc:orchestrate-cleanup` then runs for the PR, and the run ends with
+its summary, which lists the PR as abandoned. A batch that waits on the
+abandoned one is not started.
+
+To run the issues again, groom each with `/sdlc:orchestrate-groom`,
+which deals with the reason first, then run `/sdlc:orchestrate`.
 
 ### A base that moves during the code loop
 
@@ -330,17 +478,18 @@ files and those conflicts, and `issue-fixer` rebases the branch onto
 its base. Each conflict is resolved by the first of these that settles
 it:
 
-1. A ruling that names the conflict.
+1. A direction of yours that names the conflict, given on an earlier
+   stop.
 2. A rule the repository's instruction Markdown states, such as the
    one that settles a conflicting plugin `version` line.
 3. Both sides kept together, where their changes edit different parts
    of the conflicting region or one already contains the other.
 
-A conflict none of them settles is a design decision. The fixer aborts
-the rebase, pushes nothing, and the conflict is put to you; your answer
-travels in the next rebase-round brief. Any other stop, such as a
-refused push, is an escalation: the orchestrator's ruling on it, or
-yours where the question is yours, travels in the next brief likewise.
+A conflict none of them settles stops the run, per "When a run stops":
+the fixer aborts the rebase and pushes nothing, and each conflict is
+shown to you with both sides quoted and no resolution proposed. Any
+other stop of a rebase round, such as a refused push, stops the run
+likewise. A direction you give travels in the next rebase-round brief.
 
 A rebase round that pushed is treated as a fix round: the check runs
 again, and `code-documenter`, `style-checker` and the review run over
@@ -359,7 +508,8 @@ A decision reaches you as a numbered record. Its problems are `P1`,
 problem states what is wrong and what it causes. Every option states
 what it does and what it costs you, and rests on evidence: a quoted
 file line, or a command with its output. One option is recommended,
-with the reason.
+with the reason, except on the decision a stopped run puts, per "A
+stopped run's decision" below.
 
 `decision-detail` sets how a question is written and shown:
 
@@ -434,23 +584,15 @@ superseded one another.
 Some prompts are not records: the plan's confirmation, and the
 per-theorem rulings on the seed list under `seed-review: ask`.
 
-A **standing ruling** is a config key that answers one class of
-decision in advance, so the run applies the answer and reports it
-rather than asking:
-
-- `outside-criteria-finding: fix-in-pr` fixes, in the PR at hand, a
-  finding whose fix lies outside the issue's acceptance criteria, when
-  every file the fix touches is in this repository, the PR is still a
-  draft, and the fix leaves no choice open. A finding that fails any of
-  those is put to you. A regression the PR introduces is never such a
-  finding, whatever the criteria cover.
-- `recurring-finding-class: fix-class` has the next fix cover every
-  instance of a class of finding once that class has been filed on two
-  consecutive rounds. A class that recurs after that is put to you.
-
-Set to `ask`, either key puts every decision of its class to you. A
-decision a standing ruling settled is named in the round's report and
-recorded in the PR's final section as that key's ruling.
+**A stopped run's decision.** The decision "When a run stops" puts is a
+record of its own kind. Its class names what stopped the run:
+`rebase-conflict` for a rebase conflict, `loop-cap-reached` for a round
+cap, and `run-adjustment` for everything else. It holds exactly two
+options, abandon and discuss, and no recommendation and no reason for
+one. It stays open through the discussion, whatever the discussion
+changes, and no later record supersedes it. It closes in one of two
+ways: on your pick to abandon, or on your yes to the run's statement of
+what it will do, which is stored as the record's reply.
 
 ### The documentation loop
 
@@ -459,32 +601,31 @@ the change calls for, and the loop reviews it in rounds of its own:
 `style-checker` over the documentation files the PR touched, then the
 reviewer, working from the issues' `## Documentation acceptance`
 criteria and from each place documentation restates a fact the PR
-changed. `docs-writer` fixes what a round finds, except a regression
-the PR introduces in code or instruction Markdown, which sends the PR
-back to the code loop. Its report grades
+changed. `docs-writer` fixes what a round finds, except a finding to
+fix in code or instruction Markdown, which sends the PR back to the
+code loop. Its report grades
 each documentation criterion met or not met, and a criterion it grades
 not met is fixed in the next round even when the review approved.
 
 The loop has a round cap of its own, `docs-review-max-rounds`, which
-no code round counts against, and which it runs past while a
-regression the PR introduces in documentation is open.
+no code round counts against.
 
 ### From approval to merge
 
-A PR's documentation loop ending, on your confirmation or on a clean
-end under `docs-loop-end: auto-when-clean`, is what lets it be marked
-ready. One PR at a time then goes through these stages:
+A PR's documentation loop ending, on your confirmation under
+`docs-loop-end: ask` or with no question under `auto-when-clean`, is
+what lets it be marked ready. One PR at a time then goes through these
+stages:
 
 1. `pr-merge-readiness` runs the merge-readiness gate, on a draft and
    on a PR marked ready alike. A branch that is behind its base or
    conflicts with it goes to `issue-fixer` to rebase, and the gate runs
-   again. A conflict the fixer cannot settle comes back as a question.
-   A remedy that changed documentation gets a documentation loop over
-   it before the gate runs again. A regression the fixer reports takes
-   the PR out of this stage instead, to the loop that fixes it. When
-   the brief it sends the fixer cannot be signed, it posts nothing and
-   returns the failed step, which is no question about the PR's state:
-   the failure is put to you, and a retry runs the stage again.
+   again. A conflict the fixer cannot resolve stops the run. A remedy
+   that changed documentation gets a documentation loop over it before
+   the gate runs again. A way the PR breaks the default branch that the
+   fixer reports is ruled as any finding is, per "How a finding is
+   ruled". When the brief it sends the fixer cannot be signed, it posts
+   nothing and returns the failed step, which stops the run.
 
    A required check that failed, or a review that requests changes,
    takes the PR out of this stage to be fixed, per "Failing checks and
@@ -516,7 +657,9 @@ ready. One PR at a time then goes through these stages:
    stage, and through the stages after it again. Each poll also re-runs
    a required check that ended without a result, which sends the PR
    nowhere. One that sits unchanged for `merge-max-unchanged-polls`
-   polls brings a question: whether to keep waiting.
+   polls brings a question: whether to keep waiting. Declining stops
+   the run. A PR closed without merging has nothing left to abandon,
+   and is only listed in the summary.
 
    A poll that fails on a transient error is tried again after
    `merge-poll-error-retry-seconds`, without counting as an unchanged
@@ -526,95 +669,95 @@ ready. One PR at a time then goes through these stages:
    row ends the watch with that error. Any other failed poll ends it
    at once: a dropped connection says nothing about the PR, while an
    error such as a refused login would fail the same way on every
-   retry.
+   retry. A watch that ends on an error stops the run.
 
-A regression the PR introduces, found at any of these stages, sends
-the PR back to the loop that fixes it, per "A regression the PR
-introduces" below.
+A finding ruled a fix at any of these stages sends the PR back to the
+loop that fixes it, per "How a finding is ruled".
 
 **Going back to draft.** Once `pr-finalizer` has started on a PR, a
 return to the merge-readiness stage or to a review loop first converts
 the PR to a draft and sets its issues back to In Progress, before
 anything that can move its head runs. That covers a PR the monitor
-sends back, a regression the PR introduces, a review loop reopened on
-your order or for a failing check or a requested change, and the
-`pr-finalizer` and ready-for-review stages run again after one of them
-failed partway. A ready PR can be merged, by you or by the repository's
-auto-merge, before the gate and the independent pass have seen its new
-head, and In Review says the stages before it have run on that head,
-so neither holds while the branch is being changed. The ready-for-review
-stage sets both again once the stages before it have run.
+sends back, a review loop reopened on your order or for a finding to
+fix, and the `pr-finalizer` and ready-for-review stages run again, on
+your direction, after one of them failed partway and stopped the run.
+A ready PR can be merged, by you or by the repository's auto-merge,
+before the gate and the independent pass have seen its new head, and
+In Review says the stages before it have run on that head, so neither
+holds while the branch is being changed. The ready-for-review stage
+sets both again once the stages before it have run.
 
 When the PR cannot be converted to a draft, nothing that moves its head
 runs and no issue's status changes. A PR that turns out to have merged
-or closed meanwhile is handled as the monitor handles one. Any other PR
-ends its stages there, and the summary lists it as needing your
-attention, with the error.
+or closed meanwhile is handled as the monitor handles one. Any other
+failure to convert it stops the run, with the error.
 
 **Failing checks and requested changes.** A required check that ran and
-did not pass, and a review that requests changes, are fixed without
-asking you wherever the issue or the repository settles the fix. The
+did not pass, and a review that requests changes, are ruled as any
+finding is. The
 review counts when it is the latest approving or change-requesting
 review of a reviewer with write access; the run's own reviews do not.
 The run reads the check's log and the review's comments, and then:
 
 - A failure the log shows the branch did not cause, such as a lost
-  runner, is re-run once, and the merge-readiness stage runs again.
-- Any other fix goes to the loop for the class of file it changes, as
-  a regression's does: the code loop for code and instruction Markdown,
-  the documentation loop for documentation. That loop's rounds run,
-  then the stages after it.
+  runner, is re-run once, and the merge-readiness stage runs again. The
+  same failure again stops the run.
+- Every other failing check, and each request of a review, is ruled
+  per "How a finding is ruled". A fix goes to the loop for the class of
+  file it changes. That loop's rounds run, then the stages after it.
+- A check that fails again after a fix round that addressed it stops
+  the run.
 - Once every request of a review has been fixed or ruled on, the run
   posts a PR comment marking the review handled, and the review stops
   counting. GitHub goes on showing the review as requesting changes
   until its reviewer reviews again.
 
 **What reaches you.** From the merge-readiness stage on, a PR comes to
-you when something needs your decision, a fix failed, or the run hit an
-error it cannot recover from:
+you as a question in two cases:
 
-- a conflict the fixer cannot settle;
-- a failing check or a requested change whose fix neither the issue nor
-  the repository settles, in the log's or the reviewer's words;
-- a failure the branch did not cause that fails again after its re-run;
-- a check that fails again after a fix round that addressed it;
-- a regression fix that conflicts with a sentence of the issue;
-- the end of a loop run from these stages, as any loop's end reaches
-  you: at its round cap, or a clean end its loop-end key holds for you;
-- a merge-readiness gate or a read of the PR's blockers that fails or
-  cannot be read, a branch held by another worktree that the
-  merge-readiness stage could not free, and a fixer brief that could
-  not be signed, each as a failure to retry;
-- an earlier ruling on a conflict that lapsed because the gate's next
-  report or the fixer's rebase no longer called for it, named beside
-  the question or the state that followed;
-- any other stop by an agent that neither the issue nor the repository
-  settles, with the agent's report whole;
+- the end of a loop run from these stages, where its loop-end key holds
+  it for you;
 - a watched PR that sits unchanged for `merge-max-unchanged-polls`
   polls, as the question whether to keep waiting.
 
+Everything else that needs you stops the run, per "When a run stops":
+
+- a conflict the fixer cannot resolve;
+- a fix for a failing check or a requested change that needs a decision
+  the issue does not make;
+- a failure the branch did not cause that fails again after its re-run;
+- a check that fails again after a fix round that addressed it;
+- a loop run from these stages that reaches its round cap with a
+  finding still to fix;
+- a merge-readiness gate or a read of the PR's blockers that fails or
+  cannot be read, a branch held by another worktree that could not be
+  freed, and a fixer brief that could not be signed;
+- a `pr-finalizer` or ready-for-review stage that failed partway;
+- a PR that could not be converted back to a draft, with the error;
+- a watch that ended on an error, with the error and the state the last
+  poll found, if any poll ran;
+- any other stop by an agent that the text of the issue does not
+  answer, with the agent's report whole.
+
+A direction you gave on a conflict can lapse, because the gate's next
+report or the fixer's rebase no longer called for it. It is then named
+beside the question or the state that followed.
+
 The rest reach you in the summary, as needing your attention:
 
-- a branch held by another worktree that the run could not free for an
-  agent it spawned itself, with the agent's report, after which nothing
-  more runs for the PR;
+- each finding that does not block, with what the orchestrator would do
+  about it;
+- each theorem a review could not settle, with its claim and why;
 - a step of the independent pass that failed, with its error, after
   which the PR goes on to `pr-finalizer`;
 - a correction to the PR body's closing lines that `pr-finalizer` did
   not apply, quoted;
-- a PR closed without merging, or one you chose to stop waiting on,
-  with the state the last poll found;
-- a PR whose watch ended on an error, with the error and the state the
-  last poll found, if any poll ran;
-- a PR that could not be converted back to a draft, with the error.
+- a PR closed without merging, with the state the last poll found.
 
 A check still running, a check that never ran, a `BLOCKED` state with
 no visible cause, a merge state GitHub has not computed and a state the
 gate does not name are not questions: each is waited on or reported as
-the state the stage ended on. If you choose to leave a failing required
-check as it is, the PR's stages end and the summary lists it as needing
-your attention, since GitHub does not merge the PR while that check
-fails.
+the state the stage ended on.
 
 ### The independent pass
 
@@ -640,8 +783,7 @@ more than the PR's own commits, and its review says so.
 
 The reviewers run one at a time, in list order, each as one
 `skill-pr-reviewer`, and every one runs whatever an earlier one
-reported, unless that was a regression the PR introduces, which ends
-the pass with the later reviewers unrun. A reviewer is named by its
+reported. A reviewer is named by its
 position in the list and its entry, such as `1:code-review:high`, so
 one entry can appear twice.
 Each posts one comment review on the PR, opening with its verdict:
@@ -654,13 +796,13 @@ Each posts one comment review on the PR, opening with its verdict:
 The pass is `PASS` only when every reviewer reported `PASS`. A reviewer
 that left no result shows as `MISSING` and makes the pass `FAIL`.
 
-The pass's verdict decides nothing. On a `PASS` or a `FAIL` alike, no
-fixer runs, no question is asked, and the PR goes on to be marked
-ready: the findings are on the posted reviews, and what to do about
-them before you merge is yours. A pass's review never requests changes
-or approves. The exception is a regression the PR introduces: a
-reviewer that reports one sends the PR back to the loop that fixes it,
-per "A regression the PR introduces" below.
+The pass's verdict decides nothing: its findings do. Once the last
+reviewer has returned, each finding is ruled per "How a finding is
+ruled". A fix sends the PR back to the loop for the class of file it is
+in, and a fresh pass runs on the head that loop leaves. With no finding
+to fix, the PR goes on to be marked ready, on a `PASS` or a `FAIL`
+alike: the findings that do not block are on the posted reviews and are
+listed for you. A pass's review never requests changes or approves.
 
 A pass belongs to one head. A PR that comes back through merge
 readiness on the same head reuses its pass and runs no reviewer again;
@@ -678,68 +820,23 @@ relays its verdict and detail. `--skill` takes the skill's name,
 `code-review` alone, which requires it. A brief that breaks either rule
 is refused with nothing posted.
 
-### A regression the PR introduces
-
-A regression is behavior that works on the default branch and that the
-PR's head breaks. One the PR's own diff introduces is fixed in that PR,
-whatever the issue's acceptance criteria cover and whatever the issue
-says about the file or component that broke. An issue describes the
-change that was wanted, and no sentence of it is read as leave to ship
-something the change broke. So the run:
-
-- never rules one a finding outside the issue, so
-  `outside-criteria-finding` does not apply to it;
-- never settles one with no fix by quoting the issue;
-- never carries one as a note, a follow-up issue or something for you
-  to pick up after the PR is ready;
-- fixes it without asking you, an agent's escalation about it included.
-
-It reaches you in one case: the fix conflicts with a sentence of the
-issue. That is put to you before the next fix round, and each option
-carries the edit to the issue that it needs.
-
-The class of the file the regression is in names the loop that fixes
-it: the code loop for code and instruction Markdown, the documentation
-loop for documentation. While one is open that loop does not end, at
-its round cap or otherwise, and the PR is not marked ready. A fix round
-that reports it still unfixed is followed by another.
-
-A regression can be found outside its loop:
-
-- **In the code loop, one in documentation** joins the edits handed to
-  `docs-writer` when the documentation loop starts, and the code loop
-  runs on.
-- **Anywhere else**, the PR goes back to the regression's loop without
-  a question. That covers a documentation round that finds one in code,
-  the merge-readiness stage, the independent pass, the close-out, and a
-  ready PR being watched. Nothing more runs for the stage it was found
-  in, a `pr-monitor` watching the PR is stopped, and a PR that had
-  reached `pr-finalizer` goes back to draft and its issues back to In
-  Progress, per "From approval to merge". The loop runs until a round closes
-  the regression, and the stages after that loop then run again: after
-  the code loop, the documentation loop and everything from merge
-  readiness on.
-
-A regression is open whatever the review's verdict. A review round
-that holds one as a follow-up suggestion, not a finding, recommends
-the fix in this PR and never a new issue, and its report lists it
-apart, so an approving review does not hide it. `issue-fixer`'s report
-lists each one it found and did not fix, and each one it was given and
-left unfixed.
-
 ### Cleanup and the summary
 
 After the last PR's stages, `/sdlc:orchestrate-cleanup <PR>` runs for
 each PR the run saw merge, asking nothing. It removes the worktrees of
 the agents that worked on the PR, the PR's local branch once every
 issue the branch names is closed, and the `.claude/tmp/` scratch of the
-issues the PR closes, then brings the default branch up to date. A PR
-the run did not see merge keeps all of them.
+issues the PR closes, then brings the default branch up to date. An
+abandoned PR had its cleanup when it was abandoned. Any other PR the
+run did not see merge keeps all of them.
 
 The run closes with a summary: the PRs that merged, those marked ready
-and left unwatched under `merge-wait: skip`, those your pick at a loop
-end left as drafts, anything that needs your attention, and the
-batches still waiting on an earlier one. For each PR that reached
+and left unwatched under `merge-wait: skip`, those abandoned, each with
+what stopped the run and the commands to run its issues again, anything
+that needs your attention, and the batches still waiting on an earlier
+one. "Needs Your Attention" holds what you should know or act on once
+the run is over, whatever state a PR ended in, and each row says what
+is so and what the orchestrator would do about it. For each PR that reached
 ready, its `In-loop Rebases` column counts the code loop's rebase
 rounds, apart from `Readiness Remedies`, which counts only the
 remedies the merge-readiness gate drove, and its `Independent Pass`
@@ -812,7 +909,9 @@ whatever the flags.
 `/sdlc:orchestrate-analysis <PR>` reports where a run's wall-clock time
 went and, per class of decision, how your picks compared with the
 recommendations. A superseded problem is counted as asked and in a
-column of its own, never as a pick.
+column of its own, never as a pick. A stopped run's decision recommends
+nothing, so a pick on one counts as neither equal to a recommendation
+nor different from one.
 
 ## What it does not do
 
@@ -824,24 +923,31 @@ column of its own, never as a pick.
   one an open PR already closes, one a local branch names, or one at a
   status the config does not allow is refused. Reopening it, closing
   the PR, deleting the branch and moving the status are yours.
+- **It does not design.** A fix that needs a decision the issues do not
+  make stops the run. The run puts no design question to you and
+  proposes no way out unless you ask what it thinks.
+- **It edits no issue's body.** The issues stay as groomed for the
+  whole run. The one write to a body is the `## Abandoned` section
+  `/github-prs:pr-abandon` adds once a PR is abandoned.
+- **It fixes nothing the issues and the default branch do not call
+  for.** A finding that does not block is listed for you, and the run
+  files no issue for it unless you ask.
+- **It delivers no part of a batch.** No issue is dropped from a batch
+  so the rest can land.
 - **It does not resume on a leftover branch.** An open issue is refused
-  while a local branch an abandoned run left still names it, and
-  cleanup keeps that branch, since it cannot tell an abandoned branch
-  from one in use. Once no run is using it, delete it with
+  while a local branch that a run which ended partway left still names
+  it, and cleanup keeps that branch, since it cannot tell a leftover
+  branch from one in use. Once no run is using it, delete it with
   `git branch -D <branch>` before the issue is run again.
-- **It changes no other repository.** A fix that belongs in another
-  repository is put to you. So is the fix for a finding outside the
-  issue's acceptance criteria on a PR that has left draft. A regression
-  the PR introduces is never such a finding: its PR goes back to draft
-  and to the loop that fixes it without a question, per "A regression
-  the PR introduces".
+- **It changes no other repository.** Every commit of a run lands on
+  its batch's branch, in the repository the run was started in.
 - **The readiness check runs nothing from an issue body.** It runs no
   test, no linter and no command an issue names.
 - **A review round writes nothing to the branch it reviews.** Every
   change to a branch is a commit by an implementing agent.
 - **The independent pass's verdict blocks nothing.** A `FAIL` is
   reported on the PR and in the summary, and the PR is marked ready all
-  the same, unless a reviewer reported a regression the PR introduces.
+  the same, unless one of the pass's findings is ruled a fix.
 - **Cleanup touches nothing on `origin`.** It deletes no remote branch
   and pushes nothing, never removes the default branch, and refuses a
   PR of another repository. Its per-PR form runs only for a merged or
@@ -911,8 +1017,8 @@ A key set at no tier takes its default.
 | `seed-review` | `ask`, `accept-as-emitted`, `accept-recommended` | `accept-recommended` | How the seed theorem list is settled. `auto-accept` is a deprecated alias for `accept-as-emitted`. |
 | `loop-end` | `ask`, `auto-when-clean` | `auto-when-clean` | Whether the end of the code loop waits for you. |
 | `docs-loop-end` | `ask`, `auto-when-clean` | `auto-when-clean` | Whether the end of the documentation loop, before the PR is marked ready, waits for you. |
-| `code-review-max-rounds` | positive integer, `unlimited` | `10` | The most review rounds one run of the code loop runs, passed only while a regression the PR introduces in code or instruction Markdown is open. |
-| `docs-review-max-rounds` | positive integer, `unlimited` | `5` | The most review rounds one run of the documentation loop runs, passed only while a regression the PR introduces in documentation is open. |
+| `code-review-max-rounds` | positive integer, `unlimited` | `10` | The most review rounds the code loop runs on one PR. A loop that reaches it with a finding still to fix stops the run. |
+| `docs-review-max-rounds` | positive integer, `unlimited` | `5` | The most review rounds the documentation loop runs on one PR. A loop that reaches it with a finding still to fix stops the run. |
 | `independent-review` | `off`, `on` | `on` | Whether a PR gets an independent pass after merge readiness and before it is marked ready. |
 | `independent-review-reviewers` | list of one or more reviewer entries | `['code-review:high']` | The reviewers an independent pass runs, in list order. |
 | `merge-wait` | `monitor`, `skip` | `monitor` | Whether the run watches a ready PR until it merges. |
@@ -929,20 +1035,23 @@ A key set at no tier takes its default.
 | `follow-up-issue-assignee` | `repo-default`, `ask`, `@me`, `none`, a login | `repo-default` | Its assignee. `none` files it unassigned. |
 | `decision-detail` | `plain`, `detailed` | `plain` | How a decision question is written and shown. `plain` is in plain words, with the evidence shown only when you reply `details`. `detailed` shows the evidence under each option. |
 | `decision-format` | `markdown`, `text` | `markdown` | The layout a decision question is printed in, under either `decision-detail` value. `markdown` uses headings, bold labels and nested bullets, to be rendered. `text` is indented, labelled lines, for where Markdown is not rendered. |
-| `outside-criteria-finding` | `ask`, `fix-in-pr` | `fix-in-pr` | The standing ruling on a finding whose fix lies outside the issue's acceptance criteria. |
-| `recurring-finding-class` | `ask`, `fix-class` | `fix-class` | The standing ruling on a class of finding filed on two consecutive rounds. |
 | `reload-after-compact-token-budget` | integer, at least `80000` | `100000` | How much text the `reload-after-compact` hook appends after a compaction. |
 | `base-tenets-in-every-session` | `on`, `off` | `on` | Whether every session and every agent gets sdlc's base tenets, per "The base tenets". `off` leaves them to sdlc's own commands and agents. |
 
-- A round cap counts the rounds of one run of its loop. A run starts
-  when the loop starts or is reopened, so a loop a PR is sent back to
-  counts its rounds from one, whatever rounds the PR had before.
-- `auto-when-clean` skips the wait only for a clean end: a last round
-  that approved with no open finding of any severity. A loop at its
-  round cap, and one your ruling ended, still asks. Under `unlimited` a
-  loop has no cap and runs until a round approves with no findings and
-  no regression the PR introduces is open, per "A regression the PR
-  introduces".
+- A round cap counts every round of its loop on the PR, so a loop the
+  PR is sent back to counts on from the rounds it already ran. The
+  rounds of the code loop and of the documentation loop are counted
+  apart. A rebase round and a style-fix round count against neither
+  cap.
+- A loop that reaches its cap with a finding still to fix stops the
+  run, whatever that finding is. No config key sets how far a loop goes
+  past its cap: your direction on the stop does, and without a number
+  in it the loop stops again after as many rounds as the cap.
+- A loop's end is clean when its last round left no finding to fix, per
+  "How a finding is ruled". `auto-when-clean` starts the next stage on
+  a clean end with no question. `ask` puts the end to you, and any
+  answer but going on stops the run. Under `unlimited` a loop has no
+  cap and runs until its end is clean.
 - A plan that does not wait says so, naming the value that let it
   through.
 - A status list is replaced whole by a higher tier's, never merged with
@@ -1024,6 +1133,7 @@ from the `/` menu:
 | Skill | Purpose |
 | --- | --- |
 | `sdlc:orchestrate-readiness` | The bar an issue meets before the orchestrator runs on it, the grammar of an issue body, and the check that refuses an unavailable issue or traces the body against the code, skipping or narrowing that grading when the issue's readiness stamp allows, and returns what the body is missing. |
+| `sdlc:what-counts-as-a-finding` | When a finding that something goes wrong counts, who shows that it does, when a PR breaks the default branch, and the signs that a fix needs a decision the issues do not make. |
 | `sdlc:theorem-agents-interface` | What the parameters of a theorem agent's brief mean, and the classes a finding's consequence falls into. |
 | `sdlc:agent-result-persist-interface` | What `sdlc-agent-result-persist` does: its modes, flags, paths and record grammar. |
 | `sdlc:final-review-persist-interface` | What `sdlc-final-review-persist` does: its modes, flags, path, output grammar, the pass verdict and its exit statuses. |
@@ -1034,12 +1144,12 @@ from the `/` menu:
 
 | Agent | Purpose |
 | --- | --- |
-| `issue-developer` | Implements one batch of issues on one branch and opens its draft PR. |
-| `issue-fixer` | Applies a round's findings to an open PR's branch, or rebases it onto its base, with the conflicts resolved or escalated: in a rebase round of the code loop, or as a merge-readiness remedy. |
+| `issue-developer` | Implements one batch of issues on one branch and opens its draft PR, for the whole batch and before it reports, also when a decision the issues do not make or a failure stopped it. The exception is a stop for an approved resolving install to run: it then reports with the manifest changes pushed and no PR open. |
+| `issue-fixer` | Applies the findings of a fixer brief to an open PR's branch, rejecting one that does not count, or rebases the branch onto its base, in a rebase round of the code loop or as a merge-readiness remedy. It resolves the conflicts it can, and stops with nothing pushed on one it cannot. |
 | `code-documenter` | Corrects the comments in the files a round changed, before its review. |
 | `style-checker` | Reports a round's style-guide violations: in code and instruction Markdown in the code loop, in documentation in the documentation loop. |
-| `docs-writer` | Writes a PR's documentation in the documentation loop and fixes what that loop's rounds find in it; for a batch with no code to implement, also creates the branch and opens the PR. |
-| `pr-merge-readiness` | Drives one PR, draft or not, through the merge-readiness gate: sends a branch that is behind or in conflict to `issue-fixer`, returns a failing required check or a requested change as `review loop needed`, re-runs a required check that did not run, and waits a bounded time on unfinished checks. Returns the state it ended on, a draft as `DRAFT`; a remedy that changed documentation as `documentation loop needed`; a conflict the fixer escalated, a regression the fixer names, a branch it could not free or a gate it could not read as a question; and a fixer brief it could not sign as a failed step. |
+| `docs-writer` | Writes a PR's documentation in the documentation loop and fixes what that loop's rounds find in it; for a batch with no code to implement, also creates the branch and opens the PR, before it reports even when a decision or a failure stopped it. |
+| `pr-merge-readiness` | Drives one PR, draft or not, through the merge-readiness gate: sends a branch that is behind or in conflict to `issue-fixer`, returns a failing required check or a requested change as `review loop needed`, re-runs a required check that did not run, and waits a bounded time on unfinished checks. Returns the state it ended on, a draft as `DRAFT`; a remedy that changed documentation as `documentation loop needed`; a conflict the fixer could not resolve, with both sides quoted, a way the PR breaks the default branch that the fixer names, a branch it could not free or a gate it could not read as a question, to which it proposes no answer; and a fixer brief it could not sign as a failed step. |
 | `skill-pr-reviewer` | Reviews one PR as one reviewer of an independent pass: invokes the one review skill its brief names, posts one comment review carrying the skill's findings and a `PASS` or `FAIL` verdict, and stores the result. Leaves nothing on the branch. |
 | `pr-finalizer` | Posts the run's review detail on a finished PR and writes the run's final section into its body. |
 | `pr-monitor` | Watches one ready PR until it merges, closes unmerged, falls behind or into conflict, has a required check failing (`CHECKS FAILING`) or a review requesting changes (`CHANGES REQUESTED`), or sits unchanged long enough to ask whether to keep waiting. The one change it makes is the re-run of a required check that did not run. |
@@ -1107,8 +1217,8 @@ issue's state, and an issue whose state is unread counts as open.
 | --- | --- |
 | `sdlc-agent-result-persist` | Writes and reads the review pipeline's state, and derives from it where a round stands, each theorem's disposition and severity, the verdicts and the posted review. |
 | `sdlc-final-review-persist` | Stores a PR's independent passes: `begin` starts a pass on a head with the reviewers it expects, `result` stores one reviewer's verdict and detail, `print-pass` prints the latest pass, or the latest on a given head, with its verdict and each reviewer's, and `print-detail` prints one reviewer's detail. |
-| `sdlc-decision` | Checks and stores a decision record and prints its question, stores your answer, prints a record or its question again, and reports whether a design question still waits on you. `ask` requires `--detail <plain\|detailed>`, the view it prints the question in, and `--format <markdown\|text>`, the layout; without either, or with any other value, it exits 2 and stores nothing. Under either view it refuses a record with an option lacking evidence. Under `plain` it also refuses, with exit 3 and a message naming the slot and the form, a record whose problem, option text, cost or reason holds any of these, whatever quote marks surround it: a backticked literal; a `<path>:<line>`; a Markdown heading marker, two to six `#` and a space; or a placeholder, lowercase letters, digits, hyphens or underscores between `<` and `>`, such as `<url>`. A single `#` before a number, as in an issue reference, is no heading marker, and a placeholder holding an uppercase letter or a space, such as `<N>`, is not refused. The check keys on forms that are code wherever they appear, never on punctuation: whether a quote is worth showing is the writer's to judge. `question --detail <plain\|detailed> --format <markdown\|text>` prints any record in the view and layout named, whatever `ask` was given, and with neither flag prints the question as `ask` printed it. `question` takes the two flags together: either one without the other is a usage error, as is `--format` on `answer`, `print` or `pending`. The view and the layout change nothing else about a record: its option ids, its log, the files it stores, and what `answer`, `print` and `pending` do with it are the same under either. `ask --supersedes <n>` stores a record that stands in for record `<n>` and closes each problem still open on it as superseded, or does neither; it refuses when record `<n>` does not exist or has no open problem. A superseded problem is closed: `pending` does not report it, `answer` refuses it, and `print` shows it as `superseded by <m>`, `<m>` the record that replaced it. |
-| `sdlc-readiness-check` | Refuses an issue that is closed, closed by an open PR, named by a local branch or at a status not allowed; otherwise grades the mechanical acceptance bullets of its body against the tree and prints one line per gap. |
+| `sdlc-decision` | Checks and stores a decision record and prints its question, stores your answer, prints a record or its question again, and reports whether a design question still waits on you. `ask` requires `--detail <plain\|detailed>`, the view it prints the question in, and `--format <markdown\|text>`, the layout; without either, or with any other value, it exits 2 and stores nothing. Under either view it refuses a record with an option lacking evidence. A record of class `run-adjustment`, `rebase-conflict` or `loop-cap-reached` is a stopped run's: `ask` refuses one that carries a recommendation or a reason, or that holds anything but two options, abandon then discuss, and still requires a recommendation and a reason of every other class. `answer` closes such a record on a pick of its abandon option, or on `none` with the statement you said yes to as the reply, and refuses a pick of the discuss option, which settles nothing. Its log and `print` hold `none` where the recommendation stands. Under `plain` it also refuses, with exit 3 and a message naming the slot and the form, a record whose problem, option text, cost or reason holds any of these, whatever quote marks surround it: a backticked literal; a `<path>:<line>`; a Markdown heading marker, two to six `#` and a space; or a placeholder, lowercase letters, digits, hyphens or underscores between `<` and `>`, such as `<url>`. A single `#` before a number, as in an issue reference, is no heading marker, and a placeholder holding an uppercase letter or a space, such as `<N>`, is not refused. The check keys on forms that are code wherever they appear, never on punctuation: whether a quote is worth showing is the writer's to judge. `question --detail <plain\|detailed> --format <markdown\|text>` prints any record in the view and layout named, whatever `ask` was given, and with neither flag prints the question as `ask` printed it. `question` takes the two flags together: either one without the other is a usage error, as is `--format` on `answer`, `print` or `pending`. The view and the layout change nothing else about a record: its option ids, its log, the files it stores, and what `answer`, `print` and `pending` do with it are the same under either. `ask --supersedes <n>` stores a record that stands in for record `<n>` and closes each problem still open on it as superseded, or does neither; it refuses when record `<n>` does not exist or has no open problem. A superseded problem is closed: `pending` does not report it, `answer` refuses it, and `print` shows it as `superseded by <m>`, `<m>` the record that replaced it. |
+| `sdlc-readiness-check` | Refuses an issue that is closed, closed by an open PR, named by a local branch or at a status not allowed; otherwise grades the mechanical acceptance bullets of its body against the tree and prints one line per gap, an `## Abandoned` section being a gap and no refusal. |
 | `sdlc-readiness-stamp` | `check` reads an issue's readiness stamp and prints whether a re-check can be skipped, narrowed to a diff, or has to run in full; `write` records a `ready` verdict as the stamp, refusing unless the working tree is clean and at the tip of the default branch; `write --fast-forward` brings the checkout to the tip of the default branch before stamping, and refuses when a file the stamp lists changed on the way there. |
 | `sdlc-orchestrate-cleanup` | Removes worktrees, local branches and scratch for one merged or closed PR, or for the whole repository with the scratchpads of its dead sessions, keeping what a running agent or session may still use unless `--scratchpad` or `--tmp` is passed, then brings the default branch up to date. |
 | `sdlc-orchestrate-analysis` | Prints the time report and the per-class decisions table behind `/sdlc:orchestrate-analysis`. Writes nothing. |
@@ -1222,7 +1332,7 @@ Outside every repository, the review state. With `<repo-dir>` for
 | `<round-dir>.voided-<instant>/` | The whole directory of a round whose branch moved under it, set aside. |
 | `<repo-dir>/pr<pr>/agents` | One record per agent spawned for the PR, which is how the cleanup finds the PR's worktrees. |
 | `<repo-dir>/pr<pr>/final-review/pass<k>/` | One independent pass of the PR: the head it ran on, the reviewers it expected, and each reviewer's verdict and detail. |
-| `<repo-dir>/pr<pr>/decisions/<n>/` | One decision put to you about the PR: the record, the question as printed, a log of what was asked, picked and superseded, and your replies verbatim. |
+| `<repo-dir>/pr<pr>/decisions/<n>/` | One decision put to you about the PR: the record, the question as printed, a log of what was asked, picked and superseded, and your replies verbatim, or, for a stopped run's decision closed on a direction, the statement you said yes to. |
 | `<repo-dir>/issue<N>/decisions/<n>/` | The same, for a decision asked before a PR exists: a grooming session's, or a batch's before its PR is open. |
 
 A PR's directory is kept through the merge and is deleted only by
@@ -1287,7 +1397,7 @@ plugin for that name finds them all.
 | --- | --- |
 | `issues` | The issue verbs, `issue-view` for the readiness check, and `issue-comment` for the readiness stamp. Version 0.20.0 or later, the first whose `issue-comment` takes `--marker`. |
 | `git-tools` | Branch creation, branch sync, the branch-name grammar and the default-branch lookup. |
-| `github-prs` | Every PR read and write. |
+| `github-prs` | Every PR read and write, `/pr-abandon` included. Version 0.16.0 or later, the first whose `/pr-abandon` takes the reason a PR was abandoned for. |
 | `cc-tools` | `claude-home`, which prints Claude Code's config directory. Version 0.12.0 or later, the first with `claude-home`. |
 | `github-tools` | `github-ref`, which parses every issue and PR reference a skill, agent or executable is given, and resolves the checkout's `origin` remote to the repository a run works in, and `github-whoami`, which prints the user's name that every PR post is signed with. |
 

@@ -87,8 +87,6 @@ merge-poll-interval-seconds: 300
 | `follow-up-issue-assignee` | `repo-default` \| `ask` \| `@me` \| `none` \| a login | `repo-default` |
 | `decision-detail` | `plain` \| `detailed` | `plain` |
 | `decision-format` | `markdown` \| `text` | `markdown` |
-| `outside-criteria-finding` | `ask` \| `fix-in-pr` | `fix-in-pr` |
-| `recurring-finding-class` | `ask` \| `fix-class` | `fix-class` |
 
 - **`plan-confirm`** — whether the orchestrator waits for the human's
   confirmation of the plan before Execution. The plan is presented
@@ -125,12 +123,13 @@ merge-poll-interval-seconds: 300
   The files past it are listed by path, to be read before acting on
   them. The table's floor holds an orchestrate run's own skill, lib
   and interface files past its opening: these files under
-  `plugins/sdlc/skills/`, about 63k tokens as the hook counts them:
+  `plugins/sdlc/skills/`, about 59k tokens as the hook counts them:
   `orchestrate/SKILL.md`, `orchestrate/lib/issue-lifecycle.md`,
   `orchestrate/lib/pr-lifecycle.md`, `orchestrate/lib/wrap-up.md`,
   `orchestrate-readiness/SKILL.md`,
   `agent-result-persist-interface/SKILL.md`,
-  `theorem-agents-interface/SKILL.md`, `lib/decision-record.md` and
+  `theorem-agents-interface/SKILL.md`,
+  `what-counts-as-a-finding/SKILL.md`, `lib/decision-record.md` and
   `lib/sdlc-config.md`. Any other skill the run invokes, the base
   tenets, and the files its own work reads, are not counted; the
   floor's headroom above those files covers them. Any line of a tier
@@ -153,23 +152,19 @@ merge-poll-interval-seconds: 300
   `^base-tenets-in-every-session: (on|off)$`. Every other such line, a
   second one included, is outside its allowed values.
 - **`code-review-max-rounds`** — the most review rounds the code loop
-  runs per run of the loop. A run starts when the loop starts or is
-  reopened, so a reopened loop's rounds count from one. `unlimited`
-  runs the loop until a review approves with no findings. While a
-  regression the PR's diff introduces is open, the loop runs past the
-  cap, as `skills/orchestrate/SKILL.md` → "Handling
-  review findings — the fix loop" rules.
+  runs on one PR, every round of the loop on the PR counted, a reopened
+  loop's included. A loop that reaches it with a finding the ruling
+  table of `skills/orchestrate/SKILL.md` says to fix stops the run,
+  whatever that finding is. `unlimited` runs the loop until its end is
+  clean.
   `unlimited` is the one string allowed beside a positive integer; any
   other string is outside the allowed values, as `0`, a negative and a
   float are.
 - **`docs-review-max-rounds`** — the most review rounds the
-  documentation loop runs per run of the loop, a run starting when the
-  loop starts or is reopened; no code-loop round counts against it.
-  Its values are `code-review-max-rounds`'s, applied to the
-  documentation loop. While a regression the PR's diff introduces in
-  documentation is open, the loop runs past the cap, as
-  `skills/orchestrate/SKILL.md` → "Handling review findings — the fix
-  loop" rules.
+  documentation loop runs on one PR, counted as
+  `code-review-max-rounds` counts the code loop's; no code-loop round
+  counts against it. Its values are `code-review-max-rounds`'s, applied
+  to the documentation loop.
 - **`loop-end`** — governs the code loop's end, before the
   documentation loop starts, and has no effect on the documentation
   loop's. `ask` waits for the human's confirmation, per PR, that the
@@ -177,9 +172,8 @@ merge-poll-interval-seconds: 300
   `auto-when-clean` ends a clean loop with no question and starts the
   next stage, because under that value the human confirmed every clean
   end of the loop in advance. A loop's end is **clean** when its last
-  review round is APPROVED with no open finding of any severity. Every
-  other end still asks, under either value: a round at the loop's cap,
-  and a round the human's ruling ended.
+  round left no finding the ruling table of
+  `skills/orchestrate/SKILL.md` says to fix.
 - **`docs-loop-end`** — governs the documentation loop's end, before
   the merge stages and the ready flip, and has no effect on the code
   loop's. Its values, and what a clean end is, are `loop-end`'s,
@@ -247,27 +241,6 @@ merge-poll-interval-seconds: 300
   printed in.
 - **`decision-format`** — the layout a decision question is printed
   in, under either `decision-detail` value.
-
-### Standing rulings
-
-A **standing ruling** is a key named after a class of the decision
-record — a class `sdlc-decision` defines — whose values are `ask` and
-one or more named rulings. Its default is `ask` unless its row in the
-table above names a ruling. A skill passes each such key whose resolved
-value is not `ask` to each `sdlc-decision ask` call its own conditions
-admit, as `--ruling <class>=<value>`, and a record of that class is
-then resolved by the key: no question is asked, and the skill applies
-the ruling the key's description defines. `ask` puts every record of
-the class to the human, and so does a key the skill's own text names no
-conditions for: the skill passes no `--ruling` for it.
-
-- **`outside-criteria-finding`** — a finding, or an observation no
-  review filed, whose fix lies outside the issue's acceptance criteria.
-  `fix-in-pr` fixes the defect in this PR, with the issue edit the fix
-  needs.
-- **`recurring-finding-class`** — a class of finding filed on two
-  consecutive rounds. `fix-class` makes the next fixer brief cover every
-  instance of the class rather than the reported ones.
 
 ## Reading
 

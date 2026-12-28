@@ -10,11 +10,11 @@ Each issue's board status tracks its lifecycle via `/issue-set-status`:
 In Progress before its batch's developer spawns, In Review in the
 close-out — after the merge-readiness loop has passed, not on the
 documentation loop's end that starts it, and after `pr-finalizer`'s
-amendment of the PR body — for every member the PR then closes — and
-back to In Progress whenever the PR returns to draft. The assign that
-accompanies the first is outside this file's gate: it is not a status,
-it happens once, and nothing later unassigns — a member dropped from a
-batch mid-run keeps its assignee.
+amendment of the PR body — for every member the PR then closes —
+back to In Progress whenever the PR returns to draft, and Backlog when
+the batch's seed fails. The assign that
+accompanies the first, and the unassign that accompanies the last, are
+outside this file's gate: neither is a status.
 
 ### In Progress, and assign, before the batch's developer spawns
 
@@ -80,6 +80,16 @@ At the return-to-draft procedure's second step, once
 
 No `sdlc-readiness-check` runs first — it refuses an issue an open PR
 closes, as every member here is — and no one is assigned.
+
+### Backlog, and unassign, when the seed fails
+
+Once per member of the batch, with every login `/issue-view <N>` lists
+as an assignee:
+
+```text
+/issue-set-status <N> "Backlog"
+/issue-update <N> --remove-assignees <login>[,<login>...]
+```
 
 ## The status-slot gate
 

@@ -29,7 +29,8 @@
 # below level 2 inside the files-affected section and inside an
 # acceptance section, a body with neither acceptance section, beside an
 # `## Acceptance` holding bullets and one holding none outside a fence,
-# sections with no bullet, issue-view or git-issue-branch missing from
+# the gap for an `## Abandoned` section and none for that heading inside
+# a fence, sections with no bullet, issue-view or git-issue-branch missing from
 # PATH, an issue-view printing no `closed-by:` row, a call with no
 # --allow-status, the issue's short, full and URL forms, and an issue in
 # another repository.
@@ -803,6 +804,28 @@ $FILES_ALL"
 check "$RC" 3 "neither section: exit 3"
 check "$OUT" 'Acceptance criteria: the body carries neither "## Code and instruction Markdown acceptance" nor "## Documentation acceptance"' \
   "neither section: one gap naming both headings, not mechanical with no criteria to move"
+
+# --- why an earlier run was abandoned --------------------------------
+
+ABANDONED="<!-- github-prs:pr-abandon-reason -->
+## Abandoned
+
+PR: #9
+
+The spec needs a state it does not state.
+<!-- /github-prs:pr-abandon-reason -->
+
+"
+run "$ABANDONED$PASSING"
+check "$RC" 3 "an ## Abandoned section: exit 3, not a refusal"
+check "$OUT" 'Abandoned: the body carries the section "## Abandoned", why an earlier run was abandoned; deal with that reason, then remove the section' \
+  "an ## Abandoned section: one gap, not mechanical"
+run "$PASSING
+
+\`\`\`markdown
+## Abandoned
+\`\`\`"
+check "$RC" 0 "an ## Abandoned heading inside a fence: no gap"
 
 # --- a files-affected list under another heading ----------------------
 

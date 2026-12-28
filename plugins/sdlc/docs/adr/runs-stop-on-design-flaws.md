@@ -1,0 +1,135 @@
+# A run stops on a design flaw and asks: abandon or discuss
+
+Status: accepted, 2026-12-28, in sdlc 0.129.0.
+
+## Context
+
+A run of `/sdlc:orchestrate` used to design on the fly. A finding that
+exposed a gap or a flaw in an issue's design went to the human as a
+decision with a recommended option. The answer went into a fixer brief,
+and the issue's body was edited to match. The next round then reviewed
+against the edited issue and found the edges of the new mechanism.
+
+A loop ended only when a review found nothing, so a loop often did not
+end. A run that could not finish left a draft PR behind, and that PR
+kept its issue from being run again.
+
+The tenet the decision rests on: a blocked issue costs more than a lost
+branch.
+
+## Decision
+
+A run builds to the spec, the bodies of the issues its PR closes, and
+never changes it. When a run cannot land its PR as the spec stands, it
+stops, and the human chooses between abandoning the PR and discussing
+it.
+
+### What stops a run
+
+- A design flaw: a fix that needs a decision the spec does not make, or
+  an edit to the spec. So is a PR whose criteria pass while the problem
+  stays unsolved.
+- A rebase conflict the fixer cannot resolve.
+- A review loop at its round cap with a finding still to fix.
+- Any failure that leaves the PR open and unlanded once the remedies the
+  run has are used up.
+- The human choosing to stop waiting for a ready PR to merge.
+
+Each of these shows a design flaw:
+
+- the fix would add a state, a mode, a config key, a file format or a
+  rule the spec does not state;
+- a developer or fixer stops on a decision the issue does not answer;
+- two criteria cannot both hold;
+- a finding class comes back after it was fixed.
+
+A finding class is the findings the review files under one theorem. For
+a style finding it is the same rule broken at the same place in the same
+file.
+
+### What the human is asked
+
+The orchestrator reports what stopped the run, with the evidence, and
+puts one decision: abandon the PR, or discuss it. The decision carries
+no recommendation and no reason for one, and the orchestrator offers no
+design and no resolution of its own unless the human asks what it
+thinks.
+
+A discussion changes nothing. When the human gives a direction, the
+orchestrator states back what it will do and acts only on the human's
+yes to that statement. A direction never changes the problem, the tenets
+or the design of an issue: when one of those has to change, the PR is
+abandoned and the issue is groomed again.
+
+### What abandoning does
+
+The PR is closed and its branches deleted. Its issues go back to Backlog
+with no assignee, each carrying the reason in an `## Abandoned` section.
+The readiness check reports that section as a gap, and grooming puts the
+reason to the human before anything else. The issue can run again once
+it is groomed.
+
+### What goes with it
+
+- Nobody edits an issue's body during a run.
+- Whatever stops one issue of a batch stops the whole batch. No issue is
+  dropped from a batch to deliver the rest.
+- An agent that stops on a decision or a failure before its PR is open
+  pushes what it has and opens the draft PR first, with an empty commit
+  when it has none. When an agent's report names no pull request, the
+  orchestrator opens it from the agent's branch.
+- A round cap counts every round of its loop on the PR, a loop that was
+  opened again included.
+
+## Why
+
+- **Why stop, and not ask a design question.** A run that puts a design
+  question with options of its own is designing inside the run. The
+  answer is a decision nobody reviewed, and the next round reviews the
+  mechanism it added.
+- **Why the spec is frozen.** A changed spec needs its review again, and
+  its criteria, the theorems and the code already written may no longer
+  hold.
+- **Why a class that comes back is a flaw.** The fix did not end it, so
+  the spec leaves something open. Another fix fills that in with a
+  guess, and a fix for the whole class makes more guesses at once.
+- **Why a style finding too.** The style-fix loop has no cap, and a
+  style fix that does not hold means two rules clash or the rule does
+  not fit the text.
+- **Why a decision at all.** Abandoning discards undelivered work, and
+  that needs the human's yes.
+- **Why no recommendation.** Whatever stopped the run, the spec and main
+  leave the way on open. A resolution the orchestrator offers is a
+  guess, and for a conflict the fixer could not resolve it is a guess at
+  what the fixer already failed at.
+- **Why state a direction back.** A reply read as direction and acted on
+  is the orchestrator designing from its own interpretation.
+- **Why abandon, and not leave a draft.** A draft PR that no run can
+  pick back up blocks its issue.
+- **Why abandon is offered on a rebase conflict.** Main changed after
+  the PR was built against it, and may have removed what the PR was
+  changing.
+- **Why a round cap asks.** The cap guards cost, and how much more to
+  spend is something the spec and main leave open. No config key holds
+  the number of further rounds, because the human is answering anyway.
+- **Why Backlog, and not Ready.** The issue was groomed, and its run
+  still failed. In Ready it could be run again as it was.
+- **Why the section is a gap, and not a refusal.** A refusal ends
+  grooming, and grooming is where the reason is dealt with.
+- **Why the PR is opened before the stop.** Every stop with work to lose
+  then has a PR to abandon or to go on with, so each is done one way.
+- **Why the whole batch stops.** Dropping one issue is a second way to
+  stop, and it leaves that issue In Progress, named by a branch still in
+  use. Cutting one out later fails too: fix rounds answer findings
+  across issues in one commit, and choosing which commits to keep is a
+  decision the spec does not make.
+
+## Consequences
+
+- No run ends with a draft PR left waiting on a design answer.
+- Abandoning costs the branch. Any later run starts the work over, on
+  the groomed spec.
+- A run puts no design question to the human.
+- The config keys that settled a class of run-time decision in advance,
+  `outside-criteria-finding` and `recurring-finding-class`, are gone: no
+  run raises those decisions.

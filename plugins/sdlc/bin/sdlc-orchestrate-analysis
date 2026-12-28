@@ -507,9 +507,10 @@ rows="$rows$(printf '%s\n' "$accounting" | awk -F'\t' '$1 != "TOTAL" && $1 != ""
 # Rulings. Each is one theorem ruled on in one round, or one fixer-brief
 # finding that names no theorem, from one source: a "Review adjustments
 # for round N" comment, or a finding line in a fixer brief's "Findings to
-# address" list, which yields one ruling per T<n> it names before its
+# fix" list, which yields one ruling per T<n> it names before its
 # first ": ", or one with a null id when it names none, as a
-# style-checker finding does. One JSON object per line:
+# style-checker finding does. A PR's timeline can still hold a brief that
+# heads that list "Findings to address". One JSON object per line:
 # {t, kind, round, id, quote}; round is null where the comment names none.
 rulings=
 if [ -n "$gh_events" ]; then
@@ -527,7 +528,7 @@ if [ -n "$gh_events" ]; then
         | {t: $t, kind: "adjust", round: $r, id, quote: (.q | join("\n"))}
       elif ($l[0] // "") == $brief
       then reduce $l[1:][] as $x ({on: false, cur: null, out: []};
-            if ($x | test("^Findings to address")) then .on = true
+            if ($x | test("^Findings to (fix|address)")) then .on = true
             elif ($x | test("^(Owner rulings|Address per your agent definition)")) then
               .out += (if .cur then [.cur] else [] end) | .cur = null | .on = false
             elif .on and ($x | test("^(- |[0-9]+\\. )")) then
@@ -887,9 +888,9 @@ for w in $(printf '%s\n' "$waits" | awk -F'\t' '{print $1}') ""; do
     else
       # The bare "— in scope" pattern also matches a ruling that quotes
       # the settling sentence, so the "— in scope: " arm must stay above it.
-      # The orchestrate skill's fixer brief offers no "— outside the issue;
-      # dropped" ruling, but a PR's timeline can still hold a brief that
-      # carries one, which its arm reads.
+      # The orchestrate skill's fixer brief offers only the "— fix" endings.
+      # A PR's timeline can still hold a brief that carries another, which
+      # its own arm reads.
       case "$q" in
         *"— in scope: "*) lead="Settled by the repo with a fix, per the fixer brief posted $t:" ;;
         *"— in scope"*) lead="Accepted into the fixer brief posted $t:" ;;
@@ -897,6 +898,7 @@ for w in $(printf '%s\n' "$waits" | awk -F'\t' '{print $1}') ""; do
         *"— outside the issue; dropped"*) lead="Dropped on a scope ruling in the fixer brief posted $t:" ;;
         *"— outside the issue; resolved by "*) lead="Resolved by a standing ruling, per the fixer brief posted $t:" ;;
         *"— outside the issue; put to the human"* | *"— put to the human"*) lead="Put to the human, per the fixer brief posted $t:" ;;
+        *"— fix"*) lead="To fix, per the fixer brief posted $t:" ;;
         *) lead="From the fixer brief posted $t:" ;;
       esac
       if [ -n "$id" ]; then
@@ -913,12 +915,13 @@ done
 
 # The decision records of the PR and of each issue of its batch, one
 # problem per line as `sdlc-decision print` writes it: "  P<i> <class>
-# recommended <id>" and then "resolved <value>", "superseded by <m>",
+# recommended <id|none>" and then "resolved <value>", "superseded by <m>",
 # "picked <id|none|unanswered>" or "open". A problem a ruling resolved was
-# never asked; every other one was. A record asked before the PR existed, or while
+# never asked; every other one was. A pick on a problem that recommends
+# none is neither equal to a recommendation nor different from one. A record asked before the PR existed, or while
 # grooming an issue, is keyed on the issue. The batch is every issue the
-# PR's head branch names, which keeps a member the PR no longer closes,
-# such as one the developer dropped, together with every issue the PR's
+# PR's head branch names, which keeps a member the PR does not close,
+# together with every issue the PR's
 # closingIssuesReferences name by URL, https://<host>/<owner>/<repo>/issues/<n>.
 printf '\n## Decisions\n\n'
 decisions=
@@ -988,7 +991,7 @@ agreement=$(printf '%s\n' "$decisions" | awk '
       if ($5 == "superseded") superseded[c]++
       else if ($5 == "picked" && $6 == "none") free[c]++
       else if ($5 == "picked" && $6 == $4) same[c]++
-      else if ($5 == "picked" && $6 != "unanswered") differ[c]++
+      else if ($5 == "picked" && $6 != "unanswered" && $4 != "none") differ[c]++
     }
   }
   END {

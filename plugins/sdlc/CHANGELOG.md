@@ -1,5 +1,127 @@
 # sdlc changelog
 
+## 0.129.0 — 2026-12-28
+
+A run of `/sdlc:orchestrate` no longer designs as it goes. It rules on
+every finding by one table, stops when a fix would need a decision the
+issues do not make, and asks you to abandon the PR or discuss it when
+it cannot land. Until now a finding that exposed a gap in an issue's
+design came to you as a decision, and your answer went into the issue
+in the middle of the run. The next round then reviewed the new
+mechanism and found its edges, so a loop often did not end, and a run
+that could not finish left a draft PR that kept its issue from being
+run again.
+
+**Two config keys are removed: `outside-criteria-finding` and
+`recurring-finding-class`.** No run raises the decisions they settled,
+and no config key changes how a finding is ruled. A config file that
+still sets either is read as before, and the key is ignored. Remove it
+when you next edit the file.
+
+What counts as a finding, and how one is ruled:
+
+- **A finding that something goes wrong counts only when it comes up in
+  use**, of what the issue describes or of what the default branch
+  already does and the issue does not change, or in a case the issue
+  names. Whoever raises it shows that it does. A setup built to make it
+  go wrong shows only that it can, and such a finding is dropped. A new
+  skill, `sdlc:what-counts-as-a-finding`, holds these rules, and every
+  agent that looks for, tests or fixes a finding loads it.
+- **One table rules every finding**, whatever its severity and wherever
+  it comes from. A finding is fixed when the issues are unmet, when the
+  change does more than they ask, when the default branch is broken, or
+  when the change breaks a rule the repository holds its files to.
+- **Any other finding does not block.** No round fixes it. It is listed
+  for you under "Needs Your Attention" in the summary and in the final
+  section of the PR, with what the orchestrator would do about it, an
+  issue of its own included.
+- **A loop ends when a round leaves no finding to fix**, whatever the
+  review's verdict. That is also what `loop-end` and `docs-loop-end`
+  now mean by a clean end.
+- **The independent pass's findings are ruled by the same table.** One
+  ruled a fix sends the PR back to its loop, and a fresh pass runs
+  afterwards. Every reviewer of a pass now runs, whatever an earlier
+  one reported.
+- **There is no separate rule for a regression any more.** A PR that
+  breaks the default branch is a finding to fix like any other, and no
+  longer lets a loop run past its round cap.
+
+What stops a run, and what happens then:
+
+- **A run stops on a design flaw**: a fix that needs a decision the
+  issues do not make, or an edit to an issue. A finding class that
+  comes back after it was fixed is one, and so are two criteria that
+  cannot both hold.
+- **It also stops on** a rebase conflict the fixer cannot resolve, a
+  loop at its round cap with a finding still to fix, and any failure
+  that leaves the PR open once the run's remedies are used up.
+- **A stopped run asks you one thing: abandon the PR, or discuss it.**
+  The question carries no recommendation, and the run proposes no way
+  out unless you ask what it thinks. While you discuss, it changes
+  nothing. When you give a direction, it states back what it will do
+  and acts only on your yes.
+- **Abandoning runs `/github-prs:pr-abandon` with the reason**, then
+  the cleanup, then the summary, which lists the PR in an Abandoned
+  table. The issues go back to Backlog with no assignee and an
+  `## Abandoned` section that holds the reason. This needs `github-prs`
+  0.16.0 or later.
+- **An abandoned issue is groomed before it runs again.** The readiness
+  check reports the `## Abandoned` section as a gap, and
+  `/sdlc:orchestrate-groom` puts the reason to you before any other gap
+  and removes the section once it is dealt with.
+- **No run ends on a draft PR.** The summary's "Left Draft" table is
+  gone. An answer to a loop's end other than going on stops the run, as
+  does declining to keep waiting for a merge.
+- **Nobody edits an issue's body during a run.** When the problem, the
+  tenets or the design of an issue has to change, the PR is abandoned
+  and the issue is groomed again.
+- **A run that disagrees with an instruction in an issue ends before
+  any agent starts**, and names `/sdlc:orchestrate-groom` as the next
+  step. It was a decision on the plan before.
+
+Batches and round caps:
+
+- **A batch is delivered whole or not at all.** What stops one issue
+  stops the batch, and the developer no longer drops an issue to
+  deliver the rest.
+- **An agent that stops before its PR is open opens the draft PR
+  first**, for the whole batch, so every stop has a PR to abandon or go
+  on with.
+- **A failed seed moves the batch's issues to Backlog** with no
+  assignee, and asks nothing: there is no branch and no work to lose.
+- **Round caps count every round of a loop on the PR.** A loop the PR
+  is sent back to counts on from the rounds it already ran, where it
+  counted from one before. A loop that goes on past its cap, on your
+  direction, stops again after the rounds you name, or after as many
+  rounds as the cap.
+
+Decisions, briefs and reports:
+
+- **`sdlc-decision` has a `run-adjustment` class in place of
+  `merge-state`**, and no `outside-criteria-finding` or
+  `recurring-finding-class` class. A record of class `run-adjustment`,
+  `rebase-conflict` or `loop-cap-reached` holds two options, abandon
+  and discuss, and `ask` refuses one that carries a recommendation or a
+  reason. `answer` closes it on the abandon option, or on `none` with
+  the statement you said yes to, and refuses a pick of the discuss
+  option. The log and `print` hold `none` where the recommendation
+  stands.
+- **Such a record stays open while you discuss**, and no later record
+  supersedes it.
+- **`/sdlc:orchestrate-analysis` counts a pick on such a record as
+  neither equal to a recommendation nor different from one.**
+- **A fixer brief lists its findings as numbered items**, each with the
+  ruling `— fix`, and names the findings to fix, never a whole class. The
+  time report lists them, and still reads the briefs an earlier version
+  posted.
+- **A review says why a theorem could not be settled.** The round's
+  review file gives the reason beside the theorem's claim, and the
+  summary lists each such theorem from there under "Needs Your
+  Attention".
+- **"Needs Your Attention" holds what you should know or act on once
+  the run is over**, whatever state a PR ended in. It was limited to
+  what had to be acted on to merge, unblock or trust a PR.
+
 ## 0.128.0 — 2026-12-27
 
 sdlc now carries its base tenets and loads them into every session.

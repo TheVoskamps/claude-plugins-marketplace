@@ -11,6 +11,7 @@ skills:
   - sdlc:orchestrate-readiness
   - issue-view
   - sdlc:reference-resolution
+  - sdlc:what-counts-as-a-finding
 ---
 
 # Theorem Assessor
@@ -132,7 +133,10 @@ Judge each candidate on every one of these:
 - **extension beyond the issues** — whether it asserts something no
   issue in the batch asks for;
 - **usefulness** — whether a counterexample to it would change
-  anything a reader would act on;
+  anything a reader would act on; a claim that something does not go
+  wrong, whose every counterexample would be a case that does not count
+  per the preloaded `sdlc:what-counts-as-a-finding` skill, is a reject
+  candidate;
 - **duplication and overlap** — with which other theorems, fully or
   partly;
 - **settle mode** — whether `mechanical` or `semantic` fits the claim;

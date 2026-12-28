@@ -54,14 +54,19 @@ name below:
    tagged with its theorem id and member(s). Beside — never instead of —
    the Critical / High / Medium / Low grade, a finding may carry a
    free-text character phrase, and each carries a fix-size
-   characterization: "mechanical", "one line", "needs a human ruling",
-   or the like. Section 4 holds the evidence narrative.
+   characterization: "mechanical", "one line", "needs a decision the
+   spec does not make", or the like. Section 4 holds the evidence narrative.
 6. **Verified** — every survived or refuted theorem, one line each: id,
    claim, and what the disprover checked; a refuted one adds the offered
    counterexample and the rejection reason, worded as one counterexample
    rejected, not a proof. Unnumbered, never counted toward severity.
-7. **Theorems that could not be settled**, if any — id and claim, no
-   severity.
+7. **Theorems that could not be settled**, if any — every theorem whose
+   state is `unsettled` once the round is disposed, one with no
+   `dispose` row included: id, claim, and why it could not be settled,
+   no severity. Why is the `REASON:` of a well-formed `UNSETTLED`
+   report, and otherwise what the theorem's `dispose` disposition says
+   happened; one with no row keeps the reason the previous round's
+   review file gives.
 8. **Overall verdict** — the overall verdict in prose, with a path to
    approve: what must change for APPROVED, summarizing section 5's fix
    sizes; on APPROVED, what the approval rests on.
@@ -118,8 +123,7 @@ rests on in parentheses:
 - **Overall — BLOCKED**
 ```
 
-An issue a closing-line correction names gets no line, and neither does
-a sanctioned deferral; note the deferral as context below the block.
+An issue a closing-line correction names gets no line.
 The overall line is `dispose`'s `verdict overall` line, and is what
 `/github-prs:pr-review-submit` receives, spelled per "Post one review".
 A finding spanning members is tagged to every member its theorem's

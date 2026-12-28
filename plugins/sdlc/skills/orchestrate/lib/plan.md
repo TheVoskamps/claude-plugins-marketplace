@@ -46,7 +46,7 @@ blocker before the blocked issue in the batch's implementation order.
 
 ### When not to batch
 
-- **Unrelated areas.** A stalled member then blocks unrelated work,
+- **Unrelated areas.** A flaw in one member then stops unrelated work,
   and the review has no coherent story to tell.
 - **Overhead is the only argument.** Saving agent spawns is not a
   shared change surface. Per-issue overhead is real — developer,
@@ -97,6 +97,11 @@ the batch does not spawn, whatever else the plan confirm settles.
 
 ## Present the plan
 
+When an issue's body holds an instruction you disagree with, present no
+plan. The run ends before any agent spawns: quote the instruction, say
+what you disagree with, and name `/sdlc:orchestrate-groom <N>` as the
+next step.
+
 Present the plan to the human in this format before proceeding:
 
 ```text
@@ -114,10 +119,9 @@ Batch B branch slug: <compound-slug>
 Batch criteria applied: <one line per batch of two or more — which of
 shared-change-surface / internal-dependency / size it turned on, and
 the conflict-cost-vs-blocking-cost call you made>
-Decision items: <one line per item, its problem id from the decision
-record below and what it is about — one per body instruction you did
-not agree with on reading the file, and one per batch that needs a
-resolving install — or "none">
+Decision items: <one line per batch that needs a resolving install, its
+problem id from the decision record below and what it is about — or
+"none">
 
 ### Wave 1 (parallel): Batch A, Batch B
 ### Wave 2 (after Wave 1 PRs open): Batch C
@@ -129,12 +133,9 @@ Ready to proceed? (y to continue, or give me adjustments — e.g.
 The decision items are one decision record, put to the human through
 `sdlc-decision` as the skill's "Putting a decision to the human" says,
 one problem per item, keyed on the first member of the first batch
-that carries one. A body instruction's problem quotes the sentence, and
-its options are following it as written and what you would do instead;
-a resolving install's states the three points above, with the options
-above. Under `decision-detail: plain`, a resolving install's problem
-quotes the install command and its directory, and a body instruction's
-problem quotes the issue's sentence, each inside double quotes and
+that carries one. Each problem states the three points above, with the
+options above. Under `decision-detail: plain`, it
+quotes the install command and its directory inside double quotes,
 holding no form the plain check refuses. The rest of the record is
 plain. A plan carrying a
 decision item always waits, and ends with what `sdlc-decision ask`

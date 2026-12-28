@@ -7,9 +7,7 @@ terminal state, before the close-out, when `independent-review` is
 
 The pass runs the entries of `independent-review-reviewers` on one
 head, sequentially, in list order, one `skill-pr-reviewer` spawn per
-entry. Every entry runs whatever an earlier one reported, save a
-regression the PR's diff introduces: a hand-back reporting one ends the
-pass, and no later entry runs. The
+entry. Every entry runs whatever an earlier one reported. The
 `sdlc-final-review-persist` calls below follow the
 `sdlc:final-review-persist-interface` skill.
 
@@ -22,7 +20,8 @@ Read the PR's head with
 sdlc-final-review-persist print-pass --pr <PR_REF> --head-sha <headRefOid>
 ```
 
-A pass on that head is the outcome, and no reviewer runs. With no such
+A pass on that head is the outcome, its findings ruled as "After the
+pass" says when they are not yet, and no reviewer runs. With no such
 pass, run the steps below. On a failure, raise its stderr verbatim as a
 **Needs Your Attention** row and go on to the close-out.
 
@@ -59,9 +58,7 @@ pass, run the steps below. On a failure, raise its stderr verbatim as a
 
    Record each spawn with `sdlc-agent-result-persist --mode agent`, as
    every spawn for a PR is recorded. A hand-back is final whatever its
-   closing line, or with none: the next entry is spawned after it,
-   unless it reports a regression the PR's diff introduces, which ends
-   the pass.
+   closing line, or with none: the next entry is spawned after it.
 
 3. **Read the outcome** off disk, never off the hand-backs:
 
@@ -71,10 +68,12 @@ pass, run the steps below. On a failure, raise its stderr verbatim as a
 
 ## After the pass
 
-Whatever the pass's verdict, spawn no fixer, ask no question, and go on
-to the close-out — save a regression the PR's diff introduces that a
-reviewer reports, which `skills/orchestrate/SKILL.md` → "Handling
-review findings — the fix loop" returns to the loop that fixes it.
+Once the last reviewer has returned, rule on every finding of the pass,
+whatever its verdict, per `skills/orchestrate/SKILL.md` → "Rule every
+finding by one table". A Fix sends the PR back to the loop that owns the
+file's class, through the return-to-draft procedure when the close-out
+has started, and the pass runs afresh on the head that loop leaves. With
+no Fix, go on to the close-out.
 The results stay on the posted reviews. Hold the pass's verdict and
 each reviewer's verdict, as the last `print-pass` printed them, for the
 summary.
