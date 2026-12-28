@@ -118,8 +118,7 @@ rests on in parentheses:
 - **Overall — BLOCKED**
 ```
 
-An issue a closing-line correction names gets no line, and neither does
-a sanctioned deferral; note the deferral as context below the block.
+An issue a closing-line correction names gets no line.
 The overall line is `dispose`'s `verdict overall` line, and is what
 `/github-prs:pr-review-submit` receives, spelled per "Post one review".
 A finding spanning members is tagged to every member its theorem's

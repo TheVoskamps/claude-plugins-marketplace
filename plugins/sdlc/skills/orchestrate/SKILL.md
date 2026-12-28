@@ -1122,6 +1122,9 @@ needs a decision the spec does not make is a design flaw once the table
 rules that finding a Fix.
 
 - **No finding to fix** — the loop ends, whatever the review's verdict.
+  A theorem the round left unsettled is a claim nobody checked: hold each
+  in your scratchpad, with why it could not be settled, for "Needs Your
+  Attention" in the summary.
 - **A finding to fix whose class was fixed before** — the theorem it is
   filed under was on an earlier fixer brief of this PR, and the fixer
   reported it fixed — is a design flaw: the run stops.
@@ -1227,11 +1230,11 @@ rules that finding a Fix.
 **A closing-line correction goes to `pr-finalizer`, in either loop.**
 The reviewer reports its corrections, in every mode, in a section of
 their own outside its findings, and they take no part in its verdict:
-`add <issue>` for a branch member with no closing line and no deferral
-the body explains, `remove <issue>` for a closing line naming an issue
-outside the branch's set. The body is frozen until the close-out, so no
-teammate in either loop can make one. A correction gets no line in a
-fixer brief and spawns no `issue-fixer` and no `docs-writer` fix.
+`add <issue>` for a branch member with no closing line, `remove <issue>`
+for a closing line naming an issue outside the branch's set. The body is
+frozen until the close-out, so no teammate in either loop can make one.
+A correction gets no line in a fixer brief and spawns no `issue-fixer`
+and no `docs-writer` fix.
 Read the section off each round's report and hand it on, per
 `skills/orchestrate/lib/pr-lifecycle.md` → "The PR body is frozen for
 the loop"; `pr-finalizer` corrects the closing lines at the close-out.

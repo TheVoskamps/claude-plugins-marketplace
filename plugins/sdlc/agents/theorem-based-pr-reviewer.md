@@ -373,10 +373,9 @@ members, each naming one closing line the PR body should gain or lose:
 - **A claimed issue outside the branch's set** — a hand-edited closing
   line that would auto-close, on merge, an issue this branch never
   delivered. Never fold it into the set. It is `remove <issue>`.
-- **A branch member on the *not claimed* list** — a sanctioned deferral
-  when the PR body names it and says why it is not in this PR: context,
-  not a correction. Missing with no explanation, it is `add <issue>`,
-  though the diff is not reviewed against it.
+- **A branch member on the *not claimed* list** — it is `add <issue>`,
+  whatever the PR body says about it, though the diff is not reviewed
+  against it.
 
 `<issue>` is the reference as `<link-prefix><N>`. A correction is no
 finding: it gets no severity and no verdict line, and takes no part in

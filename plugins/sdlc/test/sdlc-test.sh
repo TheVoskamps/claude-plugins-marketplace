@@ -1175,14 +1175,16 @@ for given in 7 '#7' 'https://h.example/o/r/pull/7'; do
   check "$(cat "$CASE/err")" "" "analysis $given: the sources it finds missing cost no line on stderr"
 done
 
-# A timeline carrying a fixer brief: the report names it as one, and
-# lists each finding it rules on under the lead its ruling's kind takes.
+# A timeline carrying a fixer brief under each heading a brief's findings
+# can have: the report names each as one, and lists each finding it rules
+# on under the lead its ruling's kind takes.
 new_case analysis-fixer-brief
 mkdir -p "$CASE/bin" "$XDG_STATE_HOME/sdlc/h.example/o/r/pr7/round1"
 printf 'anchor 2026-01-01T00:00:00Z abc\n' >"$XDG_STATE_HOME/sdlc/h.example/o/r/pr7/round1/log"
 printf '#!/bin/sh\necho "h.example/o/r#7"\n' >"$CASE/bin/pr-view"
-printf '[{"event": "commented", "created_at": "2026-01-01T00:05:00Z", "body": "%s"}]\n' \
-  '<!-- sdlc:fixer-brief -->\nFindings to address:\n- T1: the defect — in scope\n- T2: the decision — in scope: the issue says to do X\n- T3: the question — settled, no fix: the repo says it is so\n- T4: the aside — outside the issue; dropped: no issue asks for it\n- T5: the neighbour — outside the issue; resolved by outside-criteria-finding: fix-in-pr\n- T6: the gap — fix\n- T8: the fork — fix: the issue says to do Y' \
+printf '[{"event": "commented", "created_at": "2026-01-01T00:05:00Z", "body": "%s"}, {"event": "commented", "created_at": "2026-01-01T00:10:00Z", "body": "%s"}]\n' \
+  '<!-- sdlc:fixer-brief -->\nFindings to address:\n- T1: the defect — in scope\n- T2: the decision — in scope: the issue says to do X\n- T3: the question — settled, no fix: the repo says it is so\n- T4: the aside — outside the issue; dropped: no issue asks for it\n- T5: the neighbour — outside the issue; resolved by outside-criteria-finding: fix-in-pr' \
+  '<!-- sdlc:fixer-brief -->\nFindings to fix, including Low, each tagged with\nthe issue it belongs to and each ending in its ruling:\n- T6: the gap — fix\n- T8: the fork — fix: the issue says to do Y\n\nOwner rulings — work to do that no finding line above names:\n- T9: the ruling — fix\n\nAddress per your agent definition.' \
   >"$CASE/timeline.json"
 cat >"$CASE/bin/gh" <<STUB
 #!/usr/bin/env bash
@@ -1213,8 +1215,8 @@ check_contains "$OUT" "Dropped on a scope ruling in the fixer brief posted 2026-
   "analysis: a finding an earlier brief dropped on a scope ruling keeps its lead"
 check_contains "$OUT" "Resolved by a standing ruling, per the fixer brief posted 2026-01-01T00:05:00Z:" \
   "analysis: a finding a standing ruling resolved is listed as resolved by it"
-check "$(printf '%s\n' "$OUT" | grep -c "To fix, per the fixer brief posted 2026-01-01T00:05:00Z:")" "2" \
-  "analysis: a finding ruled a fix, with or without a how, is listed as one to fix"
+check "$(printf '%s\n' "$OUT" | grep -c "To fix, per the fixer brief posted 2026-01-01T00:10:00Z:")" "2" \
+  "analysis: each finding a brief lists to fix, with or without a how, is listed as one to fix, and no owner ruling is"
 
 # A documentation round after a code round: each round's rows name its type.
 new_case analysis-round-types
@@ -2009,20 +2011,21 @@ decision question --issue 'h.example/o/r#9' --decision 2
 check "$RC:$OUT" "0:$(legacy_question 2 "P1 (design-gap)
 Problem: The finding lies outside the criteria.")" \
   "decision question: a design gap with no stored question and no existing pattern prints as asked"
-record merge-state
+record unclassified
 legacy_record 3 "asked 2026-01-01T00:00:00Z
-problem P1 merge-state P1.1 2"
+problem P1 unclassified P1.1 2"
 decision question --issue 'h.example/o/r#9' --decision 3
-check "$RC:$OUT" "0:$(legacy_question 3 "P1 (merge-state)
+check "$RC:$OUT" "0:$(legacy_question 3 "P1 (unclassified)
 Problem: The finding lies outside the criteria.")" \
   "decision question: another class with no stored question prints as asked"
+record design-gap
 legacy_record 4 "asked 2026-01-01T00:00:00Z
-problem P1 merge-state P1.1 2
+problem P1 design-gap P1.1 2
 resolved P1 rebase"
 decision question --issue 'h.example/o/r#9' --decision 4
 check "$RC:$OUT" "0:Decision 4
 
-P1 resolved by merge-state: rebase" \
+P1 resolved by design-gap: rebase" \
   "decision question: a problem a ruling resolved, with no stored question, renders as resolved, from the log"
 decision question --issue 'h.example/o/r#9'
 check "$RC" "2" "decision question: --decision is required"

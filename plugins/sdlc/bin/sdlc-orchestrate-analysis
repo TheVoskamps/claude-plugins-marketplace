@@ -507,9 +507,10 @@ rows="$rows$(printf '%s\n' "$accounting" | awk -F'\t' '$1 != "TOTAL" && $1 != ""
 # Rulings. Each is one theorem ruled on in one round, or one fixer-brief
 # finding that names no theorem, from one source: a "Review adjustments
 # for round N" comment, or a finding line in a fixer brief's "Findings to
-# address" list, which yields one ruling per T<n> it names before its
+# fix" list, which yields one ruling per T<n> it names before its
 # first ": ", or one with a null id when it names none, as a
-# style-checker finding does. One JSON object per line:
+# style-checker finding does. A PR's timeline can still hold a brief that
+# heads that list "Findings to address". One JSON object per line:
 # {t, kind, round, id, quote}; round is null where the comment names none.
 rulings=
 if [ -n "$gh_events" ]; then
@@ -527,7 +528,7 @@ if [ -n "$gh_events" ]; then
         | {t: $t, kind: "adjust", round: $r, id, quote: (.q | join("\n"))}
       elif ($l[0] // "") == $brief
       then reduce $l[1:][] as $x ({on: false, cur: null, out: []};
-            if ($x | test("^Findings to address")) then .on = true
+            if ($x | test("^Findings to (fix|address)")) then .on = true
             elif ($x | test("^(Owner rulings|Address per your agent definition)")) then
               .out += (if .cur then [.cur] else [] end) | .cur = null | .on = false
             elif .on and ($x | test("^(- |[0-9]+\\. )")) then

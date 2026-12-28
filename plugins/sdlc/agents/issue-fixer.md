@@ -255,10 +255,8 @@ the change you make.
    file the same branch has since amended. Check the claim against
    head — grep the content the finding quotes rather than reading the
    lines its range names — and report an already-satisfied half as
-   satisfied, with evidence, rather than re-fixing it. This is your
-   application of the global `label-uncertainty.md` rule → "Verify the
-   territory, not the map": the finding is a map, and head is the
-   territory.
+   satisfied, with evidence, rather than re-fixing it: the finding is a map,
+   and head is the territory.
 2. **Resolve an either/or remedy by ownership, not size.** When a
    finding offers two arms ("fix A or fix B, not both left
    disagreeing"), first find the document that owns each surface. An
