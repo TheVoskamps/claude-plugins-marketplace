@@ -684,9 +684,7 @@ async function skillIn(
 
 /**
  * The `.claude/` directories the hook looks for a project skill in, in order, whether or not each
- * exists. The walk up from the directory `$.session.root()` names stops before `$HOME`, after the
- * working tree's root, or after the file system's root, whichever it reaches first. When the
- * working tree's root has no `.claude/skills` and its `.git` file names
+ * exists. When the working tree's root has no `.claude/skills` and its `.git` file names
  * `<main>/.git/worktrees/<name>`, `<main>/.claude/` follows, even when `<main>` is `$HOME`.
  */
 async function projectDirs($: Mods): Promise<string[]> {
