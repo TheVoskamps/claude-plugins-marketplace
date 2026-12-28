@@ -26,7 +26,7 @@ export const DEFAULT_BUDGET = 100000;
  * other skill the run invokes, the base tenets, and the files its own work reads, are not counted;
  * the floor's headroom above those files covers them.
  */
-export const MIN_BUDGET = 64000;
+export const MIN_BUDGET = 80000;
 /** The sdlc config key whose value replaces `DEFAULT_BUDGET`. */
 export const BUDGET_KEY = "reload-after-compact-token-budget";
 /** The opening of every reload message, by which the hook tells one from any other message. */

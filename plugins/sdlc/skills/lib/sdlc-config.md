@@ -70,7 +70,7 @@ merge-poll-interval-seconds: 300
 | `merge-max-unchanged-polls` | positive integer | `720` |
 | `merge-poll-error-retry-seconds` | positive integer | `30` |
 | `merge-poll-error-max-retries` | positive integer | `15` |
-| `reload-after-compact-token-budget` | decimal integer, at least `64000` | `100000` |
+| `reload-after-compact-token-budget` | decimal integer, at least `80000` | `100000` |
 | `base-tenets-in-every-session` | `on` \| `off` | `on` |
 | `code-review-max-rounds` | positive integer \| `unlimited` | `10` |
 | `docs-review-max-rounds` | positive integer \| `unlimited` | `5` |
