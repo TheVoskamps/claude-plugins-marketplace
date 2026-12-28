@@ -1122,9 +1122,6 @@ needs a decision the spec does not make is a design flaw once the table
 rules that finding a Fix.
 
 - **No finding to fix** — the loop ends, whatever the review's verdict.
-  A theorem the round left unsettled is a claim nobody checked: hold each
-  in your scratchpad, with why it could not be settled, for "Needs Your
-  Attention" in the summary.
 - **A finding to fix whose class was fixed before** — the theorem it is
   filed under was on an earlier fixer brief of this PR, and the fixer
   reported it fixed — is a design flaw: the run stops.
@@ -1155,11 +1152,15 @@ rules that finding a Fix.
 
    Findings to fix, including Low, each tagged with
    the issue it belongs to and each ending in its ruling:
-   <paste every finding of the round the table says to fix, from the
-   round's review file, un-tiered, keeping the review's per-issue tags,
-   and end each line with `— fix`, or with `— fix: <how>` where the
-   finding leaves two ways open: <how> is the sentence of the spec or of
-   the repo that settles it, quoted, or the human's direction on it>
+   <every finding of the round the table says to fix, from the round's
+   review file, un-tiered, each as one numbered list item and never
+   under a heading of its own. An item opens
+   `<n>. <theorem id>, #<issue>: `, the id left out when the finding has
+   none, and indents each further line, quoted lines and blank-line
+   separated paragraphs included. It ends with `— fix`, or with
+   `— fix: <how>` where the finding leaves two ways open: <how> is the
+   sentence of the spec or of the repo that settles it, quoted, or the
+   human's direction on it>
 
    Owner rulings — work to do that no finding line above names, and
    each direction the human gave that belongs to no single finding:

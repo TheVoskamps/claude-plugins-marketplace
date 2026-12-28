@@ -91,17 +91,17 @@ below are their canonical references.
    to prevent, and picking the review instead would put your own reading
    of it where the orchestrator's judgment belongs.
 
-   The brief carries the findings to fix, each on a line that ends in
-   its ruling — `— fix`, or `— fix: <how>` — plus an
+   The brief carries the findings to fix, each a numbered list item that
+   ends in its ruling — `— fix`, or `— fix: <how>` — plus an
    owner-rulings section for work that is not itself a finding, the
    issue set the PR closes, and the branch name.
    `<branch-name>` in the rest of this document means the branch it
    names.
 
-   **A finding line with no ruling is a malformed brief.** Stop and
-   report it, quoting the line, rather than fixing anything: whether
+   **A finding with no ruling is a malformed brief.** Stop and
+   report it, quoting the item, rather than fixing anything: whether
    this PR fixes a finding is the orchestrator's to rule. One ruled
-   `fix: <how>` is fixed as its line says, and never otherwise. The
+   `fix: <how>` is fixed as its ruling says, and never otherwise. The
    brief's closing `Posted by <poster> for <user>` line is its
    signature, not a finding.
 

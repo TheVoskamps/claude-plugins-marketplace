@@ -169,21 +169,21 @@ review.
 
 The brief names the branch, the issue set, and the findings — a
 documentation review's, a documentation style check's, or a criterion
-you reported `not met` — each on a line ending in its ruling, `— fix`
-or `— fix: <how>`. It may also carry an
+you reported `not met` — each a numbered list item ending in its ruling,
+`— fix` or `— fix: <how>`. It may also carry an
 owner-rulings section, for work that is not itself a finding
 and for directions the human gave. Check out the
 branch it names, per "Setup", then:
 
-- Fix every finding, Low included, one ruled `fix: <how>` as its line
+- Fix every finding, Low included, one ruled `fix: <how>` as its ruling
   says, and nothing past the findings named: a brief never asks for a
   whole class of them.
 - Reject a finding that does not count, per the preloaded
   `sdlc:what-counts-as-a-finding` skill. Leave unfixed one whose fix
   shows a sign of a design flaw, as that skill lists them, and fix the
   others.
-- A finding line with no ruling is a malformed brief: stop and report
-  it, quoting the line, and fix nothing. The brief's closing
+- A finding with no ruling is a malformed brief: stop and report
+  it, quoting the item, and fix nothing. The brief's closing
   `Posted by <poster> for <user>` line is its signature, not a finding.
 - Carry out every owner ruling.
 - A finding whose fix lies outside documentation is not yours to make:

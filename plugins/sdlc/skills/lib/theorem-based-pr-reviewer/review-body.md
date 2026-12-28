@@ -60,8 +60,13 @@ name below:
    claim, and what the disprover checked; a refuted one adds the offered
    counterexample and the rejection reason, worded as one counterexample
    rejected, not a proof. Unnumbered, never counted toward severity.
-7. **Theorems that could not be settled**, if any — id and claim, no
-   severity.
+7. **Theorems that could not be settled**, if any — every theorem whose
+   state is `unsettled` once the round is disposed, one with no
+   `dispose` row included: id, claim, and why it could not be settled,
+   no severity. Why is the `REASON:` of a well-formed `UNSETTLED`
+   report, and otherwise what the theorem's `dispose` disposition says
+   happened; one with no row keeps the reason the previous round's
+   review file gives.
 8. **Overall verdict** — the overall verdict in prose, with a path to
    approve: what must change for APPROVED, summarizing section 5's fix
    sizes; on APPROVED, what the approval rests on.

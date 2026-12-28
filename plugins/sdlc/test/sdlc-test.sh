@@ -1184,7 +1184,7 @@ printf 'anchor 2026-01-01T00:00:00Z abc\n' >"$XDG_STATE_HOME/sdlc/h.example/o/r/
 printf '#!/bin/sh\necho "h.example/o/r#7"\n' >"$CASE/bin/pr-view"
 printf '[{"event": "commented", "created_at": "2026-01-01T00:05:00Z", "body": "%s"}, {"event": "commented", "created_at": "2026-01-01T00:10:00Z", "body": "%s"}]\n' \
   '<!-- sdlc:fixer-brief -->\nFindings to address:\n- T1: the defect — in scope\n- T2: the decision — in scope: the issue says to do X\n- T3: the question — settled, no fix: the repo says it is so\n- T4: the aside — outside the issue; dropped: no issue asks for it\n- T5: the neighbour — outside the issue; resolved by outside-criteria-finding: fix-in-pr' \
-  '<!-- sdlc:fixer-brief -->\nFindings to fix, including Low, each tagged with\nthe issue it belongs to and each ending in its ruling:\n- T6: the gap — fix\n- T8: the fork — fix: the issue says to do Y\n\nOwner rulings — work to do that no finding line above names:\n- T9: the ruling — fix\n\nAddress per your agent definition.' \
+  '<!-- sdlc:fixer-brief -->\nFindings to fix, including Low, each tagged with\nthe issue it belongs to and each ending in its ruling:\n1. T6, #5: the gap\n   Evidence: in `a.md`:\n   > the quoted line\n\n   Recommendation: close it — fix\n2. T8, #5: the fork — fix: the issue says to do Y\n3. #5: the style break\n   > the offending line\n   — fix\n\nOwner rulings — work to do that no finding line above names:\n- T9: the ruling — fix\n\nAddress per your agent definition.' \
   >"$CASE/timeline.json"
 cat >"$CASE/bin/gh" <<STUB
 #!/usr/bin/env bash
@@ -1215,8 +1215,10 @@ check_contains "$OUT" "Dropped on a scope ruling in the fixer brief posted 2026-
   "analysis: a finding an earlier brief dropped on a scope ruling keeps its lead"
 check_contains "$OUT" "Resolved by a standing ruling, per the fixer brief posted 2026-01-01T00:05:00Z:" \
   "analysis: a finding a standing ruling resolved is listed as resolved by it"
-check "$(printf '%s\n' "$OUT" | grep -c "To fix, per the fixer brief posted 2026-01-01T00:10:00Z:")" "2" \
-  "analysis: each finding a brief lists to fix, with or without a how, is listed as one to fix, and no owner ruling is"
+check "$(printf '%s\n' "$OUT" | grep -c "To fix, per the fixer brief posted 2026-01-01T00:10:00Z:")" "3" \
+  "analysis: each finding a brief lists to fix, with or without a how or a theorem id, is listed as one to fix, and no owner ruling is"
+check_contains "$OUT" ">    Recommendation: close it — fix" \
+  "analysis: a finding's indented lines are quoted with it, past a blank line, down to its ruling"
 
 # A documentation round after a code round: each round's rows name its type.
 new_case analysis-round-types

@@ -79,12 +79,24 @@ restart line out when it has no rows.
 **Needs Your Attention** holds what the human should know or act on once
 the run is over, whatever state the PR ended in: every finding the
 ruling table of `skills/orchestrate/SKILL.md` left as not blocking, with
-what you would do about it, every theorem the last round of either loop
-left unsettled, with its claim and why it could not be settled, a
+what you would do about it, every theorem left unsettled, with its claim
+and why it could not be settled, a
 discrepancy your re-read could not settle, a PR closed without merging,
 with the state the last poll found, a batch whose seed failed, with what
 failed, and anything else of that kind. A row asks for nothing: it says
 what is so and what you would do.
+
+Read the unsettled theorems when you write the summary, for each PR of
+the run, an abandoned one included: they are the entries under
+`## Theorems that could not be settled` in the review file of the code
+loop's last reviewed round and of the documentation loop's, each printed
+with:
+
+```bash
+sdlc-agent-result-persist --mode print-review --pr <PR_REF> --round <N>
+```
+
+A review file without that heading left none.
 
 Every cell in those tables is a claim to the human, and most arrive
 from a teammate's report — the `Doc Changes` list is `docs-writer`'s,
