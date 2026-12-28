@@ -1,5 +1,71 @@
 # sdlc changelog
 
+## 0.128.0 — 2026-12-27
+
+sdlc now carries its base tenets and loads them into every session.
+They say how Claude works with you: what needs your yes, what counts as
+shown, how a decision is made with you, and what is kept simple and
+written once. Until now sdlc took these from the org's tenets, which an
+org that installs sdlc does not have, and nothing loaded them into a
+session or an agent anyway.
+
+- **The base tenets are in `tenets/base-tenets.md`**, numbered by
+  priority.
+- **Every session and every agent gets their text**, sdlc's or not,
+  beside `CLAUDE.md`, and again after a compaction. A new hook,
+  `base-tenets`, adds it, because an instruction to read a file can be
+  ignored.
+- **`base-tenets-in-every-session: off` turns that off.** The key is
+  new, takes `on` or `off`, and is `on` by default. Set it in any
+  config tier with `/sdlc:sdlc-config-user`, `/sdlc:sdlc-config-repo`
+  or `/sdlc:sdlc-config-global`.
+- **sdlc's own commands and agents always have them**, because they
+  rely on them. Every sdlc skill you can type carries the text at its
+  head, whether you typed it or Claude invoked it, under either value.
+  With the key `off`, each of sdlc's agents gets it at the head of its
+  brief, and `reload-after-compact` brings it back after a compaction
+  for those agents and for a conversation that ran such a skill.
+- **The base tenets are level 0, above the org's level 1.** An org
+  overrides one in its own tenets: a tenet there carries a sub-item
+  that names the base tenet, as in `tenet:0.Loss needs a yes`, quotes
+  it, and says why. sdlc loads the base tenets' text as it stands and
+  reads no org's tenets, so an override reaches a session only where
+  the org's tenets are loaded too.
+- **`/sdlc:tenets-test` takes level 0**, given in the list like any
+  other level, so a tenet that repeats a base tenet and an override of
+  one can be tested.
+- **sdlc's own tenets lose "Shown, not assumed" and "Derived, not
+  authored"**, with their overrides, and "Just enough" becomes tenet 9.
+  The base tenets now say more than those two did: they have Claude
+  check an assumption rather than ask about it, and make criteria a
+  model works out a judgement and not a derivation.
+- **A config file with an error turns the every-session load off.**
+  `base-tenets` then acts as with the key `off` and prints one line
+  naming the file and what is wrong with it. It checks only that the
+  file can be read, its `schema-version` and its own key.
+
+The `reload-after-compact` hook changes with it:
+
+- **The smallest `reload-after-compact-token-budget` is now `80000`**,
+  up from `64000`, because the files the floor has to hold have grown.
+  A config that sets `64000` to `79999` is now an error: nothing is
+  reloaded after a compaction, and a line says so each time, until the
+  value is raised.
+- **A config file that exists and cannot be reached is now reported**,
+  as any other config error is. It was taken for a file that is not
+  there.
+- **The repo's config files are read at the root of the working tree**
+  when the session started in a directory below it.
+- **A skill invoked without a plugin prefix is looked for in a new
+  order**: the `.claude/` of Claude Code's managed settings directory,
+  then the config directory, then the project, then the plugins. The
+  project came first before.
+- **In the project, the hook looks in the directory the session started
+  in and each directory above it**, up to the root of the working tree,
+  or on up outside one, stopping below your home directory. For a
+  linked worktree whose root has no `.claude/skills`, the main
+  checkout's `.claude/` follows.
+
 ## 0.127.0 — 2026-12-26
 
 `/sdlc:orchestrate-cleanup --all` no longer deletes files that running
