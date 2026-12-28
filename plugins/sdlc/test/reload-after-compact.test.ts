@@ -294,8 +294,9 @@ const CLONE = { [`${ROOT}/.git`]: "", [`${ROOT}/.git/HEAD`]: "ref: refs/heads/ma
 /** A linked worktree at `ROOT`, whose main checkout is `/main`. */
 const WORKTREE = { [`${ROOT}/.git`]: "gitdir: /main/.git/worktrees/work\n" };
 
-// Each case's `files` hold only empty texts beside the skill files, which it lists by the directory
-// their `.claude/` is in, and `found` is the one of those directories the skill resolves in.
+// Each case's `files` are the disk's entries other than the skill files. `dirs` lists the directories
+// whose `.claude/` holds the skill, and `found` is the one of them the skill resolves in, or
+// `undefined` when it resolves in none.
 for (const { name, files, dirs, found } of [
   ...MANAGED.map((dir) => ({
     name: `under ${dir} before the config directory and the project`,
