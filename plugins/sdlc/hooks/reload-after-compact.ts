@@ -62,8 +62,8 @@ const COMMAND_NAME = /<command-name>\/?([^<\s]+)<\/command-name>/g;
 const RULE_DIRS = ["/rules/", "/skills/"];
 const AGENTS_DIR = "/agents/";
 const ORCHESTRATE = "sdlc:orchestrate";
-// The `.claude/` of Claude Code's managed settings directory, which holds an organization's skills:
-// on macOS, and on Linux and WSL.
+// The `.claude/` of Claude Code's managed settings directory, where the hook looks for an
+// organization's skills: on macOS, and on Linux and WSL.
 const MANAGED_DIRS = [
   "/Library/Application Support/ClaudeCode/.claude",
   "/etc/claude-code/.claude",
@@ -645,15 +645,8 @@ function commandNames(text: string): string[] {
  * name with no plugin prefix the hook takes the first `skills/<name>/SKILL.md` it finds in
  * `MANAGED_DIRS`, then in `config`, the config directory, then in the directories `projectDirs`
  * lists, then in an installed plugin, as `pluginSkill` finds it. With a file in none of them the
- * name resolves to nothing, as a built-in command's does. A plugin whose directory cannot be found,
- * an installed-plugin registry that cannot be read, or a search for the project's directories that
- * fails resolves to an item carrying the error.
- *
- * Claude Code can load skills the search for a name with no plugin prefix does not look for: the
- * project skills `projectDirs` leaves out, the plugin skills `pluginSkill` leaves out, a command
- * file under a `commands/` directory, a skill synced from a claude.ai account, a skill an MCP
- * server provides, and a skill bundled with Claude Code. Such a name resolves to nothing for one of
- * those, or to a skill of the same name that the search does find.
+ * name resolves to nothing. When `pluginDir`, `projectDirs` or `pluginSkill` rejects, the name
+ * resolves to an item carrying the error.
  */
 async function skillItem(
   $: Mods,
@@ -696,11 +689,6 @@ async function skillIn(
  * working tree, or up to the file system's root outside any working tree. The list ends early below
  * the home directory, whose own `.claude/` is never in it. In a linked worktree with no
  * `.claude/skills` at its root, the main checkout's root follows.
- *
- * Claude Code can load project skills from other directories, which the hook does not search for:
- * once `/cd` has moved the session, those of whichever directory, the old or the new, the list does
- * not start from; those of a directory added with `--add-dir` or `/add-dir`; and those of a
- * directory below the one the list starts from.
  */
 async function projectDirs($: Mods): Promise<string[]> {
   const start = await $.session.root();
@@ -738,12 +726,9 @@ async function mainCheckout($: Mods, root: string): Promise<string | undefined> 
  * then that of each `<plugin>@<marketplace>` `<config>/plugins/installed_plugins.json` records
  * an install of, in the file's order, each in `<config>/plugins/cache/<marketplace>/<plugin>/`
  * at the version `installedVersion` picks, where `<config>` is the config directory.
- * Resolves to nothing when none of those files exists or the registry does not exist, and rejects
- * when the registry cannot be read or parsed.
- *
- * Claude Code can load plugin skills the hook does not search for: those of a plugin the registry
- * does not record, such as one loaded with `--plugin-dir`, and those a plugin keeps outside its
- * `skills/` directory.
+ * The registry is consulted only when the hook's own plugin has no such file. The search then
+ * resolves to nothing when `config` is empty, the registry does not exist, or no recorded install
+ * has the file, and rejects when the registry cannot be read or parsed.
  */
 async function pluginSkill($: Mods, name: string, config: string): Promise<string | undefined> {
   const own = `${$.plugin.root}/skills/${name}/SKILL.md`;
