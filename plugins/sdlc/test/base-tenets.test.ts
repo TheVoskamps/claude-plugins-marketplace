@@ -22,10 +22,16 @@ function tier(...lines: string[]): string {
 type Seen = { logs: string[]; briefs: string[] };
 
 /**
- * Stubs everything the hooks reach. `files` holds the config tiers by path, with `{ deny }` for one
- * whose read is refused, and `hasTenets` is false when the tenets' file cannot be read.
+ * Stubs everything the hooks reach. `files` holds the config tiers and `.git` entries by path, with
+ * `{ deny }` for a tier whose read, or a `.git` whose existence check, is refused, and `hasTenets` is
+ * false when the tenets' file cannot be read. The session starts in `start`.
  */
-function host(on, files: Record<string, string | { deny: string }> = {}, hasTenets = true): Seen {
+function host(
+  on,
+  files: Record<string, string | { deny: string }> = {},
+  hasTenets = true,
+  start = ROOT,
+): Seen {
   const seen: Seen = { logs: [], briefs: [] };
   mock.env(on, { HOME });
   mock.clock(on);
@@ -35,8 +41,12 @@ function host(on, files: Record<string, string | { deny: string }> = {}, hasTene
   });
   on("ui.status", () => ({ value: undefined }));
   on("agent.list", () => ({ value: [] }));
-  on("session.root", () => ({ value: ROOT }));
-  on("fs.exists", ($, e) => ({ value: e.path in files }));
+  on("session.root", () => ({ value: start }));
+  on("fs.exists", ($, e) => {
+    const file = files[e.path];
+    if (e.path.endsWith("/.git") && typeof file === "object") return file;
+    return { value: file !== undefined };
+  });
   on("fs.read", ($, e) => {
     if (hasTenets && e.path.endsWith(`/sdlc${TENETS_FILE}`)) return { value: `${TENETS}\n` };
     const file = files[e.path];
@@ -165,6 +175,44 @@ for (const [name, file, error] of [
     expect(await skill($)).toBe(`${TENETS}\n\nthe skill`);
   });
 }
+
+const SUBDIR = `${ROOT}/packages/a`;
+
+test("in a session started below the repo root, the repo's tier sets the key off", async ($, on) => {
+  const seen = host(on, { [`${ROOT}/.git`]: "", [REPO_TIER]: OFF }, true, SUBDIR);
+  expect(await context($)).toEqual([CLAUDE_MD]);
+  await spawn($, "sdlc:issue-fixer");
+  expect(seen.briefs).toEqual([`${TENETS}\n\nthe brief`]);
+  expect(seen.logs).toEqual([]);
+});
+
+test("in a session started below the repo root, a broken repo tier counts as off and the human sees the error", async ($, on) => {
+  const seen = host(on, { [`${ROOT}/.git`]: "", [REPO_TIER]: `${KEY}: on\n` }, true, SUBDIR);
+  expect(await context($)).toEqual([CLAUDE_MD]);
+  expect(seen.logs).toHaveLength(1);
+  expect(seen.logs[0]).toContain(`${REPO_TIER}: \`schema-version\` is absent`);
+});
+
+test("in a session started in a worktree inside another checkout, the worktree's own tier is read", async ($, on) => {
+  const worktree = `${ROOT}/.claude/worktrees/w`;
+  const files = {
+    [`${ROOT}/.git`]: "",
+    [REPO_TIER]: OFF,
+    [`${worktree}/.git`]: "",
+    [`${worktree}/.sdlc/repo-config.yml`]: tier(`${KEY}: on`),
+  };
+  const seen = host(on, files, true, `${worktree}/packages/a`);
+  expect(await context($)).toEqual([CLAUDE_MD, { name: BLOCK, text: TENETS }]);
+  expect(seen.logs).toEqual([]);
+});
+
+test("a search for the repo root that fails counts as off, and the human sees the error", async ($, on) => {
+  const seen = host(on, { [`${ROOT}/.git`]: { deny: "EACCES: permission denied" } });
+  expect(await context($)).toEqual([CLAUDE_MD]);
+  expect(seen.logs).toHaveLength(1);
+  expect(seen.logs[0]).toContain(`${ROOT}: no repo root found: `);
+  expect(seen.logs[0]).toContain("EACCES: permission denied");
+});
 
 test("an error in a key the hook does not use is not checked", async ($, on) => {
   const seen = host(on, { [REPO_TIER]: tier("reload-after-compact-token-budget: 5") });

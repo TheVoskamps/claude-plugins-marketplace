@@ -42,7 +42,8 @@ type Mods = {
  * Resolves `keys` over the sdlc config tiers, highest tier winning: `values` holds each key a tier
  * sets, by name. A tier that does not exist contributes nothing. A tier that cannot be read, or
  * that `parseTier` finds an error in, adds each error to `errors` with the tier's path, and the
- * caller uses no value at all when there is one.
+ * caller uses no value at all when there is one. A search for the repo root that fails leaves no
+ * path to read the repo's tiers at, so it is the one error, with the directory the search began at.
  */
 export async function readTiers(
   $: Mods,
@@ -51,7 +52,13 @@ export async function readTiers(
   const home = (await $.env.get("HOME")) ?? "";
   const xdg = await $.env.get("XDG_CONFIG_HOME");
   const configHome = xdg !== undefined && xdg !== "" ? xdg : `${home}/.config`;
-  const root = await $.session.root();
+  const start = await $.session.root();
+  let root: string;
+  try {
+    root = await repoRoot($, start);
+  } catch (err) {
+    return { values: new Map(), errors: [`${start}: no repo root found: ${errorText(err)}`] };
+  }
   const tiers = [
     `${configHome}/sdlc/user-config.yml`,
     `${root}/.sdlc/repo-config.yml`,
@@ -73,6 +80,21 @@ export async function readTiers(
     for (const [name, value] of tier.values) values.set(name, value);
   }
   return { values, errors };
+}
+
+/**
+ * The root of the working tree that holds the directory `start`: the nearest directory, from
+ * `start` up, with a `.git` entry, which is a directory in a clone and a file in a linked worktree.
+ * Outside any working tree it is `start` itself. Rejects when a directory cannot be checked.
+ */
+async function repoRoot($: Mods, start: string): Promise<string> {
+  let dir = start;
+  while (!(await $.fs.exists(`${dir}/.git`))) {
+    const slash = dir.lastIndexOf("/");
+    if (slash < 0) return start;
+    dir = dir.slice(0, slash);
+  }
+  return dir;
 }
 
 /**

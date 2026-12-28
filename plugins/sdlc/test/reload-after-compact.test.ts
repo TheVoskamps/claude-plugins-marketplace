@@ -26,8 +26,10 @@ type Disk = {
   compacted?: object;
   /** Collects the text of every `$.ui.log` call. */
   logs?: string[];
-  /** A reason to refuse every `$.session.root` call with, or `undefined` to answer `ROOT`. */
+  /** A reason to refuse every `$.session.root` call with, or `undefined` to answer `start`. */
   refuseRoot?: string;
+  /** The directory the session starts in; `ROOT` by default. */
+  start?: string;
 };
 
 /**
@@ -44,7 +46,7 @@ function host(on, disk: Disk = {}): Record<string, string> {
     return { value: undefined };
   });
   on("session.root", () =>
-    disk.refuseRoot !== undefined ? { deny: disk.refuseRoot } : { value: ROOT },
+    disk.refuseRoot !== undefined ? { deny: disk.refuseRoot } : { value: disk.start ?? ROOT },
   );
   on("session.id", () => ({ value: SESSION }));
   on("fs.exists", ($, e) => ({ value: e.path in written || exists(e.path) }));
@@ -843,6 +845,42 @@ test("a tier that cannot be read reloads nothing and logs the path and error", a
   const log = await compactBroken($, on, {}, { [tier]: "EACCES: permission denied" });
   expect(log).toContain(`${tier}: `);
   expect(log).toContain("EACCES: permission denied");
+});
+
+/**
+ * Compacts a conversation that ran an sdlc skill, in a session started below the repo root, with
+ * `config` as the repo's tier. Returns the compacted messages and the `$.ui.log` texts.
+ */
+async function compactBelowRoot($, on, config: string) {
+  const files: Record<string, string> = {
+    [`${ROOT}/.git`]: "",
+    [`${ROOT}/.sdlc/repo-config.yml`]: config,
+  };
+  const logs: string[] = [];
+  host(on, {
+    read: (path) => files[path] ?? (path.includes("/sdlc/") ? "text" : undefined),
+    exists: (path) => path in files,
+    logs,
+    start: `${ROOT}/packages/a`,
+  });
+  const messages = [typed("sdlc:orchestrate")];
+  return { result: await $.session.compact({ trigger: "auto", messages }), logs };
+}
+
+test("in a session started below the repo root, the repo's tier sets the budget and the tenets key", async ($, on) => {
+  const config = `schema-version: 1\n${BUDGET_KEY}: 90023\n${TENETS_KEY.name}: off\n`;
+  const { result, logs } = await compactBelowRoot($, on, config);
+  const text = reload(result);
+  expect(text).toContain("budget of 90023 tokens");
+  expect(text).toMatch(TENETS_ENTRY);
+  expect(logs).toEqual([]);
+});
+
+test("in a session started below the repo root, a broken repo tier reloads nothing and logs the path and error", async ($, on) => {
+  const { result, logs } = await compactBelowRoot($, on, `${BUDGET_KEY}: 90000\n`);
+  expect(result.messages).toEqual([SUMMARY]);
+  expect(logs).toHaveLength(1);
+  expect(logs[0]).toContain(`${ROOT}/.sdlc/repo-config.yml: \`schema-version\` is absent`);
 });
 
 test("a broken tier names its error in no message the model receives", async ($, on) => {
