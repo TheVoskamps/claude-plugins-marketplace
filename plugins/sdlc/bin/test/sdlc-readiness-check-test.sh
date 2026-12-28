@@ -29,7 +29,8 @@
 # below level 2 inside the files-affected section and inside an
 # acceptance section, a body with neither acceptance section, beside an
 # `## Acceptance` holding bullets and one holding none outside a fence,
-# sections with no bullet, issue-view or git-issue-branch missing from
+# the gap for an `## Abandoned` section and none for that heading inside
+# a fence, sections with no bullet, issue-view or git-issue-branch missing from
 # PATH, an issue-view printing no `closed-by:` row, a call with no
 # --allow-status, the issue's short, full and URL forms, and an issue in
 # another repository.
