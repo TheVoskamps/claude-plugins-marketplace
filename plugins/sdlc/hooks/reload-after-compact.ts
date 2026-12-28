@@ -686,9 +686,9 @@ async function skillIn(
 /**
  * The `.claude/` directories the hook looks for a project skill in, in order, whether or not each
  * exists: that of the directory `$.session.root()` names, then of each parent up to the root of the
- * working tree, or up to the file system's root outside any working tree. The list ends early below
- * the home directory, whose own `.claude/` is never in it. In a linked worktree with no
- * `.claude/skills` at its root, the main checkout's root follows.
+ * working tree, or up to the file system's root outside any working tree. That walk ends early
+ * below the home directory. In a linked worktree with no `.claude/skills` at its root, the main
+ * checkout's `.claude/` follows, even when the main checkout's root is the home directory.
  */
 async function projectDirs($: Mods): Promise<string[]> {
   const start = await $.session.root();
