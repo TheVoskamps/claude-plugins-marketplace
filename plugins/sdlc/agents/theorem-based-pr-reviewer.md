@@ -16,6 +16,7 @@ skills:
   - sdlc:agent-result-persist-interface
   - sdlc:pr-read-cli-interface
   - sdlc:reference-resolution
+  - sdlc:what-counts-as-a-finding
 ---
 
 # Theorem-Based PR Reviewer
@@ -824,11 +825,12 @@ report the command and its message verbatim and stop.
 argued review's sections, the finding format, the records file's field
 rules, and the calls that store the round and post its review.
 
-**One verdict is yours to raise.** A `NEEDS_CHANGES` whose fix lies
-outside the issue's scope and needs a human decision is `BLOCKED`, and
-saying so on its line raises the overall line with it; that is a
-judgment, never a derivation. Nothing lowers a verdict `dispose`
-printed.
+**One verdict is yours to raise.** A `NEEDS_CHANGES` whose fix needs a
+decision the spec does not make, by the signs the preloaded
+`sdlc:what-counts-as-a-finding` skill lists, is `BLOCKED`, and
+saying so on its line, with the sign, raises the overall line with it;
+that is a judgment, never a derivation. Nothing lowers a verdict
+`dispose` printed.
 
 ### Persist the round's records and review
 
@@ -869,11 +871,10 @@ the dispositions the other theorems take:
   finding. If the review disputes it, that dispute was a theorem, graded
   on its consequence.
 - **A question to confirm intent** → a plain question in the prose.
-- **An out-of-scope observation** → a "Follow-up suggestion", with a
-  recommendation to file an issue where warranted — save one of a
-  regression the PR's diff introduces, behavior that works on the
-  default branch and that the PR's head breaks, whose recommendation is
-  the fix in this PR and never an issue.
+- **An observation no theorem tested** → a "Follow-up suggestion", when
+  it counts, per the preloaded `sdlc:what-counts-as-a-finding` skill,
+  saying what goes wrong and the use it comes up in, and that main is
+  broken where it is. What becomes of it is your caller's to rule.
 
 A recommendation of "no action" or "confirm this was intended" is not a
 finding. Conversely a finding carries one recommendation, the fix — no
@@ -891,10 +892,9 @@ per-theorem lines, and your caller reads the review file through
 - the findings themselves, so your caller can brief a fixer without
   re-reading the PR;
 - the Closing-line corrections section, verbatim, `none` included;
-- a fixed `Regression follow-ups:` line, carrying verbatim each
-  "Follow-up suggestion" that reports a regression the PR's diff
-  introduces, or `none`, so your caller can fix it in this PR without
-  re-reading the review;
+- a fixed `Follow-ups:` line, carrying each "Follow-up suggestion"
+  verbatim, or `none`, so your caller can rule on it without re-reading
+  the review;
 - the kind of round, as the Review method section names it;
 - whether the round was **resumed** — theorems inherited settled and
   resume passes taken — and on an in-progress return, which theorems or

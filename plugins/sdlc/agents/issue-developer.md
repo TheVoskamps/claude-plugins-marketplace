@@ -1,6 +1,6 @@
 ---
 name: issue-developer
-description: Implements a batch of one or more issues on a single branch, runs tests, makes one commit per issue, pushes, and creates one PR closing them all. Use this for initial implementation of each batch. Briefed with an approved resolving install, it stops after pushing the manifest changes, opening no PR, so the install can run; briefed with a branch to continue on, it checks that branch out instead of creating one and carries on from its commits.
+description: Implements a batch of one or more issues on a single branch, runs tests, makes one commit per issue, pushes, and creates one PR closing them all. Use this for initial implementation of each batch. Briefed with an approved resolving install, it stops after pushing the manifest changes, opening no PR, so the install can run; briefed with a branch to continue on, it checks that branch out instead of creating one and carries on from its commits. Stopped by a decision its issues do not make, or by a failure it cannot get past, it opens the draft PR for the whole batch before it reports.
 tools: Read, Write, Edit, Glob, Grep, Bash, WebFetch, WebSearch
 model: opus
 effort: medium
@@ -15,6 +15,7 @@ skills:
   - github-prs:pr-view
   - sdlc:orchestrate-readiness
   - sdlc:reference-resolution
+  - sdlc:what-counts-as-a-finding
 ---
 
 # Issue Developer
@@ -72,9 +73,8 @@ Nothing of the issues' *content* is an input. You read each issue
 yourself in step 1, and you derive the files a fix touches yourself;
 neither arrives in the brief. An issue's files-affected section is a
 floor, not a fence: touching a path it does not list is expected, and
-is never a design decision, a drop-protocol trigger, or a report
-item. This list is the required minimum, so a
-brief may carry a further decision or scope ruling the orchestrator
+is never a design decision or a report item. This list is the required
+minimum, so a brief may carry a further decision or scope ruling the orchestrator
 owns — but never a finding, a location, or an implementation shape.
 
 Resolve each member before a command first names it, per the preloaded
@@ -134,8 +134,7 @@ field.
      steps 5 and 6 below.
    - **Commit that issue's work as its own commit**, per step 7. One
      commit per issue keeps the batch reviewable: the review pipeline
-     grades each member separately, and a dropped or reverted member is one
-     commit rather than a surgical extraction.
+     grades each member separately.
 
    Do not interleave members. Finish and commit one before starting
    the next, so the commit boundary stays honest.
@@ -182,7 +181,7 @@ field.
 9. Push the branch.
 
 10. Create the PR via `/github-prs:pr-create <N…> <branch-name>`,
-    passing every member the batch actually landed, space-separated.
+    passing every member of the batch, space-separated.
     The skill opens
     the PR as a **draft**, targets the repo's configured base branch,
     and writes one `Closes <issue-link-prefix><N>` line per member
@@ -255,11 +254,9 @@ field.
       on it, and the stale bullet then reads as a false claim to
       whoever decides whether to merge. Put those items in your
       report-back to the orchestrator instead, which is how an
-      out-of-scope observation reaches the orchestrator — it rules on
-      the observation, or puts it to the human. A
-      dropped member is the exception: it belongs in the body, per
-      "Drop protocol" below, because it is a fact about what this PR
-      delivers rather than a point-in-time nit.
+      observation reaches the orchestrator, which rules on it. Report
+      one that something goes wrong only when it counts, per the
+      preloaded `sdlc:what-counts-as-a-finding` skill.
 
 11. End-of-run cleanup — release the branch claim so subsequent
     subagents (`code-documenter`, `issue-fixer`) can check out the same
@@ -280,8 +277,8 @@ field.
 
 12. Report back: PR URL (or equivalent), the issue set the PR closes,
     branch name, and — per member — what you implemented, its commit,
-    and its test result. Name any dropped member and why, and any
-    design decision you stopped on, with its options. (The worktree
+    and its test result. When you stopped, add what "A stop before the
+    PR is open" below calls for. (The worktree
     path isn't something you need to surface.) On a branch you
     continued, report each member from every commit the branch carries
     for it, the earlier developer's included, and name the install's
@@ -290,7 +287,7 @@ field.
     Then a fixed `Deferred to docs-writer:` line, one entry per
     documentation file your change made wrong, each as `<path> — <what
     is now wrong>`, or `none`. A deferred edit is a handoff, not a
-    failure: it is never a design decision, an escalation, or a drop.
+    failure: it is never a design decision or a stop.
 
     End the report with a fixed `Scope:` block of two labelled lines,
     in this order:
@@ -321,32 +318,24 @@ field.
     git diff --name-status origin/<base>...HEAD
     ```
 
-## Drop protocol
+## A stop before the PR is open
 
-If a member turns out to need a design decision its issue does not
-answer, or is materially larger than it was scoped as, **stop working
-that member and report** — never silently descope it, and never
-half-implement it to keep the batch whole.
+A design flaw in one member, as the preloaded
+`sdlc:what-counts-as-a-finding` skill recognizes one, or a failure you
+cannot get past, stops the whole batch: work no further member, and
+never leave one out to deliver the rest. The work so far reaches the
+human as a PR, so before you report:
 
-The batch does not die with the member. The default remedy:
+1. Commit what you have. When the branch then carries no commit of its
+   own, make an empty one with `git commit --allow-empty`.
+2. Push the branch, and open the draft PR for the whole batch, per
+   steps 9 and 10, whatever steps 5 and 6 would report. Its body says
+   what is done and what stopped the rest.
+3. Release the branch claim, per step 11.
 
-- The members you already committed **stay**. Do not revert them.
-- The branch **keeps its name**. A PR closing a subset of its
-  branch's issue set is sanctioned, so there is nothing to rename on a
-  branch that already carries commits.
-- The PR closes **only the landed subset**: pass just those members to
-  `/github-prs:pr-create`, and name the dropped issue and the reason
-  in the PR body. A batch member missing from the body with no
-  explanation is indistinguishable from silent under-delivery, which
-  is what the review pipeline raises as a finding.
-- Say it again in your report-back, and when a design decision is
-  what stopped the member, name the decision and its options. The
-  orchestrator relays it to the human, who decides whether the
-  dropped issue gets its own branch later; it stays In Progress in the
-  meantime.
-
-Report the drop even if you finish everything else successfully — the
-decision is the human's, and the report is how it reaches them.
+Report what stopped you, in which member, with the evidence quoted:
+for a decision, what has to be decided and the text of the issue that
+leaves it open; for a failure, the command and its output.
 
 ## A repo statement the issue contradicts
 
@@ -355,8 +344,8 @@ issue does not say what happens to that statement, grade the statement
 in the terms `sdlc:orchestrate-readiness` defines under "Contradicted
 repo statements", and act on the grade:
 
-- **On a policy claim**, stop that member and report it per "Drop
-  protocol", quoting the statement and naming its file.
+- **On a policy claim**, stop per "A stop before the PR is open",
+  quoting the statement and naming its file.
 - **On a statement that reads as a capability claim**, run a test of
   it. When the test shows it false, delete the claim and every
   restatement of it, and report the test and its output. When the test
@@ -411,10 +400,7 @@ and the theorem that catches it costs a full round trip.
 - You edit code and instruction Markdown, and never documentation.
   Documentation is `docs-writer`'s, in the documentation loop that
   follows the code loop.
-- If the fix requires a design decision not answerable from the issue,
-  stop and report back. When the batch has other members, that is the
-  drop protocol above rather than an abandonment of the whole run.
-- Always run tests before creating the PR.
+- Always run tests before creating the PR, save on a stop.
 - All scratch work, test fixtures, sandboxes, and throwaway artifacts
   MUST live under `.claude/tmp/<task-slug>/` (e.g.,
   `.claude/tmp/issue-67-self-update/`). Never use a loose `/tmp/` or

@@ -8,7 +8,8 @@
 # print one gap line per failing bullet, per line under `### Mechanical`
 # that is neither a bullet nor its continuation, per acceptance section
 # with no bullet, and one when the body carries neither section. A
-# `## Acceptance` section, and, when `## Files affected (floor)` is
+# `## Abandoned` section, which holds why an earlier run's PR was
+# abandoned, gets one gap line. A `## Acceptance` section, and, when `## Files affected (floor)` is
 # absent, each other `## ` heading whose text holds the word "file" or
 # "files" and the word "affected", in either order and any case, and no
 # negating word negating "affected" outside parentheses, over a section
@@ -233,7 +234,7 @@ fi
 # Mechanical` (`X<TAB><line>`), the bullet count of each acceptance
 # section present (`S<TAB><count><TAB><heading>`), the well-formed
 # files-affected bullets (`F<TAB><path><TAB><tag>`), and the headings the
-# mechanical gaps key on: `## Acceptance` (`A<TAB><heading>`), the
+# gaps key on: `## Abandoned`, once (`R`), `## Acceptance` (`A<TAB><heading>`), the
 # bullet count of every `## Acceptance` section together (`B<TAB><count>`),
 # and, with no `## Files affected (floor)`, each other `## ` heading
 # naming files affected over a list of paths (`N<TAB><heading>`), whose
@@ -303,6 +304,7 @@ records=$(printf '%s\n' "$view" | awk '
   /^## / {
     flush()
     h = $0; sub(/[ \t]+$/, "", h)
+    if (h == "## Abandoned" && !abandoned++) print "R"
     if (h == "## Acceptance") print "A\t" h
     sec = (h == "## Code and instruction Markdown acceptance" || h == "## Documentation acceptance") ? "acc" : (h == "## Files affected (floor)") ? "files" : (h == "## Acceptance") ? "forbidden" : ""
     if (sec == "acc") { acc = h; if (!(h in count)) { count[h] = 0; order[++n] = h } }
@@ -696,8 +698,8 @@ while IFS=$'\t' read -r kind bullet; do
 done <<<"$records"
 
 # Grade the sections: at least one acceptance section, a bullet in each
-# one present, no `## Acceptance`, and a files-affected list under no
-# heading but `## Files affected (floor)`. A gap whose repair is fixed
+# one present, no `## Acceptance`, no `## Abandoned`, and a
+# files-affected list under no heading but `## Files affected (floor)`. A gap whose repair is fixed
 # by the grammar alone — a forbidden section, or a heading missing
 # around content the body already carries — is labelled `mechanical:`;
 # so the missing acceptance sections are labelled only when an
@@ -706,6 +708,10 @@ sections=0
 held_bullets=0
 while IFS=$'\t' read -r kind count heading; do
   case "$kind" in
+    R)
+      printf 'Abandoned: the body carries the section "## Abandoned", why an earlier run was abandoned; deal with that reason, then remove the section\n'
+      GAPS=$((GAPS + 1))
+      ;;
     A)
       printf 'mechanical: Acceptance criteria: the body carries the forbidden section "## Acceptance"; split its bullets into "## Code and instruction Markdown acceptance" and "## Documentation acceptance"\n'
       GAPS=$((GAPS + 1))

@@ -10,6 +10,7 @@ skills:
   - sdlc:agent-result-persist-interface
   - github-prs:pr-diff
   - sdlc:reference-resolution
+  - sdlc:what-counts-as-a-finding
 ---
 
 # Counterexample Verifier
@@ -175,7 +176,8 @@ calls in a subagent context.
 
 4. **Attack the counterexample** along these axes, in this
    order. A quote that does not exist, or that does not contradict the
-   claim, is a `REFUTED` and you can stop there. An overstated
+   claim, or a counterexample that does not count, is a `REFUTED` and
+   you can stop there. An overstated
    consequence is not — you correct it, per that axis's own bullet:
 
    - **Does the evidence exist, byte for byte, at the cited
@@ -192,6 +194,11 @@ calls in a subagent context.
      quantified over. Read the region around the quote, not just the
      quoted line, and re-read `--claim` as `sdlc:theorem-agents-interface`
      defines it.
+   - **Does it count?** Judge a counterexample that shows something
+     going wrong by the preloaded `sdlc:what-counts-as-a-finding` skill.
+     Showing that it comes up is the disprover's: one that names no use
+     and no case the issue names, or that rests on a setup built to make
+     it go wrong, does not count, and its rejection reason says so.
    - **Does the stated consequence follow?** The consequence is what
      the pipeline grades severity from, so a quote that contradicts
      the claim but whose consequence is overstated does not get a free
@@ -287,7 +294,8 @@ are your subject matter. These are the ones that decide verifications:
   different system. Confirm the environment (`uname -m`, the package
   set) before either verdict rests on its output.
 
-If you genuinely cannot settle it, report `STANDS` and say in the
+If you genuinely cannot settle it, on any axis but whether it counts,
+report `STANDS` and say in the
 consequence statement what you could not check. Failure resolves
 toward filing: a counterexample carrying verbatim evidence that nobody
 managed to reject belongs in front of the human.

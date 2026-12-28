@@ -73,8 +73,7 @@ You put a decision to the user only by printing what
 `sdlc-decision ask` printed for it. Read `skills/lib/decision-record.md`
 the first time a turn raises one, and put every decision through it,
 keyed on the issue as `--issue <ISSUE_REF>`. Kernel: what `ask`
-printed goes last in the reply and ends the turn, unless it printed
-every problem as resolved by a standing ruling. An open design
+printed goes last in the reply and ends the turn. An open design
 question is class `design-gap`. A yes to one action you named — filing
 a side-effect issue — is an approval, not a decision.
 
@@ -112,8 +111,9 @@ a side-effect issue — is an approval, not a decision.
    reading the detail. Relay the `Stamp:` and `Searched:` lines as they
    stand, then
    list the gaps as a numbered list, each gap the rewrite repairs, per
-   step 3, with the repair step 4 makes, each "Coverage" gap with no
-   answer, since its criterion is proposed only once the design is
+   step 3, with the repair step 4 makes, an "Abandoned" gap first, with
+   the section's reason and no proposed answer, each "Coverage" gap with
+   no answer, since its criterion is proposed only once the design is
    settled, per step 3, and each other gap with a
    **proposed default answer** — your best reading of what the issue
    intends, stated as a proposal. Say that the design gaps among them
@@ -124,7 +124,17 @@ a side-effect issue — is an approval, not a decision.
 
 3. **Settle the gaps one topic at a time.**
 
-   **An earlier session's open design gaps come first.** Before writing
+   **An "Abandoned" gap comes before every other.** Put the reason in
+   the `## Abandoned` section to the user first, as it stands, and raise
+   nothing else until it is dealt with. It is dealt with once the user
+   settled the change to the spec it calls for, each design decision in
+   that change being a design gap put to the user as below, or said that
+   this issue needs none. Step 4's rewrite then removes the section, its
+   `<!-- github-prs:pr-abandon-reason -->` and
+   `<!-- /github-prs:pr-abandon-reason -->` marker lines included. Until
+   then every rewrite keeps the section and both markers as they are.
+
+   **An earlier session's open design gaps come next.** Before writing
    any record, run:
 
    ```bash

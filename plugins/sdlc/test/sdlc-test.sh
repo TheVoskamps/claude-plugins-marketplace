@@ -1180,7 +1180,7 @@ mkdir -p "$CASE/bin" "$XDG_STATE_HOME/sdlc/h.example/o/r/pr7/round1"
 printf 'anchor 2026-01-01T00:00:00Z abc\n' >"$XDG_STATE_HOME/sdlc/h.example/o/r/pr7/round1/log"
 printf '#!/bin/sh\necho "h.example/o/r#7"\n' >"$CASE/bin/pr-view"
 printf '[{"event": "commented", "created_at": "2026-01-01T00:05:00Z", "body": "%s"}]\n' \
-  '<!-- sdlc:fixer-brief -->\nFindings to address:\n- T1: the defect — in scope\n- T2: the decision — in scope: the issue says to do X\n- T3: the question — settled, no fix: the repo says it is so\n- T4: the aside — outside the issue; dropped: no issue asks for it\n- T5: the neighbour — outside the issue; resolved by outside-criteria-finding: fix-in-pr' \
+  '<!-- sdlc:fixer-brief -->\nFindings to address:\n- T1: the defect — in scope\n- T2: the decision — in scope: the issue says to do X\n- T3: the question — settled, no fix: the repo says it is so\n- T4: the aside — outside the issue; dropped: no issue asks for it\n- T5: the neighbour — outside the issue; resolved by outside-criteria-finding: fix-in-pr\n- T6: the gap — fix\n- T8: the fork — fix: the issue says to do Y' \
   >"$CASE/timeline.json"
 cat >"$CASE/bin/gh" <<STUB
 #!/usr/bin/env bash
@@ -1211,6 +1211,8 @@ check_contains "$OUT" "Dropped on a scope ruling in the fixer brief posted 2026-
   "analysis: a finding an earlier brief dropped on a scope ruling keeps its lead"
 check_contains "$OUT" "Resolved by a standing ruling, per the fixer brief posted 2026-01-01T00:05:00Z:" \
   "analysis: a finding a standing ruling resolved is listed as resolved by it"
+check "$(printf '%s\n' "$OUT" | grep -c "To fix, per the fixer brief posted 2026-01-01T00:05:00Z:")" "2" \
+  "analysis: a finding ruled a fix, with or without a how, is listed as one to fix"
 
 # A documentation round after a code round: each round's rows name its type.
 new_case analysis-round-types
@@ -1502,13 +1504,13 @@ refused "a class outside the class list" "P1 class: is outside the class list: s
 refused "a design gap with no existing pattern" "P1 existing-pattern: is empty" design-gap - - - - ''
 
 decision_case decision-pattern-other-class
-record merge-state - - - - ''
+record unclassified - - - - ''
 decision ask --format text --detail detailed --pr 'h.example/o/r#7' "$CASE/record.yml"
 check "$RC" "0" "decision ask: a problem of another class needs no existing pattern"
 check "$(printf '%s\n' "$OUT" | grep -c '^Existing pattern:')" "0" \
   "decision ask: an empty existing pattern is not printed"
 decision_case decision-pattern-other-class-set
-record merge-state
+record unclassified
 decision ask --format text --detail detailed --pr 'h.example/o/r#7' "$CASE/record.yml"
 check "$RC:$(printf '%s\n' "$OUT" | grep -c '^Existing pattern:')" "0:0" \
   "decision ask: a problem of another class prints no existing pattern, even one it carries"
@@ -1592,26 +1594,105 @@ check "$?:$OUT" "0:round 0
 $SEED" "decision ask: persist runs on after ask moved old-layout state"
 
 decision_case decision-resolved
-record merge-state
-decision ask --format text --detail detailed --pr 'h.example/o/r#7' --ruling merge-state=rebase "$CASE/record.yml"
+record design-gap
+decision ask --format text --detail detailed --pr 'h.example/o/r#7' --ruling design-gap=rebase "$CASE/record.yml"
 check "$RC:$OUT" "0:Decision 1
 
-P1 resolved by merge-state: rebase" "decision ask: a ruled class prints resolved by <class>: <value> and no question"
+P1 resolved by design-gap: rebase" "decision ask: a ruled class prints resolved by <class>: <value> and no question"
 check "$(grep '^resolved ' "$XDG_STATE_HOME/$DECISIONS_REL/1/log")" "resolved P1 rebase" \
   "decision ask: the record is stored as resolved by the ruling"
-decision ask --format text --detail detailed --pr 'h.example/o/r#7' --ruling merge-state=ask "$CASE/record.yml"
+decision ask --format text --detail detailed --pr 'h.example/o/r#7' --ruling design-gap=ask "$CASE/record.yml"
 check_contains "$OUT" "Problem: " "decision ask: a ruling of ask resolves nothing"
 
-# The standing rulings sdlc's config defines, each resolving a record
-# of its own class.
-for ruling in outside-criteria-finding=fix-in-pr recurring-finding-class=fix-class; do
-  decision_case "decision-resolved-${ruling%%=*}"
-  record "${ruling%%=*}"
-  decision ask --format text --detail detailed --pr 'h.example/o/r#7' --ruling "$ruling" "$CASE/record.yml"
+# stop_record <class> [<extra line>]: writes $CASE/record.yml holding one
+# problem of a stopped run, abandon then discuss, with neither a
+# recommendation nor a why but what the extra line adds.
+stop_record() {
+  cat >"$CASE/record.yml" <<EOF
+problems:
+  - class: $1
+    problem: The fix needs a new state.
+    options:
+      - {does: Abandon the PR., evidence: {command: "true", output: ""}, cost: The branch is deleted.}
+      - {does: Discuss it., evidence: {command: "true", output: ""}, cost: none}
+    ${2:-}
+EOF
+}
+
+# A stopped run's record recommends nothing, and its question prints no
+# recommendation and no why in either layout.
+for class in run-adjustment rebase-conflict loop-cap-reached; do
+  decision_case "decision-stop-$class"
+  stop_record "$class"
+  decision ask --format text --detail plain --pr 'h.example/o/r#7' "$CASE/record.yml"
   check "$RC:$OUT" "0:Decision 1
 
-P1 resolved by ${ruling%%=*}: ${ruling#*=}" "decision ask: --ruling $ruling resolves a record of its class with no question"
+P1 ($class)
+Problem: The fix needs a new state.
+Options:
+  P1.1 Abandon the PR.
+    Cost to you: The branch is deleted.
+  P1.2 Discuss it.
+    Cost to you: none
+
+Reply with one option id per problem, such as P1.1, answer in your own words, or reply details to see the evidence." \
+    "decision ask: a $class record is asked with no recommendation and no why"
+  decision question --format markdown --detail plain --pr 'h.example/o/r#7' --decision 1
+  check "$RC:$(printf '%s\n' "$OUT" | grep -c 'Recommended')" "0:0" \
+    "decision question --format markdown: a $class record prints no recommendation"
+  check_contains "$OUT" "  - Cost to you: none
+
+Reply with one option id" "decision question --format markdown: a $class record prints no why"
+  check "$(sed -n 2p "$XDG_STATE_HOME/$DECISIONS_REL/1/log")" "problem P1 $class none 2" \
+    "decision ask: the log of a $class record holds none as its recommendation"
+  decision print --pr 'h.example/o/r#7'
+  check_contains "$OUT" "  P1 $class recommended none open" "decision print: a $class record shows none as its recommendation"
+  for slot in 'recommendation: P1.1' 'why: It is cheap.'; do
+    decision_case "decision-stop-$class-${slot%%:*}"
+    stop_record "$class" "$slot"
+    decision ask --format text --detail detailed --pr 'h.example/o/r#7' "$CASE/record.yml"
+    check "$RC:$ERR" "3:sdlc-decision: P1 ${slot%%:*}: a $class problem carries none" \
+      "decision ask: refuses a $class record that carries a ${slot%%:*}"
+  done
 done
+decision_case decision-stop-options
+stop_record run-adjustment "  - {does: Fix it., evidence: {command: 'true', output: ''}, cost: none}"
+decision ask --format text --detail detailed --pr 'h.example/o/r#7' "$CASE/record.yml"
+check "$RC:$ERR" "3:sdlc-decision: P1 options: holds 3 options, not two: abandon, then discuss" \
+  "decision ask: refuses a stopped run's record with a third option"
+decision_case decision-stop-other-class
+for class in design-gap unclassified; do
+  stop_record "$class" 'existing-pattern: none found'
+  decision ask --format text --detail detailed --pr 'h.example/o/r#7' "$CASE/record.yml"
+  check "$RC:$ERR" "3:sdlc-decision: P1 why: is empty
+sdlc-decision: P1 recommendation: names no option of P1" \
+    "decision ask: still refuses a $class record with neither a recommendation nor a why"
+done
+
+# A stopped run's record stays open through a discussion, and closes on a
+# pick to abandon or with the statement the human said yes to.
+decision_case decision-stop-answer
+stop_record run-adjustment
+decision ask --format text --detail detailed --pr 'h.example/o/r#7' "$CASE/record.yml"
+printf 'I will take the state out.\n' >"$CASE/reply"
+decision answer --pr 'h.example/o/r#7' --decision 1 --pick P1=P1.2 --reply-file "$CASE/reply"
+check "$RC" "3" "decision answer: a pick to discuss is refused"
+check_contains "$ERR" "a discussion leaves P1 open" "decision answer: the refusal of a pick to discuss says why"
+decision print --pr 'h.example/o/r#7'
+check_contains "$OUT" "  P1 run-adjustment recommended none open" "decision answer: a refused pick to discuss leaves the record open"
+decision answer --pr 'h.example/o/r#7' --decision 1 --pick P1=none --reply-file "$CASE/reply"
+check "$RC" "0" "decision answer: the confirmed statement closes a stopped run's record"
+decision print --pr 'h.example/o/r#7'
+check_contains "$OUT" "  P1 run-adjustment recommended none picked none
+  reply:
+    I will take the state out." "decision print: prints the confirmed statement"
+decision ask --format text --detail detailed --pr 'h.example/o/r#7' "$CASE/record.yml"
+printf 'P1.1, start over.\n' >"$CASE/reply"
+decision answer --pr 'h.example/o/r#7' --decision 2 --pick P1=P1.1 --reply-file "$CASE/reply"
+check "$RC" "0" "decision answer: a pick to abandon closes a stopped run's record"
+decision answer --pr 'h.example/o/r#7' --decision 2 --pick P1=P1.1 --reply-file "$CASE/reply"
+check_contains "$RC:$ERR" "3:sdlc-decision: decision 2: is already answered" \
+  "decision answer: a record closed on a pick to abandon takes no other answer"
 
 decision_case decision-unclassified
 record unclassified
@@ -1870,13 +1951,13 @@ decision question --issue 'h.example/o/r#9' --decision 1
 check "$RC:$OUT" "0:$ASKED" "decision question: prints the question ask stored for a design gap"
 check_contains "$OUT" "Existing pattern: $CASE/evidence.txt:2" \
   "decision question: the stored question of a design gap keeps its existing pattern"
-record merge-state
+record unclassified
 decision ask --format text --detail detailed --issue 'h.example/o/r#9' "$CASE/record.yml"
 ASKED=$OUT
 decision question --issue 'h.example/o/r#9' --decision 2
 check "$RC:$OUT" "0:$ASKED" "decision question: prints the question ask stored for another class"
-record merge-state
-decision ask --format text --detail detailed --issue 'h.example/o/r#9' --ruling merge-state=rebase "$CASE/record.yml"
+record design-gap
+decision ask --format text --detail detailed --issue 'h.example/o/r#9' --ruling design-gap=rebase "$CASE/record.yml"
 ASKED=$OUT
 decision question --issue 'h.example/o/r#9' --decision 3
 check "$RC:$OUT" "0:$ASKED" "decision question: prints the question ask stored for a resolved problem"
@@ -2165,7 +2246,8 @@ problems:
         cost: none
     recommendation: P1.1
     why: Quoting is enough.
-  - class: merge-state
+  - class: design-gap
+    existing-pattern: none found
     problem: Merge it?
     options:
       - does: Rebase.
@@ -2177,7 +2259,7 @@ problems:
     recommendation: P2.1
     why: Linear history.
 EOF
-decision ask --detail detailed --format markdown --ruling merge-state=rebase --pr 'h.example/o/r#7' "$CASE/record.yml"
+decision ask --detail detailed --format markdown --ruling design-gap=rebase --pr 'h.example/o/r#7' "$CASE/record.yml"
 check "$RC:$OUT" "0:## Decision 1
 
 ### P1 (unclassified)
@@ -2203,7 +2285,7 @@ Pick one.
 
 Quoting is enough.
 
-P2 resolved by merge-state: rebase
+P2 resolved by design-gap: rebase
 
 Reply with one option id per problem, such as P1.1, or answer in your own words." \
   "decision ask --format markdown: delimits backticked text with a longer run and prints a resolved problem as its line"
@@ -2695,8 +2777,8 @@ printf 'P1.1\n' >"$CASE/reply"
 decision answer --pr 'h.example/o/r#7' --decision 1 --pick P1=P1.1 --reply-file "$CASE/reply"
 supersede_refused "an answered record" "--supersedes 1: decision 1 has no open problem" 1
 decision_case decision-supersede-resolved
-record merge-state
-decision ask --format text --detail detailed --pr 'h.example/o/r#7' --ruling merge-state=rebase "$CASE/record.yml"
+record design-gap
+decision ask --format text --detail detailed --pr 'h.example/o/r#7' --ruling design-gap=rebase "$CASE/record.yml"
 supersede_refused "a record a ruling resolved" "--supersedes 1: decision 1 has no open problem" 1
 
 decision_case decision-supersede-usage
@@ -2743,7 +2825,7 @@ check "$ERR" "sdlc-decision: cannot store $AT/2/log" "decision ask --supersedes:
 # The agreement report counts each class's problems from the PR's
 # records and from those of each issue of its batch: the issue it closes,
 # which the stub pr-view names by URL, and issue 8, which its head branch
-# names and it does not close, as a dropped member is.
+# names and it does not close.
 decision_case analysis-decisions
 mkdir -p "$CASE/bin"
 cat >"$CASE/bin/pr-view" <<'STUB'
@@ -2767,22 +2849,20 @@ decision ask --format text --detail detailed --pr 'h.example/o/r#7' "$CASE/recor
 decision answer --pr 'h.example/o/r#7' --decision 2 --pick P1=P1.2 --reply-file "$CASE/reply"
 decision ask --format text --detail detailed --pr 'h.example/o/r#7' "$CASE/record.yml"
 decision ask --format text --detail detailed --pr 'h.example/o/r#7' --supersedes 3 "$CASE/record.yml"
-record merge-state
-decision ask --format text --detail detailed --pr 'h.example/o/r#7' --ruling merge-state=rebase "$CASE/record.yml"
-record rebase-conflict
+decision ask --format text --detail detailed --pr 'h.example/o/r#7' --ruling design-gap=rebase "$CASE/record.yml"
+stop_record rebase-conflict
 decision ask --format text --detail detailed --issue 'h.example/o/r#9' "$CASE/record.yml"
 decision answer --issue 'h.example/o/r#9' --decision 1 --pick P1=P1.1 --reply-file "$CASE/reply"
-record loop-cap-reached
+stop_record loop-cap-reached
 decision ask --format text --detail detailed --issue 'h.example/o/r#8' "$CASE/record.yml"
 decision answer --issue 'h.example/o/r#8' --decision 1 --pick P1=none --reply-file "$CASE/reply"
 OUT=$(PATH="$CASE/bin:$PATH" "$TEST_DIR/../bin/sdlc-orchestrate-analysis" 7 2>"$CASE/err" </dev/null)
 check "$?" "0" "analysis: a PR with decision records exits 0"
 check_contains "$OUT" "| Answered in free text | Superseded |" "analysis: the agreement table has a superseded column"
-check_contains "$OUT" "| design-gap | 4 | 0 | 1 | 1 | 0 | 1 |" \
-  "analysis: per class, the questions asked, the resolved, the picks equal to and differing from the recommendation, and the superseded, counted in no pick column"
-check_contains "$OUT" "| merge-state | 0 | 1 | 0 | 0 | 0 | 0 |" "analysis: a record a ruling resolved counts as resolved, not asked"
-check_contains "$OUT" "| rebase-conflict | 1 | 0 | 1 | 0 | 0 | 0 |" \
-  "analysis: a record keyed on an issue the PR closes, which its branch also names, is counted once"
+check_contains "$OUT" "| design-gap | 4 | 1 | 1 | 1 | 0 | 1 |" \
+  "analysis: per class, the questions asked, the resolved, not counted as asked, the picks equal to and differing from the recommendation, and the superseded, counted in no pick column"
+check_contains "$OUT" "| rebase-conflict | 1 | 0 | 0 | 0 | 0 | 0 |" \
+  "analysis: a record keyed on an issue the PR closes, which its branch also names, is counted once, and its pick with no recommendation as neither equal nor differing"
 check_contains "$OUT" "| loop-cap-reached | 1 | 0 | 0 | 0 | 1 | 0 |" \
   "analysis: a record keyed on a batch member the PR does not close is counted"
 # A closing-issue URL github-ref refuses is reported as a source missing,
@@ -2799,7 +2879,7 @@ OUT=$(PATH="$CASE/bin:$PATH" "$TEST_DIR/../bin/sdlc-orchestrate-analysis" 7 2>"$
 check "$?" "0" "analysis: a refused closing-issue URL exits 0"
 check_contains "$OUT" "a closing issue of PR #7: github-ref refuses its URL, \`https://h.example/o/r+s/issues/9\`; its decision records are not counted" \
   "analysis: a refused closing-issue URL is reported as missing"
-check_contains "$OUT" "| rebase-conflict | 1 | 0 | 1 | 0 | 0 | 0 |" \
+check_contains "$OUT" "| rebase-conflict | 1 | 0 | 0 | 0 | 0 | 0 |" \
   "analysis: beside a refused closing-issue URL, the issue a valid URL names is counted"
 
 # --- unhandled failures in the persist and analysis scripts ---------------

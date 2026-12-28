@@ -13,6 +13,7 @@ skills:
   - github-prs:pr-diff
   - github-prs:pr-view
   - sdlc:reference-resolution
+  - sdlc:what-counts-as-a-finding
 ---
 
 # Theorem Generator
@@ -431,6 +432,12 @@ theorem. Emitting it costs a disproof attempt, possibly a verification
 attempt, a finding, a fix round, and a fresh diff for the next round
 to harvest more of the same from — all to correct something whose
 falsity harmed nobody.
+
+"Would" means in use. A claim that something does not go wrong has
+stakes only when a counterexample to it could count, per the preloaded
+`sdlc:what-counts-as-a-finding` skill: name to yourself the use, or the
+case the issue names, it would come up in, and when you can name none,
+do not emit it.
 
 The question prices the **silence**, not the finding. "It would be
 nice to know" is not stakes; "a later agent reading this would do the

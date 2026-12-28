@@ -98,7 +98,8 @@ You must be given:
   orchestrator passing it as `#<N>` — the `<PR>` below
 - Branch name
 - The scope notes the run settled, each of a kind the scope-notes part
-  of "The section you write" lists. May be "none".
+  of "The section you write" lists, the findings that do not block among
+  them. May be "none".
 - The closing-line corrections, one per line as `add <issue>` or
   `remove <issue>`. May be "none".
 
@@ -281,16 +282,15 @@ into a brief.
    posts inside the code loop when the PR's base moved under paths the
    PR changes, carries no finding either: it names the round as a
    rebase round and carries the overlapping files, any conflicts
-   `github-prs:pr-merge-conflicts` reported, and the ruling on any stop
-   a previous rebase round escalated, and the commit
+   `github-prs:pr-merge-conflicts` reported, and the direction on any
+   stop of a previous rebase round, and the commit
    it drove is an in-loop rebase, which "What changed in response"
    names as such rather than as a fix or a merge-readiness remedy. A
    brief from the close-out's merge-readiness
    gate carries no finding at all: its body is the gate's report — the
    state it found, `BEHIND` or `DIRTY`, for `DIRTY` the conflicts, and
-   the ruling on those conflicts, the orchestrator's or the human's,
-   when one was carried — and the commit it drove is a merge-readiness
-   remedy, a rebase,
+   the human's direction on those conflicts when one was carried — and
+   the commit it drove is a merge-readiness remedy, a rebase,
    which "What changed in response" names as such rather than as a
    fix. Together the briefs are the loop's own account of what drove
    which commits. The PR's other comments — the human's review
@@ -497,15 +497,12 @@ The rest of the section belongs to no type, and carries:
   drove, drawn from the commits and the fixer briefs. Leave the part
   out when there were none.
 - **The scope notes the run settled** — the one list of what a scope
-  note is: a dropped batch member and why it is not in this PR, a
-  finding the human rejected and on what grounds, any other ruling,
-  the orchestrator's or the human's, that the rounds do not carry, a
-  finding dropped on the orchestrator's scope ruling — worded as that
-  ruling, never as the human's rejection — the orchestrator's ruling on
-  an observation no review filed, each of those two rulings quoting the
-  sentence that settles it, a decision a standing ruling resolved —
-  worded as that config key's ruling, naming the key and its value,
-  never as the human's or the orchestrator's — a deferral to a
+  note is: each finding that does not block, with what the orchestrator
+  would do about it, as your brief words both — worded as the
+  orchestrator's ruling, never as the human's rejection — a
+  finding the human rejected and on what grounds, a direction the human
+  gave on a stop, any other ruling, the orchestrator's or the human's,
+  that the rounds do not carry, a deferral to a
   follow-up issue, an opener's `Re-sign failed:` line, quoted,
   `docs-writer`'s per-file list of the documentation it changed, as
   your brief carries it, and each PR-body claim the run made stale,
@@ -525,8 +522,9 @@ The rest of the section belongs to no type, and carries:
 
 Write it as prose a human deciding whether to merge would want, not as
 a log. Leave out anything the body already says, anything a reader
-gets from the diff, and any offer to file a follow-up — a follow-up
-either exists, in which case name it, or it does not.
+gets from the diff, and any offer to file a follow-up of your own: a
+finding that does not block keeps what your brief says the orchestrator
+would do about it, an issue of its own included.
 
 ## Check the body above your section
 

@@ -804,6 +804,28 @@ check "$RC" 3 "neither section: exit 3"
 check "$OUT" 'Acceptance criteria: the body carries neither "## Code and instruction Markdown acceptance" nor "## Documentation acceptance"' \
   "neither section: one gap naming both headings, not mechanical with no criteria to move"
 
+# --- why an earlier run was abandoned --------------------------------
+
+ABANDONED="<!-- github-prs:pr-abandon-reason -->
+## Abandoned
+
+PR: #9
+
+The spec needs a state it does not state.
+<!-- /github-prs:pr-abandon-reason -->
+
+"
+run "$ABANDONED$PASSING"
+check "$RC" 3 "an ## Abandoned section: exit 3, not a refusal"
+check "$OUT" 'Abandoned: the body carries the section "## Abandoned", why an earlier run was abandoned; deal with that reason, then remove the section' \
+  "an ## Abandoned section: one gap, not mechanical"
+run "$PASSING
+
+\`\`\`markdown
+## Abandoned
+\`\`\`"
+check "$RC" 0 "an ## Abandoned heading inside a fence: no gap"
+
 # --- a files-affected list under another heading ----------------------
 
 run "## Documentation acceptance

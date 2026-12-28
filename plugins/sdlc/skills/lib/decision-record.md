@@ -60,6 +60,26 @@ found none. When a pattern exists, following it is option 1 and the
 recommendation, unless the problem's `why` states what makes it unfit
 here.
 
+## Write a stopped run's record with two options and no recommendation
+
+A problem of class `run-adjustment`, `rebase-conflict` or
+`loop-cap-reached` asks what becomes of a run that stopped. It holds
+exactly two options, in this order: abandon the PR, and discuss it.
+`ask` refuses one that carries a `recommendation` or a `why`: leave both
+out, and put no design or resolution of your own in the problem or
+either option.
+
+Such a record stays open while the human discusses the stop, whatever
+the discussion changes: put it again on its own number, and never
+supersede it for what was discussed. `answer` closes it in one of two
+ways, and refuses a pick of the discuss option:
+
+- **The human abandons** — `--pick P<i>=P<i>.1`, with the reply verbatim
+  as the reply file.
+- **The human said yes to your statement of what you will do** —
+  `--pick P<i>=none`, with that statement, as the human said yes to it,
+  as the reply file.
+
 ## Fit a list of candidates to two to four options
 
 `ask` refuses a problem with fewer than two options or more than four.
@@ -84,26 +104,20 @@ its one entry is taken as the pick, and no record is written for it.
 
 ```bash
 sdlc-decision ask (--pr <ref> | --issue <ref>) --detail <decision-detail> \
-  --format <decision-format> [--ruling <class>=<value>]… [--supersedes <n>] <record-file>
+  --format <decision-format> [--supersedes <n>] <record-file>
 ```
 
-Pass `--detail` with the resolved `decision-detail` value, `--format`
-with the resolved `decision-format` value, and the `--ruling` arguments
-`skills/lib/sdlc-config.md` → "Standing rulings" calls for. A refusal
+Pass `--detail` with the resolved `decision-detail` value and `--format`
+with the resolved `decision-format` value. A refusal
 names each slot it failed on; fix the record and ask again.
 
 ## End the turn on what `ask` printed
 
-A problem `ask` printed as `resolved by <class>: <value>` was not
-asked: apply its ruling, and carry it to wherever your skill says a
-decision a standing ruling resolved is carried. When every problem
-reads so, nothing was asked: carry on, with no turn ended and no reply
-to record. Otherwise what it printed goes last in the reply, and the
-turn ends there. A relayed report and your own analysis go above it. A
-Markdown question goes in the reply as printed, outside any code fence,
-so it renders.
+What it printed goes last in the reply, and the turn ends there. A
+relayed report and your own analysis go above it. A Markdown question
+goes in the reply as printed, outside any code fence, so it renders.
 
-## Record the reply to a record that asked
+## Record the reply
 
 ```bash
 sdlc-decision answer (--pr <ref> | --issue <ref>) --decision <n> \
@@ -150,7 +164,8 @@ same record number, picking only for the problems still open.
 
 ## Ask a decision a discussion reshaped as a superseding record
 
-When the human answers an open record with a question, and the
+This section is for every record but a stopped run's. When the human
+answers an open record with a question, and the
 discussion that follows changes any part of it — a problem statement,
 an option, a recommendation or a why — never print the old record
 again. Write a record for the decision as it now stands, carrying every

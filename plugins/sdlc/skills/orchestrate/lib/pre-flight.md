@@ -75,8 +75,6 @@ sdlc config:
   follow-up-issue-assignee: none (repo user)
   decision-detail: plain (default)
   decision-format: markdown (default)
-  outside-criteria-finding: fix-in-pr (default)
-  recurring-finding-class: ask (shared repo)
 ```
 
 A value resolved from a deprecated alias prints as the value it stands

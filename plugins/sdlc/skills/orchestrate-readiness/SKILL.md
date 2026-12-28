@@ -34,6 +34,10 @@ orchestrator and the human. An issue meets the bar when nothing in it
 can trigger that stop and its design commitments meet **Coverage**,
 so the review can tell whether the change delivered them. The items:
 
+- **Abandoned**. It fails on a `## Abandoned` section, which says why an
+  earlier run on the issue was abandoned: that reason is not dealt with
+  while the section stands. The gap is not mechanical, and it is no
+  refusal.
 - **Self-contained**. The body alone suffices. It fails on a reference
   out of the body — to another issue, a PR, a commit, or a document
   outside it — on two opinions left standing on one point, or on an
@@ -309,14 +313,14 @@ field.
    reading the body; the script's lines are the whole grading of each
    `### Mechanical` line's shape and check key, of whether each
    acceptance section is present and carries a bullet under
-   `### Mechanical` or `### Semantic`, of an `## Acceptance` section,
-   and of each files-affected list under another heading that it prints
-   a `mechanical: Files affected` line for, and the file-class failures
-   under "Acceptance criteria" are yours to grade for `### Mechanical`
-   and `### Semantic` bullets alike. A list under any other heading is
-   no files-affected section: grade **Files affected** for that body by
-   reading, as for one with no list at all. Never run a command a
-   `### Mechanical` bullet's text spells.
+   `### Mechanical` or `### Semantic`, of an `## Acceptance` section, of
+   an `## Abandoned` section, and of each files-affected list under
+   another heading that it prints a `mechanical: Files affected` line
+   for, and the file-class failures under "Acceptance criteria" are
+   yours to grade for `### Mechanical` and `### Semantic` bullets alike.
+   A list under any other heading is no files-affected section: grade
+   **Files affected** for that body by reading, as for one with no list
+   at all. Never run a command a `### Mechanical` bullet's text spells.
 5. In a full check, trace the body against the code. For each behavior
    the body specifies and each acceptance criterion:
    - read the code it names or calls, and confirm that the names,

@@ -35,6 +35,10 @@
 # fits; it holds two to four options, and its recommendation is one of
 # its own option ids with nothing attached. Every option holds at least
 # one evidence, and its cost is `none` when it costs the human nothing.
+# A problem of a class in STOP_CLASSES below asks what becomes of a run
+# that stopped: it holds exactly two options, P<i>.1 to abandon the work
+# and P<i>.2 to discuss it, and neither `recommendation` nor `why`, and
+# its question prints neither.
 # A relative evidence path is read against the top level of the working
 # tree the script runs in, or against the current directory outside a
 # working tree. `ask` never runs a `command:` evidence: it checks only
@@ -78,7 +82,7 @@
 # the text ask printed for it, in the view and layout ask printed it in,
 # absent from a record asked before ask stored one; log, whose lines are
 #   asked <instant>
-#   problem P<i> <class> <recommendation> <option count>
+#   problem P<i> <class> <recommendation | none> <option count>
 #   resolved P<i> <value>
 #   answered <instant>
 #   pick P<i> <option id | none | unanswered>
@@ -90,6 +94,10 @@
 # takes a record while any of its problems is open, so a problem a reply
 # left unanswered can be answered on the same record later; each answer
 # appends an `answered` line and a pick line per problem open before it.
+# A problem with no recommendation is closed by its abandon option or by
+# `none`, the reply file then holding the statement the human said yes
+# to; `answer` refuses its discuss option, since a discussion settles
+# nothing.
 # A `design-gap` problem is pending while it is open.
 #
 # `ask --supersedes <n>` asks a record that stands in for record <n> of
@@ -121,7 +129,10 @@ set -uo pipefail
 
 # The closed class list. A record's class is one of these, and no other
 # file restates the list.
-readonly CLASSES='outside-criteria-finding recurring-finding-class loop-cap-reached merge-state rebase-conflict design-gap unclassified'
+readonly CLASSES='loop-cap-reached run-adjustment rebase-conflict design-gap unclassified'
+
+# The classes of a stopped run, whose record recommends nothing.
+readonly STOP_CLASSES='run-adjustment rebase-conflict loop-cap-reached'
 
 usage() {
   cat <<EOF
@@ -294,16 +305,16 @@ numbers() {
 }
 
 # open_problems -- the problems open in the log on stdin, in record order,
-# one "<P> <option count> <class>" line each.
+# one "<P> <option count> <class> <recommendation | none>" line each.
 open_problems() {
   awk '
-    $1 == "problem" {np++; id[np] = $2; count[$2] = $5; class[$2] = $3}
+    $1 == "problem" {np++; id[np] = $2; count[$2] = $5; class[$2] = $3; rec[$2] = $4}
     $1 == "resolved" || $1 == "superseded" {closed[$2] = 1}
     $1 == "pick" {pick[$2] = $3}
     END {
       for (i = 1; i <= np; i++) {
         p = id[i]
-        if (!(p in closed) && (!(p in pick) || pick[p] == "unanswered")) print p " " count[p] " " class[p]
+        if (!(p in closed) && (!(p in pick) || pick[p] == "unanswered")) print p " " count[p] " " class[p] " " rec[p]
       }
     }'
 }
@@ -418,10 +429,11 @@ render() {
                else command(", which printed:"), (.output | mtext | fence("    "))
                end end),
             "  - Cost to you: " + (.cost | esc | hang("    "))),
-         "",
-         "**Recommended: \($q.recommendation | text)**",
-         "",
-         ($q.why | esc)
+         (if $q.recommendation == null then empty else
+          "",
+          "**Recommended: \($q.recommendation | text)**",
+          "",
+          ($q.why | esc) end)
        ] | join("\n"))}
      end] as $parts
   | "## Decision \($n)",
@@ -452,10 +464,11 @@ render() {
                  (if (.output | text) == "" then "      (nothing)" else (.output | text | block("      ")) end)
                end end),
             "    Cost to you: " + (.cost | text | hang("      "))),
-         (if $view == "plain" then
-            "Recommendation: \($r) " + (($q.options | items)[($r | split(".")[1] | tonumber) - 1].does | text | hang("  "))
-          else "Recommendation: \($r)" end),
-         "Why: " + ($q.why | text | hang("  "))
+         (if $q.recommendation == null then empty else
+          (if $view == "plain" then
+             "Recommendation: \($r) " + (($q.options | items)[($r | split(".")[1] | tonumber) - 1].does | text | hang("  "))
+           else "Recommendation: \($r)" end),
+          "Why: " + ($q.why | text | hang("  ")) end)
        ] | join("\n"))}
      end] as $parts
   | "Decision \($n)",
@@ -475,7 +488,7 @@ render() {
 # One block per record, then a blank line:
 #   decision <n> asked <instant> (resolved | superseded by <m> | answered <instant> | open)
 #     record: <path to record.yml>
-#     P<i> <class> recommended <id> (resolved <value> | superseded by <m> | picked <pick> | open)
+#     P<i> <class> recommended <id | none> (resolved <value> | superseded by <m> | picked <pick> | open)
 #     reply:              (once answered, then the reply indented by four)
 # sdlc-orchestrate-analysis counts the P<i> lines by field position, so
 # their field order is fixed.
@@ -593,7 +606,7 @@ if [ "$mode" = answer ]; then
   bad=$(printf '%s' "$picks" | OPEN=$open awk '
     BEGIN {
       n = split(ENVIRON["OPEN"], l, "\n")
-      for (i = 1; i <= n; i++) {split(l[i], f, " "); count[f[1]] = f[2]}
+      for (i = 1; i <= n; i++) {split(l[i], f, " "); count[f[1]] = f[2]; rec[f[1]] = f[4]}
     }
     {
       p = substr($0, 1, index($0, "=") - 1); v = substr($0, index($0, "=") + 1)
@@ -604,6 +617,8 @@ if [ "$mode" = answer ]; then
       j = substr(v, length(p) + 2)
       if (substr(v, 1, length(p) + 1) != p "." || j !~ /^[1-9][0-9]*$/ || j + 0 > count[p] + 0)
         print "--pick " $0 ": " v " is not an option of " p
+      else if (rec[p] == "none" && j == 2)
+        print "--pick " $0 ": a discussion leaves " p " open; pick " p ".1 to abandon, or none with the statement the human said yes to"
     }')
   errors="$errors${errors:+${bad:+$NL}}$bad"
   [ -z "$errors" ] || refuse "$errors"
@@ -693,17 +708,23 @@ then "problems: is missing or holds no problem"
 else .[0].problems | to_entries[] | ("P\(.key + 1)") as $p | .value as $q
   | if ($q | type) != "object" then "\($p): is not a mapping"
     else ($q.options | items) as $opts | ($opts | length) as $n
+      | (($stops | index($q.class | text)) != null) as $stop
       | (if ($q.class | text) == null then "\($p) class: is missing"
          elif ($classes | index($q.class | text)) == null then "\($p) class: is outside the class list: \($q.class | text)"
          else empty end),
         (if ($q.problem | blank) then "\($p) problem: is empty" else empty end),
         ($q.problem | plain("\($p) problem")),
-        (if ($q.why | blank) then "\($p) why: is empty" else empty end),
-        ($q.why | plain("\($p) why")),
+        (if $stop then
+           (("recommendation", "why") | select($q[.] != null) | "\($p) \(.): a \($q.class | text) problem carries none")
+         else
+           (if ($q.why | blank) then "\($p) why: is empty" else empty end),
+           ($q.why | plain("\($p) why"))
+         end),
         (if ($q.class | text) == "design-gap" and ($q["existing-pattern"] | blank)
          then "\($p) existing-pattern: is empty; name the <path>:<line> that already does the thing, or the search that found none"
          else empty end),
-        (if $n < 2 or $n > 4 then "\($p) options: holds \($n) options, not two to four" else empty end),
+        (if $stop and $n != 2 then "\($p) options: holds \($n) options, not two: abandon, then discuss"
+         elif $n < 2 or $n > 4 then "\($p) options: holds \($n) options, not two to four" else empty end),
         ($opts | to_entries[] | "\($p).\(.key + 1)" as $o | .value as $x
          | if ($x | type) != "object" then "\($o): is not a mapping"
            else
@@ -726,7 +747,8 @@ else .[0].problems | to_entries[] | ("P\(.key + 1)") as $p | .value as $q
         (($q.recommendation | text) as $r
          | [range(1; $n + 1) | "\($p).\(.)"] as $ids
          | [($r // "") | scan("P[0-9]+\\.[0-9]+") | select(. as $i | $ids | index($i))] | unique as $named
-         | if ($named | length) == 0 then "\($p) recommendation: names no option of \($p)"
+         | if $stop then empty
+           elif ($named | length) == 0 then "\($p) recommendation: names no option of \($p)"
            elif ($named | length) > 1 then "\($p) recommendation: names more than one option: \($named | join(", "))"
            elif $r != $named[0] then "\($p) recommendation: is one option id with nothing attached, not: \($r)"
            else empty end)
@@ -734,7 +756,8 @@ else .[0].problems | to_entries[] | ("P\(.key + 1)") as $p | .value as $q
 end
 EOF
 
-errors=$(printf '%s' "$docs" | jq -r --arg detail "$detail" --argjson classes "$(printf '%s' "$CLASSES" | jq -R -c 'split(" ")')" "$CHECK_JQ")
+errors=$(printf '%s' "$docs" | jq -r --arg detail "$detail" --argjson classes "$(printf '%s' "$CLASSES" | jq -R -c 'split(" ")')" \
+  --argjson stops "$(printf '%s' "$STOP_CLASSES" | jq -R -c 'split(" ")')" "$CHECK_JQ")
 
 # A `file:` evidence names a file that exists, and its quote is on the
 # named line. Checked only once the record's shape holds.
@@ -813,7 +836,7 @@ log=$(printf '%s' "$docs" | jq -r --arg at "$stamp" --argjson rulings "$rulings"
   def text: if type == "string" then sub("\n+$"; "") else tostring end;
   "asked \($at)",
   (.[0].problems | to_entries[] | "P\(.key + 1)" as $p | .value as $q
-   | "problem \($p) \($q.class | text) \($q.recommendation | text) \($q.options | if type == "array" then length else 1 end)",
+   | "problem \($p) \($q.class | text) \($q.recommendation // "none" | text) \($q.options | if type == "array" then length else 1 end)",
      (($q.class | text) as $c | if $c != "unclassified" and ($rulings[$c] // "ask") != "ask"
       then "resolved \($p) \($rulings[$c])" else empty end))')
 if ! cp -- "$record_file" "$dir/$n/record.yml.partial-$$" ||

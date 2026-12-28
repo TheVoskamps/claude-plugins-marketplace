@@ -10,6 +10,7 @@ skills:
   - sdlc:agent-result-persist-interface
   - github-prs:pr-diff
   - sdlc:reference-resolution
+  - sdlc:what-counts-as-a-finding
 ---
 
 # Theorem Disprover
@@ -281,7 +282,12 @@ applies decides it, and no later step is asked.
    `UNSETTLED` theorem blocks the review and is reported as a pipeline
    defect, so the gap reaches a human rather than passing as checked.
 3. **Every other claim** is `DISPROVED` when you find a counterexample
-   and `SURVIVED` when you do not. A survival resting on general
+   and `SURVIVED` when you do not. A counterexample that shows
+   something going wrong is one only when it counts, per the preloaded
+   `sdlc:what-counts-as-a-finding` skill, and its `CONSEQUENCE` names
+   the use or the case it comes up in; when the only ones you find do
+   not count, the claim is `SURVIVED`, and your report says what you
+   found and why it does not count. A survival resting on general
    knowledge rather than on a quoted file or a command's output is not
    a survival: the pipeline would publish it beside the claims you did
    check, with the same weight. A claim only general knowledge would

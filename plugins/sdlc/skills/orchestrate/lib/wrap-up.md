@@ -1,13 +1,11 @@
 # Wrap-up
 
-The post-merge tail that runs once after the last PR's monitor loop
-ends — or, under `merge-wait: skip`, after the last PR's ready flip —
-and the summary that closes the run.
+The post-merge tail that runs once no PR of the run has a stage left and
+no stop is open, and the summary that closes the run.
 
 ## The post-merge tail, once per run
 
-After the last PR's monitor loop ends, or its ready flip under
-`merge-wait: skip`, and before you write the summary, run the cleanup
+Before you write the summary, run the cleanup
 once for each PR the run merged, `<n>` being its number field:
 
 ```text
@@ -16,7 +14,8 @@ once for each PR the run merged, `<n>` being its number field:
 
 Ask the human nothing about it. Relay one line per PR: what it
 removed, and any `failed` line quoted, adding no count or list of your
-own. A PR the run did not see merge gets no cleanup.
+own. A PR the run did not see merge gets no cleanup here; an abandoned
+one had its own when it was abandoned.
 
 Then write the summary.
 
@@ -39,20 +38,23 @@ post-merge tail has run, deliver a summary:
 |-------|--------|----|-----------------|---------------|------------------|-----------------|--------------------|------------------|-------------|
 | E | <link-prefix>107 | <PR4> | Approved | 1 code, 1 documentation | 0 | 0 | 0 | off | none |
 
-### Left Draft
-| Batch | Issues | PR | Review Verdict | Review Rounds | Human's Pick |
-|-------|--------|----|-----------------|---------------|--------------|
-| C | <link-prefix>102 | <PR3> | Needs changes (medium on 102) | 10 code | stop at the code loop's round cap |
+### Abandoned
+| Batch | Issues | PR | Review Rounds | Reason |
+|-------|--------|----|---------------|--------|
+| C | <link-prefix>102, <link-prefix>105 | <PR3> | 10 code | <link-prefix>105 — its two criteria on the retry count cannot both hold |
+
+Restart: `/sdlc:orchestrate-groom <N>` on each issue, then
+`/sdlc:orchestrate <N>`.
 
 ### Needs Your Attention
-| Issue | PR | Problem |
-|-------|----|---------|
-| <link-prefix>105  | —     | Dropped from batch C — needs a design decision its issue doesn't answer; not on <PR3>, still In Progress |
+| Issue | PR | What | What I would do |
+|-------|----|------|-----------------|
+| <link-prefix>101 | <PR1> | The help text of a neighbouring command names a flag that is gone; it does not block | File an issue of its own |
 
 ### Sequential Queue (not yet started)
 | Batch | Issues | Waiting On | Reason |
 |-------|--------|-----------|--------|
-| D | <link-prefix>103 | Batch C to merge | same file conflict |
+| D | <link-prefix>103 | Batch E to merge | same file conflict |
 
 Every PR under Merged merged while this run watched it; this run merged
 nothing itself.
@@ -70,32 +72,17 @@ Under `merge-wait: skip`, every PR the run flipped ready goes under
 unmerged, and nothing is watching it. Leave that table out when it has
 no rows.
 
-Decide the **Left Draft** rows by each PR's state at the end of the
-run. A PR goes there only when it is still draft then, a pick at a loop
-end the human put to a decision left it so — any pick but starting the
-next stage — and no later stage moved it on; its `Human's Pick` cell
-names the last such pick as the reply gave it. A PR that such a pick
-sent round again and that later went ready or merged is listed under
-the table that state puts it in, and not here. Leave that table out
-when it has no rows too.
+**Abandoned** lists each PR the human abandoned, its `Reason` cell what
+stopped the run and, in a batch, in which issue. Leave the table and its
+restart line out when it has no rows.
 
-A **Needs Your Attention** row is something the human must act on to
-merge, unblock, or trust a PR of this run. An observation the loop
-already had a chance to act on does not qualify — the loop was where
-it was cheap to settle, and holding it to the end spends the human's
-turn on work that was yours. Nor does a finding still open at a loop's
-round cap: the human already ruled on it, as that loop end's decision,
-and a PR that ruling left draft is listed under **Left Draft**.
-The summary lists no Low finding, and asks nothing about one.
-Escalations, a discrepancy your re-read could not settle, a PR closed
-without merging, a monitor loop the human declined to keep waiting on,
-and a `pr-monitor` hand-back of the script's error qualify as they
-stand.
-A close or a declined wait names which it was and the state the last
-poll found, so the human reading the summary knows whether the PR is
-gone or still open, ready, and unmerged; a script error's row quotes
-the error verbatim, and the state the last poll found if any poll ran,
-since the error leaves the PR's state unknown.
+**Needs Your Attention** holds what the human should know or act on once
+the run is over, whatever state the PR ended in: every finding the
+ruling table of `skills/orchestrate/SKILL.md` left as not blocking, with
+what you would do about it, a discrepancy your re-read could not settle,
+a PR closed without merging, with the state the last poll found, a batch
+whose seed failed, with what failed, and anything else of that kind. A
+row asks for nothing: it says what is so and what you would do.
 
 Every cell in those tables is a claim to the human, and most arrive
 from a teammate's report — the `Doc Changes` list is `docs-writer`'s,

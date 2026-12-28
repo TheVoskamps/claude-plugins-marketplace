@@ -36,13 +36,10 @@ signature last.
 
 Then, before spawning the follow-up agents, call
 `/github-prs:pr-link-issue <PR_REF> <N…>`, passing the `<N>` of each
-issue in the set
-the PR **actually closes** — for a batch that dropped a member, a
-subset of the branch's set. It is an idempotent safety-net that
+issue of the batch. It is an idempotent safety-net that
 normally no-ops, and running it unconditionally guarantees every
 member carries its own closing keyword. The skill reconciles your
-claim against the branch name itself; your job is not to ask it to
-re-add a deliberately deferred member.
+claim against the branch name itself.
 
 `<PR_REF>` and the branch name the developer reported are
 load-bearing — every follow-up agent and the review pipeline are
@@ -188,12 +185,6 @@ collection is one source of its corrections, not the only one:
 `pr-finalizer` also checks the body against the branch itself. The fix
 lands once, at the end.
 
-A decision a standing ruling resolved never reached the human as a
-question. Name each in the report of the round that resolved it, and
-carry it into the scope notes you hand `pr-finalizer`, so the final
-section records it: the key, its value, and the finding or observation
-it ruled on.
-
 Closing-line corrections need no collecting. Each round's reviewer
 report carries a Closing-line corrections section, and the body does
 not change during the loop, so the PR's last review round's section is
@@ -226,15 +217,12 @@ branch name, the deferred edits — every entry on the
 fixer round's report on this PR, rebase rounds included, verbatim, and
 one entry per path on a rebase round's `Documentation conflicts:` line,
 or on a `documentation loop needed` return, or a `pr-merge-readiness`
-question whose fixer report beneath it has a `Regressions:` line other
+question whose fixer report beneath it has a `Main broken:` line other
 than `none`, the `Deferred to docs-writer:` entries that report relays
 and one entry per path on its `Documentation conflicts:` line — each
 conflict entry as `<path> — a rebase conflict issue-fixer resolved` —
-and one entry per regression the PR's diff introduces in documentation
-that the code loop or a fixer's `Regressions:` line reported, as
-`<path> — a regression this PR introduces: <the working behavior it
-breaks>`, which `skills/orchestrate/SKILL.md` → "Handling
-review findings — the fix loop" puts here,
+and one entry per documentation finding ruled a Fix before this loop
+began, as `<path> — a finding to fix: <what is wrong>`,
 and the documentation criteria: every bullet of the
 `## Documentation acceptance` section, as `sdlc:orchestrate-readiness`
 defines it, of every issue the PR closes, read off `/issue-view <N>`
@@ -289,14 +277,12 @@ you hand `pr-finalizer`.
 **A round's fixer brief** is posted on the PR in the shape the code
 loop's is — `skills/orchestrate/SKILL.md` → "Handling review findings —
 the fix loop", marker, finding-line rulings and owner rulings included
-— carrying every finding of the round: the review's, `style-checker`'s
+— carrying every finding of the round to fix: the review's,
+`style-checker`'s
 when the style-fix loop posts one, and each criterion the round's
 `docs-writer` report graded `not met`, quoted, tagged to its member and
-ruled `— in scope`. A `not met` criterion is a finding even when the
-review approved, so it alone makes a fixer round. A regression the PR's
-diff introduces in code or instruction Markdown is never on this brief:
-`skills/orchestrate/SKILL.md` → "Handling review findings — the fix
-loop" returns the PR to the code loop for it. Sign the brief file as
+ending `— fix`. A `not met` criterion is a finding even when the
+review approved, so it alone makes a fixer round. Sign the brief file as
 `orchestrate` with `sdlc-posted-by` immediately before you post it, as
 that section says, posting nothing when signing fails. Post the brief,
 post nothing else on the PR, then spawn `docs-writer` with this address
@@ -314,42 +300,35 @@ the commit SHA you pushed.
 
 Its commit opens the next round.
 
-**The loop ends** on a round whose review is APPROVED with no finding
-and whose `docs-writer` report graded no criterion `not met`, or when
-the loop has run `docs-review-max-rounds` rounds with a finding of any
-severity still open; under `unlimited` it ends only on the first.
-While a regression the PR's diff introduces is open,
-`skills/orchestrate/SKILL.md` → "Handling review findings — the fix
-loop" rules the loop's end. Either way, what moves the PR on from that end,
-and how a cap end reaches the human, is in
-`skills/orchestrate/SKILL.md` → "Final Report".
+A round's `not met` criteria count among the findings that keep the loop
+from ending.
 
 ## The brief for `pr-merge-readiness`
 
 Once the documentation loop has ended, spawn `pr-merge-readiness`
 directly. Give it the PR reference and the branch name — after a
 `documentation loop needed` return, the same brief as a first spawn —
-and, on a re-spawn after it returned with a question, the ruling —
-yours or the human's — with the state and the cause the question
+and, on a re-spawn after a question that stopped the run, the direction
+the human said yes to, with the state and the cause the question
 named, both copied from the `Question:` line of the report that asked
-it: a ruling answers only the question it was asked, and the state and
+it: a direction answers only the question it was given on, and the
+state and
 cause together are how the re-spawn tells whether the gate is still
 asking it:
 
 ```text
 PR #<n> has been blessed. Branch: <branch-name>
-Ruling on <STATE> (<cause>): <the orchestrator's ruling, quoting the
-sentence that settles it, or the human's answer, quoted, on the
+Direction on <STATE> (<cause>): <the direction, quoted, on the
 question your last spawn returned with; <STATE> and <cause> are the
-state and the cause that question named — or omit the line on the
-first spawn>
+state and the cause that question named — or omit the line on a spawn
+no direction precedes>
 
 Drive the PR to a merge-ready state per your agent definition. Report
 back the state you reached, the question you stopped on — its state
 and cause, with the gate's report verbatim — that a documentation
 loop is needed, with the fixer's entries that need it, that a review
 loop is needed, with the blocker lines, or the step that failed, with
-its message; any ruling this
+its message; any direction this
 brief carried that went unconsumed — by the gate's report, with what
 the gate reported instead, or by the fixer's rebase on whatever state
 its brief named, as the fixer reported it — quoted; every issue-fixer
@@ -362,9 +341,7 @@ with the CLI's message.
 
 Reached only when `pr-merge-readiness` returns with a terminal state
 and the independent pass, when `independent-review` is `on`, has run on
-the PR's head, and while no regression the PR's diff introduces is
-open, which `skills/orchestrate/SKILL.md` → "Handling review findings —
-the fix loop" rules; linear:
+the PR's head and left no finding to fix; linear:
 
 1. **Spawn `pr-finalizer` to post the run's detail and amend the PR
    body.** The PR carries none of a round's argued detail while the
@@ -381,7 +358,8 @@ the fix loop" rules; linear:
 
    Scope notes this run settled, for the final section:
    <every scope note the run settled, of each kind the scope-notes part
-   of the final section in `agents/pr-finalizer.md` lists — or
+   of the final section in `agents/pr-finalizer.md` lists, each finding
+   that does not block with what you would do about it included — or
    "none">
    Closing-line corrections:
    <the last review round's Closing-line corrections section, verbatim:
@@ -405,9 +383,7 @@ the fix loop" rules; linear:
    reports now, after the finalizer's amendment — the one skill that
    reads a PR body's closing lines. Ask it rather than reusing the
    batch's planned membership, and apply no correction to its list by
-   hand: neither `/pr-create` nor `/pr-link-issue` writes a closing
-   line for a member the developer **dropped**, so a dropped member is
-   absent from that list and stays In Progress, and a correction the
+   hand: a correction the
    finalizer did not apply is the human's, on its row. Flip each member
    of the list with `/issue-set-status <N> "In Review"`, gated on the
    configured status slot as every status transition is.
@@ -419,24 +395,23 @@ the fix loop" rules; linear:
    ```
 
    This is the single point where the PR becomes mergeable; do **not**
-   call `/pr-ready` earlier in the loop; `skills/orchestrate/SKILL.md`
-   → "Handling review findings — the fix loop" rules the case of a
-   regression the PR's diff introduces.
+   call `/pr-ready` earlier in the loop.
 
-A close-out that fails partway is re-run from the merge-readiness loop
-once the cause is settled, after the return-to-draft procedure below,
-with no manual cleanup: a status flip repeats harmlessly, and the
+A close-out that fails partway stops the run. A direction to go on
+re-runs it from the merge-readiness loop, after the return-to-draft
+procedure below, with no manual cleanup: a status flip repeats harmlessly, and the
 finalizer overwrites its own section rather than stacking one.
 
 ### Reopening the review loop after a close-out
 
 You reopen the review loop once a close-out has run, at any point
-before merge, when the human orders it, or when the fix you reopen it
-for needs no decision of the human's. Never reopen it otherwise,
+before merge, when the human orders it, or on a finding the ruling table
+of `skills/orchestrate/SKILL.md` says to fix. Never reopen it otherwise,
 whatever the gate, the monitor or a later comment turns up. The
 return-to-draft procedure below runs before the loop reopens.
 
-The loop then runs as any review loop does. A reopened code loop's
+The loop then runs as any review loop does, its rounds counted on from
+the ones it already ran on the PR. A reopened code loop's
 end starts the documentation loop, as any code loop's end does. Only
 the documentation loop's end sends the PR through the stages from the
 `pr-merge-readiness` spawn on again, so the close-out flips it ready once
@@ -461,8 +436,6 @@ can move its head is spawned:
 
 - on a `pr-monitor` report that sends the PR back to
   `pr-merge-readiness`, before it spawns;
-- on a regression the PR's diff introduces, before the loop that fixes
-  it runs;
 - on a review loop reopened per "Reopening the review loop after a
   close-out", before it reopens;
 - on a close-out that failed partway, before it is re-run from the
@@ -486,9 +459,9 @@ the head, set no issue's status, and read the PR's state once:
 
 - **`MERGED`** takes `pr-monitor`'s Merged outcome.
 - **`CLOSED`** takes its Closed without merging outcome.
-- **Anything else**, a failed read included, ends the PR's stages with
-  a **Needs Your Attention** row quoting `/github-prs:pr-draft`'s
-  error, and the read's when it failed, verbatim.
+- **Anything else**, a failed read included, stops the run, with
+  `/github-prs:pr-draft`'s error, and the read's when it failed, quoted
+  verbatim.
 
 ## The brief for `pr-monitor`
 

@@ -17,15 +17,15 @@ no row names is owned by the file its name points at.
 | What a held branch reports, and what `reclaim` refuses and releases | the `git-tools` plugin's `git-branch-sync` skill |
 | The response to a held branch, and when `--holder-ended` is passed | `skills/orchestrate/SKILL.md`, and `agents/pr-merge-readiness.md` for a spawn of its own |
 | How long an in-progress reviewer hand-back is waited on, and when the reviewer is re-spawned | `skills/orchestrate/SKILL.md`, and `skills/git-review-pr/SKILL.md` for a standalone review |
-| The gate that reads the developer's `Scope:` block, the ruling on a finding line, and which findings reach the human | `skills/orchestrate/SKILL.md` |
-| What makes two findings one class | `skills/orchestrate/SKILL.md` |
-| What an agent does with a finding a ruling settled | `agents/issue-fixer.md`, and `agents/docs-writer.md` in the documentation loop |
+| What counts as a finding, when main is broken, the signs of a design flaw, and what makes a finding class | `skills/what-counts-as-a-finding/SKILL.md` |
+| The table that rules every finding, and which loop a Fix goes to | `skills/orchestrate/SKILL.md` |
+| What stops a run, what the human is asked then, and what abandon and a direction each lead to | `skills/orchestrate/SKILL.md` |
+| What an agent does with a finding on its fixer brief | `agents/issue-fixer.md`, and `agents/docs-writer.md` in the documentation loop |
 | What a rebase-round or merge-readiness brief asks of the fixer | `agents/issue-fixer.md` |
 | When the review loop is reopened after a close-out | `skills/orchestrate/lib/pr-lifecycle.md` |
 | Collecting deferred documentation edits and stale PR-body claims | `skills/orchestrate/lib/pr-lifecycle.md` |
 | How a follow-up issue's fields are filed | `skills/orchestrate/lib/issue-lifecycle.md` |
 | The re-check before a batch's In Progress flips | `skills/orchestrate/lib/issue-lifecycle.md` |
-| The Left Draft table | `skills/orchestrate/lib/wrap-up.md` |
 
 ## Readiness and grooming
 
@@ -48,8 +48,7 @@ no row names is owned by the file its name points at.
 | The decision record's format, its refusals, the class list, the printed question, and when a problem or a design gap is pending | `bin/sdlc-decision` |
 | How a skill puts a decision through a record, and the search that fills the existing-pattern slot | `skills/lib/decision-record.md` |
 | Which prompts stay outside the record, and what a record is keyed on | the asking skill's `SKILL.md` |
-| Every config key, its values and default, the tiers, a read's aborts, the writer procedure, and what a standing ruling does | `skills/lib/sdlc-config.md` |
-| When a standing ruling is passed to a record | `skills/orchestrate/SKILL.md` |
+| Every config key, its values and default, the tiers, a read's aborts, and the writer procedure | `skills/lib/sdlc-config.md` |
 | What the time report's Decisions table counts | `bin/sdlc-orchestrate-analysis` |
 
 ## Review rounds
