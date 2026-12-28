@@ -89,9 +89,8 @@ export async function readTiers(
 
 /**
  * The root of the working tree that holds the directory `start`: the nearest directory, from
- * `start` up, with a `.git` entry, which is a directory in a clone and a file in a linked worktree.
- * Outside any working tree it is `undefined`. Rejects when a directory cannot be checked, which
- * `$.fs.stat` reports and `$.fs.exists` does not.
+ * `start` up, with a `.git` entry. Outside any working tree it is `undefined`. Rejects when a
+ * directory cannot be checked, which `$.fs.stat` reports and `$.fs.exists` does not.
  */
 export async function repoRoot($: Pick<Mods, "fs">, start: string): Promise<string | undefined> {
   for (let dir = start; ; dir = dir.slice(0, dir.lastIndexOf("/"))) {

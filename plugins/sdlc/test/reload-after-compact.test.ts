@@ -304,7 +304,7 @@ function mine(dir: string): string {
 
 const PACKAGE = `${ROOT}/packages/a`;
 const MANAGED = ["/Library/Application Support/ClaudeCode", "/etc/claude-code"];
-/** A clone's `.git`, which is a directory. */
+/** A clone at `ROOT` whose `.git` is a directory. */
 const CLONE = { [`${ROOT}/.git`]: "", [`${ROOT}/.git/HEAD`]: "ref: refs/heads/main" };
 /** A linked worktree at `ROOT`, whose main checkout is `/main`. */
 const WORKTREE = { [`${ROOT}/.git`]: "gitdir: /main/.git/worktrees/work\n" };
@@ -418,7 +418,8 @@ for (const { name, files, home, dirs, found } of [
 }[]) {
   test(`from below the root, a skill with no plugin prefix resolves ${name}`, async ($, on) => {
     const disk = { ...files, ...Object.fromEntries(dirs.map((dir) => [mine(dir), `from ${dir}`])) };
-    // The config directory is not below `home`, so a skill in `home` is found only as a project's.
+    // A case's `home` does not hold the config directory, so a skill in it is found only as a
+    // project's.
     const env = home === undefined ? {} : { HOME: home, CLAUDE_CONFIG_DIR: "/config" };
     host(on, { read: (path) => disk[path], start: PACKAGE, env });
     const messages = [typed("mine"), typed("compact")];

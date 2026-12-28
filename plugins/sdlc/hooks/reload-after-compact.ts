@@ -68,7 +68,7 @@ const MANAGED_DIRS = [
   "/Library/Application Support/ClaudeCode/.claude",
   "/etc/claude-code/.claude",
 ];
-// The `.git` file of a linked worktree, naming its entry in the main checkout's `.git/`.
+// A `.git` file that names `<main>/.git/worktrees/<name>`, capturing `<main>`.
 const WORKTREE_GITDIR = /^gitdir: (.+)\/\.git\/worktrees\/[^/]+\s*$/;
 // The files that serve only the opening of an orchestrate run, which spawns no agent until
 // pre-flight, the readiness gate and the plan are settled. The readiness skill is not one: the
@@ -108,7 +108,7 @@ type Item = { label: string; seq: number; error?: string };
 
 /**
  * What the walk over a transcript finds, each keyed to the position of its last use: `skills`
- * holds the skills known only by name, which `skillItem` resolves to a file.
+ * holds the skills known only by name.
  */
 type Uses = {
   paths: Map<string, number>;
@@ -640,13 +640,12 @@ function commandNames(text: string): string[] {
 }
 
 /**
- * Resolves a skill known only by name to its `SKILL.md`. A plugin skill `<plugin>:<name>`
- * resolves to `skills/<name>/SKILL.md` in the plugin's directory, as `pluginDir` finds it. For a
- * name with no plugin prefix the hook takes the first `skills/<name>/SKILL.md` it finds in
- * `MANAGED_DIRS`, then in `config`, the config directory, then in the directories `projectDirs`
- * lists, then in an installed plugin, as `pluginSkill` finds it. With a file in none of them the
- * name resolves to nothing. When `pluginDir`, `projectDirs` or `pluginSkill` rejects, the name
- * resolves to an item carrying the error.
+ * Resolves a skill's name to a `SKILL.md`. A plugin skill `<plugin>:<name>` resolves to
+ * `skills/<name>/SKILL.md` in the plugin's directory, as `pluginDir` finds it. For a name with no
+ * plugin prefix the hook takes the first `skills/<name>/SKILL.md` it finds in `MANAGED_DIRS`, then
+ * in `config`, the config directory, then in the directories `projectDirs` lists, then in a plugin,
+ * as `pluginSkill` finds it. When that search ends with no file found, the name resolves to
+ * nothing. When any step rejects, the name resolves to an item carrying the error.
  */
 async function skillItem(
   $: Mods,
@@ -685,10 +684,10 @@ async function skillIn(
 
 /**
  * The `.claude/` directories the hook looks for a project skill in, in order, whether or not each
- * exists: that of the directory `$.session.root()` names, then of each parent up to the root of the
- * working tree, or up to the file system's root outside any working tree. That walk ends early
- * below the home directory. In a linked worktree with no `.claude/skills` at its root, the main
- * checkout's `.claude/` follows, even when the main checkout's root is the home directory.
+ * exists. The walk up from the directory `$.session.root()` names stops before `$HOME`, after the
+ * working tree's root, or after the file system's root, whichever it reaches first. When the
+ * working tree's root has no `.claude/skills` and its `.git` file names
+ * `<main>/.git/worktrees/<name>`, `<main>/.claude/` follows, even when `<main>` is `$HOME`.
  */
 async function projectDirs($: Mods): Promise<string[]> {
   const start = await $.session.root();
@@ -707,8 +706,8 @@ async function projectDirs($: Mods): Promise<string[]> {
 }
 
 /**
- * The root of the main checkout when `root` is a linked worktree's, whose `.git` is a file, and
- * nothing for any other `root`. Rejects when that file cannot be read.
+ * `<main>` when `<root>/.git` is a file that names `<main>/.git/worktrees/<name>`, and nothing for
+ * any other `root`. Rejects when the read of `<root>/.git` fails.
  */
 async function mainCheckout($: Mods, root: string): Promise<string | undefined> {
   const entry = `${root}/.git`;
@@ -722,13 +721,12 @@ async function mainCheckout($: Mods, root: string): Promise<string | undefined> 
 }
 
 /**
- * The first installed plugin's `skills/<name>/SKILL.md` that exists: the hook's own plugin's,
- * then that of each `<plugin>@<marketplace>` `<config>/plugins/installed_plugins.json` records
- * an install of, in the file's order, each in `<config>/plugins/cache/<marketplace>/<plugin>/`
- * at the version `installedVersion` picks, where `<config>` is the config directory.
- * The registry is consulted only when the hook's own plugin has no such file. The search then
- * resolves to nothing when `config` is empty, the registry does not exist, or no recorded install
- * has the file, and rejects when the registry cannot be read or parsed.
+ * The first plugin's `skills/<name>/SKILL.md` that exists: the hook's own plugin's, then that of
+ * each `<plugin>@<marketplace>` in the registry, `<config>/plugins/installed_plugins.json`, that
+ * `installedVersion` picks a version for, in the registry's order, each in
+ * `<config>/plugins/cache/<marketplace>/<plugin>/<version>/`, where `<config>` is the config
+ * directory. The registry is consulted only when the hook's own plugin has no such file. Rejects
+ * when the read or the parse of the registry fails.
  */
 async function pluginSkill($: Mods, name: string, config: string): Promise<string | undefined> {
   const own = `${$.plugin.root}/skills/${name}/SKILL.md`;
@@ -750,19 +748,19 @@ async function pluginSkill($: Mods, name: string, config: string): Promise<strin
 }
 
 /**
- * A plugin's directory: the hook's own plugin root for its own plugin, else the plugin's install
- * in the cache. Rejects as `cachedPluginDir` does.
+ * A plugin's directory: the hook's own plugin root for its own plugin, and what `cachedPluginDir`
+ * gives for any other, rejecting when that rejects.
  */
 async function pluginDir($: Mods, plugin: string, config: string): Promise<string> {
   return plugin === $.plugin.name ? $.plugin.root : await cachedPluginDir($, plugin, config);
 }
 
 /**
- * A plugin's directory in the cache of the marketplace this hook module was installed from:
- * `<config>/plugins/cache/<marketplace>/<plugin>/<version>`, at the version
- * `<config>/plugins/installed_plugins.json` records for the install of `<plugin>@<marketplace>`
- * that `installedVersion` picks, where `<config>` is the config directory. Rejects when that file
- * cannot be read or parsed, or records no such install.
+ * A plugin's directory in the cache, `<config>/plugins/cache/<marketplace>/<plugin>/<version>`:
+ * `<config>` is the config directory, `<marketplace>` the name of the directory two levels above
+ * the hook's own plugin root, and `<version>` the one `installedVersion` picks among the installs
+ * of `<plugin>@<marketplace>` that `<config>/plugins/installed_plugins.json` records. Rejects when
+ * that file cannot be read or parsed, or `installedVersion` picks no version.
  */
 async function cachedPluginDir($: Mods, plugin: string, config: string): Promise<string> {
   const marketplace = baseName(dirName(dirName($.plugin.root)));
@@ -792,8 +790,9 @@ async function readRegistry($: Mods, registry: string): Promise<Record<string, u
 }
 
 /**
- * The version of the install among `installs` whose `projectPath` is the session's root, or else
- * of the install with no `projectPath`, or `undefined` when neither records one.
+ * The version of the first install among `installs` whose `projectPath` is `root`, or, when there is
+ * no such install, of the first with no `projectPath`. It is `undefined` when there is neither, or
+ * when the install picked records no version.
  */
 function installedVersion(installs: unknown, root: string): string | undefined {
   const list = (Array.isArray(installs) ? installs : []) as Install[];
