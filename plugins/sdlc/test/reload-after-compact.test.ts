@@ -709,7 +709,7 @@ async function compactBroken($, on, files: Record<string, string>, refused = {})
   return logs[0];
 }
 
-/** The error a tier's budget line `line` is logged with when it does not match `BUDGET_LINE`. */
+/** The error a tier's budget line `line` is logged with when it is not `<key>: <digits>`. */
 function notBudgetLine(line: string): string {
   return `\`${line}\` is not a \`${BUDGET_KEY}: <digits>\` line`;
 }
@@ -1084,7 +1084,8 @@ const OTHER_SKILL = `${HOME}/.claude/plugins/cache/market/other/1.0.0/skills/orc
 /**
  * Stubs a disk with `config` as the repo's tier, on which every skill file declares itself typable
  * but `reference-resolution`'s, and every other file but a missing config tier reads as `text`.
- * `agents` are the session's agents.
+ * A typable skill's body holds `user-invocable: false`, which counts only in the frontmatter.
+ * `agents` are the session's agents. Returns the text of every `$.ui.log` call the hook makes.
  */
 function tenetsHost(on, config: string, agents: object[] = []): string[] {
   const logs: string[] = [];
