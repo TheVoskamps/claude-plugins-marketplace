@@ -80,7 +80,7 @@ function spawn($, subagentType: string, extra = {}) {
   });
 }
 
-/** The text Claude reads for a skill whose file declares `frontmatter`, from the plugin `from`. */
+/** The text Claude reads for a skill whose file declares `frontmatter`, from the source `from`. */
 async function skill($, frontmatter = {}, from: object = { source: "plugin", pluginName: "sdlc" }) {
   return (await $.skill.prompt({ skill: "a-skill", text: "the skill", frontmatter, ...from })).text;
 }
