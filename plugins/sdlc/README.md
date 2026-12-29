@@ -155,6 +155,10 @@ From there:
   `## Acceptance` bullet to move under them: acceptance bullets under
   any other heading, and a body whose `## Acceptance` section holds
   none, wait for the criteria grooming writes from the agreed design.
+- A gap in the acceptance criteria, in what they cover or in the
+  files-affected list that the rewrite does not repair waits until the
+  whole design has your yes, when grooming writes the criteria and the
+  list. A design decision inside such a gap is a design question.
 - Every other gap is a design question, and is talked through per "How
   a decision is made", one question at a time. Grooming goes on to the
   next when you say this one is settled. No answer is final by itself:

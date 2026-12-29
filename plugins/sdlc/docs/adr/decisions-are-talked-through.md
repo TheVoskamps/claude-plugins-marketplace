@@ -179,6 +179,7 @@ turn that only answers the human has no question.
   the answer.
 - No script checks how a question is worded or laid out. The rules for
   it are prose the skills follow.
-- A grooming session stopped early leaves at most a design written
+- A grooming session stopped before the issue is rewritten with an
+  agreed design and its criteria leaves at most a design written
   without criteria. The next session goes through the whole design
   again.
