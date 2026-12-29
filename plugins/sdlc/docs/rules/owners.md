@@ -12,14 +12,14 @@ no row names is owned by the file its name points at.
 | A linear procedure run at one moment of a run, and the briefs spawned at that moment | the file for that moment under `skills/orchestrate/lib/`, which the skill body names where it applies |
 | A loop over a gate, its remedies and its bounds | the loop's agent under `agents/` |
 | The spawn-prompt and report-consumption principles | `skills/orchestrate/SKILL.md` |
-| Which batches need a resolving install, and the plan decision item for one | `skills/orchestrate/lib/plan.md` |
+| Which batches need a resolving install, and how the plan asks for one | `skills/orchestrate/lib/plan.md` |
 | Running an approved resolving install, and what sends one to the human | `skills/orchestrate/SKILL.md` |
 | What a held branch reports, and what `reclaim` refuses and releases | the `git-tools` plugin's `git-branch-sync` skill |
 | The response to a held branch, and when `--holder-ended` is passed | `skills/orchestrate/SKILL.md`, and `agents/pr-merge-readiness.md` for a spawn of its own |
 | How long an in-progress reviewer hand-back is waited on, and when the reviewer is re-spawned | `skills/orchestrate/SKILL.md`, and `skills/git-review-pr/SKILL.md` for a standalone review |
 | What counts as a finding, when main is broken, the signs of a design flaw, and what makes a finding class | `skills/what-counts-as-a-finding/SKILL.md` |
 | The table that rules every finding, and which loop a Fix goes to | `skills/orchestrate/SKILL.md` |
-| What stops a run, what the human is asked then, and what abandon and a direction each lead to | `skills/orchestrate/SKILL.md` |
+| What stops a run, what the human is asked then, what abandon and a direction each lead to, and where a direction is kept | `skills/orchestrate/SKILL.md` |
 | What an agent does with a finding on its fixer brief | `agents/issue-fixer.md`, and `agents/docs-writer.md` in the documentation loop |
 | What a rebase-round or merge-readiness brief asks of the fixer | `agents/issue-fixer.md` |
 | When the review loop is reopened after a close-out | `skills/orchestrate/lib/pr-lifecycle.md` |
@@ -39,17 +39,15 @@ no row names is owned by the file its name points at.
 | The readiness stamp's format and hash, each `check` verdict, each `write` refusal, and the exit statuses | `bin/sdlc-readiness-stamp` |
 | The trace, the grading each stamp verdict calls for, and how a caller writes the stamp | `skills/orchestrate-readiness/SKILL.md` |
 | When a stamp is written | `skills/orchestrate-groom/SKILL.md` and `skills/orchestrate/SKILL.md`, each for its own runs |
-| Which gaps grooming repairs with no question, and the closing approval | `skills/orchestrate-groom/SKILL.md` |
+| Which gaps grooming repairs with no question, the yes to the whole design, and what a session stopped early writes | `skills/orchestrate-groom/SKILL.md` |
 
 ## Decisions and config
 
 | Fact | Owner |
 | --- | --- |
-| The decision record's format, its refusals, the class list, the printed question, and when a problem or a design gap is pending | `bin/sdlc-decision` |
-| How a skill puts a decision through a record, and the search that fills the existing-pattern slot | `skills/lib/decision-record.md` |
-| Which prompts stay outside the record, and what a record is keyed on | the asking skill's `SKILL.md` |
+| How a skill and the human come to a decision, what differs on a stopped run, and how a turn that asks ends | `skills/lib/decisions.md` |
+| What a skill asks the human as a plain question | the asking skill's `SKILL.md`, or its lib file for that moment |
 | Every config key, its values and default, the tiers, a read's aborts, and the writer procedure | `skills/lib/sdlc-config.md` |
-| What the time report's Decisions table counts | `bin/sdlc-orchestrate-analysis` |
 
 ## Review rounds
 

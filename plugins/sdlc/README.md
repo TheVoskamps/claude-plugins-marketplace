@@ -9,9 +9,10 @@ has.
 
 ## Why use it
 
-- **You are asked only what is yours to decide.** Every choice the run
-  puts to you arrives as numbered options in plain words, with the
-  evidence behind each option one reply away.
+- **A decision is talked through, not picked from a menu.** A decision
+  that is yours opens with the problem and what bears on it, in plain
+  words. You discuss it for as long as you want, and nothing changes
+  before your yes.
 - **A run does not design.** A run builds what its issues specify. When
   it cannot land its PR that way, it stops and asks you whether to
   abandon the PR or discuss it, so no run ends on a draft PR that keeps
@@ -51,8 +52,6 @@ has.
   through `gh`.
 - `.issues/repo-config.md` in the repository. Without it a run stops
   and names `/repo-config`, the command that creates it.
-- The mikefarah build of `yq`, v4 or later, on the machine. The
-  questions a run puts to you are checked with it.
 - A session in the repository's primary clone. `/sdlc:orchestrate`
   stops when it is started from a worktree.
 - For each issue you hand it: the issue is open, no open PR already
@@ -124,18 +123,20 @@ restores it.
 ### Grooming
 
 `/sdlc:orchestrate-groom` checks the issue against the readiness bar
-and lists every gap it found before its first question. An issue whose
-PR an earlier run abandoned carries the reason in an `## Abandoned`
-section, and that section is a gap: grooming puts the reason to you
-before any other gap, and raises nothing else until it is dealt with.
-It is dealt with once you have settled the change to the issue that it
-calls for, or said that the issue needs none, and the rewrite then
-removes the section. A gap the
-rewrite repairs is listed with its repair. A commitment the design
-makes with no criterion covering it is listed with no answer, because
-its criterion is proposed only in the closing approval, once the design
-is settled. Every other gap is listed with the answer the skill
-proposes. From there:
+and opens with the verdict and every gap it found. A gap the rewrite
+repairs is listed with its repair. Any other gap is listed with no
+proposed answer: you see every question before any is discussed, and
+an answer beside each would settle it before that. An issue the check
+finds ready needs no yes from you, because nothing in it changes.
+
+An issue whose PR an earlier run abandoned carries the reason in an
+`## Abandoned` section, and that section is a gap: grooming puts the
+reason to you before any other gap, and raises nothing else until it
+is dealt with. It is dealt with once you have talked through the change
+to the issue that it calls for, or said that the issue needs none, and
+the rewrite then removes the section.
+
+From there:
 
 - A gap with one possible repair is repaired without a question, and
   the final report lists it. That covers the bullets of an
@@ -153,41 +154,68 @@ proposes. From there:
   acceptance headings are not repaired this way when the body has no
   `## Acceptance` bullet to move under them: acceptance bullets under
   any other heading, and a body whose `## Acceptance` section holds
-  none, are settled in the closing approval.
-- The acceptance criteria and the files-affected list are settled
-  together in a closing approval, which `ready-rewrite-approval: auto`
-  skips. It comes once every design question has your answer, and its
-  criteria are worked out against the design as the rewrite will leave
-  it, with your answers in place. A commitment the design makes that no
-  criterion makes checkable is a gap settled there: the approval
-  proposes a criterion for it, whether or not the body already has
-  criteria. No criterion is proposed for a commitment the design does
-  not make, which is a design decision instead.
-- A commitment left with no criterion leaves the issue not ready: you
-  declined the proposed criterion and the commitment stays in the
-  design with none covering it. The final report names the commitment.
-  Nothing records a declined criterion between sessions, so the next
-  grooming session proposes a criterion for it again.
-- Every other gap is a design decision the body leaves open, and is put
-  to you as a question, one per turn. In the detailed view, or after
-  you reply `details`, each names the place in the repository that
-  already does the thing, or the search that found none.
+  none, wait for the criteria grooming writes from the agreed design.
+- A gap in the acceptance criteria, in what they cover or in the
+  files-affected list that the rewrite does not repair waits until the
+  whole design has your yes, when grooming writes the criteria and the
+  list. A design decision inside such a gap is a design question.
+- Every other gap is a design question, and is talked through per "How
+  a decision is made", one question at a time. Grooming goes on to the
+  next when you say this one is settled. No answer is final by itself:
+  a later one can reopen it, and grooming says so when it sees that it
+  does. An answer changes nothing yet, and gets no yes of its own.
 - A sentence that forbids changing a named file, directory, component
-  or behavior is such a gap, whatever its wording: "unchanged", "as
-  is", "do not touch". A frozen artifact can be left broken by the
+  or behavior is a design question, whatever its wording: "unchanged",
+  "as is", "do not touch". A frozen artifact can be left broken by the
   change around it, and the sentence would then excuse the breakage.
-  The question proposes the behavior that must still hold after the
-  change, such as "`/gh-create-identity-app` still creates a working
-  identity". The restatement you accept replaces the sentence, and a
-  criterion that tests the behavior joins the acceptance criteria.
+  The question is which behavior must still hold after the change, such
+  as "`/gh-create-identity-app` still creates a working identity". The
+  answer replaces the sentence in the design, and a criterion that
+  tests the behavior joins the acceptance criteria.
+- A statement of the repository that the body contradicts and does not
+  settle is a design question too: what happens to the statement. A
+  capability claim counts as false only when a test showed it, and
+  grooming shows the test and its output.
+- When no question is left, grooming shows the whole design as it will
+  read in the body, without its acceptance and files-affected sections,
+  and says what in it is new. You go over it as one piece, anything in
+  it can be reopened, and a change to it shows the whole of it again.
+  Your yes is to the whole, as last shown, and nothing is written to
+  the issue before it. Answers that are each right can still fail to
+  fit together, and nobody sees that when each is settled by itself.
+- After that yes, grooming writes the acceptance criteria and the
+  files-affected list from the agreed design. It adds a criterion for
+  each commitment of the design that none covers, and none for a
+  commitment the design does not make, which is a design question
+  instead. Under `ready-rewrite-approval: ask` it shows the criteria
+  and the list and waits for your yes to them. Under `auto` it prints
+  them and goes on. That key never skips the yes to the whole design.
+- Grooming then rewrites the issue, with the design, the criteria and
+  the list in one edit, and runs the check again. A design question the
+  check finds then is talked through the same way: grooming shows the
+  whole design again, and rewrites the issue again only on a new yes. A
+  gap that changes nothing in the design, such as a missing criterion,
+  needs no new yes to the design.
+- A commitment left with no criterion leaves the issue not ready: you
+  declined a criterion and the commitment stays in the design with none
+  covering it. The final report names the commitment. Nothing records a
+  declined criterion between sessions, so the next grooming session
+  proposes a criterion for it again.
 
-The status is set only when the check returns no gap, every design
-question has your answer and the closing approval is settled. A session
-that ends with any of them open leaves the issue not ready and its
-status unchanged. Only an open design question carries over: the next
-time you groom the issue, the session resumes on that question. A
-closing approval left unanswered is not resumed; the next session works
-its criteria out again.
+The status is set only when the check returns no gap and you have said
+yes to the whole design, or when the check found the issue ready at the
+start. A session that ends short of that leaves the issue not ready and
+its status unchanged.
+
+**Stopping early.** You can stop at any point. When you stop before the
+issue is rewritten with an agreed design and its criteria, grooming
+shows the design as far as the two of you have it, with what is still
+open in it, and asks whether to write that into the issue. On a yes it
+writes it, with what is open stated as open, without the acceptance and
+files-affected sections, and takes out the ones the issue had. Criteria
+come from an agreed design, and without them the readiness check never
+finds the issue ready, so the next grooming session goes through the
+whole design again.
 
 ### Re-checking an issue
 
@@ -226,7 +254,8 @@ A file the diff renames counts as changed under its old and its new
 path.
 
 `/sdlc:orchestrate-groom` writes the stamp after its final `ready`
-verdict, once no design question waits on your answer.
+verdict, once you have said yes to the whole design as the body holds
+it, or when its first check found the issue ready.
 `/sdlc:orchestrate` writes it after a `ready` verdict from a narrowed
 or full check. After a skipped check neither writes.
 
@@ -266,6 +295,14 @@ When the orchestrator, having read the files, disagrees with an
 instruction in an issue's body, it presents no plan. The run ends
 before any agent starts: it quotes the instruction, says what it
 disagrees with, and names `/sdlc:orchestrate-groom` as the next step.
+
+A batch whose change regenerates a lockfile needs an install that
+resolves versions, which runs only on your say. The plan shows the
+install command, the directory it runs in, and whether any external
+version can move. Such a plan always waits, whatever `plan-confirm`
+says. It asks one question, which names the install, and one yes covers
+the plan and the install. A batch whose install you do not say yes to
+is held out of the run.
 
 ### The seed theorem list
 
@@ -393,22 +430,21 @@ A run stops on:
   the run has are used up, such as a branch that stays held by another
   worktree, a check that fails again after its fix, or an error in the
   watch for the merge;
-- your own answer: anything but going on at a loop's end, or declining
-  to keep waiting for a merge.
+- your own answer: anything but going on at a loop's end, or anything
+  but a yes to keep waiting for a merge.
 
 Nothing more runs for the PR. The run reports what stopped it, with the
 evidence: for a design flaw the finding, the sign and the text of the
 issue that leaves the decision open, for a failure the command and its
 output or the agent's report whole, for a rebase conflict each conflict
 with both sides quoted, and for a round cap each finding still open. In
-a batch it says which issue the stop is in. It then puts one decision
-to you, with two options and no recommendation:
+a batch it says which issue the stop is in. It says what abandoning
+loses: the PR and its branches, while its issues go back to Backlog
+with no assignee. It then asks whether to abandon the PR or discuss it,
+which may end in a direction.
 
-1. **Abandon the PR.**
-2. **Discuss it**, which may end in a direction.
-
-The run offers no design and no resolution of its own. Ask what it
-thinks, and it says so.
+The run gives its view only when you ask for it. Until then it offers
+no design and no resolution, and does not say whether it has a view.
 
 A stop always has a PR to decide about. An agent that stops before its
 PR is open first pushes what it has and opens the draft PR for the
@@ -417,9 +453,10 @@ whole batch, with an empty commit when it has none.
 **Discussing.** The run answers your questions for as long as you ask
 them, and changes nothing meanwhile. A question, or a reply that leaves
 something open, is not taken as direction. When you give direction, the
-run states back what it will do, and acts only on your yes to that
-statement. The statement is stored with the decision, and the direction
-travels in the next brief. The run then resumes where it stopped. A
+run states back what it will do, asks whether to do it, and acts only
+on your yes to that statement. The direction travels in the next brief,
+and is kept per "Where a decision is kept". The run then resumes where
+it stopped. A
 loop that goes on past its round cap stops again after the rounds your
 direction gives, or after as many rounds as its configured cap when it
 gives none.
@@ -429,7 +466,7 @@ issue, and nobody edits an issue's body during a run. When one of those
 has to change, the way there is to abandon the PR and groom the issue
 again.
 
-**Abandoning.** On your pick to abandon, the run calls
+**Abandoning.** When you choose to abandon, the run calls
 `/github-prs:pr-abandon` with the reason: what stopped the run, the
 evidence, what you said when you chose to abandon and, in a batch,
 which issue the failure is in. That closes the PR, deletes its
@@ -501,98 +538,73 @@ The check and the rebase round belong to the code loop. A base that
 moves during the documentation loop, or after it, is the
 merge-readiness gate's to find.
 
-### The questions it asks you
+### How a decision is made
 
-A decision reaches you as a numbered record. Its problems are `P1`,
-`P2` and on, and each problem's options `P1.1`, `P1.2` and on. Every
-problem states what is wrong and what it causes. Every option states
-what it does and what it costs you, and rests on evidence: a quoted
-file line, or a command with its output. One option is recommended,
-with the reason, except on the decision a stopped run puts, per "A
-stopped run's decision" below.
+You and Claude come to a decision by talking it through. A decision is
+a question whose answer the two of you work out: a design question in
+grooming, or whether and how a stopped run goes on.
 
-`decision-detail` sets how a question is written and shown:
+It opens with:
 
-- `plain`, the default, is written for deciding. The problem, each
-  option, its cost and the reason say what happens and what it means
-  for you, with no file path, line number, flag name, script name or
-  quoted code. Text is quoted, inside double quotes, only when its exact
-  words are what you decide on, such as a command to approve or a
-  sentence of the issue. A quote holds no code literal, location,
-  heading marker or placeholder: a sentence the issue writes with
-  backticks is quoted without them, and its exact form is in the
-  evidence. The evidence is still gathered and checked, but not shown.
-- `detailed` is written for auditing. The wording may use the code's
-  own terms, each option is followed by its evidence, and a question
-  about a gap in an issue's design names the existing code that already
-  does the thing, or the search that found none.
+- **The problem.**
+- **The considerations.** Each is something true that bears on the
+  decision, with where it comes from. None says what to do, and one of
+  them always says what happens if nothing is done. Before a design
+  question is raised, the repository is searched for how it already
+  does the thing. What the search found is a consideration, and so is
+  that it found nothing.
+- **Claude's view**, when it has an answer it can defend: what it would
+  do, why, and what that costs or drops. When it has none, it says so.
+  It gives one view or none, never a set of answers to pick from.
 
-Reply `details` to a plain question to see its evidence: the same
-record is shown again in the detailed view, in the same words. That
-reply answers nothing, so the record stays open, unchanged, and waits
-on your choice as before.
+All of it is in plain words, the source of a consideration included.
+The exact evidence, such as the line of a file or a command with its
+output, is shown when you ask for it. The output of a test is shown
+wherever the test is reported, asked for or not.
 
-`decision-format` sets the layout a question is printed in, under
-either `decision-detail` value. How much a question shows and how it is
-laid out are set apart, so changing one never changes the other:
+From there you discuss, for as long as you want. Either of you can
+question, add a consideration or change your mind. When you ask
+something, the turn ends on the answer: the decision is not put to you
+again, and you are not asked whether it is settled. You say when it is.
+Only then are you shown what changes, and nothing changes before your
+yes to that.
 
-- `markdown`, the default, is laid out to be rendered. The record and
-  each problem get a heading, `Problem` and `Options` are bold labels
-  on lines of their own, and each option is a bullet opening on its
-  bold id, with its evidence and its cost as bullets nested under it.
-  The recommendation is the recommended option's id alone, in bold,
-  with the reason as a paragraph under it.
-- `text` is labelled lines: `Problem:`, `Options:`, `Recommendation:`
-  and `Why:` follow one another, each option's evidence and cost are
-  indented under it, and in a plain question the recommendation repeats
-  the recommended option's text beside its id. Its only markup is the
-  pair of backticks around a command given as evidence. It is the
-  layout to choose where Markdown is not rendered.
+A decision about a stopped run differs, as "When a run stops" says: the
+evidence is quoted at once, what abandoning loses stands in place of
+the considerations, and the view comes only when you ask for it. During
+a run, the decisions are about the run alone: to abandon it, or how it
+goes on within its issues. A design question is never one of them.
 
-In the Markdown layout the words of a record read as they were
-written. Markup characters in a problem, an option, a cost or a reason
-are escaped rather than rendered, a line that opens like a heading, a
-list item or a quotation stays a plain line, and leading whitespace and
-line breaks are kept. Only a code span the text itself carries renders
-as code. Evidence is shown as code: a file's path and its quoted line
-as code spans, a one-line command as a code span, and a command's
-output as a fenced block under its bullet. A command, a path or a quote
-spanning several lines is a fenced block of its own, so none of its
-lines can be read as a list item or a heading. Every span and block is
-delimited by more backticks than its text holds, so evidence holding
-backticks stays inside it.
+This assumes that no instruction you load makes Claude put a decision
+as a set of options.
 
-Ask to see an open question in the other layout and the same record is
-printed again in it, in the view `decision-detail` names. Like
-`details`, that request answers nothing and writes no new record.
+**Every other question is a plain question.** A question that is a
+means to an end, such as the plan's confirmation or whether to keep
+waiting for a merge, is asked in plain words. One whose answer is a
+value from a list, such as a status, shows the list, and says what
+happens when you pick none, where that is allowed.
 
-Reply with option ids, or in your own words. A problem your reply does
-not address stays open and is put to you again as first worded. Your
-replies are stored with the record.
+**The question comes last.** A turn that asks you something ends with
+the question, and the question ends with a question mark. You see what
+is asked without searching for it, and a tool that passes only the
+questions on, such as a Slack relay, can tell one by its question mark.
+A turn that only answers you asks nothing.
 
-A record never changes once it is asked. When you answer one with a
-question and the discussion that follows changes any part of it, a
-problem statement, an option, a recommendation or a reason, the
-decision as it now stands is asked as a new record that **supersedes**
-the old one. Superseding closes every problem still open on the old
-record, so the record you were last shown is the only one waiting on
-you, and a reply to the old one is refused with the number of the
-record that replaced it. A problem you had already picked for keeps
-its pick. The history of a decision is the chain of records that
-superseded one another.
+### Where a decision is kept
 
-Some prompts are not records: the plan's confirmation, and the
-per-theorem rulings on the seed list under `seed-review: ask`.
+A decision is kept where it takes effect, with its why:
 
-**A stopped run's decision.** The decision "When a run stops" puts is a
-record of its own kind. Its class names what stopped the run:
-`rebase-conflict` for a rebase conflict, `loop-cap-reached` for a round
-cap, and `run-adjustment` for everything else. It holds exactly two
-options, abandon and discuss, and no recommendation and no reason for
-one. It stays open through the discussion, whatever the discussion
-changes, and no later record supersedes it. It closes in one of two
-ways: on your pick to abandon, or on your yes to the run's statement of
-what it will do, which is stored as the record's reply.
+- a design, in the issue;
+- why a run was abandoned, in the issue and on the PR, where
+  `/github-prs:pr-abandon` puts it;
+- a direction that changes the PR, in the final section of the PR body,
+  with what stopped the run. When that section was already written, the
+  PR goes back to draft, per "Going back to draft", and the section is
+  written anew once the direction is carried out.
+
+A direction that changes nothing on the PR, such as to keep watching
+it, is not kept. There is no other record, because one would say again
+what the issue or the PR already says.
 
 ### The documentation loop
 
@@ -657,9 +669,9 @@ stages:
    stage, and through the stages after it again. Each poll also re-runs
    a required check that ended without a result, which sends the PR
    nowhere. One that sits unchanged for `merge-max-unchanged-polls`
-   polls brings a question: whether to keep waiting. Declining stops
-   the run. A PR closed without merging has nothing left to abandon,
-   and is only listed in the summary.
+   polls brings a question: whether to keep waiting for the merge. Any
+   answer but a yes stops the run. A PR closed without merging has
+   nothing left to abandon, and is only listed in the summary.
 
    A poll that fails on a transient error is tried again after
    `merge-poll-error-retry-seconds`, without counting as an unchanged
@@ -679,8 +691,9 @@ return to the merge-readiness stage or to a review loop first converts
 the PR to a draft and sets its issues back to In Progress, before
 anything that can move its head runs. That covers a PR the monitor
 sends back, a review loop reopened on your order or for a finding to
-fix, and the `pr-finalizer` and ready-for-review stages run again, on
-your direction, after one of them failed partway and stopped the run.
+fix, a direction of yours that changes the PR, and the `pr-finalizer`
+and ready-for-review stages run again, on your direction, after one of
+them failed partway and stopped the run.
 A ready PR can be merged, by you or by the repository's auto-merge,
 before the gate and the independent pass have seen its new head, and
 In Review says the stages before it have run on that head, so neither
@@ -907,11 +920,8 @@ worktree locked for any other reason than an agent's run is kept
 whatever the flags.
 
 `/sdlc:orchestrate-analysis <PR>` reports where a run's wall-clock time
-went and, per class of decision, how your picks compared with the
-recommendations. A superseded problem is counted as asked and in a
-column of its own, never as a pick. A stopped run's decision recommends
-nothing, so a pick on one counts as neither equal to a recommendation
-nor different from one.
+went. It lists each wait on you, with the question the run asked and
+the first line of your answer.
 
 ## What it does not do
 
@@ -1012,7 +1022,7 @@ A key set at no tier takes its default.
 
 | Key | Values | Default | What it sets |
 | --- | --- | --- | --- |
-| `plan-confirm` | `ask`, `auto`, `auto-single-batch` | `auto-single-batch` | Whether the run waits for you to confirm the plan. `ask` always waits. `auto` waits only for a plan carrying a decision. `auto-single-batch` waits for that plan and for one of more than one batch. |
+| `plan-confirm` | `ask`, `auto`, `auto-single-batch` | `auto-single-batch` | Whether the run waits for you to confirm the plan. `ask` always waits. `auto` does not wait. `auto-single-batch` waits for a plan of more than one batch. A plan with an install waits under every value. |
 | `max-issues-per-batch` | positive integer | `8` | The most issues one batch holds. A larger grouping is split into more batches. |
 | `seed-review` | `ask`, `accept-as-emitted`, `accept-recommended` | `accept-recommended` | How the seed theorem list is settled. `auto-accept` is a deprecated alias for `accept-as-emitted`. |
 | `loop-end` | `ask`, `auto-when-clean` | `auto-when-clean` | Whether the end of the code loop waits for you. |
@@ -1026,15 +1036,13 @@ A key set at no tier takes its default.
 | `merge-max-unchanged-polls` | positive integer | `720` | How many consecutive polls with no change pass before the run asks whether to keep waiting. |
 | `merge-poll-error-retry-seconds` | positive integer | `30` | The wait before a poll that failed on a transient error is tried again. |
 | `merge-poll-error-max-retries` | positive integer | `15` | How many consecutive polls failing on a transient error are retried before the next one ends the watch. |
-| `ready-rewrite-approval` | `ask`, `auto` | `ask` | Whether grooming asks you to approve the acceptance criteria and the files-affected list before it rewrites the issue's body. |
+| `ready-rewrite-approval` | `ask`, `auto` | `ask` | Whether grooming waits for your yes to the acceptance criteria and the files-affected list before it rewrites the issue's body. `auto` prints them and goes on. Your yes to the whole design is waited for under either value. |
 | `orchestrate-statuses` | list of status names | `[Todo, Ready]` | The statuses an issue may be at for `/sdlc:orchestrate` to run on it. |
 | `orchestrate-groom-statuses` | list of status names | `[Backlog, Todo, Ready]` | The statuses an issue may be at for `/sdlc:orchestrate-groom` to run on it. |
 | `follow-up-issue-type` | `repo-default`, `ask`, a type name | `repo-default` | The type a follow-up issue you order is filed with. |
 | `follow-up-issue-priority` | `repo-default`, `ask`, an option name | `repo-default` | Its priority. |
 | `follow-up-issue-status` | `repo-default`, `ask`, an option name | `repo-default` | Its status. |
 | `follow-up-issue-assignee` | `repo-default`, `ask`, `@me`, `none`, a login | `repo-default` | Its assignee. `none` files it unassigned. |
-| `decision-detail` | `plain`, `detailed` | `plain` | How a decision question is written and shown. `plain` is in plain words, with the evidence shown only when you reply `details`. `detailed` shows the evidence under each option. |
-| `decision-format` | `markdown`, `text` | `markdown` | The layout a decision question is printed in, under either `decision-detail` value. `markdown` uses headings, bold labels and nested bullets, to be rendered. `text` is indented, labelled lines, for where Markdown is not rendered. |
 | `reload-after-compact-token-budget` | integer, at least `80000` | `100000` | How much text the `reload-after-compact` hook appends after a compaction. |
 | `base-tenets-in-every-session` | `on`, `off` | `on` | Whether every session and every agent gets sdlc's base tenets, per "The base tenets". `off` leaves them to sdlc's own commands and agents. |
 
@@ -1082,7 +1090,7 @@ The verbs you run:
 | `/sdlc:git-review-pr <PR> --skill <name> [--level <low\|medium\|high\|xhigh\|max>]` | Run one review skill over one PR as a one-reviewer independent pass, outside an orchestrate run. `--level` is required with `--skill code-review` and refused with any other skill. |
 | `/sdlc:orchestrate-cleanup <PR> [--stale-locks] [--review-state] [--dry-run]` | Remove what one merged or closed PR left behind, keeping the worktrees of agents that may still be running and touching no scratchpad, then bring the default branch up to date. |
 | `/sdlc:orchestrate-cleanup --all [--scratchpad] [--tmp] [--stale-locks] [--review-state] [--dry-run]` | Remove what every run left in the repository, after one go-ahead, keeping what a running agent or session may still use unless `--scratchpad` or `--tmp` asks for it. |
-| `/sdlc:orchestrate-analysis <PR>` | Report where one run's wall-clock time went, and how your picks compare with the recommendations per class of decision. |
+| `/sdlc:orchestrate-analysis <PR>` | Report where one run's wall-clock time went, each wait on you included. |
 | `/sdlc:orchestrate-slug <issue>…` | Print a name for the Claude Code session that works on the issues: a complete plain-English phrase from their titles, in sentence case, then each issue as `#N` in the order given, the whole line at most 80 characters. Writes nothing. |
 | `/sdlc:tenets-test "<numbered list of tenets>"` | Grade each tenet in the list against sdlc's rules for writing a tenet, pass or fail with the evidence, then test the list as a set: whether each tenet settles a decision no other does, and whether each pair that can conflict has the intended winner. A tenet that another in the list overrides is left out of those tests across the list. Reads no issue and changes nothing. |
 | `/sdlc:sdlc-config-global` | Create or update the global user config. Interactive. |
@@ -1217,11 +1225,10 @@ issue's state, and an issue whose state is unread counts as open.
 | --- | --- |
 | `sdlc-agent-result-persist` | Writes and reads the review pipeline's state, and derives from it where a round stands, each theorem's disposition and severity, the verdicts and the posted review. |
 | `sdlc-final-review-persist` | Stores a PR's independent passes: `begin` starts a pass on a head with the reviewers it expects, `result` stores one reviewer's verdict and detail, `print-pass` prints the latest pass, or the latest on a given head, with its verdict and each reviewer's, and `print-detail` prints one reviewer's detail. |
-| `sdlc-decision` | Checks and stores a decision record and prints its question, stores your answer, prints a record or its question again, and reports whether a design question still waits on you. `ask` requires `--detail <plain\|detailed>`, the view it prints the question in, and `--format <markdown\|text>`, the layout; without either, or with any other value, it exits 2 and stores nothing. Under either view it refuses a record with an option lacking evidence. A record of class `run-adjustment`, `rebase-conflict` or `loop-cap-reached` is a stopped run's: `ask` refuses one that carries a recommendation or a reason, or that holds anything but two options, abandon then discuss, and still requires a recommendation and a reason of every other class. `answer` closes such a record on a pick of its abandon option, or on `none` with the statement you said yes to as the reply, and refuses a pick of the discuss option, which settles nothing. Its log and `print` hold `none` where the recommendation stands. Under `plain` it also refuses, with exit 3 and a message naming the slot and the form, a record whose problem, option text, cost or reason holds any of these, whatever quote marks surround it: a backticked literal; a `<path>:<line>`; a Markdown heading marker, two to six `#` and a space; or a placeholder, lowercase letters, digits, hyphens or underscores between `<` and `>`, such as `<url>`. A single `#` before a number, as in an issue reference, is no heading marker, and a placeholder holding an uppercase letter or a space, such as `<N>`, is not refused. The check keys on forms that are code wherever they appear, never on punctuation: whether a quote is worth showing is the writer's to judge. `question --detail <plain\|detailed> --format <markdown\|text>` prints any record in the view and layout named, whatever `ask` was given, and with neither flag prints the question as `ask` printed it. `question` takes the two flags together: either one without the other is a usage error, as is `--format` on `answer`, `print` or `pending`. The view and the layout change nothing else about a record: its option ids, its log, the files it stores, and what `answer`, `print` and `pending` do with it are the same under either. `ask --supersedes <n>` stores a record that stands in for record `<n>` and closes each problem still open on it as superseded, or does neither; it refuses when record `<n>` does not exist or has no open problem. A superseded problem is closed: `pending` does not report it, `answer` refuses it, and `print` shows it as `superseded by <m>`, `<m>` the record that replaced it. |
 | `sdlc-readiness-check` | Refuses an issue that is closed, closed by an open PR, named by a local branch or at a status not allowed; otherwise grades the mechanical acceptance bullets of its body against the tree and prints one line per gap, an `## Abandoned` section being a gap and no refusal. |
 | `sdlc-readiness-stamp` | `check` reads an issue's readiness stamp and prints whether a re-check can be skipped, narrowed to a diff, or has to run in full; `write` records a `ready` verdict as the stamp, refusing unless the working tree is clean and at the tip of the default branch; `write --fast-forward` brings the checkout to the tip of the default branch before stamping, and refuses when a file the stamp lists changed on the way there. |
 | `sdlc-orchestrate-cleanup` | Removes worktrees, local branches and scratch for one merged or closed PR, or for the whole repository with the scratchpads of its dead sessions, keeping what a running agent or session may still use unless `--scratchpad` or `--tmp` is passed, then brings the default branch up to date. |
-| `sdlc-orchestrate-analysis` | Prints the time report and the per-class decisions table behind `/sdlc:orchestrate-analysis`. Writes nothing. |
+| `sdlc-orchestrate-analysis` | Prints the time report behind `/sdlc:orchestrate-analysis`. Writes nothing. |
 | `sdlc-pr-monitor` | Polls one ready PR until it merges, closes unmerged, falls behind or into conflict, has a required check failing or a review requesting changes, or sits unchanged for the configured number of polls, retrying a poll that fails on a transient error. Its last line names the outcome, `CHECKS FAILING` and `CHANGES REQUESTED` among them, the first when both hold. Its one change on GitHub is the re-run of a required check that did not run, through `sdlc-pr-blockers --rerun` on each poll of a PR neither behind nor in conflict; it changes nothing in the repository, and its one write is a temporary file it removes on exit. |
 | `sdlc-pr-blockers` | Prints what blocks an open PR that a run can act on, one line each and nothing when there is none: `failing` for a required check that ran and did not pass, `not-run` for a required check that was cancelled, failed to start or went stale, and `changes-requested` for a standing review requesting changes, by a reviewer with write access, that is not the run's own and that no PR comment by the authenticated user marks handled. A check that is optional, queued, running or never created is no blocker. `--rerun` also re-runs each `not-run` check of a GitHub Actions run: at once on the run's first attempt, and on a later attempt only 30 minutes after it ended. A read of a run's attempt or a re-run request that GitHub refuses is reported on stderr and leaves the exit status alone, and a job whose run could not be read is not re-run. Keeps no state. |
 | `sdlc-pr-round` | Prints the number of the review round under way on a PR. |
@@ -1332,12 +1339,16 @@ Outside every repository, the review state. With `<repo-dir>` for
 | `<round-dir>.voided-<instant>/` | The whole directory of a round whose branch moved under it, set aside. |
 | `<repo-dir>/pr<pr>/agents` | One record per agent spawned for the PR, which is how the cleanup finds the PR's worktrees. |
 | `<repo-dir>/pr<pr>/final-review/pass<k>/` | One independent pass of the PR: the head it ran on, the reviewers it expected, and each reviewer's verdict and detail. |
-| `<repo-dir>/pr<pr>/decisions/<n>/` | One decision put to you about the PR: the record, the question as printed, a log of what was asked, picked and superseded, and your replies verbatim, or, for a stopped run's decision closed on a direction, the statement you said yes to. |
-| `<repo-dir>/issue<N>/decisions/<n>/` | The same, for a decision asked before a PR exists: a grooming session's, or a batch's before its PR is open. |
 
 A PR's directory is kept through the merge and is deleted only by
-`/sdlc:orchestrate-cleanup --review-state`. No command of this plugin
-removes an `issue<N>/` directory.
+`/sdlc:orchestrate-cleanup --review-state`.
+
+A decision is not part of this state: it is kept in the issue or on
+the PR, per "Where a decision is kept". A version before 0.130.0 stored
+each decision under `<repo-dir>/pr<pr>/decisions/` and
+`<repo-dir>/issue<N>/decisions/`. Nothing reads those directories any
+more, and no command of this plugin removes an `issue<N>/` directory,
+so one left there is yours to delete.
 
 Also outside every repository:
 
@@ -1400,7 +1411,3 @@ plugin for that name finds them all.
 | `github-prs` | Every PR read and write, `/pr-abandon` included. Version 0.16.0 or later, the first whose `/pr-abandon` takes the reason a PR was abandoned for. |
 | `cc-tools` | `claude-home`, which prints Claude Code's config directory. Version 0.12.0 or later, the first with `claude-home`. |
 | `github-tools` | `github-ref`, which parses every issue and PR reference a skill, agent or executable is given, and resolves the checkout's `origin` remote to the repository a run works in, and `github-whoami`, which prints the user's name that every PR post is signed with. |
-
-`yq`, the mikefarah build at v4 or later, comes with no plugin and is
-installed on the machine. Without it `sdlc-decision` exits with an
-error in place of asking a question.

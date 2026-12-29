@@ -1,5 +1,101 @@
 # sdlc changelog
 
+## 0.130.0 — 2026-12-29
+
+A decision is no longer put to you as a form with options and a
+recommendation. You and Claude talk it through until you say it is
+settled, and nothing changes before your yes. Until now the options
+were the agent's own, made up because the form demanded at least two,
+and each question was settled apart from the others, so a design was
+never looked at as a whole.
+
+**Two config keys are removed: `decision-detail` and
+`decision-format`.** No question is laid out by a script any more, so
+there is no view or layout to choose. A config file that still sets
+either is read as before, and the key is ignored. Remove it when you
+next edit the file.
+
+**`yq` is no longer needed.** The `sdlc-decision` script, the only part
+of the plugin that used it, is gone.
+
+How a decision is made:
+
+- **It opens with the problem and the considerations.** A consideration
+  is something true that bears on the decision, with where it comes
+  from. None says what to do, and one always says what happens if
+  nothing is done. How the repository already does the thing is one of
+  them.
+- **Claude gives one view or none**, never a set of answers to pick
+  from. A view says what it would do, why, and what that costs or
+  drops. When it has no answer it can defend, it says so.
+- **It is written in plain words.** Ask for the exact evidence and it
+  is shown. The output of a test is shown wherever the test is
+  reported. The replies `details` and a request for the other layout no
+  longer mean anything special.
+- **A question of yours gets an answer, and the turn ends there.** The
+  decision is not put to you again, and you are not asked whether it is
+  settled. You say when it is.
+- **A turn that asks you something ends with the question**, and the
+  question ends with a question mark.
+
+Grooming:
+
+- **The opening list of gaps proposes no answer to a design question.**
+  A sentence that forbids a change, and a repository statement the
+  issue contradicts, are design questions like any other.
+- **Design questions are talked through one at a time, and none is
+  final by itself.** When no question is left, `/sdlc:orchestrate-groom`
+  shows the whole design as it will read, with what is new in it, and
+  your yes is to the whole.
+- **The criteria and the files-affected list are written after that
+  yes**, and go into the issue in the same edit as the design.
+  `ready-rewrite-approval` now decides only whether those two wait for
+  a yes of their own. Under `auto` they are printed and the rewrite
+  goes on. Neither value skips the yes to the whole design.
+- **A session you stop early can write the design so far into the
+  issue**, on your yes, with what is still open stated as open and
+  without acceptance and files-affected sections. The issue is then not
+  ready. No open question is stored for the next session to resume on:
+  it goes through the whole design again.
+- **The readiness check's line for a contradicted capability claim**
+  quotes the test and its output and says whether the test showed the
+  claim false. It no longer proposes deleting the statement.
+
+During a run:
+
+- **A stopped run says what abandoning loses, then asks whether to
+  abandon the PR or discuss it.** It gives its view only when you ask,
+  and does not say whether it has one.
+- **A direction that changes the PR is kept in the final section of the
+  PR body**, with what stopped the run. When that section was already
+  written, the PR goes back to draft and the section is written anew.
+  A direction that changes nothing on the PR is kept nowhere.
+- **A plan with an install always waits**, whatever `plan-confirm`
+  says. It shows the command, the directory and whether an external
+  version can move, and asks one question that names the install. One
+  yes covers the plan and the install, and a batch whose install gets
+  no yes is held out of the run. With no install on the plan,
+  `plan-confirm: auto` never waits.
+- **A loop's end that waits, a merge that does not come, and a value to
+  pick from a list** are asked as plain questions. At a loop's end and
+  at the wait for a merge, any answer but going on stops the run.
+
+Removed with the form:
+
+- **Nothing stores the questions put to you or your answers.** A
+  decision is kept where it takes effect: a design in the issue, the
+  reason a PR was abandoned in the issue and on the PR, and a direction
+  in the PR body. The `decisions/` directories earlier versions wrote
+  under the review state are read by nothing. Those of a PR go with
+  `/sdlc:orchestrate-cleanup --review-state`; an `issue<N>/` directory
+  is yours to delete.
+- **`/sdlc:orchestrate-analysis` prints no decisions table.** It still
+  lists each wait on you, with the question and the first line of your
+  answer.
+- **The `sdlc-decision` executable is gone**, with the numbered
+  records, option ids, recommendations, decision classes and
+  superseding records it kept.
+
 ## 0.129.0 — 2026-12-28
 
 A run of `/sdlc:orchestrate` no longer designs as it goes. It rules on

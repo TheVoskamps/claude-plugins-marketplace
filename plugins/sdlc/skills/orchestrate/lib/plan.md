@@ -83,17 +83,18 @@ manifest, such as `package.json` or `pnpm-workspace.yaml`, is no
 trigger, whatever its tag. Read the section and nothing else: no prose
 decides it.
 
-Such a batch is a decision item on the plan, whose problem states:
+Such a batch's install goes on the plan, which shows:
 
 - the install command that will run;
 - the directory it runs in;
 - whether any external version can move — no when every specifier the
   change touches is `catalog:` or `workspace:*`, yes otherwise.
 
-Its options are running the install as stated and holding the batch
-out of this run. The human's pick of the option that runs the install
-is the explicit direction the install needs. Until the human gives it,
-the batch does not spawn, whatever else the plan confirm settles.
+A plan with an install always waits, whatever `plan-confirm` says. Its
+question names the install, and one yes covers the plan and the install:
+that yes is the explicit direction the install needs. A batch whose
+install the human does not say yes to is held out of the run, whatever
+else the reply settles.
 
 ## Present the plan
 
@@ -119,34 +120,31 @@ Batch B branch slug: <compound-slug>
 Batch criteria applied: <one line per batch of two or more — which of
 shared-change-surface / internal-dependency / size it turned on, and
 the conflict-cost-vs-blocking-cost call you made>
-Decision items: <one line per batch that needs a resolving install, its
-problem id from the decision record below and what it is about — or
-"none">
+Installs: <one line per batch that needs a resolving install: the batch,
+the command, the directory, and whether an external version can move —
+or "none">
 
 ### Wave 1 (parallel): Batch A, Batch B
 ### Wave 2 (after Wave 1 PRs open): Batch C
 
-Ready to proceed? (y to continue, or give me adjustments — e.g.
-"split 102 out of B" or "merge 101 into B")
+Reply y to continue, or give me adjustments — e.g. "split 102 out of B"
+or "merge 101 into B".
+
+Ready to proceed?
 ```
 
-The decision items are one decision record, put to the human through
-`sdlc-decision` as the skill's "Putting a decision to the human" says,
-one problem per item, keyed on the first member of the first batch
-that carries one. Each problem states the three points above, with the
-options above. Under `decision-detail: plain`, it
-quotes the install command and its directory inside double quotes,
-holding no form the plain check refuses. The rest of the record is
-plain. A plan carrying a
-decision item always waits, and ends with what `sdlc-decision ask`
-printed in place of the `Ready to proceed?` prompt: the reply both
-settles the items and confirms the plan, and an adjustment in it is a
-regrouping instruction as below.
+On a plan with an install, say above the last line that a batch whose
+install gets no yes is held out of the run, and make the last line one
+question that names each install:
 
-Whether you then wait is what `plan-confirm` calls for. A plan that
-waits ends with the `Ready to proceed?` prompt, or the decision
-record's question, and that ends your turn. A plan that does not wait
-ends with
+```text
+Ready to proceed, running `<command>` in <directory> for Batch <X>?
+```
+
+Whether a plan without an install waits is what `plan-confirm` calls
+for. A plan that
+waits ends with its question, and that ends your turn. A plan that does
+not wait ends with
 `Proceeding without confirmation (plan-confirm: <value>).` in place of
 the prompt, and Execution starts in the same turn.
 
@@ -154,7 +152,7 @@ A plan that waits is the human's escape hatch on grouping, and the only
 cheap moment for it: regrouping before any spawn is free, and after a
 branch carries commits and a PR it is not. Accept a regrouping
 instruction — re-emit the table with the change applied, and wait on
-the re-emitted plan as `plan-confirm` calls for.
+the re-emitted plan as on the first.
 
 A generator tier the human names unprompted at the plan — `low`,
 `medium`, `high` or `xhigh` — is a `--generator-effort` override for

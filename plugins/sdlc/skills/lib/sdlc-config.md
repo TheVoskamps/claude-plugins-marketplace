@@ -85,16 +85,13 @@ merge-poll-interval-seconds: 300
 | `follow-up-issue-priority` | `repo-default` \| `ask` \| an option name | `repo-default` |
 | `follow-up-issue-status` | `repo-default` \| `ask` \| an option name | `repo-default` |
 | `follow-up-issue-assignee` | `repo-default` \| `ask` \| `@me` \| `none` \| a login | `repo-default` |
-| `decision-detail` | `plain` \| `detailed` | `plain` |
-| `decision-format` | `markdown` \| `text` | `markdown` |
 
 - **`plan-confirm`** — whether the orchestrator waits for the human's
   confirmation of the plan before Execution. The plan is presented
-  under every value. `ask` always waits. `auto` continues to Execution
-  without waiting unless the plan's `Decision items` line is not
-  `none`. `auto-single-batch` continues without waiting when the plan
-  has exactly one batch and its `Decision items` line is `none`, and
-  waits otherwise.
+  under every value, and a plan with an install waits under every
+  value. `ask` always waits. `auto` continues to Execution without
+  waiting. `auto-single-batch` continues without waiting when the plan
+  has exactly one batch, and waits otherwise.
 - **`max-issues-per-batch`** — the most issues one batch holds. A batch
   the grouping would make larger is split into more batches.
 - **`seed-review`** — `ask` stops for the human's ruling on the seed
@@ -123,13 +120,13 @@ merge-poll-interval-seconds: 300
   The files past it are listed by path, to be read before acting on
   them. The table's floor holds an orchestrate run's own skill, lib
   and interface files past its opening: these files under
-  `plugins/sdlc/skills/`, about 59k tokens as the hook counts them:
+  `plugins/sdlc/skills/`, about 57k tokens as the hook counts them:
   `orchestrate/SKILL.md`, `orchestrate/lib/issue-lifecycle.md`,
   `orchestrate/lib/pr-lifecycle.md`, `orchestrate/lib/wrap-up.md`,
   `orchestrate-readiness/SKILL.md`,
   `agent-result-persist-interface/SKILL.md`,
   `theorem-agents-interface/SKILL.md`,
-  `what-counts-as-a-finding/SKILL.md`, `lib/decision-record.md` and
+  `what-counts-as-a-finding/SKILL.md`, `lib/decisions.md` and
   `lib/sdlc-config.md`. Any other skill the run invokes, the base
   tenets, and the files its own work reads, are not counted; the
   floor's headroom above those files covers them. Any line of a tier
@@ -190,12 +187,12 @@ merge-poll-interval-seconds: 300
   level or with `ultra` included, is outside the key's allowed values.
   A file writes an entry holding a colon single-quoted, as in
   `independent-review-reviewers: ['code-review:high', security-review]`.
-- **`ready-rewrite-approval`** — whether `/sdlc:orchestrate-groom` asks
-  the human to approve the acceptance criteria and the files-affected
-  list before it rewrites an issue's body. `ask` asks that closing
-  question. `auto` rewrites the body without it once every design gap
-  has the human's stored answer, and prints the criteria and the file
-  list it wrote.
+- **`ready-rewrite-approval`** — whether `/sdlc:orchestrate-groom`, once
+  it has written the acceptance criteria and the files-affected list
+  from the agreed design, waits for the human's yes to them before it
+  rewrites an issue's body. `ask` shows them and waits. `auto` prints
+  them and goes on without asking. Under either value the human's yes to
+  the whole design comes first, and is waited for.
 - **`orchestrate-statuses`**, **`orchestrate-groom-statuses`** — the
   statuses an issue may be at for `/sdlc:orchestrate` and for
   `/sdlc:orchestrate-groom` respectively to run on it. Each skill passes
@@ -237,10 +234,6 @@ merge-poll-interval-seconds: 300
   The size has no key: a configured size slot gets `--size` with the
   option `/issue-create`'s size evaluation heuristic picks from the
   issue's body.
-- **`decision-detail`** — the view a decision record is written for and
-  printed in.
-- **`decision-format`** — the layout a decision question is printed
-  in, under either `decision-detail` value.
 
 ## Reading
 

@@ -160,8 +160,7 @@ github-ref item --type issue '<issue>'
 ```
 
 The issue's `<N>` from here on is its number
-field, and its `<ISSUE_REF>` its canonical reference, which a script's
-`--issue` flag takes. Every brief the run writes names each issue as
+field. Every brief the run writes names each issue as
 `#<N>` and the PR as `#<n>`, `<n>` being the PR's number field, never
 by a longer reference: issue and PR numbers share one namespace per
 repository.
@@ -248,8 +247,8 @@ batched` line.
 When, having read the files, you disagree with an instruction in an
 issue's body, the run ends here, before any agent spawns. Quote the
 instruction, say what you disagree with, and name
-`/sdlc:orchestrate-groom <N>` as the next step. It is no decision item
-on the plan: no run works from a spec it disagrees with, and none
+`/sdlc:orchestrate-groom <N>` as the next step. Do not put it to the
+human on the plan: no run works from a spec it disagrees with, and none
 changes one.
 
 ### Group the issues, present the plan, and wait
@@ -478,24 +477,21 @@ your scratchpad with what you would do about it, until both places that
 list it have it: the scope notes you hand `pr-finalizer`, and "Needs
 Your Attention" in the summary. File no issue for it yourself.
 
-### Putting a decision to the human
+### Asking the human
 
-You put a decision to the human — any question that asks the human to
-choose, anywhere in the run, a plan's decision item included — only by
-printing what `sdlc-decision ask` printed for it. Read
-`skills/lib/decision-record.md` the first time a turn raises one, and
-put every decision through it. Kernel: what `ask` printed goes last in
-the reply and ends the turn. Two prompts are not decisions and keep
-their own shapes, because each asks for a ruling on a whole artifact
-shown above it: the plan's confirmation prompt, and the per-theorem
-rulings on the seed list under `seed-review: ask`. Asking for the issue
-numbers an invocation left out is not one either: it offers nothing to
-choose between, and no issue exists yet to key a record on.
+Read `skills/lib/decisions.md` before the first turn of the run that
+asks the human something, the plan's included. Kernel: a decision is
+talked through until the human says it is settled, nothing changes before
+their yes, and a turn that asks ends on its question.
 
-Key a record on `--pr <PR_REF>`, or, before the batch's PR exists, on
-the batch's first member as `--issue <ISSUE_REF>`. The
-primary clone holds the default branch, so a line on the PR branch is
-text no file there holds, cited as the decision-record file says.
+During a run, you and the human decide only about the run: abandon it,
+or how it goes on within its spec. A design question is never one of
+those decisions.
+
+Every other question is a plain question in your own words. One whose
+answer is a value from a list, such as a status or a field of a
+follow-up issue, shows the list, and says what happens when the human
+picks none, where that is allowed.
 
 ### A run that stops asks the human
 
@@ -511,18 +507,16 @@ the evidence quoted: for a design flaw, the finding, the sign, and the
 text of the issue that leaves the decision open; for a failure, the
 command and its output, or the teammate's report whole; for a rebase
 conflict, each conflict with both sides quoted; for a round cap, each
-finding still open. In a batch, say which issue it is in. Then put one
-decision to the human, per "Putting a decision to the human": abandon
-the PR, or discuss it, which may end in a direction. The abandon option
-says what is lost: the PR and its branches, while its issues go back to
-Backlog with no assignee. The record's class is `rebase-conflict`
-for a rebase conflict, `loop-cap-reached` for a round cap, and
-`run-adjustment` for everything else.
+finding still open. In a batch, say which issue it is in. Say what
+abandoning loses: the PR and its branches, while its issues go back to
+Backlog with no assignee. Then ask whether to abandon the PR or discuss
+it, which may end in a direction.
 
-**Offer no design and no resolution of your own**, in the report, the
-record or the discussion. When the human asks what you think, say so.
+**Give your view only when the human asks for it.** Until then, offer no
+design and no resolution, in the report or the discussion, and do not
+say that you have a view or that you have none.
 
-**The PR exists before the decision is put.** An agent that stops before
+**The PR exists before you ask.** An agent that stops before
 the PR is open pushes and opens it itself. When a report names no PR,
 open the draft PR yourself from the batch's branch, pushing that branch
 first when it is not on `origin`: run `/github-prs:pr-create <N…>
@@ -532,12 +526,22 @@ skill posts it. Make the link step and the round-0 write of
 `skills/orchestrate/lib/pr-lifecycle.md` on a PR that has not had them.
 
 **Discuss for as long as the human does, and change nothing meanwhile.**
-Answer each question. A question, or a reply that leaves something open,
+Answer each question, and end that turn on the answer. A question, or a
+reply that leaves something open,
 is not direction. When the human gives direction, state back what you
-will do and end the turn. Act only on the human's yes to that statement.
-On the yes, store the statement on the record, per
-`skills/lib/decision-record.md`, and put the direction on the next
+will do, and end the turn asking whether to do it. Act only on the
+human's yes to that statement. On the yes, put the direction on the next
 brief. The direction answers this stop alone.
+
+**A direction that changes the PR is kept in the PR's final section**,
+with what stopped the run. Hold both in your scratchpad until the PR is
+merged, closed or abandoned, and hand them to every `pr-finalizer`
+spawned for it, among the scope notes. When the PR's close-out has
+already written that section, run the return-to-draft procedure of
+`skills/orchestrate/lib/pr-lifecycle.md` before you act on the
+direction, and the close-out again once it is carried out, which writes
+the section anew. A direction that changes nothing on the PR, such as to
+keep watching it, is kept nowhere.
 
 **Direction never changes the problem, the tenets or the design.** When
 one of those has to change, say so: the way there is to abandon the PR
@@ -552,7 +556,7 @@ names. A loop that goes on
 past its cap stops again, the same way, after the rounds the direction
 gives, or after as many rounds as its configured cap when it gives none.
 
-**On a pick to abandon**, in order:
+**When the human chooses to abandon**, in order:
 
 1. Write the reason to a file under
    `<repo-root>/.claude/tmp/orchestrate-<issue-number>/`: what stopped
@@ -625,7 +629,7 @@ assessment into the next move. On `seed not generated`, or a reviewer
 that returned no seed, there is no branch and no work to lose: spawn
 nothing for the batch, move its issues back per
 `skills/orchestrate/lib/issue-lifecycle.md` → "Backlog, and unassign,
-when the seed fails", put no decision, and say in the summary what
+when the seed fails", ask the human nothing, and say in the summary what
 failed. Hold the list, the
 assessment, the tier and the agent ids — the reviewer's and both
 children's — in your scratchpad; the generator's spawn is recorded,
@@ -651,9 +655,9 @@ it, not as recommended. A recommendation applies only when the human
 adopts it — all at once, by saying to apply the recommendations, or
 individually, by naming it — except under `seed-review:
 accept-recommended`, where the human adopted every recommendation in
-advance by choosing that value in config. Under `seed-review: ask` this
-is a question and ends your turn: write nothing until the human has
-ruled. You carry no review vocabulary on the human's behalf — a merged,
+advance by choosing that value in config. Under `seed-review: ask`, end
+the turn asking the human for the rulings, and write nothing until the
+human has ruled. You carry no review vocabulary on the human's behalf — a merged,
 split, rewritten or added claim is the human's words, quoted, per
 "Posting the human's review adjustments as a PR comment", and a claim
 the assessor proposed becomes one only when the human adopts it — with
@@ -713,8 +717,8 @@ For a batch of one, drop the batch scaffolding: the opening line reads
 "You are fixing issue `#<N>` in this repo", and the
 `Implementation order`, `Compound slug`, and `Why these are batched`
 lines all go away. The `Approved resolving install` line goes in only
-for a batch whose resolving-install decision item the human approved
-at the plan, with the command and directory that item stated.
+for a batch whose install the human said yes to
+at the plan, with the command and directory the plan showed.
 
 ### When a developer stops for the approved resolving install
 
@@ -1383,11 +1387,10 @@ documentation loop run on a `documentation loop needed` return leaves
 the PR's draft state and its issues' statuses as it found them. A loop
 ends when a round leaves no finding the table says to fix, and its
 end then does what the resolved value of its key calls for, as
-`skills/lib/sdlc-config.md` defines that key: put the end to the human
-and wait, or start the next stage with no question. An end put to the
-human is a decision, per "Putting a decision to the human", with
-starting the next stage and stopping as its options. Any answer but
-going on is a stop, per "A run that stops asks the human". Read the
+`skills/lib/sdlc-config.md` defines that key: ask the human and wait, or
+start the next stage with no question. An end that waits is a plain
+question: whether to go on to the next stage, named. Any answer but
+going on stops the run, per "A run that stops asks the human". Read the
 findings a round left
 off the PR's stored round state, never off the reviewer's report:
 
@@ -1427,8 +1430,7 @@ findings the round has from anywhere else are ruled beside them.
    - A **question** whose fixer report has a `Main broken:` line other
      than `none` gets its entries ruled, per "Rule every finding by one
      table". Any other question, and **`Failed:`**, a step it ran that
-     failed, stop the run, per "A run that stops asks the human": a
-     conflict the fixer could not resolve is a `rebase-conflict`. A
+     failed, stop the run, per "A run that stops asks the human". A
      direction goes in the brief of a new `pr-merge-readiness` spawn,
      keyed to the state and cause the question named; it runs the gate
      afresh and carries on from there. A direction on a `BEHIND` or
@@ -1475,11 +1477,10 @@ findings the round has from anywhere else are ruled beside them.
      terminal state, then step 3, then `pr-monitor` again.
    - **Closed without merging** — nothing is left to abandon: the PR's
      stages are done, and the summary lists it.
-   - **No change after its poll bound** — a decision whether to keep
-     waiting, per "Putting a decision to the human", whose options are
-     to keep waiting and to stop. On a pick to keep waiting, spawn
-     `pr-monitor` again. A pick to stop is a stop, per "A run that stops
-     asks the human".
+   - **No change after its poll bound** — a plain question: whether to
+     keep waiting for the merge. On a yes, spawn
+     `pr-monitor` again. Any other answer stops the run, per "A run that
+     stops asks the human".
    - **The script's error** — the run stops, with the error quoted
      verbatim and the state the last poll found, if any poll ran.
 
