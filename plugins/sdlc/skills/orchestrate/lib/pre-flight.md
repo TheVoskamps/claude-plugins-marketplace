@@ -73,8 +73,6 @@ sdlc config:
   follow-up-issue-priority: ask (shared repo)
   follow-up-issue-status: repo-default (default)
   follow-up-issue-assignee: none (repo user)
-  decision-detail: plain (default)
-  decision-format: markdown (default)
 ```
 
 A value resolved from a deprecated alias prints as the value it stands

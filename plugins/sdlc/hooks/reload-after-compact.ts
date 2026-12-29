@@ -25,12 +25,12 @@ import {
 export const DEFAULT_BUDGET = 100000;
 /**
  * The smallest budget a config tier may set. It holds an orchestrate run's own skill, lib and
- * interface files past its opening: these files under `skills/`, about 59k tokens as this hook
+ * interface files past its opening: these files under `skills/`, about 57k tokens as this hook
  * counts them: `orchestrate/SKILL.md`, `orchestrate/lib/issue-lifecycle.md`,
  * `orchestrate/lib/pr-lifecycle.md`, `orchestrate/lib/wrap-up.md`,
  * `orchestrate-readiness/SKILL.md`, `agent-result-persist-interface/SKILL.md`,
  * `theorem-agents-interface/SKILL.md`, `what-counts-as-a-finding/SKILL.md`,
- * `lib/decision-record.md` and `lib/sdlc-config.md`. Any other skill the run invokes, the base
+ * `lib/decisions.md` and `lib/sdlc-config.md`. Any other skill the run invokes, the base
  * tenets, and the files its own work reads, are not counted; the floor's headroom above those
  * files covers them.
  */

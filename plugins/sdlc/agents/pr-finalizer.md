@@ -501,8 +501,9 @@ The rest of the section belongs to no type, and carries:
   would do about it, as your brief words both — worded as the
   orchestrator's ruling, never as the human's rejection — a
   finding the human rejected and on what grounds, a direction the human
-  gave on a stop, any other ruling, the orchestrator's or the human's,
-  that the rounds do not carry, a deferral to a
+  gave on a stop that changed the PR, with what stopped the run, also
+  when a previous run already wrote this section, any other ruling, the
+  orchestrator's or the human's, that the rounds do not carry, a deferral to a
   follow-up issue, an opener's `Re-sign failed:` line, quoted,
   `docs-writer`'s per-file list of the documentation it changed, as
   your brief carries it, and each PR-body claim the run made stale,

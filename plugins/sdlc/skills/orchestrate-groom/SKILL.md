@@ -1,6 +1,6 @@
 ---
 name: orchestrate-groom
-description: Assess whether an issue is specified well enough for /sdlc:orchestrate to run without mid-run escalation, resolve gaps interactively, rewrite the body in place and re-check it, write the readiness stamp once the check passes, and set its status to the repo's orchestrate-ready status where one is configured.
+description: Assess whether an issue is specified well enough for /sdlc:orchestrate to run without mid-run escalation, talk its open design questions through with the human until the whole design has the human's yes, rewrite the body in place with that design, its acceptance criteria and its files-affected list, re-check it, write the readiness stamp once the check passes, and set its status to the repo's orchestrate-ready status where one is configured.
 ---
 
 # Orchestrate Groom
@@ -14,8 +14,9 @@ they are sound enough that an
 question the body should have answered.
 
 Run this **in the main session**, not in a subagent. The whole point
-is the conversation with the user: you surface gaps, propose answers,
-and the user decides. A subagent cannot ask, so it would have to
+is the conversation with the user: you surface what is open, the two of
+you work the design out, and the user says when it is settled. A
+subagent cannot ask, so it would have to
 answer the open design questions itself — which is the exact failure
 this skill exists to prevent.
 
@@ -35,6 +36,14 @@ value beside the tier it came from, one `<key>: <value> (<tier>)` line
 per key, under an `sdlc config:` line. Throughout the rest of the run,
 each key's name means its resolved value.
 
+## Asking the user
+
+Read `skills/lib/decisions.md` before the first turn that asks the user
+something, and come to every design question's answer the way it says.
+Kernel: open with the problem and the considerations, give one view or
+none and never a set of options, and end a turn that asks on its
+question.
+
 ## Invocation
 
 ```text
@@ -52,30 +61,14 @@ it first, with:
 github-ref item --type issue '<issue>'
 ```
 
-`<N>` below is its number field, and `<ISSUE_REF>`,
-which every record key and flag this skill passes on names the issue
-by, its canonical reference.
+`<N>` below is its number field.
 
 Once the config is resolved, if
-`$ARGUMENTS` is empty, ask which issue to groom before proceeding;
-that is not a decision, since it
-offers nothing to choose between and no issue exists yet to key a
-record on. If it names more than one, put to the user which single
-issue to groom as a decision, per "Putting a decision to the user",
-keyed on the first issue named, with the issues named as its options —
+`$ARGUMENTS` is empty, ask which issue to groom before proceeding. If it
+names more than one, list the issues named, say that picking none grooms
+no issue and ends the session, and ask which single one to groom —
 grooming is a conversation per issue, and interleaving two of them
-loses track of which decision belongs to which. The user can decline
-it: skipping grooms no issue and ends the session.
-
-## Putting a decision to the user
-
-You put a decision to the user only by printing what
-`sdlc-decision ask` printed for it. Read `skills/lib/decision-record.md`
-the first time a turn raises one, and put every decision through it,
-keyed on the issue as `--issue <ISSUE_REF>`. Kernel: what `ask`
-printed goes last in the reply and ends the turn. An open design
-question is class `design-gap`. A yes to one action you named — filing
-a side-effect issue — is an approval, not a decision.
+loses track of which decision belongs to which.
 
 ## Procedure
 
@@ -109,50 +102,32 @@ a side-effect issue — is an approval, not a decision.
    `Searched:` lines and its gap list are what you report. Open with the
    verdict, so the user knows the size of the conversation before
    reading the detail. Relay the `Stamp:` and `Searched:` lines as they
-   stand, then
-   list the gaps as a numbered list, each gap the rewrite repairs, per
-   step 3, with the repair step 4 makes, an "Abandoned" gap first, with
-   the section's reason and no proposed answer, each "Coverage" gap with
-   no answer, since its criterion is proposed only once the design is
-   settled, per step 3, and each other gap with a
-   **proposed default answer** — your best reading of what the issue
-   intends, stated as a proposal. Say that the design gaps among them
-   are put to the user one per turn, as step 3 raises them.
+   stand, then list every gap as a numbered list, an "Abandoned" gap
+   first, with the section's reason. Beside each gap the rewrite
+   repairs, per step 3, say the repair step 5 makes. Beside any other
+   gap give no proposed answer. Say that the design questions among them
+   are talked through one at a time, and that nothing changes before the
+   user's yes to the whole design.
 
-   An issue that is already `ready` still gets step 6: the status flip
+   An issue that is already `ready` goes to step 7: the status flip
    is the deliverable even when the body needs no edit.
 
-3. **Settle the gaps one topic at a time.**
+3. **Talk the design through, and get a yes to the whole of it.**
 
    **An "Abandoned" gap comes before every other.** Put the reason in
    the `## Abandoned` section to the user first, as it stands, and raise
-   nothing else until it is dealt with. It is dealt with once the user
-   settled the change to the spec it calls for, each design decision in
-   that change being a design gap put to the user as below, or said that
-   this issue needs none. Step 4's rewrite then removes the section, its
+   nothing else until it is dealt with. It is dealt with once you and
+   the user have talked through the change to the spec it calls for,
+   each open point of that change being a design question as below, or
+   the user said that this issue needs none. Step 5's rewrite then
+   removes the section, its
    `<!-- github-prs:pr-abandon-reason -->` and
    `<!-- /github-prs:pr-abandon-reason -->` marker lines included. Until
    then every rewrite keeps the section and both markers as they are.
 
-   **An earlier session's open design gaps come next.** Before writing
-   any record, run:
-
-   ```bash
-   sdlc-decision pending --issue <ISSUE_REF>
-   ```
-
-   Exit 0 means no design gap from an earlier session waits on the
-   user. Exit 4 names each one on stderr, by record and problem: put
-   each such record to the user again on that record, one record per
-   turn, as `skills/lib/decision-record.md` says for a problem still
-   open, and raise no new record for a gap it covers other than one
-   that supersedes it. A record an earlier session wrote with several
-   problems is put again whole. On any other exit,
-   relay its stderr verbatim and stop.
-
    **A gap the rewrite repairs is not raised.** Each such gap is
-   repaired in step 4's rewrite, as that step says, and listed in step
-   7's report:
+   repaired in step 5's rewrite, as that step says, and listed in step
+   8's report:
 
    - a gap line opening `mechanical:` — the section or sentence
      deleted, the heading added, or an `## Acceptance` section's
@@ -165,85 +140,59 @@ a side-effect issue — is an approval, not a decision.
    **A gap about an out-of-scope system is not raised.** A system is
    out of scope when this repository has no source or config for it:
    another repository, a remote backend, a third-party service. A gap
-   whose repair lies in one is put to no one; step 4's rewrite states in
+   whose repair lies in one is put to no one; step 5's rewrite states in
    one sentence what the change assumes of that system, and grooming
    continues. An "In-repo work only" gap is handled the same way: the
-   out-of-repo work it names leaves the body for that assumption, with
-   no decision record, and filing the work where it lands is step 5's
-   offer, an approval rather than a decision.
+   out-of-repo work it names leaves the body for that assumption, and
+   filing the work where it lands is step 6's offer.
 
    **An "Acceptance criteria", "Coverage" or "Files affected" gap**
-   that the rewrite does not repair is settled through the closing
-   approval below, as the paragraphs on those sections say, and is not
-   raised on a record of its own; a design decision those paragraphs
-   find inside it is a design gap.
+   that the rewrite does not repair waits for step 4, which writes the
+   criteria and the list from the agreed design. A design decision
+   inside one is a design question.
 
-   **Every gap this step names no other handling for is a design gap,
-   put to the user as a decision**
-   per "Putting a decision to the user", one per turn: the turn's
-   record holds exactly one design-gap problem, and the next design gap
-   is raised only in a later turn, after the user answered this one.
-   Each carries its problem, two to four options, one recommendation,
-   and why. Where a decision is too open to enumerate, such as a name,
-   the options are candidate proposals. The user may always answer in
-   free text, which
-   `sdlc-decision answer` stores as the pick `none` beside the reply
-   verbatim, and a reply that reframes the topic is its answer. Reflect
-   back what you hear in the user's own words, and move to the next
-   topic once it is settled. Your proposed defaults are proposals; the
-   user decides.
+   **Every gap this step names no other handling for is a design
+   question**, two of them needing a word here:
 
-   **Look for the existing pattern before writing a design gap's
-   record**, and fill its `existing-pattern` slot from that search, as
-   `skills/lib/decision-record.md` says.
+   - **A "No contradicted repo statement" gap** — the question is what
+     happens to the statement, and the fates that bar item names are
+     what the bar accepts. Say that a capability claim is false only
+     when a test showed it, and show the test and its output.
+   - **A "No prohibitions" gap** — the question is which behavior must
+     still hold after the change. The answer goes in the design in place
+     of the prohibition, and step 4 writes a criterion that tests it.
 
-   **A contradicted repo statement is the user's to settle.** For a
-   "No contradicted repo statement" gap on a policy claim, the user
-   decides what happens to the statement, as a design gap whose options
-   are the statement's fates that bar item names. Propose deleting a
-   capability claim only with the test that showed it false and that
-   test's verbatim output, as the option's `command:` evidence.
+   **Talk the design questions through one at a time**, going on to the
+   next when the user says this one is settled. No answer is final by
+   itself: a later one can reopen it, and you say so when you see that
+   it does. An answer changes nothing yet, and gets no yes of its own.
 
-   **A "No prohibitions" gap is resolved by a restatement the user
-   accepts.** Put it to the user as a design gap whose recommended
-   option is your proposed restatement — the behavior that must still
-   hold after the change. Step 4's rewrite puts the accepted
-   restatement in place of the prohibition, and an acceptance criterion
-   that tests that behavior joins the criteria written for the closing
-   approval below.
+   **When no question is left, show the whole design** as it will read
+   in the body, everything but its acceptance and files-affected
+   sections, with every repair and assumption above in place, and say
+   what in it is new. Ask whether the design as a whole is the one to
+   write. You and the user go over it as one piece, and anything in it
+   can be reopened; when the discussion changes it, show the whole of
+   it again. The user's yes is to the whole, as last shown, and nothing
+   is written to the issue before it. An issue that had only gaps the
+   rewrite or step 4 settles gets this yes too.
 
-   **Rework the acceptance sections for the closing approval**, once
-   every design gap has an answer. Rework them again, on that same
-   condition, when a design gap raised since is answered or a later
-   check reports a gap the closing approval settles. Work against the
-   design prose as step 4 will write it: each answer and restatement in
-   place, and each sentence the rewrite takes out gone. When the body
+4. **Write the criteria and the files-affected list from the agreed
+   design.** When the body
    has criteria, first split a bullet that bundles several checks one claim per
    bullet, split a bullet whose subject spans the two sections' classes
    one bullet per class, drop a bullet that restates the design prose
    without adding a checkable claim, and rewrite a bullet that names no
-   artifact to name the file, section, or command it is about. Then,
-   whether or not the body has criteria, add a candidate criterion for
-   each commitment of that prose the resulting criteria, those joined
-   by accepted restatements included, leave uncovered, as the
-   "Coverage" bar item defines a commitment, and never past it: a
-   commitment the design does not make is a design decision to settle
-   first, not a criterion to invent. Write the criteria you added or
-   reworked to a file under
-   `<repo-root>/.claude/tmp/orchestrate-groom-<N>/` for the closing
-   approval below, where `<repo-root>` is what
-   `git rev-parse --show-toplevel` prints.
-   The bullets of a `## Acceptance` section are criteria the body
-   already has: moving each into the section its subject's file class
-   names is the mechanical repair step 4 makes, listed in step 7 and
-   outside the closing approval, and a moved bullet joins that file
-   only when one of the reworkings above changes it. Acceptance bullets
-   under any heading other than the two acceptance sections and
-   `## Acceptance` are criteria the body already has too, and each
-   joins that file, so the closing approval settles it; step 4 takes it
-   out from under its old heading.
+   artifact to name the file, section, or command it is about. The
+   bullets under any acceptance heading, the current grammar's or not,
+   are criteria the body has. Then,
+   whether or not the body has criteria, add a criterion for
+   each commitment of the design the resulting criteria leave uncovered,
+   as the "Coverage" bar item defines a commitment, and never past it: a
+   commitment the design does not make is a design question to settle
+   first, per step 3, not a criterion to invent.
 
-   Write each agreed criterion into the acceptance section of
+   Write each criterion into the acceptance section of
    `sdlc:orchestrate-readiness`'s grammar that its subject's file class
    names, and within that section into the sub-list that skill's
    sub-heading definitions name, so the writer and every reader agree
@@ -255,49 +204,31 @@ a side-effect issue — is an approval, not a decision.
    every PR that changes a plugin bumps its version, and the generator
    makes a theorem of every criterion in that section.
 
-   **Rework the files-affected section the same way.** Derive the
-   list from the placement decisions settled with the user and from
-   the tree: every path the design names or plainly has to touch,
-   each tagged with one of the tags `sdlc:orchestrate-readiness`'s
-   grammar defines for that section. A path the design does not reach
-   is a design decision to settle, not a file to guess. When the body
-   already has a list, check it against the design prose and the
-   tree, and surface any path the prose reaches that the list omits
-   and any bullet the check reported malformed. Write the tagged list
-   to a file beside the criteria.
+   Derive the files-affected list from the placements the design
+   settles and from the tree: every path the design names or plainly has
+   to touch, each tagged with one of the tags
+   `sdlc:orchestrate-readiness`'s grammar defines for that section. A
+   path the design does not reach is a design question to settle, not a
+   file to guess. When the body already has a list, check it against the
+   design and the tree, and mend any bullet the check reported
+   malformed.
 
-   **The closing approval** follows each rework that raises no design
-   gap. When `ready-rewrite-approval` is `ask`, put the files written
-   above — the criteria and the files-affected list — to the user as one
-   decision before step 4 rewrites the body, citing each as its
-   evidence, with adopting them as written among its options. When it
-   is `auto`, ask nothing: step 4 rewrites the body once
-   `sdlc-decision pending` exits 0 for the issue, and prints the
-   criteria and the file list it wrote.
+   When `ready-rewrite-approval` is `ask`, show the user the criteria
+   and the list, ask whether to write them, and rewrite only on a yes to
+   them. When it is `auto`, go on without asking, and print both. That
+   key never decides whether step 3's yes is waited for.
 
    **A commitment left with no criterion leaves the issue not ready.**
-   When the reply to the closing approval declines a criterion and
-   leaves its commitment in the design prose with none covering it,
-   that commitment stays open: step 7 names it, and the next grooming
+   When the user declines a criterion and
+   leaves its commitment in the design with none covering it,
+   that commitment stays open: step 8 names it, and the next grooming
    session proposes a criterion for it again. Nothing records a
    declined criterion across sessions.
 
-   **If any gap a check reported or this step raised, or the closing
-   approval, is still unresolved when the conversation ends** — the
-   user deferred it, answered around it, or stopped replying — the
-   issue is **not**
-   orchestrate-ready, and inventing the answer yourself is the failure
-   this skill exists to prevent. Do not flip the status: skip step 6
-   entirely, leave the status where it is, and skip any other step the
-   conversation did not authorize (step 5's side-effect issues have no
-   yes, and step 4's rewrite happens only if the user wants the settled
-   decisions captured — a body rewritten around an open gap must not
-   read as if the gap were closed). From here, no check returns a gap
-   to this step: the check after step 4's rewrite only reports. Go to
-   step 7 once the steps the conversation authorized are done.
-
-4. **Rewrite the body in full.** Write the whole new body to a file
-   under `<repo-root>/.claude/tmp/orchestrate-groom-<N>/` and
+5. **Rewrite the body in full**, with the design, the criteria and the
+   list in one edit. Write the whole new body to a file
+   under `<repo-root>/.claude/tmp/orchestrate-groom-<N>/`, where
+   `<repo-root>` is what `git rev-parse --show-toplevel` prints, and
    full-replace with it:
 
    ```text
@@ -317,33 +248,37 @@ a side-effect issue — is an approval, not a decision.
    "Outcome, not method" comes out and is restated as the outcome it
    was meant to produce, every mechanical gap is repaired, and a gap
    about an out-of-scope system becomes its one-sentence assumption.
-   Each design gap is repaired as the user's answer to its decision
-   says, and only so: a prohibition gives way to the accepted
-   restatement, a reference the bar excludes comes out, with the
-   facts the answer says the body needs from the referenced document
+   Each design question is repaired as the agreed design
+   says, and only so: a prohibition gives way to the behavior that must
+   still hold, a reference the bar excludes comes out, with the
+   facts the body needs from the referenced document
    restated in the body in the present tense, and a dependency the
-   answer confirms is created with
-   `/issue-set-blocked-by <blocked> <blocker>`. The agreed acceptance
-   criteria, and each bullet moved out of an `## Acceptance` section
-   into the section its subject's file class names, go in as the
+   design confirms is created with
+   `/issue-set-blocked-by <blocked> <blocker>`. The
+   criteria go in as the
    acceptance sections, each with its two
-   grouped sub-lists and each omitted when no agreed criterion is in
-   its class, and the agreed
+   grouped sub-lists and each omitted when no criterion is in
+   its class, and the
    files-affected section goes in as its tagged list, both in the
-   shape `sdlc:orchestrate-readiness`'s grammar spells. An acceptance
-   bullet step 3 took from under any other heading leaves that heading,
-   and a heading the move leaves with no content is removed.
+   shape `sdlc:orchestrate-readiness`'s grammar spells. No acceptance
+   bullet stays under any other heading, and a heading left with no
+   content is removed.
 
-   Then run the check again, with the same `--allow-status` names. When
-   step 3 left the issue not orchestrate-ready, its verdict and gaps
-   only feed step 7's report, and nothing goes back to step 3.
-   Otherwise the rewrite loop ends when
-   `/sdlc:orchestrate-readiness <N>` returns an empty gap list; a gap it
-   still reports goes back to step 3, which handles it as it handles any
-   gap. Either way, a `refused` verdict or a return with no verdict ends
-   the session as step 2 says.
+   Then run the check again, with the same `--allow-status` names. A
+   `refused` verdict or a return with no verdict ends
+   the session as step 2 says. When the user declined a criterion, per
+   step 4, its verdict and gaps only feed step 8's report. Otherwise
+   settle each gap it reports, and rewrite and check again until the gap
+   list is empty:
 
-5. **Create side-effect issues only on an explicit yes, per issue.**
+   - **A design question** goes back to step 3: talk it through, show
+     the whole design again, and rewrite the issue again only on a new
+     yes to it, through step 4.
+   - **A gap that changes nothing in the design**, such as a missing
+     criterion or a sentence the rewrite repairs, needs no new yes to
+     the design: settle it by step 4 or by this step's repairs.
+
+6. **Create side-effect issues only on an explicit yes, per issue.**
    Where the discussion establishes work that belongs in another repo,
    and for the out-of-repo work an "In-repo work only" gap took out of
    the body, per step 3, name it, show the user the title and body you
@@ -351,11 +286,12 @@ a side-effect issue — is an approval, not a decision.
    issue. One yes covers
    one issue; it does not carry to the next. Each field the user named
    no value for is filed as its `follow-up-issue-*` key calls for, per
-   `skills/lib/sdlc-config.md`, and a field that file makes a question
-   of its own is a decision, per "Putting a decision to the user", with
-   values the target accepts for the field as its options. The user can
-   decline it. Skipping the type passes no `--type`, and the issue gets
-   whatever type `/issue-create` resolves; skipping the assignee files
+   `skills/lib/sdlc-config.md`. A field that file makes a question
+   of its own is a plain question: show the
+   values the target accepts for the field, say what picking none does,
+   and ask which one to file it with. Picking no type passes no
+   `--type`, and the issue gets
+   whatever type `/issue-create` resolves; picking no assignee files
    the issue unassigned, passing `--no-assignee`.
 
    Write each side-effect issue's body to a file `<path>` under
@@ -380,32 +316,26 @@ a side-effect issue — is an approval, not a decision.
    closing-keyword rule forbids.
 
    A `/issue-set-blocked-by` that makes the groomed issue the blocked
-   one changes what the check graded, so, unless step 3 left the issue
-   not orchestrate-ready, run the check again after it, with the same
-   `--allow-status` names, before step 6. Its verdict is then the final
-   one: a gap it reports goes back to step 3, and a `refused` verdict or
+   one changes what the check graded, so, unless the issue is already
+   left not ready, run the check again after it, with the same
+   `--allow-status` names, before step 7. Its verdict is then the final
+   one: a gap it reports is settled as step 5 settles one after a
+   rewrite, and a `refused` verdict or
    a return with no verdict ends the session as step 2 says.
 
-6. **Write the stamp, set the status, then verify the write landed.**
-   Skip this step whenever step 3 left the issue not orchestrate-ready
-   or the check has not yet returned an empty gap list (see step 4)
-   — the issue is not ready, no stamp is written and the status stays
+7. **Write the stamp, set the status, then verify the write landed.**
+   This step runs only when the last check returned an empty gap list,
+   and the user said yes to the whole design as the body holds it, or the
+   check in step 2 found the issue ready and its body has not changed
+   since. Otherwise the issue is not ready: no stamp is written and the status stays
    where it is. The flip is a
-   Kanban visibility aid for humans, not part of readiness: it runs
-   only after the check passes, and it is still skipped wherever the
+   Kanban visibility aid for humans, not part of readiness: it is still
+   skipped wherever the
    `status` slot reports unconfigured, or the user picks leaving the
    status where it is, per "Status resolution" below.
-   Otherwise resolve the
-   orchestrate-ready status name per that section, then run, directly
-   before the stamp and the flip and whatever the check printed:
 
-   ```bash
-   sdlc-decision pending --issue <ISSUE_REF>
-   ```
-
-   A non-zero exit means a design gap still waits on the user's answer:
-   write no stamp, set no status, and report the issue as not ready,
-   naming each problem its stderr names. On exit 0, write the stamp
+   Resolve the
+   orchestrate-ready status name per that section, then write the stamp
    from the final `ready` verdict, per `sdlc:orchestrate-readiness` →
    "Writing the stamp", unless its `Stamp:` line reads `match` — the
    stamp is written whether or not the flip below runs. When the stamp
@@ -424,24 +354,41 @@ a side-effect issue — is an approval, not a decision.
    reporting success is not evidence the intended value landed; only
    the re-read is. Do not claim the flip until you have seen it.
 
-7. **Final report.** State: what changed in the body (the substantive
+8. **Final report.** State: what changed in the body (the substantive
    changes, not a diff), each gap the rewrite repaired and its repair,
    which
    side-effect issues you created and
    where, whether the stamp was written or left as it matched, the
    status you set and that you confirmed it by re-reading, and the
-   issue URL. When step 6 was skipped because a gap or the closing
-   approval is still open, say instead that the issue is not ready,
-   name what is still open and, when step 4 rewrote the body, the gaps
-   its check reported, and say the status is unchanged. When the
+   issue URL. When step 7 did not run, say instead that the issue is not
+   ready, name what is still open and, when the check ran after a
+   rewrite, the gaps
+   it reported, and say the status is unchanged. When the
    stamp write left the issue not orchestrate-ready, say the issue is
    not ready, give the output the write relayed verbatim, and say the
-   status is unchanged; never call that issue ready. When it was skipped only
+   status is unchanged; never call that issue ready. When the flip was
+   skipped only
    because the `status` slot reports unconfigured, say the issue is
    ready and that the repo has no status to flip, and when the user
    picked leaving the status where it is, say the issue is ready and
    the status unchanged on that pick. Either way, never
    report an unflipped status as a success.
+
+## When the user stops early
+
+The user can stop at any point. What they left open is not yours to
+answer: do no step the conversation did not authorize, set no status and
+write no stamp, and finish with step 8's report.
+
+When they stop before step 5 has rewritten the issue with an agreed
+design and its criteria, first show the design as far as the two of you
+have it, with what is still open in it, and ask whether to write that
+into the issue. Only on a yes, write it as step 5 writes a body, with
+what is open stated as open, so that nothing reads as settled that is
+not. Leave out the acceptance and files-affected sections, and take out
+the ones the issue had, a list under another heading included. Run no
+check on it: without those sections the issue is not ready, and the next
+grooming session goes through the whole design again.
 
 ## Status resolution
 
@@ -457,28 +404,26 @@ under the slot's first line, which carries only the kind and any
 
 - A `Ready` option exists → use it.
 - Otherwise a `Todo` option exists → use it.
-- Otherwise → put it to the user as a decision, per "Putting a
-  decision to the user", with the configured options that could mean
-  orchestrate-ready as its options, and use the pick. The user can
-  decline it: skipping leaves the status where it is, and step 6 sets
-  none.
+- Otherwise → show the user the configured options that could mean
+  orchestrate-ready, say that picking none leaves the status where it
+  is, and ask which one to set. On none, step 7 sets no status.
 - When no configured option could mean orchestrate-ready, there is
   nothing to choose: treat the slot as unconfigured, below.
 
 If it reports the `status` slot as unconfigured, there is nothing to
 flip: say so plainly, deliver the groomed body, and set no status
-rather than inventing one. Step 6's pending check and stamp still run.
+rather than inventing one. Step 7's stamp is still written.
 
 ## Non-goals
 
 - **Implements nothing.** No code edits, no branches, no PRs. The
   deliverable is an issue that an `issue-developer` can implement.
 - **Does not set priority or size unasked.** You may flag a value that
-  looks obviously wrong for what the issue turned out to be, as a
-  decision per "Putting a decision to the user" with keeping it among
-  its options, and change it only on the user's pick.
+  looks obviously wrong for what the issue turned out to be: show the
+  slot's values, say that picking none keeps the one it has, ask which
+  to set, and change it only on the user's pick.
 - **Never answers a design question silently.** An answer you invented
   and did not surface is indistinguishable, in the rewritten body,
   from one the user chose — and the implementer will build it either
-  way. If a gap goes unresolved because the user did not settle it,
+  way. If a question goes unresolved because the user did not settle it,
   the issue is not ready; say so and leave the status alone.

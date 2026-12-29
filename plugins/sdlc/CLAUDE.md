@@ -24,13 +24,12 @@ or state file. Kernel: the README roster changes in the same PR.
   `gh` itself.
 - Every executable under `bin/` turns a failure in a command it did not
   handle into exit 1, with a line naming the command, never the tool's
-  own status. Only
-  `sdlc-agent-result-persist`, `sdlc-decision` and
+  own status. Only `sdlc-agent-result-persist` and
   `sdlc-final-review-persist`, with the layout functions in
   `bin/lib/sdlc-pr-common.sh`, compose a state path; every
   other executable reaches state through the paths
-  `sdlc-agent-result-persist`'s read modes and `sdlc-decision print`
-  print. A script that sources `bin/lib/sdlc-pr-common.sh` runs from
+  `sdlc-agent-result-persist`'s read modes print. A script that
+  sources `bin/lib/sdlc-pr-common.sh` runs from
   `bin/` or through a wrapper that execs it there, never through a
   symlink placed in another directory.
 - Hooks register through `register.ts`.

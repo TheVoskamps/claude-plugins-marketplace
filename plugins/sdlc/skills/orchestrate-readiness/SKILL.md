@@ -343,9 +343,8 @@ field.
    routes, of every directory the body touches, in full. The search is
    a floor, not a proof that no conflict exists. Each statement the
    body contradicts and does not settle is a gap. For one that reads
-   as a capability claim, run a test of it; its gap line proposes
-   deleting the statement only when the test showed it false, and then
-   quotes the test and its output.
+   as a capability claim, run a test of it; its gap line quotes the test
+   and its output, and says whether the test showed the claim false.
 7. Return the stamp line, the search and a gap list: a `Stamp:` line
    holding the first line `sdlc-readiness-stamp check` printed, or
    `not consulted` after exit 3 from step 2; a `Searched:` line naming

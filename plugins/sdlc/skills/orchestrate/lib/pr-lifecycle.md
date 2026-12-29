@@ -359,8 +359,9 @@ the PR's head and left no finding to fix; linear:
    Scope notes this run settled, for the final section:
    <every scope note the run settled, of each kind the scope-notes part
    of the final section in `agents/pr-finalizer.md` lists, each finding
-   that does not block with what you would do about it included — or
-   "none">
+   that does not block with what you would do about it included, and
+   those an earlier close-out was given, since the section is written
+   anew — or "none">
    Closing-line corrections:
    <the last review round's Closing-line corrections section, verbatim:
    one per line, as `add <issue>` or `remove <issue>` — or "none">
@@ -431,15 +432,16 @@ Once a PR's close-out has started — its first step has spawned
 `pr-finalizer` — the PR is never ready, and none of its issues In
 Review, while anything can move its head. So this procedure runs
 whenever such a PR goes back to `pr-merge-readiness` or to a review
-loop, whether it is ready or still a draft, and before anything that
-can move its head is spawned:
+loop, or a direction changes it, whether it is ready or still a draft,
+and before anything that can move its head is spawned:
 
 - on a `pr-monitor` report that sends the PR back to
   `pr-merge-readiness`, before it spawns;
 - on a review loop reopened per "Reopening the review loop after a
   close-out", before it reopens;
 - on a close-out that failed partway, before it is re-run from the
-  merge-readiness loop.
+  merge-readiness loop;
+- on a direction that changes the PR, before you act on it.
 
 1. Convert the PR to a draft:
 
@@ -469,8 +471,8 @@ Give it the PR reference, the branch name, and the resolved
 `merge-poll-interval-seconds`, `merge-max-unchanged-polls`,
 `merge-poll-error-retry-seconds` and `merge-poll-error-max-retries`
 from pre-flight, on every spawn — the first, and each re-spawn after
-the stages a monitor outcome sent the PR back through, or a pick to
-keep waiting:
+the stages a monitor outcome sent the PR back through, or the human's
+yes to keep waiting:
 
 ```text
 PR #<n> is ready for review. Branch: <branch-name>
