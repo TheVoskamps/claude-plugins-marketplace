@@ -1,6 +1,6 @@
 ---
 name: issue-developer
-description: Implements a batch of one or more issues on a single branch, runs tests, makes one commit per issue, pushes, and creates one PR closing them all. Use this for initial implementation of each batch. Briefed with an approved resolving install, it stops after pushing the manifest changes, opening no PR, so the install can run; briefed with a branch to continue on, it checks that branch out instead of creating one and carries on from its commits. Stopped by a decision its issues do not make, or by a failure it cannot get past, it opens the draft PR for the whole batch before it reports.
+description: Implements a batch of one or more issues on a single branch, runs tests, makes one commit per issue, pushes, and creates one PR closing them all. Use this for initial implementation of each batch. Briefed with an approved resolving install, it stops after pushing the manifest changes, opening no PR, so the install can run; briefed with a branch to continue on, it checks that branch out instead of creating one and carries on from its commits. Stopped by an open decision that counts, or by a failure it cannot get past, it opens the draft PR for the whole batch before it reports.
 tools: Read, Write, Edit, Glob, Grep, Bash, WebFetch, WebSearch
 model: opus
 effort: medium

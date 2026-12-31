@@ -148,8 +148,9 @@ loses track of which decision belongs to which.
 
    **An "Acceptance criteria", "Coverage" or "Files affected" gap**
    that the rewrite does not repair waits for step 4, which writes the
-   criteria and the list from the agreed design. A design decision
-   inside one is a design question.
+   criteria and the list from the agreed design. An open decision
+   inside one is a design question when it counts, by the test the
+   check applies.
 
    **Every gap this step names no other handling for is a design
    question**, two of them needing a word here:

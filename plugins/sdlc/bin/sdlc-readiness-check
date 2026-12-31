@@ -634,7 +634,7 @@ prohibition() {
     done <<<"$out"
   done
   [ -z "$uncovered" ] ||
-    gap 'No unanswered design decisions' "$bullet" \
+    gap 'No open decision that counts' "$bullet" \
       "matches in a file the files-affected section does not list as update or delete: $uncovered"
 }
 

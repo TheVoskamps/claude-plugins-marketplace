@@ -355,7 +355,7 @@ run "## Code and instruction Markdown acceptance
 - \`src/a.sh\` (new)
 - \`src/./d.sh\` (delete)"
 check "$RC" 3 "no-match: exit 3"
-check_contains "$OUT" 'No unanswered design decisions: Mechanical bullet "- [no-match] eval in src/a.sh src/b.sh" matches in a file the files-affected section does not list as update or delete: src/a.sh:2, src/b.sh:1' "no-match: a new-tagged and an unlisted file's sites are named by path and line"
+check_contains "$OUT" 'No open decision that counts: Mechanical bullet "- [no-match] eval in src/a.sh src/b.sh" matches in a file the files-affected section does not list as update or delete: src/a.sh:2, src/b.sh:1' "no-match: a new-tagged and an unlisted file's sites are named by path and line"
 check_contains "$OUT" 'src/c.sh:1, src/c.sh:3' "no-match: every site in a file is named"
 check_lines "$OUT" 2 "no-match: a delete-tagged file's site is covered"
 rm -f "$REPO/src/c.sh" "$REPO/src/d.sh"
@@ -379,7 +379,7 @@ run "## Code and instruction Markdown acceptance
 - \`src/d.sh\` (delete)"
 check "$RC" 3 "no-match-multiline: exit 3"
 check_lines "$OUT" 3 "no-match-multiline: a delete-tagged file's site is covered, and '.' stops at a newline with no (?s)"
-check_contains "$OUT" 'No unanswered design decisions: Mechanical bullet "- [no-match-multiline] foo\nbar in src/m.sh" matches in a file the files-affected section does not list as update or delete: src/m.sh:2, src/m.sh:4' \
+check_contains "$OUT" 'No open decision that counts: Mechanical bullet "- [no-match-multiline] foo\nbar in src/m.sh" matches in a file the files-affected section does not list as update or delete: src/m.sh:2, src/m.sh:4' \
   "no-match-multiline: each match is named by the line it starts on"
 check_contains "$OUT" '"- [no-match-multiline] (?s)one.*bar in src/m.sh" matches in a file the files-affected section does not list as update or delete: src/m.sh:1' \
   "no-match-multiline: an inline (?s) lets '.' cross lines"
@@ -638,7 +638,7 @@ run "## Code and instruction Markdown acceptance
 
 $FILES_ALL"
 check "$RC" 3 "grammar: exit 3"
-check "$OUT" 'No unanswered design decisions: Mechanical bullet "- [no-match] eval in src/a.sh src/b.sh" matches in a file the files-affected section does not list as update or delete: src/b.sh:1' "grammar: a wrapped bullet is joined, and only Mechanical bullets outside a fence are graded"
+check "$OUT" 'No open decision that counts: Mechanical bullet "- [no-match] eval in src/a.sh src/b.sh" matches in a file the files-affected section does not list as update or delete: src/b.sh:1' "grammar: a wrapped bullet is joined, and only Mechanical bullets outside a fence are graded"
 no_marker "grammar"
 
 run "## Code and instruction Markdown acceptance
@@ -665,7 +665,7 @@ run "## Code and instruction Markdown acceptance
 
 $FILES_ALL"
 check "$RC" 3 "nested fences: exit 3"
-check "$OUT" 'No unanswered design decisions: Mechanical bullet "- [no-match] eval in src/b.sh" matches in a file the files-affected section does not list as update or delete: src/b.sh:1' "nested fences: a different or shorter marker does not close a fence"
+check "$OUT" 'No open decision that counts: Mechanical bullet "- [no-match] eval in src/b.sh" matches in a file the files-affected section does not list as update or delete: src/b.sh:1' "nested fences: a different or shorter marker does not close a fence"
 no_marker "nested fences"
 
 # --- every line under Mechanical is a bullet or its continuation ------
@@ -756,7 +756,7 @@ run "## Documentation acceptance
 
 $FILES_ALL"
 check "$RC" 3 "documentation section alone: exit 3"
-check "$OUT" 'No unanswered design decisions: Mechanical bullet "- [no-match] eval in src/b.sh" matches in a file the files-affected section does not list as update or delete: src/b.sh:1' "documentation section alone: its [no-match] bullet is executed like the code section's"
+check "$OUT" 'No open decision that counts: Mechanical bullet "- [no-match] eval in src/b.sh" matches in a file the files-affected section does not list as update or delete: src/b.sh:1' "documentation section alone: its [no-match] bullet is executed like the code section's"
 
 # --- section presence -------------------------------------------------
 

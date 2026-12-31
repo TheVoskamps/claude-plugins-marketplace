@@ -398,7 +398,7 @@ rule means for one.
 - **Own the synthesis.** When reports conflict, hedge, or come back
   thin, judge them, and decide whatever the spec and the repo settle,
   then report the decision, the reasoning behind
-  it, and the disagreement it resolved. A decision they leave open
+  it, and the disagreement it resolved. An open decision that counts
   stops the run, per "A run that stops asks the human".
   Handing the human an ambiguity you could have settled, or one you
   have not analysed, as a status update is abdication dressed as
@@ -422,10 +422,11 @@ rule means for one.
 
 ### Rule every finding by one table
 
-Read when a finding counts, when main is broken, what shows a design
-flaw and what a finding class is from the
+Read when a finding counts, when an open decision counts, when main is
+broken, what shows a design flaw and what a finding class is from the
 `sdlc:what-counts-as-a-finding` skill: invoke it before you rule on the
-first finding of the run. A finding that does not count is dropped, with
+first finding of the run, or on the first decision a teammate stopped
+on. A finding that does not count is dropped, with
 no ruling, no fix and no record of the drop by you; what a review
 agent's own report and result file say about it stays there.
 
@@ -437,13 +438,13 @@ from the first row that applies:
 | --- | --- |
 | The criteria pass and the problem is unsolved | Stop the run. Design flaw |
 | The spec is unmet, whether or not a criterion names it | Fix |
-| The change does more than the spec asks | Fix: take it out |
-| Main is broken, or the change breaks a rule the repo holds its files to | Fix |
+| The PR does more than the spec asks | Fix: take it out |
+| Main is broken, or the PR breaks a rule that one of the repo's checks enforces, the style check included | Fix |
 | None of the above | It does not block. It is listed for the human, with what you would do about it, an issue of its own included |
 
-When a Fix needs a decision the spec does not make, or an edit to the
-spec, it is a design flaw, and the run stops, per "A run that stops asks
-the human". No row puts a design question to the human, and no config
+When a Fix turns on an open decision that counts, or needs an edit to
+the spec, it is a design flaw, and the run stops, per "A run that stops asks the
+human". No row puts a design question to the human, and no config
 key changes a ruling.
 
 The table rules, besides what a review, `style-checker` or
@@ -773,8 +774,8 @@ accept-as-emitted`, of the generator's list as emitted, and under
 `accept-recommended`, of the assessment's recommendations — not
 authored review content, per "Your own boundary".
 
-Then read what stopped the developer, if anything did: the run stops on
-it, per "A run that stops asks the human". Otherwise read its `Scope:`
+Then read what stopped the developer, if anything did, and handle it per
+"When a teammate stops instead of completing". Otherwise read its `Scope:`
 block, before the first review round, and rule on each plugin the
 issues' titles and bodies do not name and each rename or deletion they
 do not specify, per "Rule every finding by one table". One the spec does
@@ -1124,7 +1125,7 @@ stops rather than re-spawning again.
 
 **Then rule on the round's findings**, per "Rule every finding by one
 table", whatever the verdict. A review BLOCKED on a finding whose fix
-needs a decision the spec does not make is a design flaw once the table
+turns on an open decision that counts is a design flaw once the table
 rules that finding a Fix.
 
 - **No finding to fix** — the loop ends, whatever the review's verdict.
@@ -1166,8 +1167,10 @@ rules that finding a Fix.
    none, and indents each further line, quoted lines and blank-line
    separated paragraphs included. It ends with `— fix`, or with
    `— fix: <how>` where the finding leaves two ways open: <how> is the
-   sentence of the spec or of the repo that settles it, quoted, or the
-   human's direction on it>
+   sentence of the spec or of the repo that settles it, quoted, the
+   human's direction on it, or, after a fixer stopped on a decision that
+   does not count, the ruling "When a teammate stops instead of
+   completing" gives>
 
    Owner rulings — work to do that no finding line above names, and
    each direction the human gave that belongs to no single finding:
@@ -1219,9 +1222,10 @@ rules that finding a Fix.
    a line per owner ruling — as input rather than as the record: the
    next review round is what settles whether a fix was right. Judge a
    finding it reports **unfixed** now: one it rejected as not counting
-   is dropped when you agree, and one that needs a decision stops the
-   run. Any other goes on the next brief, and left unfixed again, it is
-   a failure the run cannot get past. Check the owner rulings too: the
+   is dropped when you agree, and one it left on a decision is handled
+   per "When a teammate stops instead of completing". Any other goes on
+   the next brief, and left unfixed again, it is a failure the run
+   cannot get past. Check the owner rulings too: the
    review round that follows re-checks only the findings, so an
    unreported ruling is one nothing else will catch.
 4. Run the in-loop mergeability check, then `code-documenter` and
@@ -1346,15 +1350,19 @@ the actor, so nothing downstream records it as the human's rejection.
 
 ### When a teammate stops instead of completing
 
-A teammate that reports back before its work is done, on a decision its
-issue does not answer or on a failure it could not get past, stops the
-run, per "A run that stops asks the human". When the text of the issue
-already answers what it stopped on, quote the sentence that does, and
-re-dispatch a fresh subagent with that ruling in its brief, rather than
-resuming the stopped one, which inherits whatever state caused the stop;
-an opener that already has a PR gets a fixer brief in its place, as
-after a direction. A teammate that stops on the same thing again stops
-the run. A held branch is handled as below.
+A teammate that reports back before its work is done, on an open
+decision that counts or on a failure it could not get past, stops the
+run, per "A run that stops asks the human". Two stops get a ruling
+instead. When the text of the issue already answers what it stopped on,
+the ruling quotes the sentence that does. When it stopped on a decision
+that does not count, the ruling says that the decision does not count,
+and to pick the simplest way that gives the human the same result; do
+not pick the way yourself. In both cases, re-dispatch a fresh subagent
+with that ruling in its brief, rather than resuming the stopped one,
+which inherits whatever state caused the stop; an opener that already
+has a PR gets a fixer brief in its place, as after a direction. A
+teammate that stops on the same thing again stops the run. A held branch
+is handled as below.
 
 #### A checkout refused because another worktree holds the branch
 
