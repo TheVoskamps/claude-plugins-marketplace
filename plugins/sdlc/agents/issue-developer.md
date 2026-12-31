@@ -340,16 +340,13 @@ leaves it open; for a failure, the command and its output.
 ## A repo statement the issue contradicts
 
 When a member specifies something an instruction file forbids, and the
-issue does not say what happens to that statement, grade the statement
-in the terms `sdlc:orchestrate-readiness` defines under "Contradicted
-repo statements", and act on the grade:
-
-- **On a policy claim**, stop per "A stop before the PR is open",
-  quoting the statement and naming its file.
-- **On a statement that reads as a capability claim**, run a test of
-  it. When the test shows it false, delete the claim and every
-  restatement of it, and report the test and its output. When the test
-  does not show it false, or cannot be run, act as on a policy claim.
+issue does not say what happens to that statement, stop per "A stop
+before the PR is open", quoting the statement and naming its file. When
+the statement reads as a capability claim, in the terms
+`sdlc:orchestrate-readiness` defines under "Contradicted repo
+statements", run a test of it first where one can be run, and report the
+test and its output with the stop. A claim the test shows false still
+stops you: leave it in place.
 
 ## The approved resolving install
 

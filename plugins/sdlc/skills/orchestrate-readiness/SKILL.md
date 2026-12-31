@@ -104,6 +104,8 @@ The items:
   - when a section's `### Mechanical` lines depart from that grammar in
     any way the grammar states — in a line's shape, in a bullet's check
     key, in a bullet carrying a command, or in a path a bullet names;
+  - when a prohibition key's pattern matches in a file the
+    files-affected section does not list as `update` or `delete`;
   - when the body carries an `## Acceptance` section; the gap line says
     to split it into `## Code and instruction Markdown acceptance` and
     `## Documentation acceptance`;
