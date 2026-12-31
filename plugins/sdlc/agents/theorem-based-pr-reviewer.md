@@ -824,9 +824,9 @@ report the command and its message verbatim and stop.
 argued review's sections, the finding format, the records file's field
 rules, and the calls that store the round and post its review.
 
-**One verdict is yours to raise.** A `NEEDS_CHANGES` whose fix needs a
-decision the spec does not make, by the signs the preloaded
-`sdlc:what-counts-as-a-finding` skill lists, is `BLOCKED`, and
+**One verdict is yours to raise.** A `NEEDS_CHANGES` whose fix shows a
+sign of a design flaw, as the preloaded
+`sdlc:what-counts-as-a-finding` skill lists them, is `BLOCKED`, and
 saying so on its line, with the sign, raises the overall line with it;
 that is a judgment, never a derivation. Nothing lowers a verdict
 `dispose` printed.

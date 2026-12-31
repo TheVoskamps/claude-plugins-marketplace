@@ -54,8 +54,8 @@ name below:
    tagged with its theorem id and member(s). Beside — never instead of —
    the Critical / High / Medium / Low grade, a finding may carry a
    free-text character phrase, and each carries a fix-size
-   characterization: "mechanical", "one line", "needs a decision the
-   spec does not make", or the like. Section 4 holds the evidence narrative.
+   characterization: "mechanical", "one line", "turns on an open
+   decision that counts", or the like. Section 4 holds the evidence narrative.
 6. **Verified** — every survived or refuted theorem, one line each: id,
    claim, and what the disprover checked; a refuted one adds the offered
    counterexample and the rejection reason, worded as one counterexample

@@ -270,17 +270,16 @@ the change you make.
    the violation and re-check every cell against it. Check each
    conjunct of a cell separately: a cell that opens compliantly can
    smuggle a violating clause behind an "and".
-4. **Grade a repo statement the issue contradicts.** When the issue
+4. **Stop on a repo statement the issue contradicts.** When the issue
    calls for something an instruction file forbids, and does not say
-   what happens to that statement, grade the statement in the terms
-   `sdlc:orchestrate-readiness` defines under "Contradicted repo
-   statements", and act on the grade. On a policy claim, leave that
-   finding unfixed and report it as a design flaw, per Workflow step 6,
-   quoting the statement and naming its file. On a statement that reads as a
-   capability claim, run a test of it, and when the test shows it
-   false, delete the claim and every restatement of it, and report the
-   test and its output. When the test does not show it false, or
-   cannot be run, act as on a policy claim.
+   what happens to that statement, leave that finding unfixed and
+   report it as a design flaw, per Workflow step 6, quoting the
+   statement and naming its file. When the statement reads as a
+   capability claim, in the terms `sdlc:orchestrate-readiness` defines
+   under "Contradicted repo statements", run a test of it first where
+   one can be run, and report the test and its output with the design
+   flaw. A claim the test shows false is still a design flaw: leave it
+   in place.
 
 ## Rebase briefs
 

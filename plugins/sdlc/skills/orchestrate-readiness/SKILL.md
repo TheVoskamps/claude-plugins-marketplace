@@ -27,12 +27,14 @@ nothing: the caller writes the stamp, per "Writing the stamp".
 
 ## The readiness bar
 
-The bar is the `issue-developer`'s own escalation rule: **a design
-decision the issue does not answer**. That agent stops and reports
-when it hits one, which costs a full round trip through the
-orchestrator and the human. An issue meets the bar when nothing in it
-can trigger that stop and its design commitments meet **Coverage**,
-so the review can tell whether the change delivered them. The items:
+The bar is the `issue-developer`'s own escalation rule: **an open
+decision that counts**, by the test the `sdlc:what-counts-as-a-finding`
+skill holds; invoke that skill first when it is not preloaded. That
+agent stops and reports when it hits one, which costs a full round trip
+through the orchestrator and the human. An issue meets the bar when
+nothing in it can trigger that stop and its design commitments meet
+**Coverage**, so the review can tell whether the change delivered them.
+The items:
 
 - **Abandoned**. It fails on a `## Abandoned` section, which says why an
   earlier run on the issue was abandoned: that reason is not dealt with
@@ -43,12 +45,10 @@ so the review can tell whether the change delivered them. The items:
   outside it — on two opinions left standing on one point, or on an
   amendment layer ("Update:", "Actually, on reflection…"). One clean,
   current spec, written as the thing to build.
-- **No unanswered design decisions**. Every design decision the
-  implementer would otherwise have to make — naming, placement in the
-  tree, load mode, the fate of content the change subsumes, a
-  structural contract a downstream consumer depends on — is settled in
-  the body. It fails on a decision the body poses as a question or
-  leaves implicit; the gap line names the decision.
+- **No open decision that counts**. It fails on a decision the body
+  poses as a question or leaves implicit, only when that decision
+  counts; the gap line names the decision and why it counts. An open
+  decision that does not count is no gap.
 - **In-repo work only**. The body asks only for changes an implementer
   makes inside this repository. It fails on a sentence asking for a
   deploy, an action in a cloud account or another repository, or a
@@ -104,6 +104,8 @@ so the review can tell whether the change delivered them. The items:
   - when a section's `### Mechanical` lines depart from that grammar in
     any way the grammar states — in a line's shape, in a bullet's check
     key, in a bullet carrying a command, or in a path a bullet names;
+  - when a prohibition key's pattern matches in a file the
+    files-affected section does not list as `update` or `delete`;
   - when the body carries an `## Acceptance` section; the gap line says
     to split it into `## Code and instruction Markdown acceptance` and
     `## Documentation acceptance`;
