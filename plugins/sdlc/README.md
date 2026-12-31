@@ -129,6 +129,10 @@ proposed answer: you see every question before any is discussed, and
 an answer beside each would settle it before that. An issue the check
 finds ready needs no yes from you, because nothing in it changes.
 
+The bar does not ask an issue to settle every decision. A decision the
+issue leaves open is a gap only when it counts, per "When an open
+decision counts", and the gap says why it does.
+
 An issue whose PR an earlier run abandoned carries the reason in an
 `## Abandoned` section, and that section is a gap: grooming puts the
 reason to you before any other gap, and raises nothing else until it
@@ -158,7 +162,8 @@ From there:
 - A gap in the acceptance criteria, in what they cover or in the
   files-affected list that the rewrite does not repair waits until the
   whole design has your yes, when grooming writes the criteria and the
-  list. A design decision inside such a gap is a design question.
+  list. A decision such a gap leaves open is a design question only
+  when it counts, per "When an open decision counts".
 - Every other gap is a design question, and is talked through per "How
   a decision is made", one question at a time. Grooming goes on to the
   next when you say this one is settled. No answer is final by itself:
@@ -354,15 +359,24 @@ finding still to fix stops the run, per "When a run stops" below.
 
 ### How a finding is ruled
 
-The **spec** of a PR is the body of each issue it closes. A finding
-that something goes wrong counts only when it comes up in use, of what
-the issue describes or of what the default branch already does and the
-issue does not change, or in a case the issue names. Whoever raises it
-shows that it does, by naming the use and what goes wrong in it. A
-setup built to make it go wrong shows only that it can. An unmet
-criterion, a change the spec does not ask for, and text that breaks a
-rule the repository holds its files to need no use shown, because the
-diff shows them.
+The **spec** of a PR is the problem and the design of each issue it
+closes, and every tenet that applies to them. Until a run is given the
+tenets of the other levels, its agents apply the base tenets and any
+tenets the issue itself states, and search for no others.
+
+A finding that something goes wrong counts only when it comes up in
+use, of what the issue describes or of what the default branch already
+does and the issue does not change, or in a case the issue names.
+Whoever raises it shows that it does, by naming the use and what goes
+wrong in it. A setup built to make it go wrong shows only that it can.
+
+An unmet criterion, a change the spec does not ask for, and a broken
+rule that one of the repository's checks enforces, the style check
+included, need no use shown, because the diff shows them. A finding
+about any other rule in the repository's instructions is like every
+other finding: it is dropped unless it shows what goes wrong in use,
+and one that does is ruled by what goes wrong, not by the rule. A rule
+that has to block a PR gets a check, or goes in the spec.
 
 A finding that does not count is dropped: it gets no ruling and no fix,
 and an agent handed one rejects it, saying why it does not come up.
@@ -380,12 +394,13 @@ requests changes.
 | --- | --- |
 | The criteria pass and the problem is unsolved | The run stops: a design flaw. |
 | The spec is unmet, whether or not a criterion names it | Fix. |
-| The change does more than the spec asks | Fix: it is taken out. |
-| The default branch is broken, or the change breaks a rule the repository holds its files to | Fix. |
+| The PR does more than the spec asks | Fix: it is taken out. |
+| The default branch is broken, or the PR breaks a rule that one of the repository's checks enforces, the style check included | Fix. |
 | None of the above | It does not block. |
 
 The default branch is broken when behavior on it that the spec does not
-ask to change no longer works on the PR's head.
+ask to change no longer works on the PR's head. Who finds a broken rule
+makes no difference to its ruling.
 
 No row puts a design question to you, and no config key changes a
 ruling.
@@ -404,12 +419,11 @@ you with what the orchestrator would do about it, an issue of its own
 included: under "Needs Your Attention" in the summary, and in the
 final section of the PR body. The run files no issue for it.
 
-**A fix that needs a decision the spec does not make, or an edit to the
-spec, is a design flaw**, and the run stops. Each of these shows one:
+**A fix that turns on an open decision that counts, or needs an edit to
+the spec, is a design flaw**, and the run stops. Each of these is a
+sign of one:
 
-- the fix would add a state, a mode, a config key, a file format or a
-  rule the spec does not state;
-- a developer or fixer stops on a decision the issue does not answer;
+- the change or a fix turns on an open decision that counts;
 - two criteria cannot both hold;
 - a finding class comes back after it was fixed.
 
@@ -417,6 +431,37 @@ A finding class is the findings the review files under one theorem. For
 a style finding it is the same rule broken at the same place in the
 same file. Two fixes that edit the same file do not make a class. A
 fixer brief names the findings to fix, and never a whole class.
+
+### When an open decision counts
+
+A decision the issue leaves open counts only when the possible answers
+differ in what you get, and neither the issue nor the default branch
+settles it. What you get is what you see, do or can rely on once the
+change has landed.
+
+Two things always count:
+
+- two sentences that contradict each other, whether both are in the
+  issue, or one is in the repository's instructions and the issue does
+  not say what happens to it;
+- a fix that would add a state, a mode, a config key, a file format or
+  a rule the spec does not state. That adds to the design, and what it
+  adds was never reviewed.
+
+Grooming and a run use the same test, so a run does not stop on a
+decision that grooming let pass:
+
+- The readiness check reports an open decision as a gap only when it
+  counts.
+- A developer or fixer stops on an open decision only when it counts.
+  For any other, it picks the simplest way that gives you the same
+  result, and goes on. A run that stops on a choice you would never
+  notice costs you more than the choice.
+
+A developer or fixer that finds its issue contradicting a statement in
+the repository's instructions stops and leaves the statement in place,
+also when a test shows the statement false. It reports the test and its
+output with the stop.
 
 ### When a run stops
 
@@ -445,6 +490,18 @@ which may end in a direction.
 
 The run gives its view only when you ask for it. Until then it offers
 no design and no resolution, and does not say whether it has a view.
+
+Two stops of an agent do not stop the run, and a fresh agent takes over
+with a ruling in its brief:
+
+- When the text of the issue already answers what the agent stopped on,
+  the ruling quotes the sentence that does.
+- When the agent stopped on a decision that does not count, the ruling
+  says so, and tells the next agent to pick the simplest way that gives
+  you the same result. The orchestrator does not pick the way itself:
+  the agent has the code in front of it.
+
+A second stop on the same thing stops the run.
 
 A stop always has a PR to decide about. An agent that stops before its
 PR is open first pushes what it has and opens the draft PR for the
@@ -736,8 +793,8 @@ you as a question in two cases:
 Everything else that needs you stops the run, per "When a run stops":
 
 - a conflict the fixer cannot resolve;
-- a fix for a failing check or a requested change that needs a decision
-  the issue does not make;
+- a fix for a failing check or a requested change that turns on an open
+  decision that counts;
 - a failure the branch did not cause that fails again after its re-run;
 - a check that fails again after a fix round that addressed it;
 - a loop run from these stages that reaches its round cap with a
@@ -933,9 +990,9 @@ the first line of your answer.
   one an open PR already closes, one a local branch names, or one at a
   status the config does not allow is refused. Reopening it, closing
   the PR, deleting the branch and moving the status are yours.
-- **It does not design.** A fix that needs a decision the issues do not
-  make stops the run. The run puts no design question to you and
-  proposes no way out unless you ask what it thinks.
+- **It does not design.** A change or a fix that turns on an open
+  decision that counts stops the run. The run puts no design question
+  to you and proposes no way out unless you ask what it thinks.
 - **It edits no issue's body.** The issues stay as groomed for the
   whole run. The one write to a body is the `## Abandoned` section
   `/github-prs:pr-abandon` adds once a PR is abandoned.
@@ -1141,7 +1198,7 @@ from the `/` menu:
 | Skill | Purpose |
 | --- | --- |
 | `sdlc:orchestrate-readiness` | The bar an issue meets before the orchestrator runs on it, the grammar of an issue body, and the check that refuses an unavailable issue or traces the body against the code, skipping or narrowing that grading when the issue's readiness stamp allows, and returns what the body is missing. |
-| `sdlc:what-counts-as-a-finding` | When a finding that something goes wrong counts, who shows that it does, when a PR breaks the default branch, and the signs that a fix needs a decision the issues do not make. |
+| `sdlc:what-counts-as-a-finding` | What the spec of a PR is, when a finding that something goes wrong counts, who shows that it does, which findings need no use shown, when a PR breaks the default branch, when a decision an issue leaves open counts, and the signs of a design flaw. |
 | `sdlc:theorem-agents-interface` | What the parameters of a theorem agent's brief mean, and the classes a finding's consequence falls into. |
 | `sdlc:agent-result-persist-interface` | What `sdlc-agent-result-persist` does: its modes, flags, paths and record grammar. |
 | `sdlc:final-review-persist-interface` | What `sdlc-final-review-persist` does: its modes, flags, path, output grammar, the pass verdict and its exit statuses. |
@@ -1152,7 +1209,7 @@ from the `/` menu:
 
 | Agent | Purpose |
 | --- | --- |
-| `issue-developer` | Implements one batch of issues on one branch and opens its draft PR, for the whole batch and before it reports, also when a decision the issues do not make or a failure stopped it. The exception is a stop for an approved resolving install to run: it then reports with the manifest changes pushed and no PR open. |
+| `issue-developer` | Implements one batch of issues on one branch and opens its draft PR, for the whole batch and before it reports, also when an open decision that counts or a failure stopped it. The exception is a stop for an approved resolving install to run: it then reports with the manifest changes pushed and no PR open. |
 | `issue-fixer` | Applies the findings of a fixer brief to an open PR's branch, rejecting one that does not count, or rebases the branch onto its base, in a rebase round of the code loop or as a merge-readiness remedy. It resolves the conflicts it can, and stops with nothing pushed on one it cannot. |
 | `code-documenter` | Corrects the comments in the files a round changed, before its review. |
 | `style-checker` | Reports a round's style-guide violations: in code and instruction Markdown in the code loop, in documentation in the documentation loop. |

@@ -1,5 +1,91 @@
 # sdlc changelog
 
+## 0.131.0 — 2026-12-31
+
+sdlc's own tenets are rewritten so that they can be acted on, and a run
+and a grooming no longer stop on a decision you would never notice.
+Until now most tenets were one sentence that repeated the name, and the
+instructions a run follows asked for every decision to be settled
+beforehand and held a PR to every rule in the repository's
+instructions.
+
+The tenets:
+
+- **The rule "A flag and its cargo" replaces "Memorable"** among the
+  rules `/sdlc:tenets-test` grades a tenet by. It asks a tenet for a
+  short name, then what someone who lives by it does and never does,
+  and how it usually goes wrong, in the active voice and the present
+  tense. An issue's tenet needs no name. A tenet you can keep to the
+  letter while missing its point says too little, and a sentence that
+  says again what the name or another sentence says is not needed.
+  "Memorable" took out every clause that did not change what a tenet
+  commits to, which left a name and a sentence that repeated it.
+- **All of sdlc's tenets are rewritten**, in `tenets/component-tenets.md`
+  and in the same order. Each now says what living by it looks like and
+  how it goes wrong.
+- **Two tenets have a new name.** "Quality design" is now "Solve only
+  the problem", and "Humans groom" is now "Better together".
+- **"Claude executes" no longer leaves open what the spec and the
+  default branch leave open.** Claude picks the simplest way that gives
+  you the same result, and stops only when the ways differ in what you
+  get.
+- **"Better together" starts before grooming**: you and Claude write a
+  spec together from the first line of the problem.
+
+What the spec of a PR is:
+
+- **The spec is the problem and the design of each issue the PR
+  closes, and every tenet that applies to them.** It was the whole body
+  of each issue, which took in the files-affected list, a floor only,
+  and left out every tenet above the issue.
+- **For now a run's agents apply the base tenets and any tenets the
+  issue itself states**, and search for no others.
+
+Open decisions:
+
+- **An open decision stops a run or a grooming only when it counts.** It
+  counts when the possible answers differ in what you get, which is
+  what you see, do or can rely on once the change has landed, and
+  neither the issue nor the default branch settles it.
+- **Every other open decision no longer stops either.** The readiness
+  check does not report it as a gap, where it used to ask that every
+  decision a developer would otherwise make is settled in the issue.
+  A developer or fixer does not stop on it: it picks the simplest way
+  that gives you the same result, and goes on.
+- **Two things always count**: two sentences that contradict each
+  other, one of them in the repository's instructions included, and a
+  fix that would add a state, a mode, a config key, a file format or a
+  rule the spec does not state.
+- **An agent that stops on a decision that does not count is replaced
+  by a fresh one**, told that the decision does not count and to pick
+  the simplest way. A second stop on the same thing stops the run.
+- **A developer or fixer now stops on a contradicted repository
+  statement also when a test shows the statement false.** It used to
+  delete such a statement. It leaves it in place and reports the test
+  and its output with the stop.
+
+Broken rules:
+
+- **A broken rule blocks a PR only when one of the repository's checks
+  enforces it**, the style check included, whoever finds it. Such a
+  finding needs no use shown and is ruled a fix.
+- **A broken rule that no check enforces no longer blocks a PR by
+  itself.** A finding about one is dropped unless it shows what goes
+  wrong in use, and one that does is ruled by what goes wrong, not by
+  the rule. Until now a PR was held to every rule the repository holds
+  its files to. A rule that has to block a PR gets a check, or goes in
+  the issue.
+
+The readiness check's output:
+
+- **The bar item "No unanswered design decisions" is now "No open
+  decision that counts"**, and its gap line says why the decision
+  counts.
+- **A `[no-match]` or `[no-match-multiline]` pattern that matches in a
+  file the files-affected list does not name as `update` or `delete`**
+  is reported under "Acceptance criteria", where it was under "No
+  unanswered design decisions".
+
 ## 0.130.0 — 2026-12-29
 
 A decision is no longer put to you as a form with options and a

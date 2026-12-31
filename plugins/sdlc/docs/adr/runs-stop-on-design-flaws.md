@@ -1,6 +1,7 @@
 # A run stops on a design flaw and asks: abandon or discuss
 
-Status: accepted, 2026-12-28, in sdlc 0.129.0.
+Status: accepted, 2026-12-28, in sdlc 0.129.0. Amended 2026-12-31, in
+sdlc 0.131.0: what the spec is, and which open decisions stop a run.
 
 ## Context
 
@@ -19,33 +20,58 @@ branch.
 
 ## Decision
 
-A run builds to the spec, the bodies of the issues its PR closes, and
-never changes it. When a run cannot land its PR as the spec stands, it
-stops, and the human chooses between abandoning the PR and discussing
-it.
+A run builds to the spec and never changes it. The spec is the problem
+and the design of each issue the PR closes, and every tenet that applies
+to them. When a run cannot land its PR as the spec stands, it stops, and
+the human chooses between abandoning the PR and discussing it.
 
 ### What stops a run
 
-- A design flaw: a fix that needs a decision the spec does not make, or
-  an edit to the spec. So is a PR whose criteria pass while the problem
-  stays unsolved.
+- A design flaw: a fix that turns on an open decision that counts, or
+  needs an edit to the spec. So is a PR whose criteria pass while the
+  problem stays unsolved.
 - A rebase conflict the fixer cannot resolve.
 - A review loop at its round cap with a finding still to fix.
 - Any failure that leaves the PR open and unlanded once the remedies the
   run has are used up.
 - The human choosing to stop waiting for a ready PR to merge.
 
-Each of these shows a design flaw:
+Each of these is a sign of a design flaw:
 
-- the fix would add a state, a mode, a config key, a file format or a
-  rule the spec does not state;
-- a developer or fixer stops on a decision the issue does not answer;
+- the change or a fix turns on an open decision that counts;
 - two criteria cannot both hold;
 - a finding class comes back after it was fixed.
 
 A finding class is the findings the review files under one theorem. For
 a style finding it is the same rule broken at the same place in the same
 file.
+
+### When an open decision counts
+
+A decision the issue leaves open counts only when the possible answers
+differ in what the human gets, and neither the issue nor main settles
+it. What the human gets is what they see, do or can rely on once the
+change has landed.
+
+Two things always count:
+
+- two sentences that contradict each other, whether both are in the
+  issue, or one is in the repo's instructions and the issue does not say
+  what happens to it;
+- a fix that would add a state, a mode, a config key, a file format or a
+  rule the spec does not state.
+
+Grooming and a run use the same test. The readiness check reports an
+open decision as a gap only when it counts. A developer or fixer stops
+on one only when it counts, and for any other picks the simplest way
+that gives the human the same result, and goes on.
+
+When an agent stops on a decision that does not count, the orchestrator
+handles it as it handles a stop on something the issue already answers:
+a fresh agent gets a ruling in its brief. In place of the sentence that
+answers it, the ruling says that the decision does not count, and to
+pick the simplest way that gives the human the same result. A second
+stop on the same thing stops the run.
 
 ### What the human is asked
 
@@ -90,6 +116,21 @@ it is groomed.
 - **Why the spec is frozen.** A changed spec needs its review again, and
   its criteria, the theorems and the code already written may no longer
   hold.
+- **Why only a decision that counts stops a run.** A developer always
+  decides something, so a run that stops on every open decision stops on
+  trifles, and a check that asks for every decision beforehand finds one
+  every time it runs. A stop on a choice the human would never notice
+  costs them more than the choice. When the ways differ in what the
+  human gets, it is the human's to decide, and a run is no place to ask.
+- **Why the same test in grooming and in a run.** Otherwise a run stops
+  on a decision that grooming rightly let pass.
+- **Why a contradicted instruction counts.** When both sentences stay,
+  later sessions follow either one, and which of them holds is something
+  the human relies on.
+- **Why a fix that adds to the design counts.** What it adds was never
+  reviewed.
+- **Why the orchestrator does not pick the way itself.** The agent has
+  the code in front of it.
 - **Why a class that comes back is a flaw.** The fix did not end it, so
   the spec leaves something open. Another fix fills that in with a
   guess, and a fix for the whole class makes more guesses at once.
@@ -121,8 +162,8 @@ it is groomed.
 - **Why the whole batch stops.** Dropping one issue is a second way to
   stop, and it leaves that issue In Progress, named by a branch still in
   use. Cutting one out later fails too: fix rounds answer findings
-  across issues in one commit, and choosing which commits to keep is a
-  decision the spec does not make.
+  across issues in one commit, and choosing which commits to keep is an
+  open decision that counts.
 
 ## Consequences
 

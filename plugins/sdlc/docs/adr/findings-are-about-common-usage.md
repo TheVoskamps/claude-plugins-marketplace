@@ -1,6 +1,7 @@
 # A finding counts only when it comes up in use
 
-Status: accepted, 2026-12-28, in sdlc 0.129.0.
+Status: accepted, 2026-12-28, in sdlc 0.129.0. Amended 2026-12-31, in
+sdlc 0.131.0: what the spec is, and which broken rules block a PR.
 
 ## Context
 
@@ -32,24 +33,35 @@ or records the drop, and an agent that is handed one rejects it, saying
 why it does not come up. What a review agent's own report says about it
 stays there.
 
-An unmet criterion, a change the spec does not ask for, and text that
-breaks a rule the repo holds its files to need no use shown: the diff
-shows them.
+An unmet criterion, a change the spec does not ask for, and a broken
+rule that one of the repo's checks enforces, the style check included,
+need no use shown: the diff shows them.
+
+A finding about any other rule in the repo's instructions is like every
+other finding: it is dropped unless it shows what goes wrong in use, and
+one that does is ruled by what goes wrong, not by the rule.
 
 ### One ruling per finding
 
-The spec is the body of each issue the PR closes. Main is broken when
-behavior on main that the spec does not ask to change no longer works on
-the PR's head. Every finding that counts gets its ruling from the first
-row that applies, whatever loop or stage it comes from:
+The spec is the problem and the design of each issue the PR closes, and
+every tenet that applies to them. Until a run is given the tenets of the
+other levels, its agents apply the base tenets and any tenets the issue
+itself states, and search for no others.
+
+Main is broken when behavior on main that the spec does not ask to
+change no longer works on the PR's head. Every finding that counts gets
+its ruling from the first row that applies, whatever loop or stage it
+comes from:
 
 | A finding where | Ruling |
 | --- | --- |
 | The criteria pass and the problem is unsolved | Stop the run: a design flaw |
 | The spec is unmet, whether or not a criterion names it | Fix |
-| The change does more than the spec asks | Fix: take it out |
-| Main is broken, or the change breaks a rule the repo holds its files to | Fix |
+| The PR does more than the spec asks | Fix: take it out |
+| Main is broken, or the PR breaks a rule that one of the repo's checks enforces, the style check included | Fix |
 | None of the above | It does not block |
+
+Who finds the broken rule makes no difference.
 
 A finding that does not block is fixed by no round. It is listed for the
 human, with what the orchestrator would do about it, an issue of its own
@@ -71,6 +83,19 @@ tests or fixes a finding. The table is the orchestrator's.
   break.
 - **Why whoever raises it shows it.** Showing that something can go
   wrong is not showing that it does.
+- **Why the spec is the problem, the design and the tenets, and not the
+  issue's body.** The body takes in the files-affected list, which is
+  only a floor, and leaves out every tenet above the issue. The
+  acceptance criteria are not named because they restate the design, and
+  an unmet one still needs no use shown.
+- **Why agents search for no other tenets.** Some would find them and
+  others would not, and one PR would be judged by two specs.
+- **Why only a rule that a check enforces.** Held to every rule in the
+  repo's instructions, a PR is held to sentences that are not in its
+  spec and never went through grooming. A rule that has to block a PR
+  gets a check, or goes in the spec.
+- **Why the style check is included.** It holds each changed file to a
+  fixed set of rules, so there is an end to what it finds.
 - **Why the agents have the rules, and not only the orchestrator.** A
   case nobody meets is cheapest to drop before anyone reproduces it, and
   a fixer has to know a broken main or a design flaw when it meets one.
@@ -95,3 +120,5 @@ tests or fixes a finding. The table is the orchestrator's.
 - The severity of a finding does not decide whether it is fixed: a Low
   that the table rules a fix is fixed, and a High that does not count is
   dropped.
+- A PR that breaks a rule no check enforces, and goes wrong in no use,
+  is not held up by it.
