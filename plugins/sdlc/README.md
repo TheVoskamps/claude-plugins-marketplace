@@ -459,7 +459,8 @@ decision that grooming let pass:
   notice costs you more than the choice.
 
 A developer or fixer that finds its issue contradicting a statement in
-the repository's instructions stops and leaves the statement in place,
+the repository's instructions, where the issue does not say what
+happens to that statement, stops and leaves the statement in place,
 also when a test shows the statement false. It reports the test and its
 output with the stop.
 
@@ -806,8 +807,9 @@ Everything else that needs you stops the run, per "When a run stops":
 - a PR that could not be converted back to a draft, with the error;
 - a watch that ended on an error, with the error and the state the last
   poll found, if any poll ran;
-- any other stop by an agent that the text of the issue does not
-  answer, with the agent's report whole.
+- any other stop by an agent, with the agent's report whole, unless
+  the text of the issue answers it or it is on a decision that does not
+  count.
 
 A direction you gave on a conflict can lapse, because the gate's next
 report or the fixer's rebase no longer called for it. It is then named
