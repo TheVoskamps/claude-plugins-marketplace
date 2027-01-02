@@ -286,8 +286,11 @@ field.
 
     Then a fixed `Deferred to docs-writer:` line, one entry per
     documentation file your change made wrong, each as `<path> — <what
-    is now wrong>`, or `none`. A deferred edit is a handoff, not a
-    failure: it is never a design decision or a stop.
+    is now wrong>`, or `none`. The line also takes each documentation
+    file that repeats a claim you deleted because a test showed it
+    false, though that file was already wrong before your change. A
+    deferred edit is a handoff, not a failure: it is never a design
+    decision or a stop.
 
     End the report with a fixed `Scope:` block of two labelled lines,
     in this order:
@@ -340,13 +343,21 @@ leaves it open; for a failure, the command and its output.
 ## A repo statement the issue contradicts
 
 When a member specifies something an instruction file forbids, and the
-issue does not say what happens to that statement, stop per "A stop
-before the PR is open", quoting the statement and naming its file. When
-the statement reads as a capability claim, in the terms
-`sdlc:orchestrate-readiness` defines under "Contradicted repo
-statements", run a test of it first where one can be run, and report the
-test and its output with the stop. A claim the test shows false still
-stops you: leave it in place.
+issue does not say what happens to that statement, act on it by its
+kind, in the terms `sdlc:orchestrate-readiness` defines under
+"Contradicted repo statements":
+
+- **A policy claim** — stop per "A stop before the PR is open", quoting
+  the statement and naming its file.
+- **A statement that reads as a capability claim** — run a test of it.
+  - When the test shows the claim false, delete the claim and every
+    restatement of it in code and instruction Markdown, as part of that
+    member's work, and go on. Report the claim, quoted, with its file,
+    the test and its output. Edit no documentation that repeats the
+    claim: list each such file on your `Deferred to docs-writer:` line.
+  - When the test does not show it false, or none can be run, stop as on
+    a policy claim, and report with the stop the test and its output, or
+    why none could be run.
 
 ## The approved resolving install
 
