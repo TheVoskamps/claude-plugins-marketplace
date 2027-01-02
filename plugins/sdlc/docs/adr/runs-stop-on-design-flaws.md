@@ -2,6 +2,8 @@
 
 Status: accepted, 2026-12-28, in sdlc 0.129.0. Amended 2026-12-31, in
 sdlc 0.131.0: what the spec is, and which open decisions stop a run.
+Amended 2027-01-01, in sdlc 0.132.0: an instruction that a test shows to
+be false does not stop a run.
 
 ## Context
 
@@ -57,9 +59,19 @@ Two things always count:
 
 - two sentences that contradict each other, whether both are in the
   issue, or one is in the repo's instructions and the issue does not say
-  what happens to it;
+  what happens to it. An instruction that a test shows to be false is the
+  exception: the test has settled it;
 - a fix that would add a state, a mode, a config key, a file format or a
   rule the spec does not state.
+
+The exception covers only a statement that reads as a capability claim,
+one about what a tool can or cannot do. A developer or fixer runs a test
+of such a statement. When the test shows it false, the agent deletes the
+claim and every restatement of it in code and instruction Markdown,
+reports the test and its output, and goes on. Documentation that repeats
+the claim goes to `docs-writer`, which repairs it on the same PR. On a
+policy claim, a choice the repo made, and on a capability claim that the
+test does not show false or that cannot be tested, the agent stops.
 
 Grooming and a run use the same test. The readiness check reports an
 open decision as a gap only when it counts. A developer or fixer stops
@@ -127,6 +139,13 @@ it is groomed.
 - **Why a contradicted instruction counts.** When both sentences stay,
   later sessions follow either one, and which of them holds is something
   the human relies on.
+- **Why a run goes on past an instruction a test shows false.** The test
+  has settled it. A stop costs the whole run, and gives the human
+  nothing to decide.
+- **Why the false claim is deleted.** Left in place, it misleads the
+  next session that reads it.
+- **Why only a capability claim.** A choice the repo made cannot be
+  tested, and whether it still holds is the human's to say.
 - **Why a fix that adds to the design counts.** What it adds was never
   reviewed.
 - **Why the orchestrator does not pick the way itself.** The agent has
