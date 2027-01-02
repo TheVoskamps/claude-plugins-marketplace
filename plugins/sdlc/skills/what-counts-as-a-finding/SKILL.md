@@ -51,7 +51,8 @@ Two things always count:
 
 - two sentences that contradict each other, whether both are in the
   issue, or one is in the repo's instructions and the issue does not say
-  what happens to it;
+  what happens to it. An instruction that a test shows to be false is the
+  exception: the test has settled it;
 - a fix that would add a state, a mode, a config key, a file format or a
   rule the spec does not state: that adds to the design, and what it
   adds was never reviewed.

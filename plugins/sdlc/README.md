@@ -443,7 +443,9 @@ Two things always count:
 
 - two sentences that contradict each other, whether both are in the
   issue, or one is in the repository's instructions and the issue does
-  not say what happens to it;
+  not say what happens to it. An instruction that a test shows to be
+  false is the exception: the test has settled it, so it does not stop
+  a run;
 - a fix that would add a state, a mode, a config key, a file format or
   a rule the spec does not state. That adds to the design, and what it
   adds was never reviewed.
@@ -460,9 +462,23 @@ decision that grooming let pass:
 
 A developer or fixer that finds its issue contradicting a statement in
 the repository's instructions, where the issue does not say what
-happens to that statement, stops and leaves the statement in place,
-also when a test shows the statement false. It reports the test and its
-output with the stop.
+happens to that statement, acts on it by what kind of statement it is:
+
+- On a policy claim, a choice the repository made, it stops and leaves
+  the statement in place. A choice cannot be tested, and whether it
+  still holds is yours to say.
+- On a statement that reads as a capability claim, one about what a
+  tool can or cannot do, it runs a test of it.
+  - When the test shows the claim false, the run goes on. The agent
+    deletes the claim and every restatement of it in code and
+    instruction Markdown, because a false claim left in place misleads
+    the next session that reads it. It reports the claim, the test and
+    the test's output. It edits no documentation that repeats the
+    claim: it hands each such file to `docs-writer`, which repairs it
+    on the same PR.
+  - When the test does not show the claim false, or none can be run, it
+    stops as on a policy claim, and reports the test and its output, or
+    why none could be run.
 
 ### When a run stops
 

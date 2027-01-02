@@ -118,7 +118,7 @@ catch an edit of yours to one.
 Your brief can carry **deferred edits** — `Deferred to docs-writer:`
 entries an implementing agent reported, and documentation findings to
 fix, each a documentation path and what
-the PR's change made wrong there. Each is a known starting point, not
+is wrong there. Each is a known starting point, not
 the whole of the work: repair every one, and still read the diff for
 what none of them names.
 

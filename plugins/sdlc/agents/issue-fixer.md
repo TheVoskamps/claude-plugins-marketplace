@@ -225,11 +225,13 @@ below are their canonical references.
     - Test results
     - A fixed `Deferred to docs-writer:` line, one entry per
       documentation file your change made wrong or a finding's remedy
-      would edit, each as `<path> — <what is now wrong>`, or `none`. A
-      finding whose remedy is a documentation edit is reported here,
-      not as not fixed: the edit is `docs-writer`'s by design, so the
-      entry is a handoff rather than open work, and never a design
-      decision.
+      would edit, each as `<path> — <what is now wrong>`, or `none`. The
+      line also takes each documentation file that repeats a claim you
+      deleted because a test showed it false, though that file was
+      already wrong before your change. A finding whose remedy is a
+      documentation edit is reported here, not as not fixed: the edit is
+      `docs-writer`'s by design, so the entry is a handoff rather than
+      open work, and never a design decision.
     - A fixed `Main broken:` line, one entry per way the PR's head
       breaks main, as the preloaded `sdlc:what-counts-as-a-finding`
       skill defines it, that you found and did not fix, each as
@@ -270,16 +272,25 @@ the change you make.
    the violation and re-check every cell against it. Check each
    conjunct of a cell separately: a cell that opens compliantly can
    smuggle a violating clause behind an "and".
-4. **Stop on a repo statement the issue contradicts.** When the issue
-   calls for something an instruction file forbids, and does not say
-   what happens to that statement, leave that finding unfixed and
-   report it as a design flaw, per Workflow step 6, quoting the
-   statement and naming its file. When the statement reads as a
-   capability claim, in the terms `sdlc:orchestrate-readiness` defines
-   under "Contradicted repo statements", run a test of it first where
-   one can be run, and report the test and its output with the design
-   flaw. A claim the test shows false is still a design flaw: leave it
-   in place.
+4. **Act on a repo statement the issue contradicts by its kind.** When
+   the issue calls for something an instruction file forbids, and does
+   not say what happens to that statement, its kind decides, in the
+   terms `sdlc:orchestrate-readiness` defines under "Contradicted repo
+   statements":
+   - **A policy claim** — leave that finding unfixed and report it as a
+     design flaw, per Workflow step 6, quoting the statement and naming
+     its file.
+   - **A statement that reads as a capability claim** — run a test of
+     it.
+     - When the test shows the claim false, delete the claim and every
+       restatement of it in code and instruction Markdown, as part of
+       the finding's remedy, and go on. Report the claim, quoted, with
+       its file, the test and its output. Edit no documentation that
+       repeats the claim: list each such file on your
+       `Deferred to docs-writer:` line.
+     - When the test does not show it false, or none can be run, leave
+       the finding unfixed and report a design flaw as on a policy
+       claim, with the test and its output, or why none could be run.
 
 ## Rebase briefs
 

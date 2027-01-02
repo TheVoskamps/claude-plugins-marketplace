@@ -1,5 +1,31 @@
 # sdlc changelog
 
+## 0.132.0 — 2027-01-01
+
+A run no longer stops on an instruction that a test shows to be false.
+When an issue asked for something that one of the repository's
+instructions said a tool cannot do, and a test showed that the tool can,
+the run still stopped, and asked you a question whose answer was in its
+own report.
+
+- **A developer or fixer deletes an instruction that a test shows false,
+  and goes on**, where it used to stop the run and leave the instruction
+  in place. It deletes every restatement of the claim in code and
+  instruction Markdown too, and reports the claim, the test and the
+  test's output. Left in place, a false claim misleads the next session
+  that reads it.
+- **Documentation that repeats the deleted claim is repaired on the same
+  PR.** The developer or fixer does not edit it: it hands each such file
+  to `docs-writer`.
+- **Only a claim about what a tool can or cannot do is tested.** On a
+  choice the repository made, the agent still stops: a choice cannot be
+  tested, and whether it still holds is yours to say. It also still
+  stops when the test does not show the claim false, or when no test can
+  be run, and reports the test and its output, or why none could be run.
+- **Two contradicting sentences still always count as an open
+  decision**, with an instruction that a test shows to be false as the
+  exception.
+
 ## 0.131.0 — 2026-12-31
 
 sdlc's own tenets are rewritten so that they can be acted on, and a run
